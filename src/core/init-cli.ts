@@ -242,20 +242,102 @@ async function setupPlugins(
 			install === "plugin"
 				? installSteps[host]
 				: [["plugin", "uninstall", "trume@trume"]];
-		for (const args of steps) {
-			const display = `${host} ${args.join(" ")}`;
-			print(`> ${display}`);
-			const result = await run(args);
-			if (result.ok) {
-				print(`✓ ${display} succeeded.`);
-				continue;
-			}
-			print(
-				`✗ ${display} failed (${result.reason}). Retry from a session with CLI access:`,
-			);
-			print(`  ${display}`);
-		}
+		await runSteps(host, steps, run, print);
 	}
+}
+
+// Prints each command and its outcome; returns false when any step failed.
+async function runSteps(
+	host: HookCli,
+	steps: readonly (readonly string[])[],
+	run: (args: string[]) => Promise<CommandResult>,
+	print: (line: string) => void,
+): Promise<boolean> {
+	let ok = true;
+	for (const args of steps) {
+		const display = `${host} ${args.join(" ")}`;
+		print(`> ${display}`);
+		const result = await run([...args]);
+		if (result.ok) {
+			print(`✓ ${display} succeeded.`);
+			continue;
+		}
+		ok = false;
+		print(
+			`✗ ${display} failed (${result.reason}). Retry from a session with CLI access:`,
+		);
+		print(`  ${display}`);
+	}
+	return ok;
+}
+
+// Third-party plugins trume can install next to itself (`trume add <name>`).
+const companions = {
+	taste: {
+		about:
+			"taste-skill: website design skill with a real-browser finish gate (MIT, https://github.com/Leonxlnx/taste-skill)",
+		steps: {
+			claude: [
+				["plugin", "marketplace", "add", "Leonxlnx/taste-skill"],
+				["plugin", "install", "taste-skill@taste-skill"],
+			],
+			codex: [
+				["plugin", "marketplace", "add", "Leonxlnx/taste-skill"],
+				["plugin", "add", "taste-skill@taste-skill"],
+			],
+		},
+	},
+} as const;
+
+export async function runAddCli(
+	args: readonly string[],
+	{
+		root = process.cwd(),
+		stdout = process.stdout,
+		stderr = process.stderr,
+		plugins = localPlugins,
+	}: Partial<Omit<InitTerminal, "stdin">> = {},
+): Promise<number> {
+	const name = args[0] as keyof typeof companions | undefined;
+	const companion = name && Object.hasOwn(companions, name) && companions[name];
+	if (!companion) {
+		stderr.write(
+			`Usage: trume add <${Object.keys(companions).join("|")}> [--cli claude|codex|both]\n`,
+		);
+		return 2;
+	}
+	const cliIndex = args.indexOf("--cli");
+	let hosts: readonly HookCli[] | undefined =
+		cliIndex >= 0 ? cliSelection(args[cliIndex + 1] ?? "") : undefined;
+	if (cliIndex >= 0 && !hosts) {
+		stderr.write("--cli must be claude, codex or both.\n");
+		return 2;
+	}
+	const project = findProjectRoot(root);
+	if (!hosts && project) {
+		try {
+			hosts = readProjectConfig(project).clis;
+		} catch {}
+	}
+	const print = (line: string) => stdout.write(`${line}\n`);
+	print(`Installing ${companion.about}`);
+	print(
+		"Each CLI clones the plugin repository (about 100 MB); this can take several minutes.",
+	);
+	let ok = true;
+	for (const host of hosts ?? defaultClis) {
+		const command = plugins.find(host, root);
+		const run = (runArgs: string[]): Promise<CommandResult> =>
+			command
+				? plugins.run(command, runArgs, root)
+				: Promise.resolve({
+						ok: false,
+						reason: `${hostNames[host]} is missing from PATH`,
+					});
+		if (!(await runSteps(host, companion.steps[host], run, print))) ok = false;
+	}
+	if (ok) print("Restart Claude Code or Codex to load the new plugin.");
+	return ok ? 0 : 1;
 }
 
 type InitTerminal = {

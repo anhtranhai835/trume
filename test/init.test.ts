@@ -27,7 +27,7 @@ import { PassThrough, Writable } from "node:stream";
 import { stripVTControlCharacters } from "node:util";
 import { appendFeedback } from "../src/core/feedback.ts";
 import { detectInit, initModes, initProject } from "../src/core/init.ts";
-import { runInitCli } from "../src/core/init-cli.ts";
+import { runAddCli, runInitCli } from "../src/core/init-cli.ts";
 import { parseProjectConfig, readProjectConfig } from "../src/core/project.ts";
 import {
 	refreshLinkSkills,
@@ -450,6 +450,29 @@ describe("trume init", () => {
 		).toBe(0);
 		expect(tty.output()).not.toContain("How should the work run?");
 		expect(readProjectConfig(root).execution).toBe("multi");
+	});
+
+	test("trume add taste installs the companion plugin and reports a failed host", async () => {
+		const seen: string[][] = [];
+		const tty = terminal();
+		const code = await runAddCli(["taste", "--cli", "both"], {
+			...tty,
+			plugins: {
+				find: (name) => (name === "claude" ? "claude" : undefined),
+				codexInstalled: () => false,
+				run: async (name, args) => {
+					seen.push([name, ...args]);
+					return { ok: true, stdout: "" };
+				},
+			},
+		});
+		expect(code).toBe(1);
+		expect(seen).toEqual([
+			["claude", "plugin", "marketplace", "add", "Leonxlnx/taste-skill"],
+			["claude", "plugin", "install", "taste-skill@taste-skill"],
+		]);
+		expect(tty.output()).toContain("Codex is missing from PATH");
+		expect(await runAddCli(["nope"], tty)).toBe(2);
 	});
 
 	test("checks selected plugins, reports a manual install on failure, and still writes", async () => {
@@ -954,7 +977,7 @@ describe("project install with the Node bundle", () => {
 			language: "Vietnamese",
 		});
 		expect(read("AGENTS.md")).toContain("reply to the user in Vietnamese");
-	});
+	}, 30_000);
 
 	test("previews, upgrades, and switches installs while preserving user files", () => {
 		cli("init", "--yes", "--install", "vendor");

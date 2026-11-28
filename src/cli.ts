@@ -59,7 +59,7 @@ import {
 	takeNextInvocation,
 	workflowAnnouncement,
 } from "./core/hygiene.ts";
-import { runInitCli } from "./core/init-cli.ts";
+import { runAddCli, runInitCli } from "./core/init-cli.ts";
 import {
 	digestedFiles,
 	initialDigestGuide,
@@ -944,6 +944,7 @@ if (command === undefined || command === "--help" || command === "help") {
 			"",
 			"  init [--mode <mode>] [--lang <language>] [--install link|vendor|plugin] [--cli claude|codex|both] [--execution single|multi] [--yes] [--force]",
 			"  upgrade [--install link|vendor] [--cli claude|codex|both] [--dry-run]",
+			"  add taste [--cli claude|codex|both]   Install the taste-skill website design plugin",
 			"  feature, fix, next, done, approve, revise   Run workflow commands",
 			"  task, agents, docs            Manage tasks, agents, and documents",
 			"  inputs changed|digest         Inspect or authorize input digest refresh",
@@ -966,6 +967,8 @@ if (command === undefined || command === "--help" || command === "help") {
 	);
 } else if (command === "upgrade") {
 	process.exitCode = runUpgradeCli(commandArgs);
+} else if (command === "add") {
+	process.exitCode = await runAddCli(commandArgs);
 } else {
 	await runCommand(command, commandArgs);
 }
