@@ -1,20 +1,60 @@
+```
+████████╗██████╗ ██╗   ██╗███╗   ███╗███████╗    ╭────╮
+╚══██╔══╝██╔══██╗██║   ██║████╗ ████║██╔════╝   ╱      ╲
+   ██║   ██████╔╝██║   ██║██╔████╔██║█████╗     │      │
+   ██║   ██╔══██╗██║   ██║██║╚██╔╝██║██╔══╝     ╲      ╱
+   ██║   ██║  ██║╚██████╔╝██║ ╚═╝ ██║███████╗    ╰────╯╲
+   ╚═╝   ╚═╝  ╚═╝ ╚═════╝ ╚═╝     ╚═╝╚══════╝           ╲╲
+hook-enforced spec + TDD for Claude Code and Codex
+```
+
 # trume
+
+**English** · [Tiếng Việt](README.vi.md)
+
+> A spec + TDD harness for Claude Code and Codex, kept on track by hooks. You prompt; the agent does the rest.
+
+```text
+research → grill → spec → design → plan → implement → evaluate → close
+                                          test → code → simplify → review
+```
 
 trume runs your project's checks when **Claude Code** or **Codex** tries to finish. If a test fails, the agent gets the failing output. For a feature, the agent gets an independent spec review, writes failing tests, and lets trume lock those tests while the implementation changes.
 
 trume runs on **Node.js 22 or newer** and activates in projects with `trume/project.yaml`. Its Safety Guard protects trume's state and hook configuration against recognized changes and logs hook events. Treat it as a safety net. Your CLI sandbox and permissions still matter.
 
-## Install trume
+## Quick start
 
-Install the CLI on the machine that will set up the project.
+You need **Node.js 22+**, **Git**, and **Claude Code** or **Codex**.
+
+**1. Install trume.** The package is not on npm yet, so install it from the `release` branch. The repository is private: your GitHub account needs read access.
 
 ```bash
-npm install -g @anhtranhai835/trume
+npm install -g github:anhtranhai835/trume#release
+trume --version
 ```
 
-Until the package is available on npm, build and install it from a checkout of this repository.
+**2. Set up the project.** Run init at the project root and pick with the arrow keys and Enter: the mode (`idea`, `docs`, `inherit` or `migration`), the language the agent talks in, the install mode (`link` or `vendor`), the CLIs, and One agent or Orchestrator. Init prints a one-line summary and asks `Set up trume here?`. You do not set the stack or test command: the agent asks about the stack in Grill and records the test command itself.
 
 ```bash
+cd your-project
+trume init
+```
+
+**3. Codex only: trust the hooks once.** Open Codex in the project, run `/hooks` and trust the trume hooks.
+
+**4. Say what to build.** Open Claude Code or Codex at the project root and prompt, for example “Build outpatient reception.” If the prompt does not say what this session delivers, for whom and what is out of scope, the agent asks only the missing points. It then researches and grills you in the same turn.
+
+**5. Answer the Grill and pick the UI.** These are the only places the agent waits for you. For screens, open each HTML option the agent prepares and reply with your pick.
+
+**6. Say “merge”.** At close, the agent writes the report under `trume/07-evaluation/`. When you say “merge”, it merges the PR, deletes the branch and suggests the next backlog feature. Say “continue” or “what’s next?” to pick up work in a new chat.
+
+## Install trume
+
+To build from a checkout of this repository instead:
+
+```bash
+bun install
 bun run build
 npm install -g ./plugin
 ```
