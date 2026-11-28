@@ -1,0 +1,28 @@
+name: CI
+
+# Checks every branch except main (main is checked by the release workflow),
+# so work can be verified on GitHub instead of a local machine.
+on:
+  push:
+    branches-ignore: [main, release]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Runner for the full suite
+        type: choice
+        options: [ubuntu-latest, windows-latest]
+        default: ubuntu-latest
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}-${{ inputs.runner || 'ubuntu-latest' }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/verify

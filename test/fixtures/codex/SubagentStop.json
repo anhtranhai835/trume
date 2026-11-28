@@ -1,0 +1,14 @@
+{
+  "session_id": "00000000-0000-0000-0000-000000000000",
+  "turn_id": "01a1feba-a9eb-7b30-b89f-b1377c6b16fa",
+  "transcript_path": "C:\\Users\\dev\\.claude\\projects\\lab\\session.jsonl",
+  "agent_transcript_path": "C:\\Users\\dev\\.claude\\projects\\lab\\agent.jsonl",
+  "cwd": "C:\\lab",
+  "hook_event_name": "SubagentStop",
+  "model": "gpt-6.2-sol",
+  "permission_mode": "bypassPermissions",
+  "stop_hook_active": false,
+  "agent_id": "01a1feba-a953-7303-bb9a-5a1d5ec295d5",
+  "agent_type": "default",
+  "last_assistant_message": "Status: DONE  \nSummary: Hàm `sum` được khai báo ở dòng 1 của [src/sum.ts](C:/lab/src/sum.ts:1)."
+}

@@ -1,0 +1,237 @@
+// A workspace (`repos:` in project.yaml) holds several child git repos, each
+// with its own checks; a plain project is its own single repo. Paths trume
+// shows and stores are workspace-relative, so a repo's files carry its folder.
+import { join, posix } from "node:path";
+import { installPathspecs } from "./install-paths.ts";
+import { featureKey } from "./layout.ts";
+import {
+	type ProjectConfig,
+	type RepoConfig,
+	readProjectConfig,
+} from "./project.ts";
+import { appendTaskAudit } from "./raw-log.ts";
+import {
+	type RuntimeState,
+	readState,
+	stateFilePath,
+	updateState,
+} from "./state.ts";
+import { gitOutput } from "./task.ts";
+import { git, isDefaultBranch } from "./worktree.ts";
+
+type Feature = NonNullable<RuntimeState["feature"]>;
+
+export type Repo = {
+	key: string;
+	dir: string;
+	// "" for the project root, otherwise "frontend/".
+	prefix: string;
+	commands: RepoConfig["commands"];
+};
+
+export function projectRepos(root: string, config: ProjectConfig): Repo[] {
+	if (!config.repos)
+		return [
+			{ key: "default", dir: root, prefix: "", commands: config.commands },
+		];
+	return Object.entries(config.repos).map(([key, repo]) => {
+		const rel = posix
+			.normalize(repo.path.replaceAll("\\", "/"))
+			.replace(/\/+$/, "");
+		return {
+			key,
+			dir: join(root, rel),
+			prefix: rel === "." ? "" : `${rel}/`,
+			commands: repo.commands,
+		};
+	});
+}
+
+export function repoOf(
+	root: string,
+	config: ProjectConfig,
+	file: string,
+): { repo: Repo | undefined; path: string } {
+	const compare = (path: string) =>
+		process.platform === "win32" ? path.toLowerCase() : path;
+	const key = compare(file);
+	let owner: Repo | undefined;
+	for (const repo of projectRepos(root, config)) {
+		if (
+			key.startsWith(compare(repo.prefix)) &&
+			(!owner || repo.prefix.length > owner.prefix.length)
+		) {
+			owner = repo;
+		}
+	}
+	return { repo: owner, path: file.slice(owner?.prefix.length ?? 0) };
+}
+
+const text = (out: Buffer | undefined) => out?.toString("utf8").trim();
+
+const statusArgs = [
+	"status",
+	"--porcelain",
+	"--",
+	".",
+	":(exclude).trume",
+	...installPathspecs,
+];
+const hasChanges = (repo: Repo) =>
+	Boolean(text(gitOutput(repo.dir, statusArgs)));
+
+const featureBranchName = (feature: Feature) => `feat/${featureKey(feature)}`;
+
+function featureBranch(
+	root: string,
+	repo: Repo,
+	feature: Feature,
+	current: string,
+): string | undefined {
+	if (!isDefaultBranch(repo.dir, current)) return current;
+	const branch = featureBranchName(feature);
+	// switch -c keeps uncommitted changes on the new branch for single mode.
+	if (
+		!git(repo.dir, ["switch", "-c", branch]).ok &&
+		!git(repo.dir, ["switch", branch]).ok
+	)
+		return undefined;
+	appendTaskAudit(root, {
+		action: "repo-branch",
+		taskId: feature.id,
+		reason: `${repo.key} moved from ${current} to ${branch}`,
+		targets: [repo.prefix || "."],
+	});
+	return branch;
+}
+
+export function prepareTaskRepos(
+	root: string,
+	repos: Repo[],
+	feature: Feature,
+): NonNullable<Feature["repos"]> {
+	// Check every checkout before switching any branch.
+	const heads = repos.map((repo) => {
+		const status = git(repo.dir, [
+			"status",
+			"--porcelain",
+			"--untracked-files=normal",
+			"--",
+			".",
+			":(exclude).trume",
+		]);
+		if (!status.ok)
+			throw new Error(`${repo.key}: git status failed: ${status.out}`);
+		if (status.out)
+			throw new Error(`${repo.key} has uncommitted changes; commit first.`);
+		const head = git(repo.dir, ["symbolic-ref", "--short", "HEAD"]);
+		if (!head.ok) throw new Error(`${repo.key} must be on a branch.`);
+		const expected = feature.repos?.[repo.key]?.branch;
+		if (
+			expected &&
+			head.out !== expected &&
+			(expected !== featureBranchName(feature) ||
+				!isDefaultBranch(repo.dir, head.out))
+		)
+			throw new Error(
+				`${repo.key}: switch from ${head.out} to the feature branch ${expected} first.`,
+			);
+		return { repo, current: head.out };
+	});
+	const recorded: NonNullable<Feature["repos"]> = {};
+	for (const { repo, current } of heads) {
+		const branch = featureBranch(root, repo, feature, current);
+		if (!branch)
+			throw new Error(
+				`${repo.key}: could not switch from ${current} to the feature branch.`,
+			);
+		const head = git(repo.dir, ["rev-parse", "HEAD"]);
+		if (!head.ok)
+			throw new Error(`${repo.key}: could not read HEAD: ${head.out}`);
+		recorded[repo.key] = { branch, lastCommit: head.out };
+	}
+	updateState(stateFilePath(root), (state) => {
+		if (state.feature?.id !== feature.id || state.feature.phase !== "implement")
+			throw new Error(`${feature.id} is no longer at the Implement step.`);
+		state.feature.repos = { ...state.feature.repos, ...recorded };
+	});
+	return recorded;
+}
+
+// When a feature starts: workspace repos that already have uncommitted work,
+// which would move onto the feature branch with the feature's first change.
+export function dirtyRepos(root: string): string[] {
+	const config = readProjectConfig(root);
+	if (!config.repos) return [];
+	return projectRepos(root, config)
+		.filter(hasChanges)
+		.map((repo) => repo.key);
+}
+
+// Stop in a workspace with a feature open: a repo the feature changes for
+// the first time moves to `feat/<feature folder>` (from its main branch,
+// keeping the changes); later stops track its last commit and report once
+// when that commit is no longer in the history (reset, rebase, force-pull).
+export function syncRepoBranches(root: string): string | undefined {
+	const config = readProjectConfig(root);
+	const { feature, parent } = readState(stateFilePath(root));
+	if (
+		!config.repos ||
+		parent ||
+		feature?.route !== "feature" ||
+		feature.phase === "closed"
+	)
+		return undefined;
+	const recorded = { ...feature.repos };
+	const warnings: string[] = [];
+	for (const repo of projectRepos(root, config)) {
+		const known = recorded[repo.key];
+		if (!known) {
+			if (!hasChanges(repo)) continue;
+			const current = text(
+				gitOutput(repo.dir, ["rev-parse", "--abbrev-ref", "HEAD"]),
+			);
+			if (current === undefined) continue;
+			const branch = featureBranch(root, repo, feature, current);
+			if (!branch) {
+				const expected = featureBranchName(feature);
+				warnings.push(
+					`${repo.key}: could not switch to ${expected}; the changes stay on ${current}`,
+				);
+				continue;
+			}
+			recorded[repo.key] = {
+				branch,
+				lastCommit: text(gitOutput(repo.dir, ["rev-parse", "HEAD"])) ?? "",
+			};
+			continue;
+		}
+		const head = text(gitOutput(repo.dir, ["rev-parse", "HEAD"])) ?? "";
+		if (head === known.lastCommit) continue;
+		const kept =
+			!known.lastCommit ||
+			gitOutput(repo.dir, [
+				"merge-base",
+				"--is-ancestor",
+				known.lastCommit,
+				head,
+			]) !== undefined;
+		if (!kept)
+			warnings.push(
+				`${repo.key}: commit ${known.lastCommit.slice(0, 7)} that ${feature.id} built on is no longer in ${known.branch}'s history (reset, rebase or force-pull). Check that no work was lost`,
+			);
+		recorded[repo.key] = { ...known, lastCommit: head };
+	}
+	updateState(stateFilePath(root), (state) => {
+		if (state.feature?.id !== feature.id) return;
+		const latest = { ...state.feature.repos };
+		for (const [key, repo] of Object.entries(recorded)) {
+			// A parallel task may have recorded or merged into this repo since
+			// this Stop read the feature.
+			if (JSON.stringify(latest[key]) === JSON.stringify(feature.repos?.[key]))
+				latest[key] = repo;
+		}
+		state.feature.repos = latest;
+	});
+	return warnings.length ? `trume: ${warnings.join("; ")}.` : undefined;
+}

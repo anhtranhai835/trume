@@ -1,0 +1,364 @@
+import { randomUUID } from "node:crypto";
+import {
+	closeSync,
+	existsSync,
+	openSync,
+	readFileSync,
+	renameSync,
+	rmSync,
+	unlinkSync,
+	writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
+import { z } from "zod";
+import { runtimeState } from "./layout.ts";
+
+export const maxAttempts = 3;
+export const maxReviewFailures = 2;
+
+const userPromptSchema = z.strictObject({
+	sessionId: z.string(),
+	at: z.iso.datetime(),
+	text: z.string().max(300),
+});
+export type UserPrompt = z.infer<typeof userPromptSchema>;
+const fingerprintSchema = z.string().regex(/^[0-9a-f]{64}$/);
+
+// A map keyed by session ID. Validate entries so every session ID is
+// preserved, including __proto__.
+const sessionMap = <T extends z.ZodType>(value: T) =>
+	z.preprocess(
+		(input) =>
+			typeof input === "object" && input !== null && !Array.isArray(input)
+				? Object.entries(input)
+				: null,
+		z
+			.array(z.tuple([z.string(), value]))
+			.transform(
+				(entries) => Object.fromEntries(entries) as Record<string, z.infer<T>>,
+			),
+	);
+
+const taskSchema = z.strictObject({
+	id: z.string().min(1),
+	phase: z.enum(["test", "code", "simplify", "review", "done", "blocked"]),
+	// Phase a blocked task returns to once the user deletes escalation.md.
+	blockedFrom: z.enum(["test", "code", "review"]).optional(),
+	reqs: z.array(z.string().min(1)),
+	// Files the plan gives this task, and the files already changed (path ->
+	// hash, or "deleted") when it started: writes outside them get a warning.
+	files: z.array(z.string().min(1)).optional(),
+	baseChanges: z.record(z.string(), z.string()).optional(),
+	simplifySnapshot: z.array(z.string()).optional(),
+	simplifyBackup: z.uuid().optional(),
+	simplifierFinished: z.boolean().optional(),
+	baseTestSnapshots: z.record(z.string(), fingerprintSchema),
+	lockedTests: z.record(z.string(), fingerprintSchema),
+	reviewStatus: z.enum(["pending", "approved", "failed"]).optional(),
+	reviewAttempts: z.number().int().nonnegative().optional(),
+	lastReviewFile: z.string().min(1).optional(),
+	codeVerifiedBy: z
+		.strictObject({
+			agentId: z.string().min(1),
+			agentType: z.string().min(1),
+			model: z.string().min(1),
+			at: z.iso.datetime(),
+		})
+		.optional(),
+	implementerRejectedReason: z.string().min(1).optional(),
+	reviewRejectedReason: z.string().min(1).optional(),
+	activeSubagent: z
+		.strictObject({
+			agentId: z.string().min(1),
+			agentType: z.string().min(1),
+			role: z.enum(["implementer", "simplifier", "reviewer"]),
+			startedAt: z.iso.datetime(),
+			waited: z.boolean(),
+		})
+		.optional(),
+	reopenLog: z
+		.array(
+			z.strictObject({
+				at: z.iso.datetime(),
+				reason: z.string().min(1),
+			}),
+		)
+		.optional(),
+});
+
+const stateSchema = z.strictObject({
+	userPrompts: sessionMap(userPromptSchema).optional(),
+	promptCommands: sessionMap(z.array(z.string())).optional(),
+	inputDigestSession: z.string().optional(),
+	documentReviews: z.record(z.string(), fingerprintSchema).optional(),
+	documentReviewRuns: sessionMap(
+		z.record(z.string(), fingerprintSchema),
+	).optional(),
+	lastPassFingerprint: fingerprintSchema.optional(),
+	// Workspace: the last green fingerprint of each repo, so Stop reruns only
+	// the repos that changed.
+	repoPasses: z.record(z.string(), fingerprintSchema).optional(),
+	baselineApproval: fingerprintSchema.optional(),
+	baselineAsked: fingerprintSchema.optional(),
+	characterized: z
+		.record(z.string(), z.record(z.string(), fingerprintSchema))
+		.optional(),
+	characterizationAsked: fingerprintSchema.optional(),
+	// Each timestamp represents one failed attempt for this session.
+	attempts: sessionMap(z.array(z.iso.datetime()).max(maxAttempts - 1)).default(
+		{},
+	),
+	// Workspace fingerprint when each session started; a session that changed
+	// nothing does not run the tests.
+	baselines: sessionMap(fingerprintSchema).optional(),
+	checkoutBaselines: sessionMap(
+		z.strictObject({
+			head: z
+				.string()
+				.regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/)
+				.nullable(),
+			files: sessionMap(z.string()),
+		}),
+	).optional(),
+	skillSessionsSeen: z.array(z.string()).max(200).optional(),
+	// Latest context size per session and which long-session warnings it got.
+	sessions: sessionMap(
+		z.strictObject({
+			tokens: z.number().int().nonnegative(),
+			task: z.string().min(1).optional(),
+			taskDone: z.boolean().optional(),
+			warned: z.boolean().optional(),
+			switchWarned: z.boolean().optional(),
+			handoffAsked: z.boolean().optional(),
+			workflowStep: z.string().optional(),
+			workflowStarted: z.boolean().optional(),
+			nextInvocationAt: z.number().int().nonnegative().optional(),
+		}),
+	).optional(),
+	// Gates the user opened (run at shadow level) until a deadline or until
+	// the named task is done.
+	overrides: z
+		.partialRecord(
+			z.enum(["verify", "tdd", "guard", "context", "lock", "system"]),
+			z.strictObject({
+				at: z.iso.datetime(),
+				by: z.enum(["prompt", "cli"]),
+				until: z.iso.datetime().optional(),
+				task: z.string().min(1).optional(),
+			}),
+		)
+		.optional(),
+	// The feature (or quick fix) the user started with `!trume feature|fix`.
+	feature: z
+		.strictObject({
+			id: z.string().min(1),
+			name: z.string().min(1),
+			route: z.enum(["feature", "fix"]),
+			phase: z.enum([
+				"research",
+				"grill",
+				"spec",
+				"design",
+				"plan",
+				"implement",
+				"evaluate",
+				"closed",
+			]),
+			dir: z.string().min(1).optional(),
+			grillFirst: z.literal(true).optional(),
+			initialInputFiles: z.array(z.string()).optional(),
+			migrationUnits: z.array(z.string().min(1)).min(1).optional(),
+			legacyVersion: fingerprintSchema.optional(),
+			// Workspace repos this feature changed: its branch there and the
+			// last commit trume saw, to spot a rewritten history.
+			repos: z
+				.record(
+					z.string(),
+					z.strictObject({ branch: z.string().min(1), lastCommit: z.string() }),
+				)
+				.optional(),
+			// Approved doc -> fingerprint of the approved content.
+			approvals: z.record(z.string(), fingerprintSchema).optional(),
+			// Retained even when a spec edit invalidates its approval.
+			specRevision: z
+				.strictObject({
+					hash: fingerprintSchema,
+					rows: z.array(z.string()),
+				})
+				.optional(),
+			legacySpec: z.literal(true).optional(),
+			revisionRequired: z.literal(true).optional(),
+			// Last problem state the agent was reminded of (asked once).
+			reminded: fingerprintSchema.optional(),
+			// Evidence version the agent was already asked to get approved.
+			approvalAsked: fingerprintSchema.optional(),
+			// The plan version that predates a change to the approved design.
+			planToRevise: fingerprintSchema.optional(),
+			design: z
+				.strictObject({
+					rejections: z.number().int().min(0).max(maxAttempts),
+					rejectedOptions: z.array(fingerprintSchema).optional(),
+					selected: z.enum(["A", "B", "C"]).optional(),
+				})
+				.optional(),
+			// Tasks parsed from the validated feature plan.
+			tasks: z
+				.array(
+					z.strictObject({
+						id: z.string().min(1),
+						title: z.string(),
+						reqs: z.array(z.string().min(1)),
+						files: z.array(z.string().min(1)),
+						depends: z.array(z.string().min(1)),
+						done: z.boolean(),
+						blockedTask: taskSchema.optional(),
+					}),
+				)
+				.optional(),
+			// Session that finished the last step; the next task starts in
+			// another one (one task per session).
+			lastSession: z.string().optional(),
+		})
+		.optional(),
+	// Fingerprint of the last trume/handoff.md loaded into a new session.
+	handoffLoaded: fingerprintSchema.optional(),
+	// Set in a task worktree (execution: multi): the main checkout, its
+	// feature branch and the plan task this worktree runs.
+	parent: z
+		.strictObject({
+			root: z.string().min(1),
+			branch: z.string().min(1),
+			task: z.string().min(1),
+		})
+		.optional(),
+	task: taskSchema.optional(),
+});
+
+export type TaskState = z.infer<typeof taskSchema>;
+export type TaskPhase = TaskState["phase"];
+export type RuntimeState = z.infer<typeof stateSchema>;
+export type SessionState = NonNullable<RuntimeState["sessions"]>[string];
+
+export type TaskChanges = {
+	[K in keyof TaskState]?: TaskState[K] | undefined;
+};
+
+// Copy a task with `changes` applied; a key set to undefined is removed.
+// Every phase change ends the tracked subagent run, so activeSubagent is
+// always cleared unless `changes` sets it.
+export function withTask(task: TaskState, changes: TaskChanges): TaskState {
+	const next: Record<string, unknown> = {
+		...task,
+		activeSubagent: undefined,
+		...changes,
+	};
+	for (const key of Object.keys(next)) {
+		if (next[key] === undefined) delete next[key];
+	}
+	return next as TaskState;
+}
+
+// Latest read-only debugger report, read by the next fix attempt.
+export function adviceFilePath(projectRoot: string): string {
+	return join(projectRoot, ".trume", "advice.md");
+}
+
+// Put a blocked task back in the phase it stopped in, with fresh retry
+// counters. Tasks blocked before blockedFrom existed stay blocked.
+export function resumeBlocked(state: RuntimeState): boolean {
+	const task = state.task;
+	if (task?.phase !== "blocked" || !task.blockedFrom) return false;
+	state.task = withTask(task, {
+		phase: task.blockedFrom,
+		blockedFrom: undefined,
+		reviewAttempts: 0,
+	});
+	state.attempts = {};
+	return true;
+}
+
+export function stateFilePath(projectRoot: string): string {
+	return join(projectRoot, runtimeState);
+}
+
+export function readState(path: string): RuntimeState {
+	try {
+		return stateSchema.parse(JSON.parse(readFileSync(path, "utf8")));
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT")
+			return { attempts: {} };
+		throw new Error(".trume/state.json cannot be read or has invalid data", {
+			cause: error,
+		});
+	}
+}
+
+// Windows refuses to rename over a file another process (a parallel hook, an
+// indexer) has open for a moment: retry briefly before failing.
+function renameWithRetry(from: string, to: string): void {
+	const delay = new Int32Array(new SharedArrayBuffer(4));
+	for (let attempt = 0; ; attempt++) {
+		try {
+			renameSync(from, to);
+			return;
+		} catch (error) {
+			const code = (error as NodeJS.ErrnoException).code ?? "";
+			if (attempt >= 20 || !["EPERM", "EBUSY", "EACCES"].includes(code)) {
+				throw error;
+			}
+			Atomics.wait(delay, 0, 0, 25);
+		}
+	}
+}
+
+export function writeAtomic(path: string, content: string | Uint8Array): void {
+	const temp = `${path}.${randomUUID()}.tmp`;
+	try {
+		writeFileSync(temp, content, { encoding: "utf8", flag: "wx" });
+		renameWithRetry(temp, path);
+	} finally {
+		rmSync(temp, { force: true });
+	}
+}
+
+export function withFileLock<T>(
+	path: string,
+	label: string,
+	operation: () => T,
+	waitMs = 1_000,
+): T {
+	const lock = `${path}.lock`;
+	const delay = new Int32Array(new SharedArrayBuffer(4));
+	const deadline = Date.now() + waitMs;
+	let handle: number;
+	for (;;) {
+		try {
+			handle = openSync(lock, "wx");
+			break;
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+			if (Date.now() >= deadline) throw new Error(`could not lock ${label}`);
+			Atomics.wait(delay, 0, 0, 10);
+		}
+	}
+	try {
+		return operation();
+	} finally {
+		closeSync(handle);
+		unlinkSync(lock);
+	}
+}
+
+export function updateState<T>(
+	path: string,
+	update: (state: RuntimeState) => T,
+): T {
+	return withFileLock(path, ".trume/state.json", () => {
+		const state = readState(path);
+		const before = JSON.stringify(state);
+		const result = update(state);
+		const after = JSON.stringify(state);
+		if (after !== before || !existsSync(path)) writeAtomic(path, `${after}\n`);
+		return result;
+	});
+}

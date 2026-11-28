@@ -1,0 +1,16 @@
+{
+  "session_id": "00000000-0000-0000-0000-000000000000",
+  "transcript_path": "C:\\Users\\dev\\.claude\\projects\\lab\\session.jsonl",
+  "cwd": "C:\\lab",
+  "scratchpad_dir": "C:\\Users\\dev\\AppData\\Local\\Temp\\claude\\lab",
+  "prompt_id": "a2332bcd-993e-43dc-84ca-650d08c91bc6",
+  "permission_mode": "acceptEdits",
+  "effort": {
+    "level": "high"
+  },
+  "hook_event_name": "Stop",
+  "stop_hook_active": false,
+  "last_assistant_message": "Đã chạy đủ 8 bước theo thứ tự, mỗi bước một tool call riêng.\n\n1. Glob `src/*` tìm được `src\\sum.ts` và `src\\sum.test.ts`.\n2. `src/sum.ts` trả về `a - b` thay vì `a + b`. Đây là lỗi làm test fail.\n3. `bun test` fail, 0 pass, 1 fail: `Expected: 5`, `Received: -1` (`src\\sum.test.ts:5`). Không sửa.\n4. `ls src` cho ra `sum.test.ts` (139B) và `sum.ts` (69B).\n5. Đã tạo `notes.txt` với nội dung `hi`.\n6. Đã sửa `notes.txt` từ `hi` thành `hello`.\n7. Đọc `khong-ton-tai.txt` báo lỗi `File does not exist`.\n8. Subagent Explore tìm được định nghĩa `sum` tại `src\\sum.ts:1`.",
+  "background_tasks": [],
+  "session_crons": []
+}

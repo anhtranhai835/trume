@@ -1,0 +1,14 @@
+{
+  "session_id": "00000000-0000-0000-0000-000000000000",
+  "turn_id": "01a1fe91-27d9-7b52-9b46-0f104e517381",
+  "transcript_path": "C:\\Users\\dev\\.claude\\projects\\lab\\session.jsonl",
+  "cwd": "C:\\lab",
+  "hook_event_name": "PermissionRequest",
+  "model": "gpt-6.2-sol",
+  "permission_mode": "default",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "git push origin main",
+    "description": "Bạn có cho phép chạy lại git push origin main ngoài sandbox để Git có thể kết nối với origin không?"
+  }
+}

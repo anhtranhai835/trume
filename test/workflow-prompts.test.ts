@@ -1,0 +1,419 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { statusReport } from "../src/core/commands.ts";
+import type { HookEvent } from "../src/core/event.ts";
+import { closeWork, featureStop, startFeature } from "../src/core/feature.ts";
+import { setTestCommand } from "../src/core/foundation.ts";
+import { guard } from "../src/core/guard.ts";
+import { recordSessionTokens } from "../src/core/hygiene.ts";
+import {
+	inputChangeLine,
+	pendingInputs,
+	unmappedHeadings,
+} from "../src/core/inputs.ts";
+import { stagePath } from "../src/core/layout.ts";
+import { readProjectConfig } from "../src/core/project.ts";
+import { userCommand } from "../src/core/prompt-commands.ts";
+import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
+import { readState, stateFilePath, updateState } from "../src/core/state.ts";
+import {
+	allowPromptCommands,
+	endUserTurn,
+	recordUserPrompt,
+	takeCommandPrompt,
+} from "../src/core/workflow-commands.ts";
+import { completedArchitecture } from "./fixtures/spec.ts";
+
+let root: string;
+const sessionId = "main";
+const projectFile = "trume/project.yaml";
+const input = "trume/00-inputs/requirements.md";
+const digest = "trume/00-baseline/inputs/requirements.md.md";
+const researchDone =
+	"## Context\nIntake nurses need shorter forms.\n## Findings\nThe existing form has four duplicate fields.\n## Options\nReuse the form.\n### Questions for GRILL\nNone.\n";
+const grillDone =
+	"## Questions and Answers\nNone.\n## Decisions\n| ID | Decision | Choice | Alternatives | Why | Source |\n| --- | --- | --- | --- | --- | --- |\n| D1 | Form | Reuse | Replace | Existing form fits | assumed |\n## Out of Scope\nNone.\n";
+
+function write(file: string, content: string) {
+	const target = join(root, file);
+	mkdirSync(dirname(target), { recursive: true });
+	writeFileSync(target, content);
+}
+
+function check(command: string, agentId?: string) {
+	const state = readState(stateFilePath(root));
+	return guard(
+		{
+			kind: "tool-pre",
+			cli: "codex",
+			cwd: root,
+			sessionId,
+			...(agentId && { agentId }),
+			tool: {
+				kind: "shell",
+				name: "exec_command",
+				input: { command },
+				writes: [],
+			},
+		},
+		root,
+		{
+			state,
+			...(state.feature && { feature: state.feature }),
+			testConfig: readProjectConfig(root),
+		},
+	);
+}
+
+beforeEach(() => {
+	root = mkdtempSync(join(tmpdir(), "trume-prompts-"));
+	write(projectFile, "mode: idea\n");
+});
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+test("agent opens work with no user turn and needs a prompt for design, cutover and changes to open work", () => {
+	expect(check("trume feature Intake")).toEqual({ type: "allow" });
+	expect(check("trume fix Intake")).toEqual({ type: "allow" });
+	startFeature(root, "Intake");
+	const commands = [
+		"trume feature Next",
+		"trume fix Intake",
+		"trume approve F001 design B",
+		"trume approve cutover",
+		"trume override lock",
+		"trume resume",
+		"trume done",
+		"trume agents sync",
+		"trume init --yes",
+		"trume overlay rollback skill tdd",
+	];
+	for (const command of commands)
+		expect(check(command)).toMatchObject({
+			type: "block",
+			reason: expect.stringContaining("ask them in plain words"),
+		});
+	const prompt = recordUserPrompt(
+		root,
+		sessionId,
+		`   I choose B. ${"a".repeat(300)}  `,
+	);
+	expect(prompt.text).toHaveLength(300);
+	for (const command of commands) {
+		expect(check(command)).toEqual({ type: "allow" });
+		const denied = check(command, "child");
+		expect(denied.type).toBe("block");
+		expect(JSON.stringify(denied)).not.toContain("!trume");
+	}
+	const argv = ["approve", "F001", "design", "B"];
+	allowPromptCommands(root, sessionId, [argv]);
+	expect(takeCommandPrompt(root, argv)).toEqual(prompt);
+	expect(takeCommandPrompt(root, argv)).toBeUndefined();
+	allowPromptCommands(root, sessionId, [argv]);
+	endUserTurn(root, sessionId);
+	expect(takeCommandPrompt(root, argv)).toBeUndefined();
+	expect(check("trume approve F001 design B")).toMatchObject({ type: "block" });
+});
+
+test("a document verdict approves only the version reviewed by the independent reviewer", () => {
+	const feature = startFeature(root, "Intake");
+	const path = stagePath(feature, "spec");
+	updateState(stateFilePath(root), (state) => {
+		if (state.feature) state.feature.phase = "spec";
+	});
+	write(path, "# Draft");
+	expect(check("trume approve spec")).toMatchObject({
+		reason: expect.stringContaining("independent reviewer"),
+	});
+	const reviewer = {
+		agentType: "reviewer",
+		agentId: "review-1",
+		cli: "codex",
+		cwd: root,
+		sessionId,
+		model: "gpt-6.2-sol",
+	} as const;
+	const stop: Extract<HookEvent, { kind: "subagent-stop" }> = {
+		...reviewer,
+		kind: "subagent-stop",
+		stopHookActive: false,
+		lastMessage: `Reviewed: ${path}\nVERDICT: pass`,
+	};
+	handleSubagentStart({ ...reviewer, kind: "subagent-start" }, root);
+	write(path, "# Changed during review");
+	handleSubagentStop(stop, root);
+	expect(check("trume approve spec").type).toBe("block");
+	handleSubagentStart({ ...reviewer, kind: "subagent-start" }, root);
+	handleSubagentStop(stop, root);
+	expect(check("trume approve spec")).toEqual({ type: "allow" });
+	expect(check("trume approve spec", "child").type).toBe("block");
+	write(stagePath(feature, "grill"), "# Evidence changed");
+	expect(check("trume approve spec").type).toBe("block");
+});
+
+test("a feature that cannot write its agent files leaves no draft and no used ID", () => {
+	// A file where the agents folder should go makes the agent sync fail.
+	write(".claude", "not a folder\n");
+	expect(() => startFeature(root, "Intake")).toThrow();
+	expect(readState(stateFilePath(root)).feature).toBeUndefined();
+	const drafts = (() => {
+		try {
+			return readdirSync(join(root, "trume/01-research"));
+		} catch {
+			return [];
+		}
+	})();
+	expect(drafts).toEqual([]);
+	rmSync(join(root, ".claude"));
+	expect(startFeature(root, "Intake").id).toBe("F001");
+});
+
+test("feature --help prints usage and opens nothing", () => {
+	const result = spawnSync(
+		process.execPath,
+		[join(import.meta.dir, "../src/cli.ts"), "feature", "--help"],
+		{ cwd: root, encoding: "utf8" },
+	);
+	expect(result.status).toBe(0);
+	expect(result.stdout).toContain("Usage: trume feature <name>");
+	expect(readState(stateFilePath(root)).feature).toBeUndefined();
+});
+
+test("idea starts with research then grill and the plan gate names missing foundation and input headings", () => {
+	write(input, "# Scope\n# Screens\n");
+	const feature = startFeature(root, "Intake");
+	expect(feature.phase).toBe("research");
+	expect(check(`cat ${input}`)).toEqual({ type: "allow" });
+	const fingerprint = pendingInputs(root)[0]?.sha256.slice(0, 12);
+	write(digest, "## Source Headings\n- Scope\n- Screens\n");
+	write(
+		"trume/00-inputs/INDEX.md",
+		"| requirements.md | " +
+			fingerprint +
+			" | " +
+			digest +
+			" | digested: 2026-11-28 |\n",
+	);
+	write("trume/00-baseline/backlog.md", "- F001 Intake\n");
+	write(
+		"trume/00-baseline/source-map.md",
+		"| SRC-1 | requirements.md | Scope | F001 | Intake |\n",
+	);
+	expect(inputChangeLine(root)).toBeUndefined();
+	expect(statusReport(root)).toContain(
+		"Unmapped input headings: requirements.md Screens",
+	);
+	expect(unmappedHeadings(root)).toEqual(["requirements.md Screens"]);
+	expect(check(`cat ${input}`)).toMatchObject({ type: "block" });
+	write(stagePath(feature, "research"), researchDone);
+	expect(featureStop(root, sessionId, true)).toMatchObject({
+		type: "continue",
+		reason: expect.stringContaining("Next step of F001: GRILL"),
+	});
+	updateState(stateFilePath(root), (state) => {
+		if (state.feature) state.feature.phase = "plan";
+	});
+	const decision = featureStop(root, sessionId, true);
+	expect(decision?.type).toBe("continue");
+	const reason = decision?.type === "continue" ? decision.reason : "";
+	expect(reason).toContain("trume/architecture.md");
+	expect(reason).toContain("no commands.test");
+	expect(reason).toContain("requirements.md Screens");
+	write("trume/architecture.md", completedArchitecture);
+	expect(check("trume config test 'bun test'")).toEqual({ type: "allow" });
+	expect(setTestCommand(root, "bun test")).toContain("set commands.test");
+	expect(readFileSync(join(root, projectFile), "utf8")).toContain(
+		'test: "bun test"',
+	);
+	expect(check("trume config test 'npm test'").type).toBe("block");
+	expect(() => setTestCommand(root, "npm test")).toThrow("user's answer");
+});
+
+test.each([
+	["single", 150_001, true],
+	["single", 149_999, false],
+	["multi", 150_001, false],
+] as const)(
+	"research advance in %s execution at %i tokens carries the right handoff",
+	(execution, tokens, handoff) => {
+		write(projectFile, `mode: idea\nexecution: ${execution}\n`);
+		const feature = startFeature(root, "Intake");
+		write(stagePath(feature, "research"), researchDone);
+		recordSessionTokens(root, sessionId, tokens);
+		const result = userCommand(root, "next", [], sessionId)?.();
+		expect(readState(stateFilePath(root)).feature?.phase).toBe("grill");
+		if (handoff) {
+			expect(result).toContain("Write trume/handoff.md");
+			expect(result).toContain('open a new chat and say "continue", then stop');
+		} else {
+			expect(result).toContain("Next step of F001: GRILL");
+			expect(result).not.toContain("trume/handoff.md");
+		}
+	},
+);
+
+test("Grill flows into Spec above the handoff threshold", () => {
+	const feature = startFeature(root, "Intake");
+	write(stagePath(feature, "research"), researchDone);
+	featureStop(root, sessionId, true);
+	write(stagePath(feature, "grill"), grillDone);
+	recordSessionTokens(root, sessionId, 150_001);
+	const result = featureStop(root, sessionId, true);
+	expect(readState(stateFilePath(root)).feature?.phase).toBe("spec");
+	expect(result).toMatchObject({
+		type: "continue",
+		reason: expect.stringContaining("Next step of F001: SPEC"),
+	});
+	expect(JSON.stringify(result)).not.toContain("trume/handoff.md");
+});
+
+test("closing reports the next backlog item and continue opens its exact ID", () => {
+	write(
+		"trume/00-baseline/backlog.md",
+		"| ID | Feature | Status |\n| --- | --- | --- |\n| F001 | Intake | Open |\n| F002 | Old scope | Closed |\n| F003 | Follow-up | Open |\n",
+	);
+	startFeature(root, "Intake");
+	expect(userCommand(root, "next", [], sessionId)?.()).toContain(
+		"finish the current step",
+	);
+	expect(closeWork(root)).toEndWith(
+		'Next in the backlog: F003 Follow-up. Say "continue" to start it.',
+	);
+	expect(userCommand(root, "next", [], sessionId)?.()).toContain(
+		"F003 (Follow-up) is at step RESEARCH",
+	);
+	expect(readState(stateFilePath(root)).feature).toMatchObject({
+		id: "F003",
+		phase: "research",
+	});
+	expect(closeWork(root)).toEndWith("Say what to build next.");
+});
+
+test("workflow checks name a next action without a command for the user", () => {
+	const feature = startFeature(root, "Intake");
+	for (const command of [
+		"echo x > trume/WORKFLOW.md",
+		"echo x > src/intake.ts",
+		"trume done",
+		"gh pr merge 42",
+	]) {
+		const result = check(command);
+		expect(result).toMatchObject({
+			type: "block",
+			reason: expect.stringMatching(/^trume: RESEARCH — .+\nNext: \S/),
+		});
+		expect(JSON.stringify(result)).not.toContain("!trume");
+	}
+	write(stagePath(feature, "research"), "## Context\nIntake.\n");
+	expect(featureStop(root, sessionId, true)).toMatchObject({
+		type: "continue",
+		reason: expect.stringContaining("Next: Keep those headings"),
+	});
+	recordUserPrompt(root, sessionId, "merge đi");
+	expect(check("gh pr merge 42")).toEqual({ type: "allow" });
+	expect(check("gh pr merge 42", "child").type).toBe("block");
+	endUserTurn(root, sessionId);
+	expect(check("gh pr merge 42").type).toBe("block");
+});
+
+test("a questions subsection does not satisfy the research Options check", () => {
+	const feature = startFeature(root, "Intake");
+	write(
+		stagePath(feature, "research"),
+		researchDone.replace("Reuse the form.\n", ""),
+	);
+	expect(featureStop(root, sessionId, true)).toMatchObject({
+		type: "continue",
+		reason: expect.stringContaining("empty sections: ## Options"),
+	});
+});
+
+test("new and changed originals are announced once and refreshed only in an authorized turn", () => {
+	write(input, "# Scope\n");
+	const fingerprint = pendingInputs(root)[0]?.sha256.slice(0, 12);
+	write(digest, "## Source Headings\n- Scope\n");
+	write(
+		"trume/00-inputs/INDEX.md",
+		"| requirements.md | " +
+			fingerprint +
+			" | " +
+			digest +
+			" | digested: 2026-11-28 |\n",
+	);
+	write(
+		"trume/00-baseline/source-map.md",
+		"| SRC-1 | requirements.md | Scope | out of scope | Deferred |\n",
+	);
+	startFeature(root, "Intake");
+	expect(statusReport(root)).not.toContain("new or changed since");
+	write("trume/00-inputs/new.md", "# Another idea\n");
+	expect(statusReport(root).match(/new or changed since/g)).toHaveLength(1);
+	expect(check("cat < trume/00-inputs/new.md").type).toBe("block");
+	expect(check("trume inputs digest").type).toBe("block");
+	recordUserPrompt(root, sessionId, "Please digest the new input.");
+	expect(check("trume inputs digest")).toEqual({ type: "allow" });
+	expect(check(`cat ${input}`).type).toBe("block");
+	updateState(stateFilePath(root), (state) => {
+		state.inputDigestSession = sessionId;
+	});
+	expect(check(`cat ${input}`)).toEqual({ type: "allow" });
+	endUserTurn(root, sessionId);
+	expect(check(`cat ${input}`).type).toBe("block");
+});
+
+test("PowerShell here-strings and Bash heredocs only expose actual write destinations to Guard", () => {
+	const feature = startFeature(root, "X");
+	updateState(stateFilePath(root), (state) => {
+		if (state.feature) state.feature.phase = "design";
+	});
+	const payload =
+		"<script>\nconst view = (a) => a > 1 ? 'hi' : \"bye\";\n</script>\ntrume override system | Out-File src/a.ts";
+	const option = `${stagePath(feature, "design")}/option-a.html`;
+	for (const command of [
+		(target: string) =>
+			"$content = @'\r\n" +
+			payload +
+			"\r\n'@\r\nSet-Content -LiteralPath " +
+			target +
+			" -Value $content",
+		(target: string) =>
+			'$content = @"\n' +
+			payload +
+			'\n"@\nSet-Content -LiteralPath ' +
+			target +
+			" -Value $content",
+		(target: string) => `cat <<'HTML' > ${target}\n${payload}\nHTML`,
+	]) {
+		expect(check(command(option))).toEqual({ type: "allow" });
+		expect(check(command("src/app.ts"))).toMatchObject({
+			type: "block",
+			targets: ["src/app.ts"],
+		});
+	}
+});
+
+test("workflow guidance keeps command entry with the agent", () => {
+	const repository = join(import.meta.dir, "..");
+	const skills = join(repository, "plugin", "skills");
+	for (const dir of readdirSync(skills, { withFileTypes: true })) {
+		if (dir.isDirectory())
+			expect(
+				readFileSync(join(skills, dir.name, "SKILL.md"), "utf8"),
+			).not.toContain("!trume");
+	}
+	expect(readFileSync(join(repository, "README.md"), "utf8")).not.toContain(
+		"!trume",
+	);
+	const grill = readFileSync(join(skills, "grill", "SKILL.md"), "utf8");
+	expect(grill).toContain("Ask only genuinely hard");
+	expect(grill).toContain("decided by the agent");
+});

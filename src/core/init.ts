@@ -1,0 +1,406 @@
+import { createHash } from "node:crypto";
+import { existsSync, lstatSync, readdirSync } from "node:fs";
+import { basename, join, relative, sep } from "node:path";
+import codexRules from "../templates/native/trume.rules" with { type: "text" };
+import projectConfigTemplate from "../templates/project.yaml" with {
+	type: "text",
+};
+import {
+	agentChanges,
+	clashMessage,
+	legacyAgentFiles,
+	syncAgents,
+} from "./agents.ts";
+import { baselineFile, renderInheritBaseline } from "./baseline.ts";
+import { inventoryFile, renderInheritInventory } from "./characterize.ts";
+import { ensureFeedbackFile, feedbackFile } from "./feedback.ts";
+import { removeInstallFiles } from "./install-assets.ts";
+import {
+	type LayoutMove,
+	planLayoutMigration,
+	stageScaffold,
+} from "./layout-migration.ts";
+import { migrationTemplates } from "./migration-baseline.ts";
+import {
+	defaultClis,
+	type InstallMode,
+	parseProjectConfig,
+	withProjectClis,
+} from "./project.ts";
+import {
+	planProjectInstall,
+	readText,
+	writeProjectFile,
+} from "./project-install.ts";
+import { ensureRuntimeDir } from "./raw-log.ts";
+import { projectRepos } from "./repos.ts";
+import { gitOutput } from "./task.ts";
+import { projectTemplate } from "./template-assets.ts";
+import type { HookCli } from "./types.ts";
+
+export const initModes = ["idea", "docs", "inherit", "migration"] as const;
+export type InitOptions = {
+	mode: (typeof initModes)[number];
+	language: string;
+	force: boolean;
+	install?: InstallMode;
+	clis?: readonly HookCli[];
+	execution?: "single" | "multi";
+	reuseConfig?: boolean;
+};
+export type InitPlan = {
+	write: string[];
+	keep: string[];
+	remove: string[];
+	moves?: LayoutMove[];
+	workspace?: string;
+};
+
+const manifestPath = ".trume/init.json";
+const hash = (text: string) => createHash("sha256").update(text).digest("hex");
+
+function packageJson(root: string): {
+	name?: string;
+	scripts?: Record<string, string>;
+} {
+	try {
+		return JSON.parse(readText(join(root, "package.json")) ?? "{}");
+	} catch {
+		return {};
+	}
+}
+
+// The package.json scripts that match a trume command, run with the package
+// manager its lockfile names.
+function detectCommands(root: string): string[] {
+	const scripts = packageJson(root).scripts ?? {};
+	const runner = existsSync(join(root, "bun.lock"))
+		? "bun run"
+		: existsSync(join(root, "pnpm-lock.yaml"))
+			? "pnpm run"
+			: existsSync(join(root, "yarn.lock"))
+				? "yarn"
+				: "npm run";
+	const lines =
+		typeof scripts.test === "string" && scripts.test.trim()
+			? [`  test: ${runner} test`]
+			: [];
+	// A map needs one key; the default timeout keeps an empty one valid.
+	return lines.length ? lines : ["  timeout: 300"];
+}
+
+// A folder that is not a git repo but holds child repos is a workspace: list
+// each child folder with a .git (not hidden, not node_modules) and its
+// scripts, also one level down in a folder that only groups repos (code/api).
+function reposBlock(root: string): string {
+	if (existsSync(join(root, ".git"))) return "";
+	const folders = (dir: string) =>
+		readdirSync(join(root, dir), { withFileTypes: true })
+			.filter(
+				(entry) =>
+					entry.isDirectory() &&
+					!entry.name.startsWith(".") &&
+					entry.name !== "node_modules" &&
+					/^[A-Za-z0-9_.-]+$/.test(entry.name),
+			)
+			.map((entry) => (dir ? `${dir}/${entry.name}` : entry.name));
+	const isRepo = (path: string) => existsSync(join(root, path, ".git"));
+	const paths = folders("")
+		.flatMap((path) => (isRepo(path) ? [path] : folders(path).filter(isRepo)))
+		.sort();
+	if (!paths.length) return "";
+	const lines = [
+		"",
+		"# Workspace: child git repos. Each runs its own checks in its folder; a feature",
+		"# gets the branch feat/<feature> in each repo it changes.",
+		"repos:",
+	];
+	const shorts = paths.map((path) => basename(path));
+	const reserved = new Set(shorts);
+	for (const path of paths) {
+		// The folder name is the key; a nested repo whose name clashes keeps
+		// its whole path (code/frontend -> code-frontend).
+		const short = basename(path);
+		let name = short;
+		if (
+			path.includes("/") &&
+			shorts.indexOf(short) !== shorts.lastIndexOf(short)
+		) {
+			const prefix = path.replaceAll("/", "-");
+			name = prefix;
+			for (let suffix = 2; reserved.has(name); suffix++) {
+				name = `${prefix}-${suffix}`;
+			}
+			reserved.add(name);
+		}
+		lines.push(`  ${name}:`, `    path: ${path}`);
+		// Only the test runs per repo (Stop and Evaluate).
+		const commands = detectCommands(join(root, path)).filter((line) =>
+			line.trimStart().startsWith("test:"),
+		);
+		if (commands.length)
+			lines.push("    commands:", ...commands.map((line) => `    ${line}`));
+	}
+	return `${lines.join("\n")}\n`;
+}
+
+export function detectInit(root: string) {
+	const config = parseProjectConfig(reposBlock(root) || "");
+	const repos = projectRepos(root, config);
+	const workspace = Boolean(config.repos);
+	const git =
+		existsSync(join(root, ".git")) ||
+		gitOutput(root, ["rev-parse", "--is-inside-work-tree"])
+			?.toString()
+			.trim() === "true";
+	const location = workspace
+		? `Workspace with Git repos in ${repos.map(({ prefix }) => prefix.slice(0, -1)).join(", ")}.`
+		: git
+			? "Git repository."
+			: "Folder without a Git repository.";
+	const tests = workspace
+		? repos.flatMap(({ prefix, commands }) =>
+				commands.test ? [`${prefix.slice(0, -1)} (${commands.test})`] : [],
+			)
+		: detectCommands(root)
+				.filter((line) => line.startsWith("  test: "))
+				.map((line) => line.slice("  test: ".length));
+	return {
+		location,
+		tests,
+	};
+}
+
+export function initProject(
+	root: string,
+	options: InitOptions & { dryRun: true },
+): InitPlan;
+export function initProject(
+	root: string,
+	options: InitOptions & { dryRun?: false },
+): string[];
+export function initProject(
+	root: string,
+	options: InitOptions & { dryRun?: boolean },
+): InitPlan | string[] {
+	const language = options.language.replace(/\s+/g, " ").trim() || "English";
+	const configPath = "trume/project.yaml";
+	const currentConfig = readText(join(root, configPath));
+	const reuseConfig = options.reuseConfig && currentConfig !== undefined;
+	const previous =
+		currentConfig === undefined ? undefined : parseProjectConfig(currentConfig);
+
+	const manifestText = readText(join(root, manifestPath));
+	const manifest: Record<string, string> = (() => {
+		try {
+			return JSON.parse(manifestText ?? "{}");
+		} catch {
+			return {};
+		}
+	})();
+	const lines: string[] = [];
+	const plan: InitPlan = { write: [], keep: [], remove: [] };
+	const actions: (() => void)[] = [];
+	const layout = planLayoutMigration(root);
+	if (layout.moves.length) plan.moves = layout.moves;
+	if (layout.updatePath) plan.write.push(layout.updatePath);
+	actions.push(layout.apply);
+	for (const { from, to } of layout.moves)
+		lines.push(`✓ moved ${from} → ${to}`);
+	const schedule = (path: string, content: string | Buffer) => {
+		plan.write.push(path);
+		actions.push(() => writeProjectFile(root, path, content));
+	};
+	const readTemplate: typeof projectTemplate = (dir, id) =>
+		projectTemplate(
+			dir,
+			id,
+			options.dryRun
+				? (path) => {
+						plan.write.push(relative(root, path).split(sep).join("/"));
+					}
+				: undefined,
+		);
+	const name = packageJson(root).name ?? basename(root);
+	const today = new Date().toISOString().slice(0, 10);
+	for (const [path, content] of stageScaffold) {
+		if (lstatSync(join(root, path), { throwIfNoEntry: false }))
+			plan.keep.push(path);
+		else {
+			schedule(path, content);
+			lines.push(`✓ created ${path}`);
+		}
+	}
+
+	// Write a generated file unless the user changed the copy trume wrote.
+	const generate = (path: string, template: string | (() => string)) => {
+		const current = readText(join(root, path));
+		if (reuseConfig && current !== undefined) {
+			plan.keep.push(path);
+			return current;
+		}
+		const content = typeof template === "string" ? template : template();
+		if (current === content) {
+			manifest[path] = hash(content);
+			plan.keep.push(path);
+			return content;
+		}
+		if (
+			current !== undefined &&
+			!options.force &&
+			manifest[path] !== hash(current)
+		) {
+			lines.push(`– kept ${path} (edited; --force overwrites it)`);
+			plan.keep.push(path);
+			return current;
+		}
+		schedule(path, content);
+		manifest[path] = hash(content);
+		lines.push(`✓ ${current === undefined ? "created" : "updated"} ${path}`);
+		return content;
+	};
+
+	const selectedConfig =
+		reuseConfig && options.clis
+			? withProjectClis(currentConfig, options.clis)
+			: currentConfig;
+	const config = parseProjectConfig(
+		reuseConfig
+			? (selectedConfig ?? currentConfig)
+			: generate(
+					configPath,
+					projectConfigTemplate
+						.replace("{name}", name)
+						.replace("{mode}", options.mode)
+						.replace("{language}", () =>
+							/^[\p{L}][\p{L}\p{M} ()-]*$/u.test(language) &&
+							!/^(true|false|null)$/i.test(language)
+								? language
+								: JSON.stringify(language),
+						)
+						.replace("{install}", options.install ?? "link")
+						.replace("{clis}", (options.clis ?? defaultClis).join(", "))
+						.replace("{execution}", options.execution ?? "single")
+						.replace("{commands}", detectCommands(root).join("\n"))
+						.replace("{repos}", () => reposBlock(root))
+						.replace(
+							"{sourcePaths}",
+							options.mode === "inherit" ? '["**"]' : '["src/**"]',
+						),
+				),
+	);
+	if (reuseConfig) {
+		if (selectedConfig !== undefined && selectedConfig !== currentConfig) {
+			if (manifest[configPath] === hash(currentConfig))
+				manifest[configPath] = hash(selectedConfig);
+			lines.push(`✓ updated ${configPath}`);
+		} else plan.keep.push(configPath);
+	}
+	const names = Object.keys(config.repos ?? {});
+	if (names.length)
+		plan.workspace = `Workspace: ${names.length} ${names.length === 1 ? "repo" : "repos"} (${names.join(", ")}).`;
+	const dropped =
+		previous?.clis.filter((cli) => !config.clis.includes(cli)) ?? [];
+	const installation = planProjectInstall(
+		root,
+		config,
+		previous?.install ?? "plugin",
+		reuseConfig ? (config.language ?? "English") : language,
+		"init",
+		dropped,
+		false,
+	);
+	if (config.mode === "inherit") {
+		const runtimeIgnore = ".trume/.gitignore";
+		const ignoreExists = lstatSync(join(root, runtimeIgnore), {
+			throwIfNoEntry: false,
+		});
+		(ignoreExists ? plan.keep : plan.write).push(runtimeIgnore);
+		actions.push(() => {
+			ensureRuntimeDir(root);
+		});
+		if (
+			reuseConfig &&
+			options.mode !== "inherit" &&
+			existsSync(join(root, inventoryFile))
+		)
+			plan.keep.push(inventoryFile);
+		else schedule(inventoryFile, renderInheritInventory(root, config));
+		generate(baselineFile, () =>
+			renderInheritBaseline(root, name, today, readTemplate),
+		);
+	} else if (config.mode === "migration") {
+		for (const [path, template] of migrationTemplates(
+			root,
+			name,
+			today,
+			readTemplate,
+		))
+			generate(path, template);
+	}
+	const feedbackExists = lstatSync(join(root, feedbackFile), {
+		throwIfNoEntry: false,
+	});
+	(feedbackExists ? plan.keep : plan.write).push(feedbackFile);
+	actions.push(() => ensureFeedbackFile(root));
+	generate("trume/README.md", () =>
+		readTemplate(root, "workspace-readme").replace("{YYYY-MM-DD}", today),
+	);
+	generate("trume/architecture.md", () =>
+		readTemplate(root, "architecture")
+			.replace("{YYYY-MM-DD}", today)
+			.replace("{project name}", name),
+	);
+	if (config.clis.includes("codex"))
+		generate(".codex/rules/trume.rules", codexRules);
+
+	for (const [path, content] of installation.write) {
+		schedule(path, content);
+		lines.push(`✓ wrote ${path}`);
+	}
+	plan.keep.push(...installation.keep);
+	plan.remove.push(...installation.remove.keys());
+	if (installation.remove.size)
+		actions.push(() => {
+			for (const path of removeInstallFiles(root, installation.remove))
+				lines.push(`✓ removed ${path}`);
+		});
+	const agents = agentChanges(root, config);
+	const drifted = new Set(
+		agents.drifted.filter(
+			(path) => !reuseConfig || !existsSync(join(root, path)),
+		),
+	);
+	const files = agents.files.filter(([path]) => drifted.has(path));
+	const legacy = legacyAgentFiles(root, config, dropped);
+	plan.keep.push(
+		...agents.files.map(([path]) => path).filter((path) => !drifted.has(path)),
+		...agents.clashes,
+	);
+	if (files.length || legacy.length) {
+		plan.remove.push(...legacy);
+		plan.write.push(...drifted);
+		actions.push(() => syncAgents(root, { ...agents, files }, legacy));
+		if (drifted.size) lines.push(`✓ agents: ${[...drifted].join(", ")}`);
+		for (const path of legacy) lines.push(`✓ removed ${path}`);
+	}
+	if (agents.clashes.length)
+		lines.push(`✗ agents: ${clashMessage(agents.clashes)}`);
+	if (
+		reuseConfig &&
+		selectedConfig !== undefined &&
+		selectedConfig !== currentConfig
+	)
+		schedule(configPath, selectedConfig);
+	if (!lines.length && !plan.remove.length) lines.push("✓ already up to date");
+	const nextManifest = `${JSON.stringify(manifest, null, 2)}\n`;
+	if (
+		nextManifest !== manifestText &&
+		(manifestText !== undefined || Object.keys(manifest).length)
+	)
+		schedule(manifestPath, nextManifest);
+	if (options.dryRun) return plan;
+	for (const apply of actions) apply();
+	if (plan.workspace) lines.push(plan.workspace);
+	return lines;
+}

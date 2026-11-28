@@ -1,0 +1,23 @@
+name: Verify trume
+description: Run the repository checks and exercise the built plugin
+runs:
+  using: composite
+  steps:
+    - uses: oven-sh/setup-bun@v2
+      with:
+        bun-version: "1.4.2"
+    - uses: actions/setup-node@v4
+      with:
+        node-version: "22"
+    - name: Install dependencies
+      shell: bash
+      run: bun install --frozen-lockfile
+    - name: Typecheck
+      shell: bash
+      run: bunx tsc --noEmit
+    - name: Lint
+      shell: bash
+      run: bunx biome check
+    - name: Test source and built plugin
+      shell: bash
+      run: bun run --parallel ci:suite ci:bundle

@@ -1,0 +1,179 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { syncAgents } from "../src/core/agents.ts";
+import { doctor, resume, statusReport } from "../src/core/commands.ts";
+import { setOverride } from "../src/core/gates.ts";
+import { recordSessionTokens } from "../src/core/hygiene.ts";
+import { appendLog } from "../src/core/raw-log.ts";
+import { readState, stateFilePath, writeAtomic } from "../src/core/state.ts";
+
+let root: string;
+const escalation = () => join(root, ".trume", "escalation.md");
+
+beforeEach(() => {
+	root = mkdtempSync(join(tmpdir(), "trume-commands-"));
+	mkdirSync(join(root, "trume"), { recursive: true });
+	mkdirSync(join(root, ".trume"), { recursive: true });
+	writeFileSync(
+		join(root, "trume", "project.yaml"),
+		"commands:\n  test: bun test\n",
+	);
+});
+
+afterEach(() => {
+	rmSync(root, { recursive: true, force: true });
+});
+
+function seedBlocked() {
+	writeAtomic(
+		stateFilePath(root),
+		`${JSON.stringify({
+			attempts: { s1: [new Date().toISOString()] },
+			task: {
+				id: "T01",
+				phase: "blocked",
+				blockedFrom: "code",
+				reqs: [],
+				baseTestSnapshots: {},
+				lockedTests: {},
+				reviewAttempts: 3,
+			},
+		})}\n`,
+	);
+	writeFileSync(escalation(), "# stuck\n");
+}
+
+describe("resume", () => {
+	test("clears the escalation, retry counters and resumes a blocked task", () => {
+		seedBlocked();
+		expect(resume(root)).toContain("T01");
+		const state = readState(stateFilePath(root));
+		expect(existsSync(escalation())).toBe(false);
+		expect(state.attempts).toEqual({});
+		expect(state.task?.phase).toBe("code");
+		expect(state.task?.blockedFrom).toBeUndefined();
+		expect(state.task?.reviewAttempts).toBe(0);
+		const audit = readFileSync(join(root, ".trume", "audit.jsonl"), "utf8");
+		expect(JSON.parse(audit.trim()).action).toBe("resume");
+	});
+
+	test("is harmless when nothing is stuck", () => {
+		expect(resume(root)).toContain("nothing is stuck");
+	});
+});
+
+test("feedback CLI appends a single line to an existing project", async () => {
+	const cli = (message: string) =>
+		Bun.spawn(
+			[
+				process.execPath,
+				join(import.meta.dir, "..", "src", "cli.ts"),
+				"feedback",
+				message,
+			],
+			{ cwd: root, stdout: "ignore", stderr: "ignore" },
+		).exited;
+	expect(await cli("  \n")).toBe(2);
+	const feedback = join(root, "trume", "FEEDBACK.md");
+	expect(existsSync(feedback)).toBe(false);
+	expect(await cli("The spec gate needs an example.")).toBe(0);
+	const initial = readFileSync(feedback, "utf8");
+	expect(await cli("Add a review example.\r\nUse a diff.")).toBe(0);
+	expect(readFileSync(feedback, "utf8")).toBe(
+		`${initial}- Add a review example. Use a diff.\n`,
+	);
+});
+
+describe("statusReport", () => {
+	test("reports only skills meeting both thresholds and omits audit details", () => {
+		const record = (event: object) =>
+			appendLog(root, "audit.jsonl", { reason: "private output", ...event });
+		record({ action: "verify-retry", skill: "tdd", sessionId: "a" });
+		record({ action: "scope-warning", skill: "tdd", sessionId: "a" });
+		record({
+			event: "tool-pre",
+			decision: "allow",
+			skill: "tdd",
+			sessionId: "b",
+		});
+		record({ action: "reopen-test", skill: "tdd" });
+		record({ action: "review-fail", skill: "review", sessionId: "a" });
+		record({ action: "review-fail", skill: "review", sessionId: "b" });
+		record({ action: "review-fail" });
+		expect(statusReport(root)).not.toContain("should be reviewed");
+		record({
+			event: "tool-pre",
+			decision: "block",
+			skill: "tdd",
+			sessionId: "b",
+		});
+		const expected =
+			"Skill tdd should be reviewed (4 signals across 2 sessions).";
+		expect(statusReport(root)).toContain(expected);
+		expect(statusReport(root)).not.toContain("private output");
+		syncAgents(root);
+		expect(doctor(root)).toMatchObject({ ok: true });
+		expect(doctor(root).lines).toContain(expected);
+		writeFileSync(
+			join(root, "trume", "project.yaml"),
+			"skillSignals:\n  minSignals: 5\n  minSessions: 2\n",
+		);
+		expect(statusReport(root)).not.toContain("should be reviewed");
+	});
+
+	test("shows task, gate levels, overrides, escalation and session tokens", () => {
+		seedBlocked();
+		setOverride(root, "lock", { ms: 3_600_000 }, "cli");
+		recordSessionTokens(root, "session-abc", 4242);
+		const report = statusReport(root);
+		expect(report).toContain("T01");
+		expect(report).toContain("lock: shadow");
+		expect(report).toContain("verify: hard");
+		expect(report).toContain("escalation.md");
+		expect(report).toContain("4242");
+	});
+
+	test("works on a fresh project", () => {
+		expect(statusReport(root)).toContain("No trume task is open");
+	});
+});
+
+describe("doctor", () => {
+	test("passes on a healthy project with synced agents", () => {
+		syncAgents(root);
+		const result = doctor(root);
+		expect(result.ok).toBe(true);
+		expect(result.lines.every((line) => !line.startsWith("✗"))).toBe(true);
+	});
+
+	test("reports drifted agents, stale lock, escalation and a bad state file", () => {
+		syncAgents(root);
+		writeFileSync(join(root, ".claude", "agents", "reviewer.md"), "old\n");
+		writeFileSync(`${stateFilePath(root)}.lock`, "");
+		writeFileSync(escalation(), "# stuck\n");
+		writeFileSync(stateFilePath(root), "{not json");
+		const result = doctor(root);
+		expect(result.ok).toBe(false);
+		const text = result.lines.join("\n");
+		expect(text).toContain("trume agents sync");
+		expect(text).toContain("state.json.lock");
+		expect(text).toContain("trume resume");
+		expect(text).toContain("state.json");
+	});
+
+	test("reports a broken project.yaml without throwing", () => {
+		writeFileSync(join(root, "trume", "project.yaml"), "gates:\n  tdd: off\n");
+		const result = doctor(root);
+		expect(result.ok).toBe(false);
+		expect(result.lines.join("\n")).toContain("gates.tdd");
+	});
+});

@@ -1,0 +1,10 @@
+{
+  "session_id": "00000000-0000-0000-0000-000000000000",
+  "transcript_path": "C:\\Users\\dev\\.claude\\projects\\lab\\session.jsonl",
+  "cwd": "C:\\lab",
+  "scratchpad_dir": "C:\\Users\\dev\\AppData\\Local\\Temp\\claude\\lab",
+  "prompt_id": "41e8edc2-71c6-4573-aba4-5dd0e2ac84a4",
+  "hook_event_name": "PreCompact",
+  "trigger": "manual",
+  "custom_instructions": null
+}

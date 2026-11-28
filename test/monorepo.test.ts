@@ -1,0 +1,185 @@
+import {
+	afterEach,
+	beforeEach,
+	expect,
+	setDefaultTimeout,
+	test,
+} from "bun:test";
+import { execFileSync, spawnSync } from "node:child_process";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { parseProjectConfig, readProjectConfig } from "../src/core/project.ts";
+import { recordSessionBaseline, verifyStop } from "../src/core/verify.ts";
+
+// Each test spawns git and node several times.
+setDefaultTimeout(30_000);
+
+let root: string;
+const project = "trume/project.yaml";
+const packages =
+	"packages:\n  web:\n    path: packages/web\n    commands:\n      test: node record.cjs\n  api:\n    path: packages/api\n    commands:\n      test: node record.cjs\n";
+const rootTest = "commands:\n  test: node record.cjs\n";
+const write = (path: string, content: string) => {
+	mkdirSync(dirname(join(root, path)), { recursive: true });
+	writeFileSync(join(root, path), content);
+};
+const git = (...args: string[]) =>
+	execFileSync(
+		"git",
+		["-c", "user.name=Test", "-c", "user.email=test@example.test", ...args],
+		{ cwd: root, stdio: "pipe" },
+	);
+const configTest = (path: string) =>
+	spawnSync(
+		process.execPath,
+		[
+			join(import.meta.dir, "../src/cli.ts"),
+			"config",
+			"test",
+			"--package",
+			path,
+			"node record.cjs",
+		],
+		{ cwd: root, encoding: "utf8" },
+	);
+const event = { cli: "claude", sessionId: "s1", cwd: "" } as const;
+const stop = () =>
+	verifyStop(
+		{ ...event, cwd: root, kind: "stop", stopHookActive: false },
+		root,
+	);
+const baseline = (source = "startup") =>
+	recordSessionBaseline(
+		{ ...event, cwd: root, kind: "session-start", source },
+		root,
+	);
+const runs = () =>
+	readFileSync(join(root, "runs.log"), "utf8").trim().split("\n").sort();
+
+beforeEach(() => {
+	root = mkdtempSync(join(tmpdir(), "trume-monorepo-"));
+	write(project, rootTest);
+});
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+test("config test registers a package without changing the full suite", () => {
+	expect(configTest("packages/web").status).toBe(0);
+	expect(readProjectConfig(root)).toMatchObject({
+		commands: { test: "node record.cjs" },
+		packages: {
+			"packages-web": {
+				path: "packages/web",
+				commands: { test: "node record.cjs" },
+			},
+		},
+	});
+	expect(configTest("packages/web").stderr).toContain("user's answer");
+	const overlapping = configTest("packages/web/client");
+	expect(overlapping.status).not.toBe(0);
+	expect(overlapping.stderr).toContain("overlap");
+	const outside = configTest("../outside");
+	expect(outside.status).not.toBe(0);
+	expect(outside.stderr).toContain("inside the project");
+});
+
+test("the config cannot declare both packages and repos", () => {
+	expect(() =>
+		parseProjectConfig(`${packages}repos:\n  api:\n    path: api\n`),
+	).toThrow(/packages.*repos/);
+});
+
+test("accepts a package named __proto__ as an ordinary map entry", () => {
+	const config = parseProjectConfig(
+		"packages:\n  __proto__:\n    path: __proto__\n    commands:\n      test: npm test\n",
+	);
+	expect(Object.entries(config.packages ?? {})).toEqual([
+		["__proto__", { path: "__proto__", commands: { test: "npm test" } }],
+	]);
+});
+
+function seed() {
+	write(project, rootTest + packages);
+	write(".gitignore", "/runs.log\n/.trume/\n");
+	write("shared.js", "// shared\n");
+	for (const [folder, label] of [
+		["", "root"],
+		["packages/api/", "api"],
+		["packages/web/", "web"],
+	]) {
+		write(
+			`${folder}record.cjs`,
+			`require("node:fs").appendFileSync("${folder ? "../../" : ""}runs.log", "${label}\\n");\n`,
+		);
+	}
+	git("init", "-q");
+	git("add", "-A");
+	git("commit", "-qm", "seed");
+}
+
+test.each([
+	[["packages/web/app.js"], ["web"]],
+	[["shared.js", "packages/web/app.js"], ["root"]],
+	[
+		["packages/web/app.js", "packages/api/app.js"],
+		["api", "web"],
+	],
+])("Stop selects the right tests for %j", async (files, expected) => {
+	seed();
+	baseline();
+	for (const file of files) write(file, "// changed\n");
+	expect(await stop()).toEqual({ type: "allow" });
+	expect(runs()).toEqual(expected);
+});
+
+test("Stop includes commits made this session and ignores untouched preexisting edits", async () => {
+	seed();
+	write("shared.js", "// preexisting edit\n");
+	baseline();
+	write("packages/web/app.js", "// changed\n");
+	git("add", "packages/web/app.js");
+	git("commit", "-qm", "package edit");
+	expect(await stop()).toEqual({ type: "allow" });
+	expect(runs()).toEqual(["web"]);
+});
+
+test("Stop runs the full suite when the session has no starting snapshot", async () => {
+	seed();
+	write("packages/web/app.js", "// changed\n");
+	baseline("resume");
+	expect(await stop()).toEqual({ type: "allow" });
+	expect(runs()).toEqual(["root"]);
+});
+
+test("Stop runs the full suite for a shared file changed in the Git index", async () => {
+	seed();
+	write("shared.js", "// preexisting edit\n");
+	baseline();
+	git("update-index", "--chmod=+x", "shared.js");
+	write("packages/web/app.js", "// changed\n");
+	expect(await stop()).toEqual({ type: "allow" });
+	expect(runs()).toEqual(["root"]);
+});
+
+test("Stop remembers shared edits made before package tests were configured", async () => {
+	seed();
+	write(project, rootTest);
+	git("add", project);
+	git("commit", "-qm", "root test only");
+	baseline();
+	write("shared.js", "// session edit\n");
+	git("add", "shared.js");
+	git("commit", "-qm", "shared edit");
+	write(project, rootTest + packages);
+	git("add", project);
+	git("commit", "-qm", "package tests configured");
+	write("packages/web/app.js", "// package edit\n");
+	expect(await stop()).toEqual({ type: "allow" });
+	expect(runs()).toEqual(["root"]);
+});

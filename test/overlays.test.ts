@@ -1,0 +1,269 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { overlayAsset } from "../src/core/overlay-assets.ts";
+import {
+	applyOverlay,
+	effectiveOverlay,
+	rollbackOverlay,
+} from "../src/core/overlay-store.ts";
+
+let directory: string;
+let root: string;
+let other: string;
+
+beforeEach(() => {
+	directory = mkdtempSync(join(tmpdir(), "trume-overlays-"));
+	root = join(directory, "first");
+	other = join(directory, "second");
+	for (const project of [root, other]) {
+		mkdirSync(join(project, "trume"), { recursive: true });
+		writeFileSync(join(project, "trume", "project.yaml"), "mode: idea\n");
+	}
+});
+
+afterEach(() => rmSync(directory, { recursive: true, force: true }));
+
+const recordsDirectory = () => join(root, ".trume", "overlays");
+
+test.each(["skill", "template"] as const)(
+	"rebases a %s overlay over two successive bundled updates",
+	(kind) => {
+		const id = "research";
+		const old = { kind, id, base: "Alpha\n\nBeta\n\nGamma\n" };
+		applyOverlay(root, old, "Local alpha\n\nBeta\n\nGamma\n");
+		const first = { ...old, base: "Alpha\n\nBeta\n\nNew gamma\n" };
+		const merged = "Local alpha\n\nBeta\n\nNew gamma\n";
+		expect(effectiveOverlay(root, first)).toBe(merged);
+		const [record] = readdirSync(recordsDirectory());
+		if (!record) throw new Error("Expected a saved overlay");
+		expect(
+			JSON.parse(readFileSync(join(recordsDirectory(), record), "utf8")),
+		).toEqual({
+			base: first.base,
+			content: merged,
+		});
+		const second = { ...first, base: "Alpha\n\nBeta\n\nNewer gamma\n" };
+		expect(effectiveOverlay(root, second)).toBe(
+			"Local alpha\n\nBeta\n\nNewer gamma\n",
+		);
+		rollbackOverlay(root, second);
+		expect(effectiveOverlay(root, second)).toBe(second.base);
+	},
+);
+
+test("reports a conflict and keeps the saved overlay byte-for-byte", () => {
+	const original = {
+		kind: "template" as const,
+		id: "feature/research",
+		base: "Original guidance\n",
+	};
+	const content = "Project guidance\n";
+	applyOverlay(root, original, content);
+	const [file] = readdirSync(recordsDirectory());
+	if (!file) throw new Error("Expected a saved overlay");
+	const record = join(recordsDirectory(), file);
+	const saved = readFileSync(record);
+	const updated = { ...original, base: "Bundled guidance\n" };
+	expect(() => effectiveOverlay(root, updated)).toThrow(
+		"Overlay conflict for template feature/research",
+	);
+	expect(readFileSync(record)).toEqual(saved);
+	expect(readdirSync(recordsDirectory())).toEqual([file]);
+});
+
+test("lets the user inspect and resolve a conflicting template before generating documents", async () => {
+	const asset = overlayAsset("template", "feature/research");
+	const args = [asset.kind, asset.id];
+	const previous = asset.base.replace("## Context", "## Previous context");
+	const saved = asset.base.replace("## Context", "## Project context");
+	applyOverlay(root, { ...asset, base: previous }, saved);
+	expect(await cli(root, "overlay", "show", ...args)).toMatchObject({
+		code: 2,
+		stdout: "",
+		stderr: expect.stringContaining(
+			"Overlay conflict for template feature/research",
+		),
+	});
+	for (const [flag, stdout] of [
+		["--saved", saved],
+		["--base", asset.base],
+		["--previous-base", previous],
+	] as const) {
+		expect(await cli(root, "overlay", "show", ...args, flag)).toMatchObject({
+			code: 0,
+			stdout,
+		});
+	}
+	expect(await cli(root, "feature", "Check research")).toMatchObject({
+		code: 2,
+		stderr: expect.stringContaining("Overlay conflict"),
+	});
+	const featureDirectory = join(
+		root,
+		"trume",
+		"01-research",
+		"F001-check-research.md",
+	);
+	expect(existsSync(featureDirectory)).toBe(false);
+	const resolved = join(root, "resolved.md");
+	writeFileSync(resolved, `${asset.base}\n<!-- Cite local evidence. -->\n`);
+	expect((await cli(root, "overlay", "apply", ...args, resolved)).code).toEqual(
+		0,
+	);
+	expect((await cli(root, "feature", "Check research")).code).toEqual(0);
+	expect(readFileSync(featureDirectory, "utf8")).toContain(
+		"Cite local evidence.",
+	);
+});
+
+async function cli(cwd: string, ...args: string[]) {
+	return invoke(cwd, args);
+}
+
+async function invoke(cwd: string, args: string[], input?: string) {
+	const child = Bun.spawn(
+		[process.execPath, join(import.meta.dir, "..", "src", "cli.ts"), ...args],
+		{ cwd, stdin: "pipe", stdout: "pipe", stderr: "pipe" },
+	);
+	if (input) child.stdin.write(input);
+	await child.stdin.end();
+	const [code, stdout, stderr] = await Promise.all([
+		child.exited,
+		new Response(child.stdout).text(),
+		new Response(child.stderr).text(),
+	]);
+	return { code, stdout, stderr };
+}
+
+test.each([
+	["claude", "claude-code"],
+	["codex", "codex"],
+] as const)(
+	"announces the active skill in %s workflow context",
+	async (host, fixtureDir) => {
+		const args = ["skill", "research"];
+		const base = await cli(root, "overlay", "show", ...args);
+		const copy = join(root, "approved.md");
+		writeFileSync(copy, `${base.stdout}\nPrefer local evidence.\n`);
+		expect((await cli(root, "overlay", "apply", ...args, copy)).code).toBe(0);
+		expect((await cli(root, "feature", "Check research")).code).toBe(0);
+		const fixture = await Bun.file(
+			join(
+				import.meta.dir,
+				"fixtures",
+				fixtureDir,
+				"SessionStart-startup.json",
+			),
+		).json();
+		const payload = JSON.stringify({ ...fixture, cwd: root });
+		const hook = () => invoke(root, ["hook", host], payload);
+		expect(await hook()).toMatchObject({
+			code: 0,
+			stdout: expect.stringContaining("overlay show skill research"),
+		});
+		expect((await cli(root, "overlay", "rollback", ...args)).code).toBe(0);
+		expect((await hook()).stdout).not.toContain("overlay show skill research");
+	},
+);
+
+test.each([
+	["claude", "claude-code"],
+	["codex", "codex"],
+] as const)(
+	"asks for help resolving the active skill conflict in %s",
+	async (host, fixtureDir) => {
+		expect((await cli(root, "feature", "Check research")).code).toBe(0);
+		const asset = overlayAsset("skill", "research");
+		const previous = asset.base.replace(
+			"# Research (trume)",
+			"# Previous research",
+		);
+		const saved = asset.base.replace(
+			"# Research (trume)",
+			"# Project research",
+		);
+		applyOverlay(root, { ...asset, base: previous }, saved);
+		const fixture = await Bun.file(
+			join(
+				import.meta.dir,
+				"fixtures",
+				fixtureDir,
+				"SessionStart-startup.json",
+			),
+		).json();
+		const response = await invoke(
+			root,
+			["hook", host],
+			JSON.stringify({ ...fixture, cwd: root }),
+		);
+		expect(response.code).toBe(0);
+		expect(response.stdout).toContain("Ask the user to resolve the conflict");
+		expect(response.stdout).toContain("Overlay conflict for skill research");
+		expect(response.stderr).toBe("");
+	},
+);
+
+test("applies a skill to one project and rollback restores the exact packaged content", async () => {
+	const args = ["skill", "research"];
+	const base = readFileSync(
+		join(import.meta.dir, "..", "plugin", "skills", "research", "SKILL.md"),
+		"utf8",
+	);
+	expect(await cli(root, "overlay", "show", ...args)).toMatchObject({
+		code: 0,
+		stdout: base,
+	});
+	const replacement = `${base}\nPrefer research notes with local evidence.\n`;
+	const source = join(root, "approved.md");
+	writeFileSync(source, replacement);
+	expect(await cli(root, "overlay", "apply", ...args, source)).toMatchObject({
+		code: 0,
+	});
+	expect(await cli(root, "overlay", "show", ...args)).toMatchObject({
+		code: 0,
+		stdout: replacement,
+	});
+	expect(await cli(other, "overlay", "show", ...args)).toMatchObject({
+		code: 0,
+		stdout: base,
+	});
+	expect(await cli(root, "overlay", "rollback", ...args)).toMatchObject({
+		code: 0,
+	});
+	expect(await cli(root, "overlay", "show", ...args)).toMatchObject({
+		code: 0,
+		stdout: base,
+	});
+});
+
+test("uses the effective template for a new feature and keeps existing documents at rollback", async () => {
+	writeFileSync(join(root, "trume", "project.yaml"), "mode: docs\n");
+	const args = ["template", "feature/research"];
+	const base = await cli(root, "overlay", "show", ...args);
+	expect(base.code).toBe(0);
+	expect(base.stdout).toContain("## Context");
+	const replacement = `${base.stdout}\n<!-- Cite links to local evidence. -->\n`;
+	const source = join(root, "approved.md");
+	writeFileSync(source, replacement);
+	expect((await cli(root, "overlay", "apply", ...args, source)).code).toBe(0);
+	expect((await cli(root, "feature", "Check research")).code).toBe(0);
+	const path = join(root, "trume", "01-research", "F001-check-research.md");
+	const generated = readFileSync(path, "utf8");
+	expect(generated).toContain("<!-- Cite links to local evidence. -->");
+	expect(generated).toContain("feature: F001");
+	expect((await cli(root, "overlay", "rollback", ...args)).code).toBe(0);
+	expect((await cli(root, "overlay", "show", ...args)).stdout).toBe(
+		base.stdout,
+	);
+	expect(readFileSync(path, "utf8")).toBe(generated);
+});

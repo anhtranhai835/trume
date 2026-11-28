@@ -1,0 +1,28 @@
+{
+  "session_id": "00000000-0000-0000-0000-000000000000",
+  "transcript_path": "C:\\Users\\dev\\.claude\\projects\\lab\\session.jsonl",
+  "cwd": "C:\\lab",
+  "scratchpad_dir": "C:\\Users\\dev\\AppData\\Local\\Temp\\claude\\lab",
+  "prompt_id": "a2332bcd-993e-43dc-84ca-650d08c91bc6",
+  "permission_mode": "acceptEdits",
+  "effort": {
+    "level": "high"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Read",
+  "tool_input": {
+    "file_path": "C:\\lab\\src\\sum.ts"
+  },
+  "tool_response": {
+    "type": "text",
+    "file": {
+      "filePath": "C:\\lab\\src\\sum.ts",
+      "content": "export function sum(a: number, b: number): number {\n\treturn a - b;\n}\n",
+      "numLines": 4,
+      "startLine": 1,
+      "totalLines": 4
+    }
+  },
+  "tool_use_id": "toolu_01TStWQVUAeYeCviNVx49yfq",
+  "duration_ms": 54
+}

@@ -1,0 +1,174 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import {
+	type ProjectConfig,
+	packagePathKey,
+	parseProjectConfig,
+	relativePackagePath,
+	withProjectSetting,
+} from "./project.ts";
+import { appendLog, ensureRuntimeDir } from "./raw-log.ts";
+import {
+	stateFilePath,
+	type UserPrompt,
+	updateState,
+	writeAtomic,
+} from "./state.ts";
+import { needsUserAnswer } from "./workflow-commands.ts";
+
+export const architectureFile = "trume/architecture.md";
+const configFile = "trume/project.yaml";
+export const testCommandUsage =
+	'trume config test [--repo <name> | --package <path>] "<command>"';
+
+type TestCommandTarget = { kind: "repo" | "package"; name: string };
+
+export function parseTestCommandArgs(
+	args: readonly string[],
+): { command: string; target?: TestCommandTarget } | undefined {
+	if (args[0] !== "test") return undefined;
+	const [, flag, name, command] = args;
+	if (flag === "--repo" || flag === "--package") {
+		if (args.length !== 4 || !name || command === undefined) return undefined;
+		return {
+			command,
+			target: { kind: flag === "--repo" ? "repo" : "package", name },
+		};
+	}
+	return args.length === 2 && flag !== undefined
+		? { command: flag }
+		: undefined;
+}
+
+function packageName(config: ProjectConfig, path: string): string | undefined {
+	return Object.entries(config.packages ?? {}).find(
+		([, pkg]) => packagePathKey(pkg.path) === packagePathKey(path),
+	)?.[0];
+}
+
+export function configuredTestCommand(
+	config: ProjectConfig,
+	target?: TestCommandTarget,
+): string | undefined {
+	if (!target) return config.commands.test;
+	if (target.kind === "repo") {
+		return Object.hasOwn(config.repos ?? {}, target.name)
+			? config.repos?.[target.name]?.commands.test
+			: undefined;
+	}
+	const path = relativePackagePath(target.name);
+	const name = path && packageName(config, path);
+	return name ? config.packages?.[name]?.commands.test : undefined;
+}
+
+export function foundationProblems(
+	root: string,
+	config: ProjectConfig,
+): string[] {
+	let architecture: string;
+	try {
+		architecture = readFileSync(join(root, architectureFile), "utf8");
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+		architecture = "";
+	}
+	const text = architecture.replace(/<!--[\s\S]*?-->/g, "");
+	const header = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text)?.[1] ?? "";
+	const problems: string[] = [];
+	if (
+		!text.trim() ||
+		/^status:\s*draft\s*(?:#.*)?$/m.test(header) ||
+		/\{(?:…|reason|constraint that applies to every feature|planned folder tree|unit \+ integration per module|e\.g\. TypeScript \+ Bun)\}/.test(
+			text,
+		)
+	)
+		problems.push(
+			`${architectureFile} is missing or still an unfilled template`,
+		);
+	if (!config.commands.test) {
+		const repos = Object.entries(config.repos ?? {});
+		const missing = repos.filter(([, repo]) => !repo.commands.test);
+		if (missing.length)
+			problems.push(
+				`${configFile} has no test for ${missing.map(([name]) => name).join(", ")}. Set each with ${missing.map(([name]) => `trume config test --repo ${name} "<command>"`).join(" and ")}.`,
+			);
+		else if (!repos.length)
+			problems.push(
+				`${configFile} has no commands.test. Run trume config test "<command>"${config.packages ? " for the full suite" : ""}.`,
+			);
+	}
+	return problems;
+}
+
+export function setTestCommand(
+	root: string,
+	command: string,
+	prompt?: UserPrompt,
+	target?: TestCommandTarget,
+): string {
+	const test = command.trim();
+	if (!test || /[\r\n\0]/.test(test))
+		throw new Error(`Usage: ${testCommandUsage}`);
+	ensureRuntimeDir(root);
+	return updateState(stateFilePath(root), (state) => {
+		const path = join(root, configFile);
+		const previous = readFileSync(path, "utf8");
+		const config = parseProjectConfig(previous, root);
+		const oldTest = configuredTestCommand(config, target);
+		let keys = ["commands", "test"];
+		let auditTarget = {};
+		let updated = previous;
+		if (target?.kind === "repo") {
+			const { name } = target;
+			if (!Object.hasOwn(config.repos ?? {}, name))
+				throw new Error(
+					`Unknown repo ${JSON.stringify(name)}. Known repos: ${Object.keys(config.repos ?? {}).join(", ") || "none"}.`,
+				);
+			keys = ["repos", name, ...keys];
+			auditTarget = { repo: name };
+		} else if (target?.kind === "package") {
+			if (config.repos)
+				throw new Error(`${configFile}: packages and repos cannot both be set`);
+			const folder = relativePackagePath(target.name);
+			if (!folder)
+				throw new Error(
+					"Package path must be a relative folder inside the project.",
+				);
+			const existing = packageName(config, folder);
+			const name = existing ?? folder.replaceAll("/", "-");
+			if (!existing && Object.hasOwn(config.packages ?? {}, name))
+				throw new Error(
+					`Package name ${JSON.stringify(name)} is already used for ${config.packages?.[name]?.path}.`,
+				);
+			if (!existing)
+				updated = withProjectSetting(
+					previous,
+					["packages", name, "path"],
+					folder,
+				);
+			keys = ["packages", name, ...keys];
+			auditTarget = { package: name, path: folder };
+		}
+		if (
+			oldTest &&
+			(!prompt ||
+				!Object.hasOwn(state.userPrompts ?? {}, prompt.sessionId) ||
+				state.userPrompts?.[prompt.sessionId]?.at !== prompt.at)
+		)
+			throw new Error(needsUserAnswer);
+		updated = withProjectSetting(updated, keys, test);
+		parseProjectConfig(updated, root);
+		writeAtomic(path, updated);
+		delete state.lastPassFingerprint;
+		delete state.repoPasses;
+		appendLog(root, "audit.jsonl", {
+			ts: new Date().toISOString(),
+			action: "config-test",
+			...auditTarget,
+			previous: oldTest,
+			test,
+			prompt,
+		});
+		return `trume: set ${keys.join(".")} to ${JSON.stringify(test)}`;
+	});
+}

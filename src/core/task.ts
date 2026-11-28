@@ -1,0 +1,559 @@
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+	existsSync,
+	lstatSync,
+	readdirSync,
+	readFileSync,
+	readlinkSync,
+	rmSync,
+} from "node:fs";
+import { join } from "node:path";
+import { stripVTControlCharacters } from "node:util";
+import { installPathspecs, isInstallAsset } from "./install-paths.ts";
+import { taskEscalation } from "./layout.ts";
+import { subagentCall } from "./models.ts";
+import type { InstallMode, ProjectConfig } from "./project.ts";
+import {
+	defaultModels,
+	type ModelsConfig,
+	matchesAnyGlob,
+	readProjectConfig,
+} from "./project.ts";
+import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
+import { projectRepos } from "./repos.ts";
+import { removeSimplification } from "./simplify.ts";
+import { skillName } from "./skill-names.ts";
+import { skillSignalContext } from "./skill-signals.ts";
+import {
+	adviceFilePath,
+	readState,
+	stateFilePath,
+	type TaskState,
+	updateState,
+} from "./state.ts";
+import type { HookCli } from "./types.ts";
+
+const skippedDirs = new Set([".git", "node_modules", ".trume"]);
+const syntaxErrorPattern =
+	/\b(?:SyntaxError|IndentationError|TabError|ParseError)\b|Expected ["'`][^"'`]+["'`] but found|Unterminated string|Unexpected token/i;
+
+const escapeRegExp = (text: string) =>
+	text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+export function hashFile(absolutePath: string): string {
+	return createHash("sha256").update(readFileSync(absolutePath)).digest("hex");
+}
+
+export function snapshotTestFiles(
+	projectRoot: string,
+	testGlobs: readonly string[],
+	ignoreGlobs: readonly string[],
+): Record<string, string> {
+	return snapshotFiles(
+		projectRoot,
+		(path) =>
+			!matchesAnyGlob(path, ignoreGlobs) && matchesAnyGlob(path, testGlobs),
+	);
+}
+
+function snapshotFiles(
+	projectRoot: string,
+	include: (path: string) => boolean,
+	skipHidden = false,
+): Record<string, string> {
+	const results: [string, string][] = [];
+	const walk = (absoluteDir: string, relativePrefix: string) => {
+		const entries = readdirSync(absoluteDir, { withFileTypes: true });
+		for (const entry of entries) {
+			if (entry.isSymbolicLink() || (skipHidden && entry.name.startsWith(".")))
+				continue;
+			const relativePath = relativePrefix
+				? `${relativePrefix}/${entry.name}`
+				: entry.name;
+			if (isInstallAsset(relativePath)) continue;
+			if (entry.isDirectory()) {
+				if (skippedDirs.has(entry.name)) continue;
+				walk(join(absoluteDir, entry.name), relativePath);
+				continue;
+			}
+			if (!entry.isFile()) continue;
+			if (!include(relativePath)) continue;
+			results.push([relativePath, hashFile(join(absoluteDir, entry.name))]);
+		}
+	};
+	walk(projectRoot, "");
+	results.sort(([a], [b]) => a.localeCompare(b));
+	return Object.fromEntries(results);
+}
+
+export function gitOutput(cwd: string, args: string[]): Buffer | undefined {
+	const result = spawnSync("git", args, {
+		cwd,
+		timeout: 5_000,
+		maxBuffer: 16 * 1024 * 1024,
+		env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
+	});
+	if (result.error || result.status !== 0) return undefined;
+	return result.stdout ?? undefined;
+}
+
+// Files that differ from HEAD (tracked changes and untracked files) with their
+// hash, or "deleted". For a session snapshot, compare against its starting
+// commit (null for an unborn branch) and include each file's mode and type.
+export function changedFiles(
+	projectRoot: string,
+	revision?: string | null,
+): Record<string, string> | undefined {
+	const config = readProjectConfig(projectRoot);
+	if (!config.repos) return repoChangedFiles(projectRoot, "", revision);
+	// A workspace: every repo's changes, named from the workspace root.
+	const files: Record<string, string> = {};
+	for (const repo of projectRepos(projectRoot, config)) {
+		const changed = repoChangedFiles(repo.dir, repo.prefix);
+		if (!changed) return undefined;
+		Object.assign(files, changed);
+	}
+	return files;
+}
+
+function plannedFile(path: string, files: readonly string[]): boolean {
+	return (
+		matchesAnyGlob(path, files) ||
+		files.some((entry) => entry.endsWith("/") && path.startsWith(entry))
+	);
+}
+
+function isProductFile(
+	path: string,
+	files: readonly string[],
+	{ tests, ignore }: ProjectConfig["paths"],
+): boolean {
+	return (
+		!path.startsWith("trume/") &&
+		!path.split("/").some((part) => skippedDirs.has(part)) &&
+		!matchesAnyGlob(path, tests) &&
+		!matchesAnyGlob(path, ignore) &&
+		(files.length === 0 || plannedFile(path, files))
+	);
+}
+
+function taskChanges(
+	root: string,
+	files: readonly string[],
+	paths: ProjectConfig["paths"],
+): Record<string, string> {
+	return (
+		changedFiles(root) ??
+		snapshotFiles(root, (path) => isProductFile(path, files, paths), true)
+	);
+}
+
+export function simplifiableFiles(
+	root: string,
+	task: TaskState,
+	paths: ProjectConfig["paths"],
+): string[] {
+	// An older in-progress task without a baseline can still finish CODE.
+	if (!task.baseChanges) return [];
+	const now = taskChanges(root, task.files ?? [], paths);
+	return [...new Set([...Object.keys(now), ...Object.keys(task.baseChanges)])]
+		.filter(
+			(path) =>
+				now[path] !== task.baseChanges?.[path] &&
+				!Object.hasOwn(task.lockedTests, path) &&
+				isProductFile(path, task.files ?? [], paths) &&
+				lstatSync(join(root, path), { throwIfNoEntry: false })?.isFile(),
+		)
+		.sort();
+}
+
+function repoChangedFiles(
+	projectRoot: string,
+	prefix: string,
+	revision?: string | null,
+): Record<string, string> | undefined {
+	const paths = ["--", ".", ":(exclude).trume", ...installPathspecs];
+	const diff =
+		revision === null
+			? undefined
+			: gitOutput(projectRoot, [
+					"diff",
+					revision ?? "HEAD",
+					"--name-only",
+					"--relative",
+					"--no-renames",
+					"-z",
+					...paths,
+				]);
+	const tracked =
+		diff ??
+		(revision == null
+			? gitOutput(projectRoot, ["ls-files", "-z", ...paths])
+			: undefined);
+	const untracked = gitOutput(projectRoot, [
+		"ls-files",
+		"--others",
+		"--exclude-standard",
+		"-z",
+		...paths,
+	]);
+	if (!tracked || !untracked) return undefined;
+	const names = new Set(
+		`${tracked.toString("utf8")}\0${untracked.toString("utf8")}`.split("\0"),
+	);
+	const staged = new Map<string, string>();
+	if (revision !== undefined) {
+		const args =
+			revision === null
+				? ["ls-files", "--stage", "-z"]
+				: [
+						"diff",
+						"--cached",
+						"--raw",
+						"--relative",
+						"--no-renames",
+						"--no-abbrev",
+						"-z",
+						revision,
+					];
+		const index = gitOutput(projectRoot, [...args, ...paths]);
+		if (!index) return undefined;
+		const entries = index.toString("utf8").split("\0");
+		for (let i = 0; i < entries.length - 1; i++) {
+			const entry = entries[i] ?? "";
+			const tab = entry.indexOf("\t");
+			const [change, name] =
+				revision === null
+					? [entry.slice(0, tab), entry.slice(tab + 1)]
+					: [entry, entries[++i]];
+			if (name) {
+				staged.set(name, `${staged.get(name) ?? ""}\n${change}`);
+				names.add(name);
+			}
+		}
+	}
+	const files = new Map<string, string>();
+	for (const name of names) {
+		if (!name) continue;
+		const path = join(projectRoot, name);
+		if (revision === undefined) {
+			files.set(
+				`${prefix}${name}`,
+				existsSync(path) ? hashFile(path) : "deleted",
+			);
+			continue;
+		}
+		const info = lstatSync(path, { throwIfNoEntry: false });
+		let working: string;
+		if (!info) working = "deleted";
+		else if (info.isSymbolicLink()) working = `link:${readlinkSync(path)}`;
+		else if (info.isFile()) working = `${info.mode}:${hashFile(path)}`;
+		else return undefined;
+		files.set(name, JSON.stringify([working, staged.get(name)]));
+	}
+	return Object.fromEntries(files);
+}
+
+// Files the task changed since it started that its plan Files, its tests,
+// trume/ and paths.ignore do not cover. Entries may be paths, globs or dirs/.
+export function filesOutsideScope(
+	projectRoot: string,
+	task: TaskState,
+	paths: { tests: readonly string[]; ignore: readonly string[] },
+): string[] {
+	const { files, baseChanges } = task;
+	if (!files?.length || !baseChanges) return [];
+	const now = changedFiles(projectRoot);
+	if (!now) return [];
+	const allowed = [...files, ...paths.tests, ...paths.ignore];
+	return [...new Set([...Object.keys(now), ...Object.keys(baseChanges)])]
+		.filter((path) => now[path] !== baseChanges[path])
+		.filter(
+			(path) =>
+				!path.startsWith("trume/") &&
+				!Object.hasOwn(task.lockedTests, path) &&
+				!matchesAnyGlob(path, allowed) &&
+				!files.some((entry) => entry.endsWith("/") && path.startsWith(entry)),
+		)
+		.sort();
+}
+
+export function findChangedTestFiles(
+	projectRoot: string,
+	baseSnapshots: Record<string, string>,
+	testGlobs: readonly string[],
+	ignoreGlobs: readonly string[],
+): { path: string; hash: string }[] {
+	const current = snapshotTestFiles(projectRoot, testGlobs, ignoreGlobs);
+	const changed: { path: string; hash: string }[] = [];
+	for (const [path, hash] of Object.entries(current)) {
+		if (!Object.hasOwn(baseSnapshots, path) || baseSnapshots[path] !== hash) {
+			changed.push({ path, hash });
+		}
+	}
+	return changed;
+}
+
+export function findMissingReqs(
+	projectRoot: string,
+	files: readonly string[],
+	reqs: readonly string[],
+): string[] {
+	if (reqs.length === 0) return [];
+	const contents = files.map((file) =>
+		readFileSync(join(projectRoot, file), "utf8"),
+	);
+	return reqs.filter((req) => {
+		const pattern = new RegExp(
+			`(?<![A-Za-z0-9_-])${escapeRegExp(req)}(?![A-Za-z0-9_-])`,
+		);
+		return !contents.some((text) => pattern.test(text));
+	});
+}
+
+export function classifyRedRun(result: {
+	output: string;
+	passed?: boolean;
+	problem?: string;
+}): { ok: true } | { ok: false; reason: string } {
+	if (result.problem) return { ok: false, reason: result.problem };
+	if (result.passed) {
+		return {
+			ok: false,
+			reason:
+				"the tests already pass — the Test step needs new tests that fail (red) before code is written",
+		};
+	}
+	const plain = stripVTControlCharacters(result.output);
+	if (syntaxErrorPattern.test(plain)) {
+		return {
+			ok: false,
+			reason:
+				"the tests have a syntax error — fix the test syntax before they are locked",
+		};
+	}
+	return { ok: true };
+}
+
+export function verifyLockedTestHashes(
+	projectRoot: string,
+	lockedTests: Record<string, string>,
+): string[] {
+	const tampered: string[] = [];
+	for (const [relativePath, expectedHash] of Object.entries(lockedTests)) {
+		const absolutePath = join(projectRoot, relativePath);
+		if (!existsSync(absolutePath)) {
+			tampered.push(relativePath);
+			continue;
+		}
+		try {
+			if (hashFile(absolutePath) !== expectedHash) tampered.push(relativePath);
+		} catch {
+			tampered.push(relativePath);
+		}
+	}
+	return tampered.sort((a, b) => a.localeCompare(b));
+}
+
+// While the user has the test lock open, edits to locked tests are accepted:
+// the lock follows the current files (deleted ones drop out). Returns the
+// paths whose lock changed.
+export function relockTests(projectRoot: string): string[] {
+	const statePath = stateFilePath(projectRoot);
+	const locked = readState(statePath).task?.lockedTests ?? {};
+	const changed = verifyLockedTestHashes(projectRoot, locked);
+	if (!changed.length) return [];
+	updateState(statePath, (state) => {
+		if (!state.task) return;
+		const lockedTests = { ...state.task.lockedTests };
+		for (const relativePath of changed) {
+			const absolutePath = join(projectRoot, relativePath);
+			if (existsSync(absolutePath)) {
+				lockedTests[relativePath] = hashFile(absolutePath);
+			} else {
+				delete lockedTests[relativePath];
+			}
+		}
+		state.task = { ...state.task, lockedTests };
+	});
+	return changed;
+}
+
+export function startTask(
+	projectRoot: string,
+	options: { id: string; reqs?: string[]; files?: string[] },
+): TaskState {
+	const id = options.id.trim();
+	if (!id) throw new Error("The task id must not be empty.");
+	const reqs = (options.reqs ?? []).map((req) => req.trim()).filter(Boolean);
+	const files = options.files?.filter(Boolean) ?? [];
+	const config = readProjectConfig(projectRoot);
+	const baseChanges =
+		config.simplify || files.length
+			? taskChanges(projectRoot, files, config.paths)
+			: undefined;
+	const baseTestSnapshots = snapshotTestFiles(
+		projectRoot,
+		config.paths.tests,
+		config.paths.ignore,
+	);
+	ensureRuntimeDir(projectRoot);
+	rmSync(adviceFilePath(projectRoot), { force: true });
+	const statePath = stateFilePath(projectRoot);
+	return updateState(statePath, (state) => {
+		if (state.task?.simplifyBackup)
+			removeSimplification(projectRoot, state.task.simplifyBackup);
+		rmSync(join(projectRoot, taskEscalation(state.feature, state.task?.id)), {
+			force: true,
+		});
+		rmSync(join(projectRoot, taskEscalation(state.feature, id)), {
+			force: true,
+		});
+		const task: TaskState = {
+			id,
+			phase: "test",
+			reqs,
+			...(files.length && { files }),
+			...(baseChanges && { baseChanges }),
+			baseTestSnapshots,
+			lockedTests: {},
+			reviewStatus: "pending",
+			reviewAttempts: 0,
+		};
+		state.task = task;
+		state.attempts = {};
+		delete state.lastPassFingerprint;
+		return task;
+	});
+}
+
+export function reopenTest(projectRoot: string, reason: string): TaskState {
+	const cleanedReason = reason.trim();
+	if (!cleanedReason) {
+		throw new Error("Give a reason for unlocking the tests (--reason).");
+	}
+	ensureRuntimeDir(projectRoot);
+	const statePath = stateFilePath(projectRoot);
+	let unlockedTests: string[] = [];
+	let signal = {};
+	const updated = updateState(statePath, (state) => {
+		if (!state.task) {
+			throw new Error("No task is active to unlock.");
+		}
+		if (state.task.phase === "test") {
+			throw new Error(
+				`Task ${state.task.id} is at the Test step (its tests are not locked yet).`,
+			);
+		}
+		if (state.task.simplifyBackup)
+			removeSimplification(projectRoot, state.task.simplifyBackup);
+		unlockedTests = Object.keys(state.task.lockedTests);
+		signal = skillSignalContext(state);
+		const reopenLog = [
+			...(state.task.reopenLog ?? []),
+			{ at: new Date().toISOString(), reason: cleanedReason },
+		];
+		// Rebuilt from scratch so review, subagent and blocked markers reset.
+		const reopened: TaskState = {
+			id: state.task.id,
+			phase: "test",
+			reqs: state.task.reqs,
+			files: state.task.files,
+			baseChanges: state.task.baseChanges,
+			baseTestSnapshots: state.task.baseTestSnapshots,
+			lockedTests: {},
+			reviewStatus: "pending",
+			reviewAttempts: 0,
+			reopenLog,
+		};
+		state.task = reopened;
+		state.attempts = {};
+		delete state.lastPassFingerprint;
+		rmSync(join(projectRoot, taskEscalation(state.feature, reopened.id)), {
+			force: true,
+		});
+		return reopened;
+	});
+	rmSync(adviceFilePath(projectRoot), { force: true });
+	appendTaskAudit(projectRoot, {
+		action: "reopen-test",
+		...signal,
+		taskId: updated.id,
+		reason: cleanedReason,
+		targets: unlockedTests,
+	});
+	return updated;
+}
+
+export function taskContextLine(
+	task: TaskState | undefined,
+	options?: {
+		cli?: HookCli;
+		models?: ModelsConfig;
+		install?: InstallMode;
+		mainImplements?: boolean;
+		execution?: ProjectConfig["execution"];
+		debugger?: boolean;
+	},
+): string | undefined {
+	if (!task) return undefined;
+	const cli = options?.cli ?? "claude";
+	const models = options?.models ?? defaultModels;
+	// Never start plain-text hook context with "[" or "{": Codex tries to parse
+	// stdout starting with those characters as JSON and fails the hook.
+	if (task.phase === "test") {
+		const reqPart = task.reqs.length ? ` (${task.reqs.join(", ")})` : "";
+		const owner =
+			options?.execution === "multi"
+				? `call ${subagentCall(cli, "tester", models)} to `
+				: "";
+		return `trume: task ${task.id}${reqPart} is at step TEST (skill ${skillName("tdd", options?.install)}) — ${owner}write or edit only new test files until they run red as expected (no product code yet).`;
+	}
+	if (task.phase === "code") {
+		const locked = Object.keys(task.lockedTests);
+		const lockedPart = locked.length ? ` (${locked.join(", ")})` : "";
+		const reviewHint =
+			task.reviewStatus === "failed" && task.lastReviewFile
+				? ` The last review failed. Read ${task.lastReviewFile}.${options?.debugger === false ? "" : ` Call ${subagentCall(cli, "debugger", models)} for the cause before fixing it.`} Next,`
+				: "";
+		const work = options?.mainImplements
+			? "change product code until every test passes"
+			: `hand it to ${subagentCall(cli, "implementer", models)} to change product code until every test passes`;
+		return `trume: task ${task.id} is at step CODE — tests are locked${lockedPart}.${reviewHint} ${work}.`;
+	}
+	if (task.phase === "simplify") {
+		const owner =
+			options?.execution === "multi"
+				? `call ${subagentCall(cli, "simplifier", models)} to `
+				: "";
+		return `trume: task ${task.id} is at step SIMPLIFY — ${owner}simplify only these product files while preserving behavior: ${task.simplifySnapshot?.join(", ")}. Stop reruns the full suite and restores the green CODE version if it fails.`;
+	}
+	if (task.phase === "review") {
+		return `trume: task ${task.id} is at step REVIEW — files are frozen; call ${subagentCall(cli, "reviewer", models)} to review the code and return a VERDICT.`;
+	}
+	return undefined;
+}
+
+export function formatTaskStatus(task: TaskState | undefined): string {
+	if (!task) return "No trume task is open.";
+	const lines = [`Task: ${task.id}`, `Current step: ${task.phase}`];
+	if (task.reqs.length) lines.push(`Requirements: ${task.reqs.join(", ")}`);
+	const locked = Object.keys(task.lockedTests);
+	if (locked.length) {
+		lines.push(`Locked test files (${locked.length}): ${locked.join(", ")}`);
+	}
+	if (task.reviewStatus) {
+		const attemptsPart = task.reviewAttempts
+			? ` (attempt ${task.reviewAttempts})`
+			: "";
+		lines.push(`Review: ${task.reviewStatus}${attemptsPart}`);
+	}
+	if (task.lastReviewFile) {
+		lines.push(`Latest review record: ${task.lastReviewFile}`);
+	}
+	if (task.reopenLog?.length) {
+		lines.push(`Test unlocks: ${task.reopenLog.length}`);
+	}
+	return lines.join("\n");
+}

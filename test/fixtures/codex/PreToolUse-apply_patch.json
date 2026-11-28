@@ -1,0 +1,14 @@
+{
+  "session_id": "00000000-0000-0000-0000-000000000000",
+  "turn_id": "01a1feba-26c1-78a0-8bd4-8b7100bbfb67",
+  "transcript_path": "C:\\Users\\dev\\.claude\\projects\\lab\\session.jsonl",
+  "cwd": "C:\\lab",
+  "hook_event_name": "PreToolUse",
+  "model": "gpt-6.2-sol",
+  "permission_mode": "bypassPermissions",
+  "tool_name": "apply_patch",
+  "tool_input": {
+    "command": "*** Begin Patch\n*** Add File: notes-codex.txt\n+hi\n*** End Patch"
+  },
+  "tool_use_id": "exec-1f958629-0244-4ba0-8981-277b57b80957"
+}

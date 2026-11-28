@@ -1,0 +1,182 @@
+import { describe, expect, test } from "bun:test";
+import {
+	approvedSpecRevision,
+	checklistProblems,
+	parallelOverlaps,
+	parsePlan,
+	specProblems,
+	specReqs,
+} from "../src/core/plan.ts";
+import { specSections } from "./fixtures/spec.ts";
+
+const spec = (requirements: string, open = "None.") =>
+	`## Goal\nLogin.\n\n## Requirements\n${requirements}\n\n## Out of Scope\nOAuth.\n\n## Open Questions\n${open}\n\n${specSections}`;
+
+describe("spec validator", () => {
+	test("accepts REQ lines and an empty open-question section", () => {
+		const text = spec(
+			"- REQ-1: A valid email creates a session.\n- REQ-2: A wrong one shows an error.",
+		);
+		expect(specProblems(text)).toEqual([]);
+		expect(specReqs(text)).toEqual(["REQ-1", "REQ-2"]);
+		expect(specProblems(spec("- REQ-1: x", "<!-- empty -->"))).toEqual([]);
+		expect(specProblems(spec("- REQ-1: x", "- None"))).toEqual([]);
+	});
+
+	test("reports missing REQ ids, duplicates and open questions", () => {
+		expect(specProblems(spec("- Users can log in."))).toEqual([
+			"Requirements has no line with a REQ-n id",
+			"give this requirement a REQ-n id: Users can log in.",
+			"Each user story needs acceptance criteria citing a requirement ID",
+		]);
+		// One untagged bullet among tagged ones would reach no task or test.
+		expect(
+			specProblems(spec("- REQ-1: a\n  - detail of REQ-1\n- Export to CSV.")),
+		).toEqual(["give this requirement a REQ-n id: Export to CSV."]);
+		expect(specProblems(spec("- REQ-1: a\n- REQ-1: b"))).toEqual([
+			"REQ-1 is duplicated",
+		]);
+		expect(specProblems(spec("- REQ-1: a", "- Use OAuth?"))).toEqual([
+			"Open Questions still has unsettled questions",
+		]);
+	});
+
+	test("requires each approved spec revision to append a changelog row", () => {
+		const firstRow = "| 2026-11-26 | Initial scope | Agreed in Grill |\n";
+		const approved = spec("- REQ-1: Start a session.") + firstRow;
+		const edited = approved.replace(
+			"Start a session.",
+			"Start a secure session.",
+		);
+		const options = { previous: approvedSpecRevision(approved) };
+		const missing =
+			"Append a new Changelog row before approving an edited spec";
+		expect(specProblems(approved, options)).toEqual([]);
+		expect(specProblems(edited, options)).toContain(missing);
+		expect(
+			specProblems(edited.replace("Initial scope", "Secure sessions"), options),
+		).toContain(missing);
+		expect(
+			specProblems(
+				`${edited}| 2026-11-27 | Secure sessions | User requested |\n`,
+				options,
+			),
+		).toEqual([]);
+	});
+});
+
+const plan = `## Tasks
+
+### T01 Login API
+- REQ: REQ-1
+- Files: src/login.ts, src/login.test.ts
+- Depends:
+- [x] write the login function
+- [ ] add logging — skipped: not needed yet
+
+### T02 Errors
+- REQ: REQ-2
+- Files: \`src/errors.ts\`
+- Depends: T01
+- [ ] return clear errors
+`;
+
+describe("plan parser", () => {
+	test("reads tasks with REQ, files, dependencies and checklist", () => {
+		const parsed = parsePlan(plan, ["REQ-1", "REQ-2"]);
+		expect(parsed.problems).toEqual([]);
+		expect(parsed.tasks).toEqual([
+			{
+				id: "T01",
+				title: "Login API",
+				reqs: ["REQ-1"],
+				files: ["src/login.ts", "src/login.test.ts"],
+				depends: [],
+			},
+			{
+				id: "T02",
+				title: "Errors",
+				reqs: ["REQ-2"],
+				files: ["src/errors.ts"],
+				depends: ["T01"],
+			},
+		]);
+	});
+
+	test("flags shared files only between tasks that may run in parallel", () => {
+		const task = (id: string, files: string[], depends: string[] = []) => ({
+			id,
+			title: id,
+			reqs: ["REQ-1"],
+			files,
+			depends,
+		});
+		expect(
+			parallelOverlaps([
+				task("T01", ["src/a.ts", "src/shared.ts"]),
+				// Runs after T01 through T02: may share T01's files.
+				task("T02", ["src/b.ts"], ["T01"]),
+				task("T03", ["src/shared.ts"], ["T02"]),
+				// Independent of T01 and T03: sharing is a parallel overlap.
+				task("T04", ["src/shared.ts", "src/b.ts"]),
+				// A dependency cycle must not loop forever.
+				task("T05", ["src/c.ts"], ["T06"]),
+				task("T06", ["src/c.ts"], ["T05"]),
+			]),
+		).toEqual([
+			"T01 and T04 both list src/shared.ts",
+			"T02 and T04 both list src/b.ts",
+			"T03 and T04 both list src/shared.ts",
+		]);
+	});
+
+	test("reports uncovered REQs, unknown dependencies and empty tasks", () => {
+		const broken = `## Tasks\n\n### T01 A\n- REQ: REQ-1\n- Files: a.ts\n- Depends: T09\n- [ ] x\n\n### T01 B\n- Files: b.ts\n`;
+		expect(parsePlan(broken, ["REQ-1", "REQ-3"]).problems).toEqual([
+			"T01 is duplicated",
+			"T01 has no REQ line",
+			"T01 has no checklist",
+			"T01 depends on T09, which is not in the plan",
+			"REQ-3 is not covered by any task",
+		]);
+		expect(parsePlan("## Tasks\n<!-- empty -->\n", []).problems).toEqual([
+			"The plan has no tasks (### T01 …)",
+		]);
+	});
+
+	test("reports dependency loops, REQs missing from the spec and empty Files", () => {
+		const block = (id: string, extra: string) =>
+			`### ${id} ${id}\n- REQ: REQ-1\n- Files: ${id}.ts\n${extra}- [ ] x\n`;
+		const looped = `## Tasks\n\n${block("T01", "- Depends: T02\n")}\n${block("T02", "- Depends: T01\n")}\n${block("T03", "- Depends: T03\n")}`;
+		expect(parsePlan(looped, ["REQ-1"]).problems).toEqual([
+			"tasks depend on each other in a loop: T01 -> T02 -> T01",
+			"tasks depend on each other in a loop: T03 -> T03",
+		]);
+		const typo = `## Tasks\n\n### T01 A\n- REQ: REQ-1, REQ-99\n- Files: ,\n- [ ] x\n`;
+		expect(parsePlan(typo, ["REQ-1"]).problems).toEqual([
+			"T01 has no Files line",
+			"T01 names REQ-99, which is not in the spec",
+		]);
+	});
+});
+
+describe("task checklist", () => {
+	test("needs every item ticked or explained before the task is done", () => {
+		expect(checklistProblems(plan, "T01")).toEqual([]);
+		expect(checklistProblems(plan, "T02")).toEqual([
+			"T02: not ticked and no reason given: return clear errors",
+		]);
+		const changed = plan.replace(
+			"- [ ] return clear errors",
+			"- [ ] return clear errors — changed: use one shared error code",
+		);
+		expect(checklistProblems(changed, "T02")).toEqual([]);
+		const noReason = plan.replace(
+			"- [ ] return clear errors",
+			"- [ ] return clear errors — skipped:",
+		);
+		expect(checklistProblems(noReason, "T02")).toEqual([
+			"T02: not ticked and no reason given: return clear errors — skipped:",
+		]);
+	});
+});

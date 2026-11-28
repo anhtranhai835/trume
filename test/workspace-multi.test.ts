@@ -1,0 +1,367 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { execFileSync } from "node:child_process";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { startNextTask } from "../src/core/feature.ts";
+import { roleModel } from "../src/core/models.ts";
+import { readProjectConfig } from "../src/core/project.ts";
+import { handleSubagentStop } from "../src/core/review.ts";
+import { readState, stateFilePath, updateState } from "../src/core/state.ts";
+import { changedFiles } from "../src/core/task.ts";
+import { reviewDiffFile, verifyStop } from "../src/core/verify.ts";
+import {
+	mergeTaskWorktree,
+	pruneMergedWorktrees,
+	readLocks,
+	startTaskWorktree,
+} from "../src/core/worktree.ts";
+
+let temp: string;
+let root: string;
+let workspace: string;
+const taskBranch = "trume/F001-T01";
+const featureBranch = "feat/F001-login";
+const repos = ["api", "code/web"] as const;
+const task = {
+	id: "T01",
+	title: "Login",
+	reqs: ["REQ-1"],
+	files: ["api/app.js", "code/web/app.js"],
+	depends: [],
+	done: false,
+};
+const git = (cwd: string, ...args: string[]) =>
+	execFileSync("git", args, { cwd, encoding: "utf8", stdio: "pipe" }).trim();
+
+beforeEach(() => {
+	temp = mkdtempSync(join(tmpdir(), "trume-workspace-multi-"));
+	root = join(temp, "app");
+	workspace = join(temp, "app.F001-T01");
+	for (const repo of repos) {
+		const cwd = join(root, repo);
+		mkdirSync(cwd, { recursive: true });
+		writeFileSync(join(cwd, "app.js"), "export {};\n");
+		writeFileSync(
+			join(cwd, "test.cjs"),
+			`require('node:fs').accessSync('app.js'); console.log('${repo}');`,
+		);
+		git(cwd, "init", "-q", "-b", "main");
+		git(cwd, "config", "user.name", "t");
+		git(cwd, "config", "user.email", "t@example.test");
+		git(cwd, "add", ".");
+		git(cwd, "commit", "-qm", "seed");
+	}
+	mkdirSync(join(root, "trume", "05-plans"), { recursive: true });
+	writeFileSync(join(root, "trume", "05-plans", "F001-login.md"), "# Login\n");
+	writeFileSync(
+		join(root, "trume", "project.yaml"),
+		"execution: multi\nrepos:\n  api:\n    path: api\n    commands:\n      test: node test.cjs\n  web:\n    path: code/web\n    commands:\n      test: node test.cjs\n",
+	);
+	mkdirSync(join(root, ".trume"));
+	writeFileSync(
+		stateFilePath(root),
+		JSON.stringify({
+			attempts: {},
+			feature: {
+				id: "F001",
+				name: "Login",
+				phase: "implement",
+				route: "feature",
+				dir: "trume/06-implementation/F001-login",
+				tasks: [task],
+			},
+		}),
+	);
+});
+
+afterEach(() => rmSync(temp, { recursive: true, force: true }));
+
+test("starts a workspace with every child repo and records the feature branches", () => {
+	const web = join(root, "code/web");
+	git(web, "branch", featureBranch);
+	git(web, "commit", "--allow-empty", "-qm", "main only");
+	expect(startTaskWorktree(root, "T01")).toEqual({
+		path: workspace,
+		branch: taskBranch,
+	});
+	const inside = readState(stateFilePath(workspace));
+	expect(inside.parent).toEqual({ root, branch: "workspace", task: "T01" });
+	expect(inside.task).toMatchObject({
+		id: "F001-T01",
+		phase: "test",
+		files: task.files,
+	});
+	expect(
+		readFileSync(join(workspace, "trume", "05-plans", "F001-login.md"), "utf8"),
+	).toBe("# Login\n");
+	expect(
+		existsSync(join(workspace, ".claude", "agents", "implementer.md")),
+	).toBe(true);
+	expect(existsSync(join(workspace, ".codex", "agents", "reviewer.toml"))).toBe(
+		true,
+	);
+	for (const repo of repos) {
+		const parent = join(root, repo);
+		const child = join(workspace, repo);
+		expect(git(parent, "branch", "--show-current")).toBe(featureBranch);
+		expect(git(child, "branch", "--show-current")).toBe(taskBranch);
+		expect(git(child, "rev-parse", "HEAD")).toBe(
+			git(parent, "rev-parse", "HEAD"),
+		);
+	}
+	expect(git(web, "log", "-1", "--format=%s")).toBe("seed");
+	const recorded = {
+		api: {
+			branch: featureBranch,
+			lastCommit: git(join(root, "api"), "rev-parse", "HEAD"),
+		},
+		web: { branch: featureBranch, lastCommit: git(web, "rev-parse", "HEAD") },
+	};
+	expect(readState(stateFilePath(root)).feature?.repos).toEqual(recorded);
+	expect(inside.feature?.repos).toEqual(recorded);
+	expect(readLocks(root)).toEqual({
+		T01: { files: task.files, worktree: workspace, branch: taskBranch },
+	});
+}, 30_000);
+
+test("a dirty child repo stops startup before branches, worktrees or locks are created", () => {
+	writeFileSync(join(root, "code/web", "notes.txt"), "local work\n");
+	expect(() => startTaskWorktree(root, "T01")).toThrow(/web.*commit first/i);
+	for (const repo of repos) {
+		expect(git(join(root, repo), "branch", "--show-current")).toBe("main");
+		expect(git(join(root, repo), "branch", "--list", taskBranch)).toBe("");
+	}
+	expect(readLocks(root)).toEqual({});
+	expect(existsSync(workspace)).toBe(false);
+}, 30_000);
+
+test("a failed child worktree add rolls back the earlier worktree and the lock", () => {
+	git(join(root, "code/web"), "branch", taskBranch);
+	expect(() => startTaskWorktree(root, "T01")).toThrow(
+		/web.*git worktree add/s,
+	);
+	expect(readLocks(root)).toEqual({});
+	expect(existsSync(workspace)).toBe(false);
+	expect(git(join(root, "api"), "branch", "--list", taskBranch)).toBe("");
+	expect(git(join(root, "code/web"), "branch", "--list", taskBranch)).toBe(
+		taskBranch,
+	);
+}, 30_000);
+
+test("a later task cannot move the feature to a different branch", () => {
+	updateState(stateFilePath(root), (state) => {
+		state.feature?.tasks?.push({ ...task, id: "T02", files: ["api/other.js"] });
+	});
+	startTaskWorktree(root, "T01");
+	git(join(root, "api"), "switch", "-qc", "dev");
+	expect(() => startTaskWorktree(root, "T02")).toThrow(/api.*feat\/F001-login/);
+	expect(readState(stateFilePath(root)).feature?.repos?.api?.branch).toBe(
+		featureBranch,
+	);
+	expect(readLocks(root).T02).toBeUndefined();
+}, 30_000);
+
+test("changed files, the review diff and Stop use the child repos in the task workspace", async () => {
+	startTaskWorktree(root, "T01");
+	writeFileSync(join(workspace, "api", "app.js"), "export const login = 1;\n");
+	expect(Object.keys(changedFiles(workspace) ?? {})).toEqual(["api/app.js"]);
+	const config = readProjectConfig(workspace);
+	updateState(stateFilePath(workspace), (state) => {
+		if (!state.task) throw new Error("missing task");
+		state.task.phase = "code";
+		state.task.codeVerifiedBy = {
+			agentId: "impl-1",
+			agentType: "implementer",
+			model: roleModel(config.models, "claude", "implementer"),
+			at: new Date().toISOString(),
+		};
+	});
+	const stop = {
+		cli: "claude",
+		sessionId: "task",
+		cwd: workspace,
+		kind: "stop",
+		stopHookActive: false,
+	} as const;
+	expect(await verifyStop(stop, workspace)).toMatchObject({
+		type: "continue",
+		reason: expect.stringContaining("every test passes"),
+	});
+	expect(
+		Object.keys(readState(stateFilePath(workspace)).repoPasses ?? {}),
+	).toEqual(["api", "web"]);
+	expect(readState(stateFilePath(workspace)).task).toMatchObject({
+		phase: "simplify",
+		simplifySnapshot: ["api/app.js"],
+	});
+	handleSubagentStop(
+		{
+			...stop,
+			cli: "codex",
+			kind: "subagent-stop",
+			agentType: "simplifier",
+			model: roleModel(config.models, "codex", "simplifier"),
+		},
+		workspace,
+	);
+	expect(await verifyStop(stop, workspace)).toMatchObject({
+		type: "continue",
+		reason: expect.stringContaining("passes after SIMPLIFY"),
+	});
+	expect(readFileSync(join(workspace, reviewDiffFile), "utf8")).toContain(
+		"diff --git a/api/app.js b/api/app.js",
+	);
+}, 30_000);
+
+test("merges only the changed repo and marks the task and lock complete", () => {
+	startTaskWorktree(root, "T01");
+	const web = join(root, "code/web");
+	const before = git(web, "rev-parse", "HEAD");
+	const review = "trume/06-implementation/F001-login/T01-review.md";
+	mkdirSync(dirname(join(workspace, review)), { recursive: true });
+	writeFileSync(join(workspace, review), "VERDICT: pass\n");
+	writeFileSync(join(workspace, "api", "app.js"), "export const login = 1;\n");
+	expect(
+		mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), task),
+	).toBeUndefined();
+	const api = join(root, "api");
+	expect(git(api, "log", "-1", "--format=%s")).toBe(
+		`Merge T01 (F001) into ${featureBranch}`,
+	);
+	expect(git(api, "log", "-1", "--format=%s", "HEAD^2")).toBe(
+		"feat(F001): T01 Login",
+	);
+	expect(git(api, "show", "HEAD:app.js")).toBe("export const login = 1;");
+	expect(git(web, "rev-parse", "HEAD")).toBe(before);
+	expect(readFileSync(join(root, review), "utf8")).toBe("VERDICT: pass\n");
+	expect(readState(stateFilePath(root)).feature).toMatchObject({
+		phase: "evaluate",
+		tasks: [{ done: true }],
+	});
+	expect(readLocks(root).T01?.merged).toBe(true);
+}, 30_000);
+
+test.each(["conflict", "wrong branch", "commit failure"] as const)(
+	"a later repo's %s leaves every parent clean and the task retryable",
+	(failure) => {
+		startTaskWorktree(root, "T01");
+		const web = join(root, "code/web");
+		const webTask = join(workspace, "code/web");
+		if (failure === "conflict") {
+			writeFileSync(join(web, "app.js"), "export const web = 'parent';\n");
+			git(web, "commit", "-qam", "parent change");
+		} else if (failure === "wrong branch") {
+			git(web, "switch", "-q", "main");
+		} else {
+			const hooks = join(web, ".git", "hooks");
+			git(web, "config", "core.hooksPath", hooks);
+			writeFileSync(join(hooks, "commit-msg"), "#!/bin/sh\nexit 1\n", {
+				mode: 0o755,
+			});
+		}
+		writeFileSync(join(workspace, "api", "app.js"), "export const api = 1;\n");
+		writeFileSync(join(webTask, "app.js"), "export const web = 'task';\n");
+		if (failure === "commit failure")
+			git(
+				webTask,
+				"-c",
+				"core.hooksPath=disabled",
+				"commit",
+				"-qam",
+				"task change",
+			);
+		const before = repos.map((repo) =>
+			git(join(root, repo), "rev-parse", "HEAD"),
+		);
+		const reason = mergeTaskWorktree(
+			workspace,
+			readState(stateFilePath(workspace)),
+			task,
+		);
+		expect(reason).toContain("web:");
+		if (failure === "conflict") expect(reason).toContain("app.js");
+		expect(
+			repos.map((repo) => git(join(root, repo), "rev-parse", "HEAD")),
+		).toEqual(before);
+		for (const repo of repos) {
+			expect(git(join(root, repo), "status", "--porcelain")).toBe("");
+			expect(existsSync(join(root, repo, ".git", "MERGE_HEAD"))).toBe(false);
+		}
+		expect(readState(stateFilePath(root)).feature?.tasks?.[0]?.done).toBe(
+			false,
+		);
+		expect(readLocks(root).T01?.merged).toBeUndefined();
+	},
+	30_000,
+);
+
+test.each([false, true])(
+	"prunes a merged task workspace with extra user files: %s",
+	(keepFile) => {
+		startTaskWorktree(root, "T01");
+		writeFileSync(
+			join(workspace, "api", "app.js"),
+			"export const login = 1;\n",
+		);
+		expect(
+			mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), task),
+		).toBeUndefined();
+		if (keepFile) {
+			writeFileSync(join(workspace, "notes.txt"), "keep me\n");
+			const customAgent = join(workspace, ".claude", "agents", "custom.md");
+			writeFileSync(customAgent, "# My agent\n");
+			expect(startNextTask(root, "main")).toContain(
+				`left ${workspace}: it holds files trume did not create`,
+			);
+			expect(readFileSync(join(workspace, "notes.txt"), "utf8")).toBe(
+				"keep me\n",
+			);
+			expect(readFileSync(customAgent, "utf8")).toBe("# My agent\n");
+		} else {
+			expect(pruneMergedWorktrees(root)).toEqual(["T01"]);
+		}
+		for (const repo of repos) {
+			expect(existsSync(join(workspace, repo))).toBe(false);
+			expect(git(join(root, repo), "branch", "--list", taskBranch)).toBe("");
+		}
+		for (const dir of ["trume", ".trume", ".codex/agents"]) {
+			expect(existsSync(join(workspace, dir))).toBe(false);
+		}
+		expect(existsSync(join(workspace, ".claude/agents/implementer.md"))).toBe(
+			false,
+		);
+		expect(existsSync(join(workspace, ".claude/agents"))).toBe(keepFile);
+		expect(existsSync(workspace)).toBe(keepFile);
+		expect(readLocks(root)).toEqual({});
+	},
+	30_000,
+);
+
+test("prune keeps ignored user files in a child worktree", () => {
+	startTaskWorktree(root, "T01");
+	const api = join(root, "api");
+	const apiTask = join(workspace, "api");
+	expect(
+		mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), task),
+	).toBeUndefined();
+	writeFileSync(join(api, ".git", "info", "exclude"), "local-settings.json\n");
+	const settings = join(apiTask, "local-settings.json");
+	writeFileSync(settings, "{}\n");
+	expect(startNextTask(root, "main")).toContain(
+		`left ${workspace}: it holds files trume did not create`,
+	);
+	expect(readFileSync(settings, "utf8")).toBe("{}\n");
+	expect(readLocks(root).T01?.merged).toBe(true);
+
+	rmSync(settings);
+	expect(pruneMergedWorktrees(root)).toEqual(["T01"]);
+	expect(existsSync(workspace)).toBe(false);
+}, 30_000);

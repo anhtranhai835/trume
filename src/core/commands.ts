@@ -1,0 +1,255 @@
+// User-facing `trume status`, `trume resume` and `trume doctor`. status and
+// doctor only read; resume records the user-provided direction.
+import { existsSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { agentClashes, clashMessage, driftedAgentFiles } from "./agents.ts";
+import { featureContextLine } from "./feature.ts";
+import { effectiveLevels, gates } from "./gates.ts";
+import {
+	inputChangeLine,
+	nextBacklogFeature,
+	unmappedHeadings,
+} from "./inputs.ts";
+import { taskEscalation } from "./layout.ts";
+import { overlayAsset, skillIds } from "./overlay-assets.ts";
+import { savedOverlay } from "./overlay-store.ts";
+import { readProjectConfig } from "./project.ts";
+import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
+import { compareOverlay, skillSignalReport } from "./skill-signals.ts";
+import {
+	maxAttempts,
+	readState,
+	resumeBlocked,
+	stateFilePath,
+	updateState,
+} from "./state.ts";
+import { formatTaskStatus } from "./task.ts";
+import { blockedWorktrees } from "./worktree.ts";
+
+export function resume(projectRoot: string, taskId?: string): string {
+	const before = readState(stateFilePath(projectRoot));
+	if (!before.parent && readProjectConfig(projectRoot).execution === "multi") {
+		const candidates = blockedWorktrees(projectRoot).filter(
+			(task) => !taskId || task.taskId === taskId,
+		);
+		if (candidates.length > 1)
+			throw new Error(
+				"Choose which blocked task to resume: " +
+					candidates.map(({ taskId }) => taskId).join(", "),
+			);
+		if (candidates[0]) return resume(candidates[0].worktree);
+	}
+	if (
+		taskId &&
+		before.task?.id !== taskId &&
+		!before.feature?.tasks?.some(
+			(task) => task.id === taskId && task.blockedTask,
+		)
+	)
+		throw new Error(`No blocked task ${taskId}`);
+	ensureRuntimeDir(projectRoot);
+	const result = updateState(stateFilePath(projectRoot), (state) => {
+		const feature = state.feature;
+		if ((!state.task || state.task.phase === "done") && feature?.tasks) {
+			const parked = feature.tasks.find(
+				(task) => task.blockedTask && (!taskId || task.id === taskId),
+			);
+			if (parked?.blockedTask) {
+				state.task = parked.blockedTask;
+				delete parked.blockedTask;
+			}
+		}
+		const escalationFile = taskEscalation(state.feature, state.task?.id);
+		const escalation = join(projectRoot, escalationFile);
+		const hadEscalation = existsSync(escalation);
+		if (hadEscalation) rmSync(escalation, { force: true });
+		const hadAttempts = Object.keys(state.attempts).length > 0;
+		const characterizationReset = state.characterizationAsked !== undefined;
+		delete state.characterizationAsked;
+		const resumed = resumeBlocked(state);
+		const designResumed =
+			feature?.phase === "design" && feature.design?.rejections === maxAttempts;
+		if (designResumed && feature.design) feature.design.rejections = 0;
+		state.attempts = {};
+		return {
+			resumed,
+			designResumed,
+			characterizationReset,
+			hadEscalation,
+			escalationFile,
+			hadAttempts,
+			task: state.task,
+		};
+	});
+	if (
+		!result.hadEscalation &&
+		!result.resumed &&
+		!result.designResumed &&
+		!result.characterizationReset &&
+		!result.hadAttempts
+	) {
+		return "trume: nothing is stuck.";
+	}
+	const taskPart = result.resumed
+		? `task ${result.task?.id} is back at step ${result.task?.phase}`
+		: result.designResumed
+			? "Design can start a new round"
+			: "retry counters cleared";
+	appendTaskAudit(projectRoot, {
+		action: "resume",
+		taskId: result.task?.id ?? "-",
+		reason: `resumed after user direction: ${taskPart}`,
+		targets: result.hadEscalation ? [result.escalationFile] : [],
+	});
+	return `trume: unstuck, ${taskPart}.`;
+}
+
+export function statusReport(projectRoot: string): string {
+	const config = readProjectConfig(projectRoot);
+	const levels = effectiveLevels(projectRoot, config);
+	const state = readState(stateFilePath(projectRoot));
+	const escalationFile = taskEscalation(state.feature, state.task?.id);
+	const lines = [formatTaskStatus(state.task)];
+	const feature = featureContextLine(
+		state.feature,
+		config.install,
+		projectRoot,
+	);
+	if (feature) lines.push(feature);
+	if (!state.feature || state.feature.phase === "closed") {
+		const item = nextBacklogFeature(projectRoot, state.feature?.id);
+		if (item)
+			lines.push(
+				`Next backlog feature: ${item.id} ${item.name}. Use trume next to start Research.`,
+			);
+	}
+	for (const task of state.feature?.tasks ?? []) {
+		if (task.blockedTask)
+			lines.push(`Blocked task ${task.id} (${task.reqs.join(", ")}).`);
+	}
+	if (config.execution === "multi" && !state.parent)
+		for (const task of blockedWorktrees(projectRoot))
+			lines.push(
+				"Blocked workspace task " +
+					task.taskId +
+					" (" +
+					task.reqs.join(", ") +
+					"): " +
+					task.worktree,
+			);
+	const input = inputChangeLine(projectRoot);
+	if (input) lines.push(input);
+	const unmapped = unmappedHeadings(projectRoot);
+	if (unmapped.length)
+		lines.push(`Unmapped input headings: ${unmapped.join(", ")}.`);
+	lines.push("", "Gate levels:");
+	for (const gate of gates) {
+		const override = state.overrides?.[gate];
+		const until = override
+			? ` (opened by the user ${override.until ? `until ${override.until}` : `until ${override.task} is done`})`
+			: "";
+		lines.push(`  ${gate}: ${levels[gate]}${until}`);
+	}
+	if (existsSync(join(projectRoot, escalationFile))) {
+		lines.push(
+			"",
+			`Stuck: read ${escalationFile}, ask for direction in plain words, then run trume resume in the turn the user answers.`,
+		);
+	}
+	const retries = Object.entries(state.attempts);
+	if (retries.length) {
+		lines.push(
+			"",
+			`Retry counters: ${retries.map(([id, times]) => `${id.slice(0, 8)}=${times.length}`).join(", ")}`,
+		);
+	}
+	const sessions = Object.entries(state.sessions ?? {}).slice(-3);
+	if (sessions.length) {
+		lines.push("", "Recent session tokens:");
+		for (const [id, session] of sessions) {
+			lines.push(`  ${id.slice(0, 8)}: ${session.tokens}`);
+		}
+	}
+	const signals = skillSignalReport(projectRoot, config.skillSignals);
+	if (signals.length) lines.push("", ...signals);
+	for (const id of skillIds) {
+		const { appliedAt } =
+			savedOverlay(projectRoot, overlayAsset("skill", id)) ?? {};
+		if (!appliedAt) continue;
+		const { result, before, after } = compareOverlay(
+			projectRoot,
+			id,
+			appliedAt,
+			config.skillSignals.minSessions,
+		);
+		const rate = ({ signals, sessions }: typeof before) =>
+			(sessions ? signals / sessions : 0).toFixed(2);
+		lines.push(
+			`Overlay skill ${id}: ${result} (${rate(before)} → ${rate(after)} signals/session over ${before.sessions} → ${after.sessions} sessions).`,
+		);
+	}
+	return lines.join("\n");
+}
+
+export function doctor(projectRoot: string): { ok: boolean; lines: string[] } {
+	const lines: string[] = [];
+	const check = (ok: boolean, good: string, bad: string) => {
+		lines.push(ok ? `✓ ${good}` : `✗ ${bad}`);
+		return ok;
+	};
+	let ok = true;
+
+	let config: ReturnType<typeof readProjectConfig> | undefined;
+	try {
+		config = readProjectConfig(projectRoot);
+	} catch (error) {
+		lines.push(`✗ ${error instanceof Error ? error.message : String(error)}`);
+		ok = false;
+	}
+	if (config) lines.push("✓ trume/project.yaml is valid");
+
+	let escalationFile = taskEscalation();
+	try {
+		const state = readState(stateFilePath(projectRoot));
+		escalationFile = taskEscalation(state.feature, state.task?.id);
+		lines.push("✓ .trume/state.json is valid");
+	} catch {
+		ok = false;
+		lines.push(
+			"✗ .trume/state.json is broken; fix the file or delete it so trume makes a new one (task state is lost).",
+		);
+	}
+
+	if (config) {
+		const drifted = driftedAgentFiles(projectRoot);
+		ok =
+			check(
+				drifted.length === 0,
+				"Agent files match the models in project.yaml",
+				`Agent files differ or are missing (${drifted.join(", ")}); run trume agents sync.`,
+			) && ok;
+		const clashes = agentClashes(projectRoot);
+		ok =
+			check(
+				clashes.length === 0,
+				"No agent file name clashes",
+				clashMessage(clashes),
+			) && ok;
+	}
+
+	ok =
+		check(
+			!existsSync(`${stateFilePath(projectRoot)}.lock`),
+			"No stale state lock",
+			".trume/state.json.lock is left over; if no hook is running, delete it.",
+		) && ok;
+	ok =
+		check(
+			!existsSync(join(projectRoot, escalationFile)),
+			"No stuck task",
+			`${escalationFile} exists; fix what it says, then run trume resume.`,
+		) && ok;
+	if (config)
+		lines.push(...skillSignalReport(projectRoot, config.skillSignals));
+	return { ok, lines };
+}

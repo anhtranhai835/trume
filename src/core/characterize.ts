@@ -1,0 +1,396 @@
+import { createHash } from "node:crypto";
+import { existsSync, lstatSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { HookDecision } from "./event.ts";
+import { isInstallAsset } from "./install-paths.ts";
+import { matchesAnyGlob, type ProjectConfig } from "./project.ts";
+import { appendTaskAudit } from "./raw-log.ts";
+import { projectRepos, type Repo, repoOf } from "./repos.ts";
+import {
+	type RuntimeState,
+	readState,
+	stateFilePath,
+	updateState,
+} from "./state.ts";
+import { gitOutput, hashFile, snapshotTestFiles } from "./task.ts";
+
+export const inventoryFile = ".trume/inherited-files.json";
+type Proofs = NonNullable<RuntimeState["characterized"]>;
+
+export function isInheritedSource(
+	file: string,
+	config: ProjectConfig,
+): boolean {
+	return (
+		!file.startsWith("trume/") &&
+		!file.startsWith(".trume/") &&
+		!file.startsWith(".claude/") &&
+		!file.startsWith(".codex/") &&
+		!isInstallAsset(file) &&
+		![".gitignore", "CLAUDE.md", "AGENTS.md", "DESIGN.md"].includes(file) &&
+		!matchesAnyGlob(file, config.paths.tests) &&
+		!matchesAnyGlob(file, config.paths.ignore) &&
+		matchesAnyGlob(file, config.paths.source ?? ["**"])
+	);
+}
+
+function fingerprint(root: string, file: string): string | undefined {
+	const path = join(root, file);
+	if (!lstatSync(path, { throwIfNoEntry: false })?.isFile()) return undefined;
+	return hashFile(path);
+}
+
+// The inherited files and their hashes. A rerun (the user's `trume init`)
+// takes files that are clean at HEAD as the new baseline, e.g. after a pull;
+// a file with uncommitted edits keeps its old hash so the edit still counts.
+export function renderInheritInventory(
+	root: string,
+	config: ProjectConfig,
+): string {
+	const checkouts = projectRepos(root, config).map((repo) => {
+		const location = config.repos ? ` for repo ${repo.key}` : "";
+		const checkoutError = () =>
+			new Error(
+				`Inherit requires an accessible Git checkout${location}. Initialize Git and track the existing source, then rerun trume init --mode inherit.`,
+			);
+		const tracked = gitOutput(repo.dir, ["ls-files", "-z", "--", "."]);
+		// In a workspace, a folder inside another checkout is not itself a repo.
+		if (
+			!tracked ||
+			(config.repos &&
+				gitOutput(repo.dir, [
+					"rev-parse",
+					"--is-inside-work-tree",
+					"--show-prefix",
+				])
+					?.toString("utf8")
+					.trim() !== "true")
+		)
+			throw checkoutError();
+		const diff = gitOutput(repo.dir, [
+			"diff",
+			"HEAD",
+			"--name-only",
+			"--no-renames",
+			"-z",
+		]);
+		// A staged-only checkout has no HEAD. Other diff failures must leave the inventory intact.
+		if (!diff) {
+			const status = gitOutput(repo.dir, [
+				"status",
+				"--porcelain=v2",
+				"--branch",
+				"--untracked-files=no",
+			]);
+			if (
+				!/^# branch\.oid \(initial\)\r?\n/.test(status?.toString("utf8") ?? "")
+			)
+				throw checkoutError();
+		}
+		return {
+			repo,
+			tracked,
+			dirty: new Set(diff?.toString("utf8").split("\0")),
+		};
+	});
+	const previous = readInventory(root);
+	const entries = new Map<string, string>();
+	for (const { repo, tracked, dirty } of checkouts) {
+		for (const relative of tracked.toString("utf8").split("\0")) {
+			if (!relative) continue;
+			const file = `${repo.prefix}${relative}`;
+			if (!isInheritedSource(file, config)) continue;
+			const hash = dirty.has(relative)
+				? previous?.get(file)
+				: fingerprint(root, file);
+			if (hash) entries.set(file, hash);
+		}
+	}
+	if (!entries.size)
+		throw new Error(
+			"Git tracks no existing source files. Run git add on the existing source (paths.source), then rerun trume init --mode inherit.",
+		);
+	return `${JSON.stringify(Object.fromEntries(entries))}\n`;
+}
+
+function readInventory(root: string): Map<string, string> | undefined {
+	const path = join(root, inventoryFile);
+	if (!existsSync(path)) return undefined;
+	const entries = Object.entries(
+		JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>,
+	);
+	const files = new Map<string, string>();
+	for (const [file, hash] of entries) {
+		if (
+			typeof hash !== "string" ||
+			!/^[a-f0-9]{64}$/.test(hash) ||
+			!file ||
+			file.startsWith("/") ||
+			file.includes("\\") ||
+			file.includes(":") ||
+			file.split("/").includes("..")
+		) {
+			throw new Error("The Inherit file inventory is invalid.");
+		}
+		files.set(file, hash);
+	}
+	return files;
+}
+
+function proofStillValid(root: string, proofs: Proofs, file: string): boolean {
+	return (
+		Object.hasOwn(proofs, file) &&
+		Object.entries(proofs[file] ?? {}).every(
+			([test, hash]) => fingerprint(root, test) === hash,
+		)
+	);
+}
+
+export function characterizationGuard(
+	root: string,
+	config: ProjectConfig,
+	state: RuntimeState,
+): (file: string) => boolean {
+	const owner = state.parent?.root ?? root;
+	const key = (path: string) =>
+		process.platform === "win32" ? path.toLowerCase() : path;
+	let paths: Map<string, string> | undefined;
+	let proofs: Proofs | undefined;
+	return (file) => {
+		if (file.startsWith("trume/") || file.startsWith(".trume/")) return false;
+		if (!proofs) {
+			const files = readInventory(owner);
+			paths =
+				files && new Map([...files.keys()].map((path) => [key(path), path]));
+			proofs =
+				(owner === root ? state : readState(stateFilePath(owner)))
+					.characterized ?? {};
+		}
+		if (!paths) return isInheritedSource(file, config);
+		const target = key(file);
+		const exact = paths.get(target);
+		if (exact)
+			return (
+				isInheritedSource(exact, config) &&
+				!proofStillValid(root, proofs, exact)
+			);
+		for (const [legacy, path] of paths) {
+			if (
+				legacy.startsWith(`${target}/`) &&
+				isInheritedSource(path, config) &&
+				!proofStillValid(root, proofs, path)
+			)
+				return true;
+		}
+		return false;
+	};
+}
+
+type RunResult = { passed?: boolean; problem?: string; output: string };
+type TestRunner = (
+	command: string,
+	root: string,
+	timeout: number,
+	env: Record<string, string>,
+) => Promise<RunResult>;
+
+export async function characterizationStop(
+	root: string,
+	config: ProjectConfig,
+	run: TestRunner,
+): Promise<HookDecision | undefined> {
+	const state = readState(stateFilePath(root));
+	if (
+		state.feature?.route === "feature" &&
+		!["implement", "closed"].includes(state.feature.phase)
+	)
+		return undefined;
+	const owner = state.parent?.root ?? root;
+	const files = readInventory(owner);
+	if (!files) return undefined;
+	const proofs =
+		(owner === root ? state : readState(stateFilePath(owner))).characterized ??
+		{};
+	const uncovered = new Map(
+		[...files].filter(
+			([file]) =>
+				isInheritedSource(file, config) && !proofStillValid(root, proofs, file),
+		),
+	);
+	if (!uncovered.size) return undefined;
+	const current = new Map(
+		[...uncovered.keys()].map((file) => [file, fingerprint(root, file)]),
+	);
+	// A file with historical proof may have legitimately evolved. Recheck an
+	// edited test against the committed version before another source edit.
+	const evolved = new Map<string, { repo: Repo; paths: string[] }>();
+	for (const [file, original] of uncovered) {
+		if (!Object.hasOwn(proofs, file) || current.get(file) === original)
+			continue;
+		const { repo, path } = repoOf(root, config, file);
+		if (!repo) continue;
+		const group = evolved.get(repo.key) ?? { repo, paths: [] };
+		group.paths.push(path);
+		evolved.set(repo.key, group);
+	}
+	for (const { repo, paths } of evolved.values()) {
+		const diff = gitOutput(repo.dir, [
+			"--literal-pathspecs",
+			"diff",
+			"HEAD",
+			"--name-only",
+			"--no-renames",
+			"-z",
+			"--",
+			...paths,
+		]);
+		if (!diff) continue;
+		const dirty = new Set(diff.toString("utf8").split("\0"));
+		for (const path of paths) {
+			const file = `${repo.prefix}${path}`;
+			const hash = current.get(file);
+			if (hash && !dirty.has(path)) uncovered.set(file, hash);
+		}
+	}
+	const changed = [...uncovered.keys()].filter(
+		(file) => current.get(file) !== uncovered.get(file),
+	);
+	const taskFiles = new Set(state.task?.files ?? []);
+	const required =
+		state.task?.phase === "test"
+			? [...uncovered.keys()].filter((file) => taskFiles.has(file))
+			: [];
+	const canRun =
+		!state.task || state.task.phase === "test" || state.task.phase === "done";
+	const tests = canRun
+		? snapshotTestFiles(root, config.paths.tests, config.paths.ignore)
+		: {};
+	const candidates = new Map<string, Record<string, string>>();
+	for (const [test, hash] of Object.entries(tests)) {
+		const content = readFileSync(join(root, test), "utf8");
+		for (const marker of content.matchAll(
+			/^\s*(?:\/\/|#|--|;)\s*trume-characterizes:\s*(.+?)\s*$/gm,
+		)) {
+			const file = marker[1];
+			if (
+				!file ||
+				!uncovered.has(file) ||
+				current.get(file) !== uncovered.get(file)
+			)
+				continue;
+			const linked = candidates.get(file) ?? {};
+			Object.defineProperty(linked, test, {
+				value: hash,
+				enumerable: true,
+				configurable: true,
+			});
+			candidates.set(file, linked);
+		}
+	}
+	if (!candidates.size && !required.length && !changed.length) return undefined;
+	const runs = [
+		...new Set(
+			[...candidates.values()].flatMap((linked) => Object.keys(linked)),
+		),
+	].map((test) => {
+		const { repo, path } = repoOf(root, config, test);
+		if (repo?.commands.characterize)
+			return { test, command: repo.commands.characterize, dir: repo.dir, path };
+		return {
+			test,
+			command: config.commands.characterize,
+			dir: root,
+			path: test,
+		};
+	});
+	const hasRunnable = runs.some(({ command }) => command !== undefined);
+	const version = createHash("sha256")
+		.update(
+			JSON.stringify([
+				runs,
+				[...candidates],
+				required,
+				changed.map((file) => [file, current.get(file)]),
+			]),
+		)
+		.digest("hex");
+	// The message shows once per version, but linked tests run again on every
+	// stop: a failed run may have been the environment, not the test.
+	const asked = state.characterizationAsked === version;
+	const quiet = required.length ? ({ type: "allow" } as const) : undefined;
+	if (asked && !hasRunnable) return quiet;
+	const report = (reason: string): HookDecision | undefined => {
+		if (asked) return quiet;
+		updateState(stateFilePath(root), (latest) => {
+			latest.characterizationAsked = version;
+		});
+		return { type: "continue", reason };
+	};
+	const warning = changed.length
+		? ` Inherited files changed without valid characterization evidence (${changed.join(", ")}). Ask the user to review those changes.`
+		: "";
+	if (!candidates.size) {
+		return report(
+			required.length
+				? `trume: TEST — the inherited files in this task's Files need a passing characterization test (${required.join(", ")}).${warning}\nNext: Add a trume-characterizes comment in each test and run it on the existing behavior before the red requirement tests.`
+				: `trume: CHARACTERIZE — inherited files changed without valid evidence.\nNext:${warning}`,
+		);
+	}
+	const missingCommand =
+		"trume: CHARACTERIZE — no command can run the linked tests.\nNext: In trume/project.yaml, set commands.characterize with a {test} argument and run the linked test files.";
+	if (!hasRunnable) return report(`${missingCommand}${warning}`);
+	const guidance = runs.some(({ command }) => command === undefined)
+		? `\n${missingCommand}`
+		: "";
+	const argument =
+		process.platform === "win32"
+			? '"%TRUME_CHARACTERIZATION_TEST%"'
+			: '"$TRUME_CHARACTERIZATION_TEST"';
+	const passed = new Set<string>();
+	const failures: string[] = [];
+	const deadline = Date.now() + config.commands.timeout * 1000;
+	for (const { test, command, dir, path } of runs) {
+		if (command === undefined) continue;
+		const budget = Math.floor((deadline - Date.now()) / 1000);
+		if (budget <= 0) break;
+		const invocation = command.replace(
+			/(^|\s)\{test\}(?=\s|$)/g,
+			`$1${argument}`,
+		);
+		const result = await run(invocation, dir, budget, {
+			TRUME_CHARACTERIZATION_TEST: path,
+		});
+		if (result.passed) passed.add(test);
+		else
+			failures.push(
+				`${test}: ${result.problem ?? result.output.split(/\r?\n/).slice(-4).join("\n")}`,
+			);
+	}
+	const verified = [...candidates].filter(
+		([file, linked]) =>
+			fingerprint(root, file) === uncovered.get(file) &&
+			Object.entries(linked).every(
+				([test, hash]) => passed.has(test) && fingerprint(root, test) === hash,
+			),
+	);
+	if (!verified.length)
+		return report(
+			`trume: CHARACTERIZE — characterization tests must pass on unchanged inherited code.${warning}\nNext: Fix the linked tests and stop again.\n${failures.slice(0, 3).join("\n")}${guidance}`,
+		);
+	updateState(stateFilePath(owner), (latest) => {
+		latest.characterized = {
+			...latest.characterized,
+			...Object.fromEntries(verified),
+		};
+	});
+	appendTaskAudit(owner, {
+		action: "characterize",
+		taskId: state.task?.id ?? "-",
+		reason: "linked tests passed on the inherited source",
+		targets: verified.map(([file]) => file),
+	});
+	return {
+		type: "continue",
+		reason: `trume: CHARACTERIZE — characterization verified for ${verified.map(([file]) => file).join(", ")}.${warning}\nNext: ${state.task?.phase === "test" ? "Finish any remaining characterization before proceeding with the task's red tests." : "You can edit those files now."}${guidance}`,
+	};
+}

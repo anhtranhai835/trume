@@ -1,0 +1,253 @@
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { trumeCommand } from "./install-paths.ts";
+import { inputIndex, inputsDirectory, stageDirectory } from "./layout.ts";
+import { sectionBodies, tableCells } from "./plan.ts";
+
+export const emptyInputIndex = [
+	"# Input index",
+	"",
+	"| File | SHA-256 (first 12) | Digest path | Digested |",
+	"| --- | --- | --- | --- |",
+	"",
+].join("\n");
+
+type InputFingerprint = { file: string; sha256: string };
+
+export function changedInputs(
+	index: string,
+	files: readonly InputFingerprint[],
+): InputFingerprint[] {
+	const known = new Map<string, string>();
+	for (const line of index.split(/\r?\n/)) {
+		const row = /^\s*\|\s*((?:\\\||[^|])+?)\s*\|\s*([a-f0-9]{12})\s*\|/i.exec(
+			line,
+		);
+		if (row?.[1] && row[2])
+			known.set(row[1].trim().replaceAll("\\|", "|"), row[2].toLowerCase());
+	}
+	return files.filter(
+		({ file, sha256 }) => known.get(file) !== sha256.slice(0, 12),
+	);
+}
+
+function fingerprints(folder: string, subfolder = ""): InputFingerprint[] {
+	return readdirSync(join(folder, subfolder), { withFileTypes: true }).flatMap(
+		(entry) => {
+			const file = subfolder ? `${subfolder}/${entry.name}` : entry.name;
+			if (file === "README.md" || file === "INDEX.md") return [];
+			if (entry.isDirectory()) return fingerprints(folder, file);
+			if (!entry.isFile()) return [];
+			const sha256 = createHash("sha256")
+				.update(readFileSync(join(folder, file)))
+				.digest("hex");
+			return [{ file, sha256 }];
+		},
+	);
+}
+
+export function runInputs(root: string, args: readonly string[]) {
+	if (args.length !== 1 || args[0] !== "changed")
+		return { code: 2, lines: ["Usage: trume inputs changed"] };
+	try {
+		const changed = pendingInputs(root);
+		return {
+			code: 0,
+			lines: changed.length
+				? changed.map(
+						({ file, sha256 }) =>
+							`${sha256.slice(0, 12)}  ${inputsDirectory}/${file}`,
+					)
+				: ["Input index is current."],
+		};
+	} catch (error) {
+		return {
+			code: 1,
+			lines: [
+				`trume inputs: ${error instanceof Error ? error.message : String(error)}`,
+			],
+		};
+	}
+}
+
+export const digestDirectory = `${stageDirectory("baseline")}/inputs`;
+export const inputBacklog = `${stageDirectory("baseline")}/backlog.md`;
+export const sourceMap = `${stageDirectory("baseline")}/source-map.md`;
+
+function readOptional(path: string): string {
+	try {
+		return readFileSync(path, "utf8");
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return "";
+		throw error;
+	}
+}
+
+export function nextBacklogFeature(root: string, closedId?: string) {
+	const closed = new Set(closedId ? [closedId] : []);
+	for (const line of readOptional(join(root, ".trume/audit.jsonl")).split(
+		/\r?\n/,
+	)) {
+		if (!line) continue;
+		try {
+			const row = JSON.parse(line);
+			if (row?.action === "feature-close" && /^F\d+$/i.test(row.taskId))
+				closed.add(row.taskId.toUpperCase());
+		} catch {
+			// An interrupted audit append can leave a partial line.
+		}
+	}
+	let statusColumn = -1;
+	for (const line of readOptional(join(root, inputBacklog)).split(/\r?\n/)) {
+		const cells = tableCells(line);
+		if (/^id$/i.test(cells[0] ?? "")) {
+			statusColumn = cells.findIndex((cell) => /^status$/i.test(cell));
+			continue;
+		}
+		const bullet =
+			/^\s*[-*]\s+(?:\[([ xX])\]\s+)?(F\d+)\s*(?:[:–—-]\s*|\s+)(.+)$/i.exec(
+				line,
+			);
+		const id = (cells[0] ?? bullet?.[2])?.toUpperCase();
+		const name = cells[1] ?? bullet?.[3]?.trim();
+		const status = cells[statusColumn] ?? "";
+		if (
+			id &&
+			/^F\d+$/.test(id) &&
+			name &&
+			!closed.has(id) &&
+			!/^[xX]$/.test(bullet?.[1] ?? "") &&
+			!/^(?:closed|done|complete|completed|shipped|cancelled|canceled)$/i.test(
+				status,
+			)
+		)
+			return { id, name };
+	}
+	return undefined;
+}
+
+export function pendingInputs(root: string): InputFingerprint[] {
+	try {
+		return changedInputs(
+			readOptional(join(root, inputIndex))
+				.split(/\r?\n/)
+				.filter((line) => validDigestDate(tableCells(line)[3]))
+				.join("\n"),
+			fingerprints(join(root, inputsDirectory)),
+		).sort((a, b) => a.file.localeCompare(b.file));
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+		throw error;
+	}
+}
+
+export function inputChangeLine(root: string): string | undefined {
+	const count = pendingInputs(root).length;
+	if (!count) return undefined;
+	return count === 1
+		? "1 input file is new or changed since the last digest; ask the user whether to digest it."
+		: count +
+				" input files are new or changed since the last digest; ask the user whether to digest them.";
+}
+
+function indexedInputs(root: string) {
+	return readOptional(join(root, inputIndex))
+		.split(/\r?\n/)
+		.map(tableCells)
+		.filter((cells) => /^[a-f0-9]{12}$/i.test(cells[1] ?? ""));
+}
+
+function validDigestDate(value?: string): boolean {
+	return /^digested:\s*\d{4}-\d{2}-\d{2}$/.test(value ?? "");
+}
+
+export function digestedFiles(root: string): Set<string> {
+	return new Set(
+		indexedInputs(root).flatMap(([file, , , date]) =>
+			file && validDigestDate(date) ? [file] : [],
+		),
+	);
+}
+
+function sourceRows(root: string) {
+	const backlog = readOptional(join(root, inputBacklog));
+	return readOptional(join(root, sourceMap))
+		.split(/\r?\n/)
+		.map(tableCells)
+		.filter(([id, file, heading, target, reason]) =>
+			Boolean(
+				id &&
+					/^SRC-\d+$/i.test(id) &&
+					file &&
+					heading &&
+					target &&
+					(/^F\d+$/i.test(target)
+						? new RegExp(`\\b${target}\\b`, "i").test(backlog)
+						: target.toLowerCase() === "out of scope" && reason),
+			),
+		);
+}
+
+export function inputSources(root: string, featureId: string) {
+	const rows = sourceRows(root);
+	return {
+		used: rows.filter((row) => row[3]?.toUpperCase() === featureId),
+		skipped: rows.filter((row) => row[3]?.toUpperCase() !== featureId),
+	};
+}
+
+export function unmappedHeadings(root: string): string[] {
+	const rows = sourceRows(root);
+	return indexedInputs(root).flatMap(([file, , path, date]) => {
+		if (!file || !validDigestDate(date)) return [];
+		if (
+			path !== `${digestDirectory}/${file}.md` ||
+			file.split("/").includes("..") ||
+			file.includes("\\")
+		)
+			return [`${file} (invalid digest path)`];
+		const digest = readOptional(join(root, path));
+		const headings = (sectionBodies(digest).get("Source Headings") ?? "")
+			.split(/\r?\n/)
+			.flatMap((line) => /^-\s+(.+)$/.exec(line)?.[1]?.trim() ?? []);
+		if (!headings.length)
+			return [`${file} (missing Source Headings in digest)`];
+		return headings
+			.filter(
+				(heading) => !rows.some((row) => row[1] === file && row[2] === heading),
+			)
+			.map((heading) => `${file} ${heading}`);
+	});
+}
+
+export function inputResearchGuide(): string {
+	return (
+		"Read only the input digests under " +
+		digestDirectory +
+		"/ and the decided features in " +
+		inputBacklog +
+		". Cite the relevant rows in " +
+		sourceMap +
+		". Read original inputs only for the first digest or when the user explicitly asks for a refresh."
+	);
+}
+
+export function initialDigestGuide(): string {
+	const trume = trumeCommand();
+	return (
+		"Digest the original inputs once at the start of the first feature. Run " +
+		trume +
+		" inputs changed to get the hash prefixes and use " +
+		trume +
+		" docs read for PDF or DOCX. For each input write " +
+		digestDirectory +
+		"/<file>.md with requirements and rules, screens and data, open questions, page and heading citations, and a ## Source Headings bullet list (use a page or Whole document if unheaded). Write " +
+		inputBacklog +
+		" with F-numbered features and their inputs. In " +
+		sourceMap +
+		" use a table with ID | File | Heading | Target | Reason. Give each heading a SRC-n ID and map it to a backlog feature or out of scope with a reason. Update " +
+		inputIndex +
+		" last with File | SHA-256 (first 12) | Digest path | Digested and a digested: YYYY-MM-DD value in each row."
+	);
+}

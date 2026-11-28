@@ -1,0 +1,89 @@
+# trume/project.yaml — project settings. Trume protects this file from direct edits by agents.
+
+schemaVersion: 1
+name: {name}
+
+# Chosen at init: idea | docs | inherit | migration
+mode: {mode}
+
+# Legacy repositories the agent may read. Paths can be absolute or relative to the project root.
+# Example: readOnly: ["../legacy-api", "archives/legacy-ui"]
+readOnly: []
+{repos}
+# link uses the global CLI, vendor bundles the CLI, and plugin uses the marketplace plugin.
+install: {install}
+clis: [{clis}]
+
+# Language you and the AI chat in. Markdown files are always written in English.
+language: {language}
+
+# Commands trume runs to check work (Verify, TDD). Delete a line = that step is not checked.
+# Init discovers test commands from package.json scripts. In a workspace, use trume config test --repo <name>.
+# In a single checkout, use trume config test for the full suite. For monorepo packages, use
+# trume config test --package <path> during Grill to add top-level packages entries.
+# Inherit projects can set `characterize: node --test {test}` here to run one linked test file.
+commands:
+{commands}
+
+# How to tell test files and source files apart (globs).
+paths:
+  tests: ["**/*.test.*", "**/test/**", "**/tests/**"]
+  source: {sourcePaths}
+  ignore: ["trume/**", ".trume/**", "**/*.md"]
+
+# Level of each gate: shadow (log only) | soft (ask/remind) | hard (block)
+#   verify: run tests on Stop        tdd: TEST/CODE/REVIEW rules, subagents, PR gate
+#   guard: ask before risky actions  context: long-session reminders
+# The test lock (lock) and trume file protection (system) are always hard.
+# Discuss temporary gate overrides with the user and record their answer with trume override.
+gates:
+  verify: hard
+  tdd: hard
+  guard: hard
+  context: soft
+
+retry:
+  maxAttemptsPerStep: 3
+
+# The agent approves spec and baseline after an independent review. The user chooses design and cutover.
+approvals:
+  baseline: true
+  spec: true
+  designChoice: true
+  migrationCutover: true   # migration mode only; hard to undo, so it asks by default
+
+# How plan tasks run:
+#   single: one task at a time in this checkout; review is always a separate reviewer subagent (default)
+#   multi:  each task runs in its own git worktree and session, in parallel, and is merged back
+execution: {execution}
+maxParallel: 3
+
+# Simplify green product changes, then rerun the full suite before review.
+simplify: true
+
+# How to present the three HTML mockups: ask | ascii | browser | artifact.
+ui:
+  mockups: browser
+
+# Model per role for each CLI (fail-closed: never silently falls back if the CLI refuses a model).
+# After changing this, run `trume agents sync` to update agent files for the selected CLIs.
+models:
+  claude:
+    strong: sonnet
+    small: haiku
+  codex:
+    strong: gpt-6.2-sol
+    small: gpt-6-luna
+
+# Request a read-only diagnosis after a second failed Stop or a failed review. The report goes to .trume/advice.md.
+debugger: true
+
+# Report skills for review in status and doctor when both thresholds are met.
+skillSignals:
+  minSignals: 3
+  minSessions: 2
+
+# Long sessions: past `handoff` tokens, once the current task or step is finished (never mid-work),
+# the agent writes trume/handoff.md (≤30 lines) and asks for a new chat. The new session loads it by itself.
+context:
+  handoff: 150000

@@ -1,0 +1,166 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { execFileSync } from "node:child_process";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { startNextTask } from "../src/core/feature.ts";
+import { readState, stateFilePath } from "../src/core/state.ts";
+import {
+	filesOfOtherTasks,
+	mergeTaskWorktree,
+	pruneMergedWorktrees,
+	readLocks,
+	startTaskWorktree,
+} from "../src/core/worktree.ts";
+
+let temp: string;
+let root: string;
+const git = (cwd: string, ...args: string[]) =>
+	execFileSync(
+		"git",
+		["-c", "user.name=t", "-c", "user.email=t@example.test", ...args],
+		{ cwd, encoding: "utf8", stdio: "pipe" },
+	).trim();
+const task = (id: string, files: string[]) => ({
+	id,
+	title: id,
+	reqs: ["REQ-1"],
+	files,
+	depends: [],
+	done: false,
+});
+
+beforeEach(() => {
+	// trume commits in the worktree with the user's identity; CI has none.
+	process.env.GIT_AUTHOR_NAME = process.env.GIT_COMMITTER_NAME = "t";
+	process.env.GIT_AUTHOR_EMAIL = process.env.GIT_COMMITTER_EMAIL =
+		"t@example.test";
+	temp = mkdtempSync(join(tmpdir(), "trume-worktree-"));
+	root = join(temp, "app");
+	mkdirSync(join(root, "trume"), { recursive: true });
+	mkdirSync(join(root, "src"));
+	writeFileSync(
+		join(root, "trume", "project.yaml"),
+		'execution: multi\ncommands:\n  test: node -e "process.exit(0)"\n',
+	);
+	writeFileSync(join(root, ".gitignore"), ".trume/\n");
+	for (const name of ["a.js", "b.js"]) {
+		writeFileSync(join(root, "src", name), "export {};\n");
+	}
+	git(root, "init", "--quiet", "-b", "feat");
+	git(root, "add", ".");
+	git(root, "commit", "--quiet", "-m", "seed");
+	mkdirSync(join(root, ".trume"));
+	writeFileSync(
+		stateFilePath(root),
+		JSON.stringify({
+			attempts: {},
+			feature: {
+				id: "F001",
+				name: "Demo",
+				route: "feature",
+				phase: "implement",
+				tasks: [
+					task("T01", ["src/a.js"]),
+					task("T02", ["src/b.js"]),
+					task("T03", ["src/a.js"]),
+				],
+			},
+		}),
+	);
+});
+
+afterEach(() => {
+	git(root, "worktree", "prune");
+	rmSync(temp, { recursive: true, force: true });
+});
+
+test("runs tasks in their own worktrees, locks their files and merges them back", () => {
+	expect(startNextTask(root, "s1")).toContain("tasks ready now: T01, T02, T03");
+
+	const t01 = startTaskWorktree(root, "T01");
+	expect(t01.branch).toBe("trume/F001-T01");
+	const inside = readState(stateFilePath(t01.path));
+	expect(inside.parent).toEqual({ root, branch: "feat", task: "T01" });
+	expect(inside.task).toMatchObject({
+		id: "F001-T01",
+		phase: "test",
+		files: ["src/a.js"],
+	});
+	// A worktree never starts another task.
+	expect(startNextTask(t01.path, "s2", true)).toBeUndefined();
+	expect(() => startTaskWorktree(root, "T03")).toThrow("src/a.js (T01)");
+	expect(() => startTaskWorktree(t01.path, "T02")).toThrow("main checkout");
+
+	const t02 = startTaskWorktree(root, "T02");
+	expect(filesOfOtherTasks(t01.path, inside)).toEqual({ "src/b.js": "T02" });
+	expect(filesOfOtherTasks(root, readState(stateFilePath(root)))).toEqual({
+		"src/a.js": "T01",
+		"src/b.js": "T02",
+	});
+
+	// T01 passes: committed in its worktree and merged into the feature branch.
+	writeFileSync(join(t01.path, "src", "a.js"), "export const a = 1;\n");
+	const planT01 = inside.feature?.tasks?.[0];
+	if (!planT01) throw new Error("missing T01");
+	expect(mergeTaskWorktree(t01.path, inside, planT01)).toBeUndefined();
+	expect(git(root, "log", "--format=%s", "-2")).toContain(
+		"Merge T01 (F001) into feat",
+	);
+	expect(git(root, "show", "HEAD:src/a.js")).toBe("export const a = 1;");
+	expect(readState(stateFilePath(root)).feature?.tasks?.[0]?.done).toBe(true);
+	expect(readLocks(root).T01?.merged).toBe(true);
+
+	// The main checkout cleans up merged worktrees and T03 can start now.
+	const line = startNextTask(root, "s3") ?? "";
+	expect(existsSync(t01.path)).toBe(false);
+	expect(readLocks(root).T01).toBeUndefined();
+	expect(line).toContain("tasks ready now: T03");
+	expect(line).toContain(`Running: T02 (${t02.path})`);
+
+	// A conflicting change on the feature branch: the merge is undone.
+	writeFileSync(join(root, "src", "b.js"), "export const b = 'main';\n");
+	git(root, "commit", "--quiet", "-am", "change b on feat");
+	writeFileSync(join(t02.path, "src", "b.js"), "export const b = 'task';\n");
+	const inT02 = readState(stateFilePath(t02.path));
+	const planT02 = inT02.feature?.tasks?.[1];
+	if (!planT02) throw new Error("missing T02");
+	expect(mergeTaskWorktree(t02.path, inT02, planT02)).toBe(
+		"merge conflict: src/b.js",
+	);
+	expect(existsSync(join(root, ".git", "MERGE_HEAD"))).toBe(false);
+	expect(readLocks(root).T02?.merged).toBeUndefined();
+	expect(pruneMergedWorktrees(root)).toEqual([]);
+}, 30_000);
+
+test("refuses a worktree from the main branch, so tasks never merge into it", () => {
+	git(root, "branch", "-m", "main");
+	expect(() => startTaskWorktree(root, "T01")).toThrow("never into main");
+	expect(readLocks(root)).toEqual({});
+});
+
+test("the worktree keeps the chosen mockup for the task hints", () => {
+	const state = readState(stateFilePath(root));
+	writeFileSync(
+		stateFilePath(root),
+		JSON.stringify({
+			...state,
+			feature: { ...state.feature, design: { rejections: 0, selected: "B" } },
+		}),
+	);
+	const t01 = startTaskWorktree(root, "T01");
+	expect(readState(stateFilePath(t01.path)).feature?.design?.selected).toBe(
+		"B",
+	);
+}, 30_000);
+
+test("refuses a worktree while the main checkout has uncommitted changes", () => {
+	writeFileSync(join(root, "src", "a.js"), "dirty\n");
+	expect(() => startTaskWorktree(root, "T01")).toThrow("Commit first");
+});

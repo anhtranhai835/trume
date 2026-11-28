@@ -1,0 +1,327 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { startFeature } from "../src/core/feature.ts";
+import { foundationProblems } from "../src/core/foundation.ts";
+import { initProject } from "../src/core/init.ts";
+import { readProjectConfig } from "../src/core/project.ts";
+import { applyUserCommands } from "../src/core/prompt-commands.ts";
+import { findProjectRoot } from "../src/core/raw-log.ts";
+import { syncRepoBranches } from "../src/core/repos.ts";
+import { readState, stateFilePath, updateState } from "../src/core/state.ts";
+import { changedFiles } from "../src/core/task.ts";
+import { verifyStop } from "../src/core/verify.ts";
+
+let root: string;
+const write = (path: string, content: string) => {
+	mkdirSync(dirname(join(root, path)), { recursive: true });
+	writeFileSync(join(root, path), content);
+};
+const git = (repo: string, ...args: string[]) =>
+	spawnSync(
+		"git",
+		["-c", "user.name=t", "-c", "user.email=t@example.test", ...args],
+		{ cwd: join(root, repo), encoding: "utf8" },
+	).stdout.trim();
+// Each repo's test appends its name to ../runs.txt, so the test sees which ran.
+const recorder = (name: string) =>
+	`require("node:fs").appendFileSync("../runs.txt", "${name} ");`;
+const runs = () => readFileSync(join(root, "runs.txt"), "utf8").trim();
+const stop = {
+	cli: "claude",
+	sessionId: "s1",
+	cwd: "",
+	kind: "stop",
+	stopHookActive: false,
+} as const;
+
+function cli(args: string[], hook?: object) {
+	return spawnSync(
+		process.execPath,
+		[join(import.meta.dir, "../src/cli.ts"), ...args],
+		{
+			cwd: root,
+			encoding: "utf8",
+			...(hook && {
+				input: JSON.stringify({
+					session_id: "s1",
+					transcript_path: join(root, "session.jsonl"),
+					cwd: root,
+					...hook,
+				}),
+			}),
+		},
+	);
+}
+
+beforeEach(() => {
+	root = mkdtempSync(join(tmpdir(), "trume-workspace-"));
+	for (const repo of ["frontend", "backend"]) {
+		write(`${repo}/record.cjs`, recorder(repo));
+		write(`${repo}/src/app.js`, "export {};\n");
+		git(repo, "init", "-q", "-b", "main");
+		git(repo, "add", "-A");
+		git(repo, "commit", "-qm", "seed");
+	}
+	write("runs.txt", "");
+	write(
+		"trume/project.yaml",
+		[
+			"schemaVersion: 1",
+			"repos:",
+			"  frontend:",
+			"    path: frontend",
+			"    commands:",
+			"      test: node record.cjs",
+			"  backend:",
+			"    path: backend",
+			"    commands:",
+			"      test: node record.cjs",
+			"",
+		].join("\n"),
+	);
+});
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+test("a session in a child repo finds the workspace root", () => {
+	expect(findProjectRoot(join(root, "backend", "src"))).toBe(root);
+	expect(Object.keys(readProjectConfig(root).repos ?? {})).toEqual([
+		"frontend",
+		"backend",
+	]);
+});
+
+test("rejects repos outside the workspace", () => {
+	write(
+		"trume/project.yaml",
+		"schemaVersion: 1\nrepos:\n  api:\n    path: ../api\n",
+	);
+	expect(() => readProjectConfig(root)).toThrow("inside the workspace");
+});
+
+test("config test sets a missing repo command and changes it only in the user's turn", () => {
+	write(
+		"trume/project.yaml",
+		"repos:\n  api:\n    path: backend\n    commands: {}\n  web:\n    path: frontend\n    commands:\n      test: node record.cjs\ncommands:\n  test: npm test\n",
+	);
+	const args = ["config", "test", "--repo", "api"];
+	expect(cli([...args, "node record.cjs"]).status).toBe(0);
+	expect(readProjectConfig(root)).toMatchObject({
+		commands: { test: "npm test" },
+		repos: {
+			api: { commands: { test: "node record.cjs" } },
+			web: { commands: { test: "node record.cjs" } },
+		},
+	});
+	const change = [...args, "node --test"];
+	const denied = cli(change);
+	expect(denied.status).not.toBe(0);
+	expect(denied.stderr).toContain("user's answer");
+	expect(
+		cli(["hook", "claude"], {
+			hook_event_name: "UserPromptSubmit",
+			prompt: "Use node --test for api",
+		}).status,
+	).toBe(0);
+	expect(
+		cli(["hook", "claude"], {
+			hook_event_name: "PreToolUse",
+			tool_use_id: "tool1",
+			tool_name: "Bash",
+			tool_input: { command: 'trume config test --repo api "node --test"' },
+		}).status,
+	).toBe(0);
+	expect(cli(change).status).toBe(0);
+	expect(readProjectConfig(root).repos?.api?.commands.test).toBe("node --test");
+	const audit = readFileSync(join(root, ".trume/audit.jsonl"), "utf8")
+		.trim()
+		.split("\n")
+		.map((line) => JSON.parse(line));
+	expect(audit).toContainEqual(
+		expect.objectContaining({
+			action: "config-test",
+			repo: "api",
+			previous: "node record.cjs",
+			test: "node --test",
+		}),
+	);
+});
+
+test("unknown repo names and missing repo tests identify the available targets", () => {
+	write(
+		"trume/project.yaml",
+		"repos:\n  api:\n    path: backend\n  web:\n    path: frontend\n    commands:\n      test: node record.cjs\n",
+	);
+	const unknown = cli(["config", "test", "--repo", "unknown", "node --test"]);
+	expect(unknown.status).not.toBe(0);
+	expect(unknown.stderr).toMatch(/unknown.*api.*web/i);
+	const problems = foundationProblems(root, readProjectConfig(root)).join("\n");
+	expect(problems).toContain("trume config test --repo api");
+	expect(problems).not.toContain("trume config test --repo web");
+});
+
+test("Stop runs every repo's tests, then only the repo that changed", async () => {
+	expect(await verifyStop({ ...stop, cwd: root }, root)).toEqual({
+		type: "allow",
+	});
+	expect(runs()).toBe("frontend backend");
+	expect(await verifyStop({ ...stop, cwd: root }, root)).toEqual({
+		type: "allow",
+	});
+	expect(runs()).toBe("frontend backend");
+	write("backend/src/app.js", "export const b = 1;\n");
+	await verifyStop({ ...stop, cwd: root }, root);
+	expect(runs()).toBe("frontend backend backend");
+	// A failing repo fails the Stop and names itself.
+	write("frontend/record.cjs", "process.exit(1);\n");
+	const failed = await verifyStop({ ...stop, cwd: root }, root);
+	expect(failed).toMatchObject({
+		type: "continue",
+		reason: expect.stringContaining("frontend"),
+	});
+}, 30_000);
+
+test("changed files carry the repo folder", () => {
+	write("frontend/src/new.js", "x\n");
+	write("backend/src/app.js", "y\n");
+	expect(Object.keys(changedFiles(root) ?? {}).sort()).toEqual([
+		"backend/src/app.js",
+		"frontend/src/new.js",
+	]);
+});
+
+test("a repo gets the feature branch when it first changes, and drift is reported", () => {
+	startFeature(root, "Login");
+	expect(syncRepoBranches(root)).toBeUndefined();
+	expect(git("frontend", "branch", "--show-current")).toBe("main");
+
+	write("frontend/src/app.js", "export const login = 1;\n");
+	expect(syncRepoBranches(root)).toBeUndefined();
+	expect(git("frontend", "branch", "--show-current")).toBe("feat/F001-login");
+	expect(git("backend", "branch", "--show-current")).toBe("main");
+	const recorded = readState(stateFilePath(root)).feature?.repos?.frontend;
+	expect(recorded).toEqual({
+		branch: "feat/F001-login",
+		lastCommit: git("frontend", "rev-parse", "HEAD"),
+	});
+	expect(readFileSync(join(root, "frontend/src/app.js"), "utf8")).toContain(
+		"login",
+	);
+
+	// A new commit moves lastCommit along; a rewritten history is reported once.
+	git("frontend", "commit", "-qam", "feat: login");
+	expect(syncRepoBranches(root)).toBeUndefined();
+	const head = git("frontend", "rev-parse", "HEAD");
+	expect(
+		readState(stateFilePath(root)).feature?.repos?.frontend?.lastCommit,
+	).toBe(head);
+	git("frontend", "reset", "-q", "--hard", "HEAD~1");
+	expect(syncRepoBranches(root)).toContain("frontend");
+	expect(syncRepoBranches(root)).toBeUndefined();
+});
+
+test("a Stop that does not pass still reports a rewritten history", async () => {
+	startFeature(root, "Login");
+	// Past the doc steps, so Stop runs the tests.
+	updateState(stateFilePath(root), (state) => {
+		if (state.feature) state.feature.phase = "implement";
+	});
+	write("frontend/src/app.js", "export const login = 1;\n");
+	syncRepoBranches(root);
+	git("frontend", "commit", "-qam", "feat: login");
+	syncRepoBranches(root);
+	git("frontend", "reset", "-q", "--hard", "HEAD~1");
+	write("frontend/record.cjs", "process.exit(1);\n");
+
+	const child = Bun.spawn(
+		[
+			process.execPath,
+			join(import.meta.dir, "../src/cli.ts"),
+			"hook",
+			"claude",
+		],
+		{ cwd: root, stdin: "pipe", stdout: "pipe", stderr: "pipe" },
+	);
+	child.stdin.write(
+		JSON.stringify({
+			session_id: "s1",
+			transcript_path: join(root, "session.jsonl"),
+			cwd: root,
+			hook_event_name: "Stop",
+			stop_hook_active: false,
+		}),
+	);
+	await child.stdin.end();
+	const out = JSON.parse(await new Response(child.stdout).text());
+	// The failing tests and the drift note both reach the agent.
+	expect(out.decision).toBe("block");
+	expect(out.reason).toContain("tests do not pass yet");
+	expect(out.reason).toContain("is no longer in feat/F001-login's history");
+}, 30_000);
+
+test("starting a feature warns about repos that already have uncommitted work", () => {
+	write("backend/notes.txt", "local work\n");
+	const [line] = applyUserCommands(root, "!trume feature Login");
+	expect(line).toContain("Warning: backend already have uncommitted changes");
+});
+
+test("init lists the child git repos with their own commands", () => {
+	rmSync(join(root, "trume"), { recursive: true });
+	write(
+		"backend/package.json",
+		// Only the test runs per repo, so lint and build are left out.
+		JSON.stringify({
+			scripts: { test: "node record.cjs", lint: "x", build: "y" },
+		}),
+	);
+	initProject(root, { mode: "idea", language: "English", force: false });
+	const config = readProjectConfig(root);
+	expect(config.repos).toEqual({
+		backend: { path: "backend", commands: { test: "npm run test" } },
+		frontend: { path: "frontend", commands: {} },
+	});
+	expect(existsSync(join(root, ".git"))).toBe(false);
+});
+
+test("init also finds repos cloned into one folder such as code/", () => {
+	rmSync(join(root, "trume"), { recursive: true });
+	write("code/mobile/app.js", "x\n");
+	git("code/mobile", "init", "-q");
+	write("code/frontend/app.js", "x\n");
+	git("code/frontend", "init", "-q");
+	write("docs/notes.txt", "not a repo\n");
+	initProject(root, { mode: "idea", language: "English", force: false });
+	expect(
+		Object.entries(readProjectConfig(root).repos ?? {}).map(
+			([key, repo]) => `${key}=${repo.path}`,
+		),
+	).toEqual([
+		"backend=backend",
+		"code-frontend=code/frontend",
+		"mobile=code/mobile",
+		"frontend=frontend",
+	]);
+});
+
+test("a generated workspace key keeps the keys of existing repo folders available", () => {
+	rmSync(join(root, "trume"), { recursive: true });
+	for (const folder of ["code/frontend", "code-frontend", "code-frontend-2"]) {
+		mkdirSync(join(root, folder), { recursive: true });
+		git(folder, "init", "-q");
+	}
+	initProject(root, { mode: "idea", language: "English", force: false });
+	const repos = readProjectConfig(root).repos;
+	expect(repos?.["code-frontend"]?.path).toBe("code-frontend");
+	expect(repos?.["code-frontend-2"]?.path).toBe("code-frontend-2");
+	expect(repos?.["code-frontend-3"]?.path).toBe("code/frontend");
+	expect(repos?.frontend?.path).toBe("frontend");
+});

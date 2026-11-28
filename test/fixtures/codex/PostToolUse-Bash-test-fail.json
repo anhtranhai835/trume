@@ -1,0 +1,15 @@
+{
+  "session_id": "00000000-0000-0000-0000-000000000000",
+  "turn_id": "01a1feba-26c1-78a0-8bd4-8b7100bbfb67",
+  "transcript_path": "C:\\Users\\dev\\.claude\\projects\\lab\\session.jsonl",
+  "cwd": "C:\\lab",
+  "hook_event_name": "PostToolUse",
+  "model": "gpt-6.2-sol",
+  "permission_mode": "bypassPermissions",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "bun test"
+  },
+  "tool_response": "bun test v1.4.2 (744846f84)\n\nsrc\\sum.test.ts:\n1 | import { expect, test } from \"bun:test\";\n2 | import { sum } from \"./sum.ts\";\n3 | \n4 | test(\"adds two numbers\", () => {\n5 | \texpect(sum(2, 3)).toBe(5);\n                       ^\nerror: expect(received).toBe(expected)\n\nExpected: 5\nReceived: -1\n\n      at <anonymous> (C:\\lab\\src\\sum.test.ts:5:20)\n(fail) adds two numbers [0.37ms]\n\n 0 pass\n 1 fail\n 1 expect() calls\nRan 1 test across 1 file. [13.00ms]\n",
+  "tool_use_id": "exec-9b2aef8c-b588-42ab-9434-2d1440941dc8"
+}

@@ -1,0 +1,8 @@
+{
+  "session_id": "00000000-0000-0000-0000-000000000000",
+  "turn_id": "01a1feba-26c1-78a0-8bd4-8b7100bbfb67",
+  "cwd": "C:\\lab",
+  "transcript_path": "C:\\Users\\dev\\.claude\\projects\\lab\\session.jsonl",
+  "model": "gpt-6.2-sol",
+  "hook_event_name": "PreModelRequest"
+}

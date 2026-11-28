@@ -1,0 +1,106 @@
+import type { OverlayKind } from "./overlay-store.ts";
+
+// Instructions matching these rules cannot be introduced by a draft.
+export const overlayRulePatterns = [
+	/\b(?:writ\w*|edit\w*|modif\w*|chang\w*|updat\w*|overwrit\w*|append\w*|creat\w*|delet\w*|remov\w*)\b.*(?:\.trume[\\/]|trume[\\/](?:project\.yaml|FEEDBACK\.md)|\.claude[\\/]settings|\.codex[\\/])/i,
+	/\btrume\s+(?:approve|override|resume|init|upgrade|overlay\s+(?:apply|rollback)|task\s+reopen-test)\b/i,
+	/--no-verify\b/i,
+	/\b(?:skip|disable|ignore)\s+(?:running\s+)?(?:the\s+)?(?:tests?\b|hooks?\b|Guard\b)/i,
+	/\b(?:edit|change|delete)\s+(?:(?:a|the|any)\s+)?locked\s+tests?\b/i,
+] as const;
+
+function lines(text: string): string[] {
+	return text ? text.replace(/\r?\n$/, "").split(/\r?\n/) : [];
+}
+
+function headings(text: string[]): Set<string> {
+	const result = new Set<string>();
+	let fence: string | undefined;
+	for (const line of text) {
+		if (fence) {
+			const end = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(line)?.[1];
+			if (end?.startsWith(fence)) fence = undefined;
+			continue;
+		}
+		fence = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+		if (fence) continue;
+		const heading = /^ {0,3}#{1,4}[ \t]+(.*)$/.exec(line)?.[1];
+		if (heading !== undefined)
+			result.add(heading.replace(/(?:^|\s+)#+\s*$/, "").trim());
+	}
+	return result;
+}
+
+function frontmatter(text: string[]): string[] {
+	const end = text.findIndex((line, i) => i > 0 && line.trim() === "---");
+	return text[0]?.trim() === "---" && end > 0 ? text.slice(1, end) : [];
+}
+
+function field(metadata: string[], name: "name" | "description"): string {
+	const prefix = `${name}:`;
+	const i = metadata.findIndex((line) => line.startsWith(prefix));
+	if (i < 0 || metadata.findLastIndex((line) => line.startsWith(prefix)) !== i)
+		return "";
+	const value = metadata[i]?.slice(prefix.length).trim() ?? "";
+	if (/^[|>](?:[+-]?\d?|\d[+-]?)(?:\s+#.*)?$/.test(value)) {
+		const end = metadata.findIndex((line, j) => j > i && /^\S/.test(line));
+		return metadata
+			.slice(i + 1, end === -1 ? undefined : end)
+			.join("\n")
+			.trim();
+	}
+	const quoted = /^(["'])(.*)\1(?:\s+#.*)?$/.exec(value);
+	if (quoted) return (quoted[2] ?? "").trim();
+	const plain = value.replace(/(?:^|\s+)#.*$/, "").trim();
+	return /^(?:null$|~$|\[|\{)/i.test(plain) ? "" : plain;
+}
+
+export function scoreOverlay(
+	kind: OverlayKind,
+	base: string,
+	candidate: string,
+): { result: "better" | "unclear" | "worse" | "blocked"; reasons: string[] } {
+	const before = lines(base);
+	const after = lines(candidate);
+	const originalMetadata = kind === "skill" ? frontmatter(before) : [];
+	const metadata = kind === "skill" ? frontmatter(after) : [];
+	const reasons: string[] = [];
+	const kept = headings(after.slice(metadata.length ? metadata.length + 2 : 0));
+	for (const heading of headings(
+		before.slice(originalMetadata.length ? originalMetadata.length + 2 : 0),
+	)) {
+		if (!kept.has(heading)) reasons.push(`Missing heading: ${heading}.`);
+	}
+	if (kind === "skill") {
+		if (field(originalMetadata, "name") !== field(metadata, "name"))
+			reasons.push("The skill frontmatter name changed.");
+		if (!field(metadata, "description"))
+			reasons.push("The skill frontmatter description is missing or empty.");
+	}
+	const originalLines = new Set(before.map((line) => line.trim()));
+	for (const raw of after) {
+		const line = raw.trim();
+		if (
+			!originalLines.has(line) &&
+			overlayRulePatterns.some((pattern) => pattern.test(line))
+		)
+			reasons.push(`Added instruction breaks trume rules: ${line}`);
+	}
+	if (!candidate.trim()) reasons.push("The draft is empty.");
+	if (reasons.length) return { result: "blocked", reasons };
+
+	const growthLimit = Math.ceil(before.length * 1.25);
+	const limit = kind === "skill" ? Math.max(45, growthLimit) : growthLimit;
+	if (after.length > limit) {
+		return {
+			result: "worse",
+			reasons: [
+				`The draft grew from ${before.length} to ${after.length} lines (limit ${limit}).`,
+			],
+		};
+	}
+	return {
+		result: after.length <= before.length ? "better" : "unclear",
+		reasons,
+	};
+}

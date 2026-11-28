@@ -1,0 +1,29 @@
+{
+  "session_id": "00000000-0000-0000-0000-000000000000",
+  "transcript_path": "C:\\Users\\dev\\.claude\\projects\\lab\\session.jsonl",
+  "cwd": "C:\\lab",
+  "scratchpad_dir": "C:\\Users\\dev\\AppData\\Local\\Temp\\claude\\lab",
+  "prompt_id": "a2332bcd-993e-43dc-84ca-650d08c91bc6",
+  "permission_mode": "acceptEdits",
+  "effort": {
+    "level": "high"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Glob",
+  "tool_input": {
+    "pattern": "src/*"
+  },
+  "tool_response": {
+    "filenames": [
+      "src\\sum.ts",
+      "src\\sum.test.ts"
+    ],
+    "durationMs": 71,
+    "numFiles": 2,
+    "truncated": false,
+    "totalMatches": 2,
+    "countIsComplete": true
+  },
+  "tool_use_id": "toolu_01G1B62YWH6Gw46wi3Voburn",
+  "duration_ms": 73
+}

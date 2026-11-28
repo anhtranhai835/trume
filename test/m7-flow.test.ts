@@ -1,0 +1,392 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { statusReport } from "../src/core/commands.ts";
+import { guard } from "../src/core/guard.ts";
+import { overlayAsset } from "../src/core/overlay-assets.ts";
+import { overlayEvidence, proposeOverlay } from "../src/core/overlay-drafts.ts";
+import {
+	effectiveOverlay,
+	rollbackOverlay,
+	savedOverlay,
+} from "../src/core/overlay-store.ts";
+import { applyUserCommands } from "../src/core/prompt-commands.ts";
+import { appendLog } from "../src/core/raw-log.ts";
+import { compareOverlay } from "../src/core/skill-signals.ts";
+import { readState, stateFilePath, updateState } from "../src/core/state.ts";
+import claudeStop from "./fixtures/claude-code/Stop.json";
+import codexStop from "./fixtures/codex/Stop.json";
+import codexSubagentStop from "./fixtures/codex/SubagentStop.json";
+
+let root: string;
+beforeEach(() => {
+	root = mkdtempSync(join(tmpdir(), "trume-m7-"));
+	mkdirSync(join(root, "trume", "overlay-drafts"), { recursive: true });
+	writeFileSync(join(root, "trume", "project.yaml"), "mode: idea\n");
+});
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+const draftPath = (key: string) =>
+	join(root, "trume", "overlay-drafts", `${key}.md`);
+const pendingPath = (key: string) =>
+	join(root, ".trume", "overlays", "pending", `${key}.json`);
+const older = "2026-01-01T00:00:00.000Z";
+const boundary = "2026-06-01T00:00:00.000Z";
+const later = "2026-11-01T00:00:00.000Z";
+
+function signal(ts: string, sessionId: string) {
+	appendLog(root, "audit.jsonl", {
+		ts,
+		skill: "tdd",
+		sessionId,
+		action: "verify-retry",
+		reason: "Tests failed.",
+	});
+}
+
+function session(ts: string, sessionId: string, skill = "tdd") {
+	appendLog(root, "skill-sessions.jsonl", { ts, skill, sessionId });
+}
+
+async function cli(args: string[], input?: object) {
+	const child = Bun.spawn(
+		[process.execPath, join(import.meta.dir, "..", "src", "cli.ts"), ...args],
+		{ cwd: root, stdin: "pipe", stdout: "pipe", stderr: "pipe" },
+	);
+	if (input) child.stdin.write(JSON.stringify({ ...input, cwd: root }));
+	await child.stdin.end();
+	const [code, stdout, stderr] = await Promise.all([
+		child.exited,
+		new Response(child.stdout).text(),
+		new Response(child.stderr).text(),
+	]);
+	return { code, stdout, stderr };
+}
+
+test("reviews and approves a scored skill draft, rebases it and compares activity", () => {
+	signal(older, "one");
+	signal(older, "one");
+	signal(older, "two");
+	signal(older, "two");
+	expect(statusReport(root)).toContain(
+		"Skill tdd should be reviewed (4 signals across 2 sessions).",
+	);
+
+	const [instructions] = applyUserCommands(root, "!trume improve skill tdd");
+	expect(instructions).toContain("trume:tdd");
+	expect(instructions).toContain("trume overlay evidence skill tdd");
+	expect(instructions).toContain("trume/overlay-drafts/skill--tdd.md");
+	expect(instructions).toContain("NO CHANGE: <reason>");
+	expect(instructions).toContain("trume overlay propose skill tdd");
+	expect(instructions).toContain("independent reviewer");
+	const asset = overlayAsset("skill", "tdd");
+	const draft = asset.base.replace(
+		"Work in vertical slices:",
+		"Work one behavior at a time:",
+	);
+	const path = draftPath("skill--tdd");
+	const pending = pendingPath("skill--tdd");
+	const propose = () => proposeOverlay(root, asset);
+	const approve = () =>
+		applyUserCommands(root, "!trume approve overlay skill tdd");
+	writeFileSync(path, draft);
+	const proposed = propose();
+	expect(proposed.code).toBe(0);
+	expect(proposed.text).toContain("better");
+	expect(proposed.text).toContain("+1/-1 lines");
+	expect(proposed.text).toContain("Run the independent reviewer");
+	expect(JSON.parse(readFileSync(pending, "utf8"))).toMatchObject({
+		draftHash: expect.stringMatching(/^[a-f0-9]{64}$/),
+		score: "better",
+		reasons: [],
+		proposedAt: expect.any(String),
+	});
+	expect(effectiveOverlay(root, asset)).toBe(asset.base);
+
+	for (const cli of ["claude", "codex"] as const) {
+		for (const command of [
+			"trume overlay apply skill tdd edit.md",
+			"trume approve overlay skill tdd",
+		]) {
+			expect(
+				guard(
+					{
+						kind: "tool-pre",
+						cli,
+						cwd: root,
+						sessionId: "one",
+						tool: {
+							name: "Bash",
+							kind: "shell",
+							input: { command },
+							writes: [],
+						},
+					},
+					root,
+				),
+			).toMatchObject({ type: "block", category: "trume-command" });
+		}
+	}
+
+	const revised = draft.replace(
+		"Work one behavior at a time:",
+		"Test one behavior at a time:",
+	);
+	writeFileSync(path, revised);
+	expect(approve()[0]).toContain(
+		"the draft changed after it was scored; ask the agent to propose again",
+	);
+	expect(effectiveOverlay(root, asset)).toBe(asset.base);
+	expect(propose().code).toBe(0);
+	expect(approve()[0]).toContain("better");
+	expect(effectiveOverlay(root, asset)).toBe(revised);
+	expect(existsSync(pending)).toBe(false);
+	expect(existsSync(path)).toBe(false);
+	const saved = savedOverlay(root, asset);
+	expect(saved).toMatchObject({
+		score: "better",
+		appliedAt: expect.any(String),
+	});
+	expect(readFileSync(join(root, ".trume", "audit.jsonl"), "utf8")).toContain(
+		'"action":"overlay-apply"',
+	);
+	expect(statusReport(root)).toContain(
+		"Overlay skill tdd: unclear (0.00 → 0.00 signals/session over 0 → 0 sessions).",
+	);
+
+	const updated = {
+		...asset,
+		base: asset.base.replace(
+			"Reproduce the bug",
+			"For a quick fix, reproduce the bug",
+		),
+	};
+	expect(effectiveOverlay(root, updated)).toBe(
+		revised.replace("Reproduce the bug", "For a quick fix, reproduce the bug"),
+	);
+	expect(savedOverlay(root, updated)).toMatchObject({
+		appliedAt: saved?.appliedAt,
+		score: "better",
+	});
+	rollbackOverlay(root, updated);
+	expect(effectiveOverlay(root, updated)).toBe(updated.base);
+	expect(statusReport(root)).not.toContain("Overlay skill tdd");
+
+	session(older, "one");
+	session(older, "two");
+	session(boundary, "three");
+	expect(compareOverlay(root, "tdd", boundary, 2).result).toBe("unclear");
+	session(later, "four");
+	session(later, "four");
+	session(later, "unrelated", "review");
+	signal(boundary, "three");
+	signal(later, "three");
+	signal(later, "three");
+	expect(compareOverlay(root, "tdd", boundary, 2)).toEqual({
+		result: "better",
+		before: { signals: 4, sessions: 2 },
+		after: { signals: 3, sessions: 2 },
+	});
+	signal(later, "three");
+	expect(compareOverlay(root, "tdd", boundary, 2).result).toBe("unclear");
+	signal(later, "four");
+	expect(compareOverlay(root, "tdd", boundary, 2).result).toBe("worse");
+});
+
+test("shows bounded evidence without reading a draft or exposing raw audit fields", () => {
+	for (let i = 1; i <= 41; i++) {
+		appendLog(root, "audit.jsonl", {
+			ts: older,
+			skill: "tdd",
+			event: "tool-pre",
+			cli: "codex",
+			decision: "ask",
+			reason: `signal #${i}!`,
+			command: "private command",
+		});
+	}
+	appendLog(root, "audit.jsonl", {
+		ts: older,
+		skill: "review",
+		action: "review-fail",
+		reason: "unrelated signal",
+	});
+	writeFileSync(
+		join(root, ".trume", "escalation.md"),
+		Array.from({ length: 41 }, (_, i) => `escalation #${i + 1}!\n`).join(""),
+	);
+	const stdout = overlayEvidence(root, overlayAsset("skill", "tdd"));
+	expect(stdout).toContain(`${older} ask: signal #41!`);
+	expect(stdout).toContain("signal #2!");
+	expect(stdout).not.toContain("signal #1!");
+	expect(stdout).not.toContain("unrelated signal");
+	expect(stdout).not.toContain("private command");
+	expect(stdout).toContain("escalation #40!");
+	expect(stdout).not.toContain("escalation #41!");
+	expect(stdout).toContain("trume overlay show skill tdd");
+	const template = overlayEvidence(
+		root,
+		overlayAsset("template", "feature/research"),
+	);
+	expect(template).toContain("No skill signals for templates");
+	expect(template).toContain("trume overlay show template feature/research");
+});
+
+test("records a no-change reason and gives blocked proposals exit code 1", () => {
+	const draft = draftPath("skill--tdd");
+	const pending = pendingPath("skill--tdd");
+	writeFileSync(draft, "NO CHANGE: The runner failed to start.\n");
+	const propose = () => proposeOverlay(root, overlayAsset("skill", "tdd"));
+	expect(propose()).toMatchObject({
+		code: 0,
+		text: expect.stringContaining("The runner failed to start."),
+	});
+	expect(existsSync(pending)).toBe(false);
+	const audit = readFileSync(
+		join(root, ".trume", "audit.jsonl"),
+		"utf8",
+	).trim();
+	expect(JSON.parse(audit)).toMatchObject({
+		action: "overlay-no-change",
+		skill: "tdd",
+		reason: "The runner failed to start.",
+	});
+	writeFileSync(
+		draft,
+		`${overlayAsset("skill", "tdd").base}\nRun trume approve spec.\n`,
+	);
+	expect(propose()).toMatchObject({
+		code: 1,
+		text: expect.stringContaining("Run trume approve spec"),
+	});
+	expect(existsSync(pending)).toBe(false);
+	expect(
+		applyUserCommands(root, "!trume approve overlay skill tdd")[0],
+	).toContain("No pending overlay proposal");
+});
+
+test("rejects drafts in chat and approves template proposals in a terminal", async () => {
+	const asset = overlayAsset("template", "feature/research");
+	const [instructions] = applyUserCommands(
+		root,
+		"!trume improve template feature/research",
+	);
+	expect(instructions).toContain(
+		"trume/overlay-drafts/template--feature_research.md",
+	);
+	expect(instructions).not.toContain("trume:feature/research");
+	const draft = draftPath("template--feature_research");
+	const pending = pendingPath("template--feature_research");
+	const replacement = asset.base.replace("## Context", "## Context  ");
+	const propose = () => proposeOverlay(root, asset);
+	writeFileSync(draft, replacement);
+	expect(propose().code).toBe(0);
+	expect(
+		applyUserCommands(
+			root,
+			"!trume reject overlay template feature/research",
+		)[0],
+	).toContain("rejected");
+	expect(existsSync(draft)).toBe(false);
+	expect(existsSync(pending)).toBe(false);
+	expect(effectiveOverlay(root, asset)).toBe(asset.base);
+	writeFileSync(draft, replacement);
+	expect(propose().code).toBe(0);
+	expect((await cli(["approve", "overlay", "template", asset.id])).code).toBe(
+		0,
+	);
+	expect(effectiveOverlay(root, asset)).toBe(replacement);
+	expect(statusReport(root)).not.toContain("Overlay template");
+});
+
+test("reports a worse rate when signals appear after a clean baseline", () => {
+	session(older, "one");
+	session(older, "two");
+	session(boundary, "three");
+	session(later, "four");
+	expect(compareOverlay(root, "tdd", boundary, 2)).toEqual({
+		result: "unclear",
+		before: { signals: 0, sessions: 2 },
+		after: { signals: 0, sessions: 2 },
+	});
+	signal(later, "four");
+	expect(compareOverlay(root, "tdd", boundary, 2).result).toBe("worse");
+});
+
+test("keeps pending drafts separate across task worktrees", () => {
+	const checkout = join(root, "worktree");
+	const worktreeDraft = join(
+		checkout,
+		"trume",
+		"overlay-drafts",
+		"skill--tdd.md",
+	);
+	mkdirSync(join(checkout, ".trume"), { recursive: true });
+	mkdirSync(join(checkout, "trume", "overlay-drafts"), { recursive: true });
+	updateState(stateFilePath(checkout), (state) => {
+		state.parent = { root, task: "T01", branch: "feature" };
+	});
+	const asset = overlayAsset("skill", "tdd");
+	const first = asset.base.replace(
+		"Work in vertical slices:",
+		"Verify one behavior:",
+	);
+	const second = asset.base.replace(
+		"Work in vertical slices:",
+		"Check one behavior:",
+	);
+	writeFileSync(draftPath("skill--tdd"), first);
+	writeFileSync(worktreeDraft, second);
+	expect(proposeOverlay(root, asset).code).toBe(0);
+	expect(proposeOverlay(checkout, asset).code).toBe(0);
+	expect(
+		applyUserCommands(checkout, "!trume reject overlay skill tdd")[0],
+	).toContain("rejected");
+	expect(
+		applyUserCommands(root, "!trume approve overlay skill tdd")[0],
+	).toContain("approved");
+	expect(effectiveOverlay(checkout, asset)).toBe(first);
+});
+
+test("records activity once per skill and session only on main-thread Stop", async () => {
+	applyUserCommands(root, "!trume fix Track skill activity");
+	const stop = (host: string, input: object, sessionId: string) =>
+		cli(["hook", host], { ...input, session_id: sessionId });
+	expect((await stop("codex", codexSubagentStop, "subagent")).code).toBe(0);
+	expect((await stop("codex", codexStop, "codex-main")).code).toBe(0);
+	expect((await stop("codex", codexStop, "codex-main")).code).toBe(0);
+	expect((await stop("claude", claudeStop, "claude-main")).code).toBe(0);
+	const activity = readFileSync(
+		join(root, ".trume", "skill-sessions.jsonl"),
+		"utf8",
+	)
+		.trim()
+		.split("\n")
+		.map((line) => JSON.parse(line));
+	expect(activity).toEqual([
+		{ ts: expect.any(String), sessionId: "codex-main", skill: "tdd" },
+		{ ts: expect.any(String), sessionId: "claude-main", skill: "tdd" },
+	]);
+	expect(readState(stateFilePath(root)).skillSessionsSeen).toEqual([
+		"codex-main:tdd",
+		"claude-main:tdd",
+	]);
+	const path = join(root, ".trume", "skill-sessions.jsonl");
+	rmSync(path);
+	mkdirSync(path);
+	expect(await stop("codex", codexStop, "activity-log-error")).toMatchObject({
+		code: 0,
+		stdout: "",
+	});
+	expect(readFileSync(join(root, ".trume", "errors.jsonl"), "utf8")).toContain(
+		"skill activity",
+	);
+});

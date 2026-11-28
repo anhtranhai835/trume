@@ -1,0 +1,50 @@
+---
+template: migration/parity-evidence
+feature: {feature}
+task: null
+unit: {unit}
+date: {date}
+status: draft
+verdict: pending
+---
+
+# Parity evidence for {unit}
+
+<!-- Before implementation, fill the Legacy row, Steps, Legacy Result and Legacy run. -->
+
+## Environment
+
+| Side | User | Data / tenant | Language |
+| --- | --- | --- | --- |
+| Legacy | | | |
+| New | | | |
+
+## Steps
+
+<!-- Record the inputs and the steps to repeat on each system. -->
+
+## Legacy Result
+
+<!-- Record the observed legacy response or side effects. -->
+
+## Target Result
+
+<!-- Repeat the steps with the same user, data and language. Record the observed target response or side effects. -->
+
+## Evidence
+
+<!-- Give the command or run reference and its observed outcome. Use a project-relative file matching paths.tests for the automated parity test. -->
+- Legacy run:
+- Automated test:
+
+## Verdict
+
+<!-- Explain the comparison and set the frontmatter verdict to matches-legacy, target-bug or approved-deviation. For intentional differences, cite each approved DEV-ID here. Set status to done when complete. -->
+
+## Cutover Grill
+
+<!-- Record the cutover questions, answers and decision about readiness for this unit. -->
+
+## Rollback
+
+<!-- Describe the trigger for rollback and how to return this unit to the legacy system. -->

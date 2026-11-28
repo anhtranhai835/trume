@@ -1,0 +1,20 @@
+{
+  "session_id": "00000000-0000-0000-0000-000000000000",
+  "transcript_path": "C:\\Users\\dev\\.claude\\projects\\lab\\session.jsonl",
+  "cwd": "C:\\lab",
+  "scratchpad_dir": "C:\\Users\\dev\\AppData\\Local\\Temp\\claude\\lab",
+  "prompt_id": "a2332bcd-993e-43dc-84ca-650d08c91bc6",
+  "permission_mode": "acceptEdits",
+  "effort": {
+    "level": "high"
+  },
+  "hook_event_name": "PostToolUseFailure",
+  "tool_name": "Read",
+  "tool_input": {
+    "file_path": "C:\\lab\\khong-ton-tai.txt"
+  },
+  "tool_use_id": "toolu_018zVdYnsKydkyRssEXgjupi",
+  "error": "File does not exist. Note: your current working directory is C:\\lab.",
+  "is_interrupt": false,
+  "duration_ms": 6
+}

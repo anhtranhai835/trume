@@ -1,0 +1,244 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { approveBaseline } from "../src/core/baseline.ts";
+import {
+	approveDoc,
+	approveFeature,
+	featureStop,
+	featureTaskStop,
+	startFeature,
+} from "../src/core/feature.ts";
+import { initProject } from "../src/core/init.ts";
+import { stagePath } from "../src/core/layout.ts";
+import { legacyEvidence } from "../src/core/migration-parity.ts";
+import { readProjectConfig } from "../src/core/project.ts";
+import { readState, stateFilePath } from "../src/core/state.ts";
+
+import {
+	completedArchitecture,
+	decisions,
+	deliveryRow,
+	specSections,
+} from "./fixtures/spec.ts";
+
+let root: string;
+const read = (file: string) => readFileSync(join(root, file), "utf8");
+function write(file: string, body: string) {
+	mkdirSync(dirname(join(root, file)), { recursive: true });
+	writeFileSync(join(root, file), body);
+}
+const feature = () => readState(stateFilePath(root)).feature;
+const edit = (file: string, pairs: [string, string][]) =>
+	write(
+		file,
+		pairs.reduce((text, [from, to]) => text.replace(from, to), read(file)),
+	);
+
+beforeEach(() => {
+	root = mkdtempSync(join(tmpdir(), "trume-migration-flow-"));
+	initProject(root, { mode: "migration", language: "English", force: false });
+	const base = "trume/00-baseline";
+	write("trume/architecture.md", completedArchitecture);
+	write("src/legacy.ts", "export {};\n");
+	edit(`${base}/baseline.md`, [
+		["## Legacy System\n", "## Legacy System\n\nA PHP billing job.\n"],
+		["## Target System\n", "## Target System\n\nA Node billing job.\n"],
+		[
+			"## Migration Strategy\n",
+			"## Migration Strategy\n\nShadow, then switch.\n",
+		],
+		["## Parity Rules\n", "## Parity Rules\n\nSame invoice rows.\n"],
+		[
+			"| --- | --- | --- | --- | --- |",
+			"| --- | --- | --- | --- | --- |\n| F001 | Migrate billing | bill | no | — |",
+		],
+	]);
+	edit(`${base}/unit-map.md`, [
+		[
+			"| --- | --- | --- | --- | --- | --- |",
+			"| --- | --- | --- | --- | --- | --- |\n| bill | job | Invoice rows | billing.php | F001 | planned |",
+		],
+	]);
+	write(
+		`${base}/legacy-semantics.md`,
+		`${read(`${base}/legacy-semantics.md`)}\n| LS-001 | Rounds down | Round to nearest | Truncate cents | billing.php |\n`,
+	);
+	approveBaseline(root);
+	write(
+		"trume/project.yaml",
+		`${read("trume/project.yaml")}\n`.replace(
+			/^commands:.*$/m,
+			'commands:\n  test: node -e "process.exit(0)"',
+		),
+	);
+});
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+test("a migration feature needs legacy runs before Implement and the user's cutover approval to close", async () => {
+	const started = startFeature(root, "Billing");
+	const dir = stagePath(started, "implement");
+	expect(feature()?.migrationUnits).toEqual(["bill"]);
+	for (const name of ["research", "grill"] as const) {
+		write(
+			stagePath(started, name),
+			read(stagePath(started, name))
+				.replace(/<!--[\s\S]*?-->/g, "Real content.")
+				.replace(
+					/## Decisions[\s\S]*?(?=^## )/m,
+					`## Decisions\n${decisions}\n\n`,
+				),
+		);
+		featureStop(root);
+	}
+	write(
+		stagePath(started, "spec"),
+		"## Goal\nBilling.\n\n## Requirements\n- REQ-1: Write invoices.\n\n## Out of Scope\nNone.\n\n## Open Questions\nNone.\n\n" +
+			specSections,
+	);
+	approveDoc(root, "F001", "spec");
+	featureStop(root);
+	write(
+		stagePath(started, "plan"),
+		"## Tasks\n\n### T01 Invoices\n- REQ: REQ-1\n- Files: src/bill.ts\n- [x] write invoices\n",
+	);
+	expect(featureStop(root)).toMatchObject({
+		type: "continue",
+		reason: expect.stringContaining("legacy behavior"),
+	});
+	expect(feature()?.phase).toBe("plan");
+
+	const [evidence] = (await import("node:fs"))
+		.readdirSync(join(root, dir))
+		.map((unit) => `${dir}/${unit}`);
+	edit(evidence as string, [
+		["| Legacy | | | |", "| Legacy | clerk | june | en |"],
+		["## Steps\n", "## Steps\n\nBill account 7.\n"],
+		["## Legacy Result\n", "## Legacy Result\n\nOne invoice row.\n"],
+		["- Legacy run:", "- Legacy run: php billing.php 7 printed one row."],
+	]);
+	featureStop(root);
+	expect(feature()?.phase).toBe("implement");
+	expect(feature()?.legacyVersion).toBeString();
+
+	// The plan task is done; the next stop evaluates.
+	const state = readState(stateFilePath(root));
+	writeFileSync(
+		stateFilePath(root),
+		`${JSON.stringify({ ...state, feature: { ...state.feature, phase: "evaluate", tasks: state.feature?.tasks?.map((t) => ({ ...t, done: true })) } })}\n`,
+	);
+	write("test/bill.test.js", "// REQ-1\n");
+	const config = readProjectConfig(root);
+	expect(await featureTaskStop(root, "s1", config)).toMatchObject({
+		type: "continue",
+		reason: expect.stringContaining("Target Result"),
+	});
+
+	edit(evidence as string, [
+		["| New | | | |", "| New | clerk | june | en |"],
+		["## Target Result\n", "## Target Result\n\nOne invoice row.\n"],
+		["- Automated test:", "- Automated test: test/bill.test.js"],
+		["## Verdict\n", "## Verdict\n\nSame rows.\n"],
+		["## Cutover Grill\n", "## Cutover Grill\n\nSwitch on Monday.\n"],
+		["## Rollback\n", "## Rollback\n\nRe-enable the PHP job.\n"],
+		["status: draft", "status: done"],
+		["verdict: pending", "verdict: matches-legacy"],
+	]);
+	expect(() => approveFeature(root, ["F001", "cutover"])).toThrow();
+	expect(await featureTaskStop(root, "s1", config)).toMatchObject({
+		type: "continue",
+		reason: expect.stringContaining("approve F001 cutover"),
+	});
+	expect(feature()?.phase).toBe("evaluate");
+
+	// A legacy observation rewritten after Implement voids the evidence.
+	const filled = read(evidence as string);
+	edit(evidence as string, [["One invoice row.\n", "Two invoice rows.\n"]]);
+	expect(await featureTaskStop(root, "s1", config)).toMatchObject({
+		reason: expect.stringContaining("restore the legacy observations"),
+	});
+	write(evidence as string, filled);
+
+	await featureTaskStop(root, "s1", config);
+	expect(approveFeature(root, ["F001", "cutover"])).toContain(
+		"approved migration cutover",
+	);
+	const report = stagePath(started, "evaluation");
+	write(
+		report,
+		read(report).replace(
+			"\n\n## Requirements",
+			`${deliveryRow}\n## Requirements`,
+		),
+	);
+	expect(await featureTaskStop(root, "s1", config)).toMatchObject({
+		type: "continue",
+		reason: expect.stringContaining("closed"),
+	});
+	expect(feature()?.phase).toBe("closed");
+	expect(read(stagePath(started, "evaluation"))).toContain("Approved by user");
+});
+
+test("with cutover confirmation off, a cited deviation still waits for the user", async () => {
+	write(
+		"trume/project.yaml",
+		read("trume/project.yaml").replace(
+			/migrationCutover: true/,
+			"migrationCutover: false",
+		),
+	);
+	const started = startFeature(root, "Billing");
+	const dir = stagePath(started, "implement");
+	write(
+		stagePath(started, "spec"),
+		"## Goal\nBilling.\n\n## Requirements\n- REQ-1: Write invoices.\n\n## Out of Scope\nNone.\n\n## Open Questions\nNone.\n\n" +
+			specSections,
+	);
+	write("test/bill.test.js", "// REQ-1\n");
+	const [unitDir] = (await import("node:fs")).readdirSync(join(root, dir));
+	const evidence = `${dir}/${unitDir}`;
+	edit(evidence, [
+		["| Legacy | | | |", "| Legacy | clerk | june | en |"],
+		["| New | | | |", "| New | clerk | june | en |"],
+		["## Steps\n", "## Steps\n\nBill account 7.\n"],
+		["## Legacy Result\n", "## Legacy Result\n\nOne row with a fax field.\n"],
+		["- Legacy run:", "- Legacy run: php billing.php 7 printed one row."],
+		["## Target Result\n", "## Target Result\n\nOne row without fax.\n"],
+		["- Automated test:", "- Automated test: test/bill.test.js"],
+		["## Verdict\n", "## Verdict\n\nFax dropped per DEV-001.\n"],
+		["## Cutover Grill\n", "## Cutover Grill\n\nSwitch on Monday.\n"],
+		["## Rollback\n", "## Rollback\n\nRe-enable the PHP job.\n"],
+		["status: draft", "status: done"],
+		["verdict: pending", "verdict: approved-deviation"],
+	]);
+	write(
+		"trume/00-baseline/deviation-log.md",
+		"## Deviations\n\n| ID | Unit | Legacy | New | Reason | Approved by | Date | Status |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n| DEV-001 | bill | fax field | no fax field | retired | Mei | 2026-11-26 | approved |\n",
+	);
+	const state = readState(stateFilePath(root));
+	writeFileSync(
+		stateFilePath(root),
+		`${JSON.stringify({
+			...state,
+			feature: {
+				...state.feature,
+				phase: "evaluate",
+				tasks: [],
+				legacyVersion: legacyEvidence(root, started, ["bill"]).version,
+			},
+		})}\n`,
+	);
+	expect(
+		await featureTaskStop(root, "s1", readProjectConfig(root)),
+	).toMatchObject({
+		reason: expect.stringContaining("approve F001 cutover"),
+	});
+	expect(feature()?.phase).toBe("evaluate");
+});

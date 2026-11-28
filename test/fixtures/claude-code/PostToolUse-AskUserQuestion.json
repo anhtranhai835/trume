@@ -1,0 +1,61 @@
+{
+  "session_id": "00000000-0000-0000-0000-000000000000",
+  "transcript_path": "C:\\Users\\dev\\.claude\\projects\\lab\\session.jsonl",
+  "cwd": "C:\\lab",
+  "scratchpad_dir": "C:\\Users\\dev\\AppData\\Local\\Temp\\claude\\lab",
+  "prompt_id": "7f3b4fa4-dfc4-4d3c-aaac-2ad75d621ba9",
+  "permission_mode": "default",
+  "effort": {
+    "level": "high"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "AskUserQuestion",
+  "tool_input": {
+    "questions": [
+      {
+        "question": "Bạn chọn màu nào: đỏ hay xanh?",
+        "header": "Màu",
+        "options": [
+          {
+            "label": "Đỏ",
+            "description": "Chọn màu đỏ."
+          },
+          {
+            "label": "Xanh",
+            "description": "Chọn màu xanh."
+          }
+        ],
+        "multiSelect": false
+      }
+    ],
+    "answers": {
+      "Bạn chọn màu nào: đỏ hay xanh?": "Đỏ"
+    },
+    "annotations": {}
+  },
+  "tool_response": {
+    "questions": [
+      {
+        "question": "Bạn chọn màu nào: đỏ hay xanh?",
+        "header": "Màu",
+        "options": [
+          {
+            "label": "Đỏ",
+            "description": "Chọn màu đỏ."
+          },
+          {
+            "label": "Xanh",
+            "description": "Chọn màu xanh."
+          }
+        ],
+        "multiSelect": false
+      }
+    ],
+    "answers": {
+      "Bạn chọn màu nào: đỏ hay xanh?": "Đỏ"
+    },
+    "annotations": {}
+  },
+  "tool_use_id": "toolu_01MLRPPYr2e3dVZMFNHQFF1E",
+  "duration_ms": 4
+}

@@ -1,0 +1,13 @@
+{
+  "session_id": "00000000-0000-0000-0000-000000000000",
+  "transcript_path": "C:\\Users\\dev\\.claude\\projects\\lab\\session.jsonl",
+  "cwd": "C:\\lab",
+  "scratchpad_dir": "C:\\Users\\dev\\AppData\\Local\\Temp\\claude\\lab",
+  "prompt_id": "a2332bcd-993e-43dc-84ca-650d08c91bc6",
+  "hook_event_name": "MessageDisplay",
+  "turn_id": "6fd6e6f6-85d1-479b-90e5-3de96a8fec0a",
+  "message_id": "32c46c21-89b7-4f67-af9f-fb1edb88241d",
+  "index": 0,
+  "final": true,
+  "delta": "Đang chạy tuần tự, xong 5/8. Tiếp bước 6."
+}

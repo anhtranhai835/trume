@@ -1,0 +1,21 @@
+{
+  "session_id": "00000000-0000-0000-0000-000000000000",
+  "transcript_path": "C:\\Users\\dev\\.claude\\projects\\lab\\session.jsonl",
+  "cwd": "C:\\lab",
+  "scratchpad_dir": "C:\\Users\\dev\\AppData\\Local\\Temp\\claude\\lab",
+  "prompt_id": "a2332bcd-993e-43dc-84ca-650d08c91bc6",
+  "permission_mode": "acceptEdits",
+  "effort": {
+    "level": "high"
+  },
+  "hook_event_name": "PostToolUseFailure",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "rtk bun test",
+    "description": "Run test suite"
+  },
+  "tool_use_id": "toolu_01Wfic9WAvtUhEyfDCcHNEht",
+  "error": "Exit code 1\n[FAIL] FAILURES:\n  (fail) adds two numbers [0.74ms]\n  error: expect(received).toBe(expected)\n  Expected: 5\n  Received: -1\n  at <anonymous> (C:\\lab\\src\\sum.test.ts:5:20)\n\nSUMMARY:\n   0 pass\n   1 fail\n  Ran 1 test across 1 file. [36.00ms]\n[full output: rtk recall 2aa351ca536effee]",
+  "is_interrupt": false,
+  "duration_ms": 1277
+}

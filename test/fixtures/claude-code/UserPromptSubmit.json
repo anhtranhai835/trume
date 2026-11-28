@@ -1,0 +1,10 @@
+{
+  "session_id": "00000000-0000-0000-0000-000000000000",
+  "transcript_path": "C:\\Users\\dev\\.claude\\projects\\lab\\session.jsonl",
+  "cwd": "C:\\lab",
+  "scratchpad_dir": "C:\\Users\\dev\\AppData\\Local\\Temp\\claude\\lab",
+  "prompt_id": "a2332bcd-993e-43dc-84ca-650d08c91bc6",
+  "permission_mode": "acceptEdits",
+  "hook_event_name": "UserPromptSubmit",
+  "prompt": "Làm đúng các việc sau theo thứ tự. Mỗi mục phải là một tool call riêng, không gộp các mục.\n1. Dùng Glob với pattern src/* (không dùng **/*).\n2. Dùng Read đọc src/sum.ts.\n3. Dùng Bash chạy đúng lệnh bun test. Test sẽ fail, không sửa.\n4. Dùng Bash chạy đúng lệnh ls src.\n5. Dùng Write tạo notes.txt với nội dung hi.\n6. Dùng Edit sửa nội dung notes.txt từ hi thành hello.\n7. Dùng Read đọc khong-ton-tai.txt.\n8. Gọi đúng một subagent Explore để tìm nơi định nghĩa sum."
+}

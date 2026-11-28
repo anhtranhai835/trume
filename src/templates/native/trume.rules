@@ -1,0 +1,71 @@
+prefix_rule(
+    pattern = ["rm"],
+    decision = "prompt",
+    justification = "\n\n━━━ ⚠️ TRUME: PERMANENTLY DELETE FILES / FOLDERS ━━━\n• Impact: the AI wants to delete files or folders with rm.\n• Undo: they skip the Recycle Bin — hard to recover unless committed to Git.\n• Check: confirm the file/folder names before you press Yes.",
+)
+
+prefix_rule(
+    pattern = ["rmdir"],
+    decision = "prompt",
+    justification = "\n\n━━━ ⚠️ TRUME: PERMANENTLY DELETE FOLDERS ━━━\n• Impact: the AI wants to delete folders with rmdir.\n• Undo: they skip the Recycle Bin — hard to recover unless committed to Git.\n• Check: confirm the folder names before you press Yes.",
+)
+
+prefix_rule(
+    pattern = ["del"],
+    decision = "prompt",
+    justification = "\n\n━━━ ⚠️ TRUME: PERMANENTLY DELETE FILES ━━━\n• Impact: the AI wants to delete files with del.\n• Undo: they skip the Recycle Bin — hard to recover unless committed to Git.\n• Check: confirm the list of files before you press Yes.",
+)
+
+prefix_rule(
+    pattern = ["Remove-Item"],
+    decision = "prompt",
+    justification = "\n\n━━━ ⚠️ TRUME: PERMANENTLY DELETE FILES / FOLDERS ━━━\n• Impact: the AI wants to delete files or folders with Remove-Item.\n• Undo: they skip the Recycle Bin — hard to recover unless committed to Git.\n• Check: confirm the paths before you press Yes.",
+)
+
+prefix_rule(
+    pattern = ["ri"],
+    decision = "prompt",
+    justification = "\n\n━━━ ⚠️ TRUME: PERMANENTLY DELETE FILES / FOLDERS ━━━\n• Impact: the AI wants to delete files or folders with ri (Remove-Item).\n• Undo: they skip the Recycle Bin — hard to recover unless committed to Git.\n• Check: confirm the paths before you press Yes.",
+)
+
+prefix_rule(
+    pattern = ["git", "rm"],
+    decision = "prompt",
+    justification = "\n\n━━━ ⚠️ TRUME: DELETE FILES FROM THE PROJECT & GIT ━━━\n• Impact: the AI wants to delete files from the working tree and the Git index with git rm.\n• Undo: restore them from an earlier commit if this was a mistake.\n• Check: confirm the files before you press Yes.",
+)
+
+prefix_rule(
+    pattern = ["git", "clean"],
+    decision = "prompt",
+    justification = "\n\n━━━ ⚠️ TRUME: DESTRUCTIVE GIT — DELETE UNTRACKED FILES ━━━\n• Impact: the AI wants to run git clean to delete new files Git does not track.\n• Undo: permanent; they skip the Recycle Bin and Git cannot bring them back.\n• Check: look for important new files or local config (.env).",
+)
+
+prefix_rule(
+    pattern = ["git", "reset", "--hard"],
+    decision = "prompt",
+    justification = "\n\n━━━ ⚠️ TRUME: DESTRUCTIVE GIT — DISCARD UNSAVED CODE ━━━\n• Impact: the AI wants to run git reset --hard to wipe uncommitted changes and go back to an older version.\n• Undo: uncommitted changes cannot be recovered.\n• Check: run git status / git diff first if work is in progress.",
+)
+
+prefix_rule(
+    pattern = ["git", "push", ["--force", "-f", "--force-with-lease"]],
+    decision = "prompt",
+    justification = "\n\n━━━ ⚠️ TRUME: DESTRUCTIVE GIT — OVERWRITE REMOTE HISTORY ━━━\n• Impact: the AI wants to force-push and overwrite the commit history on the server.\n• Undo: hard to recover, and it can drop other people's commits on this branch.\n• Check: confirm the branch, and that it is not a shared branch.",
+)
+
+prefix_rule(
+    pattern = ["git", "branch", "-D"],
+    decision = "prompt",
+    justification = "\n\n━━━ ⚠️ TRUME: DESTRUCTIVE GIT — FORCE-DELETE AN UNMERGED BRANCH ━━━\n• Impact: the AI wants to run git branch -D to force-delete a branch even if it is not merged.\n• Undo: hard to get the branch back (only briefly in the reflog).\n• Check: confirm the branch has no code you still need.",
+)
+
+prefix_rule(
+    pattern = ["git", "checkout", "--", "."],
+    decision = "prompt",
+    justification = "\n\n━━━ ⚠️ TRUME: DESTRUCTIVE GIT — DISCARD UNSAVED CHANGES ━━━\n• Impact: the AI wants to run git checkout -- . to throw away all unsaved edits.\n• Undo: uncommitted edits cannot be recovered.\n• Check: run git diff before discarding the current changes.",
+)
+
+prefix_rule(
+    pattern = ["git", "restore", "."],
+    decision = "prompt",
+    justification = "\n\n━━━ ⚠️ TRUME: DESTRUCTIVE GIT — DISCARD UNSAVED CHANGES ━━━\n• Impact: the AI wants to run git restore . to throw away all unsaved edits.\n• Undo: uncommitted edits cannot be recovered.\n• Check: run git diff before discarding the current changes.",
+)

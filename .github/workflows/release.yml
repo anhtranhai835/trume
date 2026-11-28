@@ -1,0 +1,53 @@
+name: Release plugin
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+
+      - uses: ./.github/actions/verify
+
+      - name: Publish plugin to release branch
+        run: |
+          set -euo pipefail
+          SOURCE_SHA="$(git rev-parse --short HEAD)"
+          STAGE="$(mktemp -d)"
+          test -f plugin/dist/trume.js
+
+          if git ls-remote --exit-code --heads origin release >/dev/null 2>&1; then
+            git fetch origin release:refs/remotes/origin/release --depth=1
+            git worktree add --detach "$STAGE" refs/remotes/origin/release
+            git -C "$STAGE" rm -qr --ignore-unmatch -- .
+          else
+            git worktree add --detach "$STAGE" HEAD
+            git -C "$STAGE" switch --orphan release
+          fi
+          trap 'git worktree remove --force "$STAGE"' EXIT
+
+          cp -a plugin/. "$STAGE/"
+          cp LICENSE NOTICE "$STAGE/"
+          git -C "$STAGE" add -A
+          if git -C "$STAGE" diff --cached --quiet; then
+            echo "release branch already up to date with main ($SOURCE_SHA)."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C "$STAGE" commit -m "release: build plugin from $SOURCE_SHA"
+          git -C "$STAGE" push origin HEAD:refs/heads/release

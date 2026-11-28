@@ -1,0 +1,250 @@
+import { createHash } from "node:crypto";
+import {
+	lstatSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
+import { z } from "zod";
+import { trumeCommand } from "./install-paths.ts";
+import { taskEscalation } from "./layout.ts";
+import { scoreOverlay } from "./overlay-score.ts";
+import {
+	type OverlayAsset,
+	overlayKey,
+	proposalScoreSchema,
+	withOverlayLock,
+} from "./overlay-store.ts";
+import { readProjectConfig } from "./project.ts";
+import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
+import { skillName } from "./skill-names.ts";
+import { skillSignalEvidence } from "./skill-signals.ts";
+import { readState, stateFilePath, writeAtomic } from "./state.ts";
+
+const pendingSchema = z.strictObject({
+	draftHash: z.string().regex(/^[a-f0-9]{64}$/),
+	score: proposalScoreSchema,
+	reasons: z.array(z.string()),
+	proposedAt: z.iso.datetime(),
+});
+
+const draftFile = (asset: OverlayAsset) =>
+	`trume/overlay-drafts/${overlayKey(asset)}.md`;
+
+export function improveOverlayInstructions(
+	root: string,
+	asset: OverlayAsset,
+): string {
+	const { kind, id } = asset;
+	const subject =
+		kind === "skill"
+			? `skill ${skillName(id, readProjectConfig(root).install)}`
+			: `template ${id}`;
+	const trume = trumeCommand();
+	return `trume: the user asked for a draft improvement to ${subject}. Run \`${trume} overlay evidence ${kind} ${id}\` and read what it prints. Write the full proposed Markdown to \`${draftFile(asset)}\`. If the signals come from the model, the environment, or a tool, write \`NO CHANGE: <reason>\` as the first line instead. Run \`${trume} overlay propose ${kind} ${id}\`, then have the independent reviewer check it. Fix and re-review any issues. On a pass, run approve overlay and relay its notice.`;
+}
+
+export function overlayEvidence(
+	root: string,
+	{ kind, id }: OverlayAsset,
+): string {
+	const lines = kind === "skill" ? skillSignalEvidence(root, id) : [];
+	if (!lines.length)
+		lines.push(
+			kind === "skill"
+				? `No signals recorded for skill ${id}.`
+				: "No skill signals for templates.",
+		);
+	try {
+		const state = readState(stateFilePath(root));
+		const path = taskEscalation(state.feature, state.task?.id);
+		const escalation = readFileSync(join(root, path), "utf8");
+		lines.push(
+			"",
+			`First 40 lines of ${path}:`,
+			...escalation.split(/\r?\n/).slice(0, 40),
+		);
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+	}
+	lines.push(
+		"",
+		`Read the current effective content with \`${trumeCommand()} overlay show ${kind} ${id}\`.`,
+	);
+	return lines.join("\n");
+}
+
+function checkDirectory(path: string): void {
+	const stat = lstatSync(path, { throwIfNoEntry: false });
+	if (stat && !stat.isDirectory())
+		throw new Error(`The overlay directory must be local: ${path}.`);
+}
+
+function proposalPath(root: string, asset: OverlayAsset): string {
+	// Pending proposals live in the draft's checkout. Approved overlays are shared.
+	const runtime = join(root, ".trume");
+	const overlays = join(runtime, "overlays");
+	const pending = join(overlays, "pending");
+	for (const dir of [runtime, overlays, pending]) checkDirectory(dir);
+	return join(pending, `${overlayKey(asset)}.json`);
+}
+
+function checkedDraftPath(root: string, asset: OverlayAsset): string {
+	const path = join(root, draftFile(asset));
+	checkDirectory(join(root, "trume"));
+	checkDirectory(dirname(path));
+	return path;
+}
+
+function readRegularFile(path: string): Buffer | undefined {
+	const stat = lstatSync(path, { throwIfNoEntry: false });
+	if (!stat) return undefined;
+	if (!stat.isFile())
+		throw new Error(
+			`An overlay draft or proposal must be a regular file: ${path}.`,
+		);
+	return readFileSync(path);
+}
+
+function hashDraft(bytes: Buffer): string {
+	return createHash("sha256").update(bytes).digest("hex");
+}
+
+function lineChanges(base: string, candidate: string): string {
+	const split = (text: string) =>
+		text ? text.replace(/\r?\n$/, "").split(/\r?\n/) : [];
+	const oldLines = split(base);
+	const newLines = split(candidate);
+	const remaining = new Map<string, number>();
+	for (const line of oldLines)
+		remaining.set(line, (remaining.get(line) ?? 0) + 1);
+	let shared = 0;
+	for (const line of newLines) {
+		const count = remaining.get(line);
+		if (!count) continue;
+		shared++;
+		remaining.set(line, count - 1);
+	}
+	return `+${newLines.length - shared}/-${oldLines.length - shared} lines`;
+}
+
+export function proposeOverlay(
+	root: string,
+	asset: OverlayAsset,
+): {
+	code: 0 | 1;
+	text: string;
+} {
+	return withOverlayLock(root, asset, (overlay) => {
+		const bytes = readRegularFile(checkedDraftPath(root, asset));
+		if (!bytes)
+			throw new Error(`Overlay draft not found: ${draftFile(asset)}.`);
+		const candidate = bytes.toString("utf8");
+		const pending = proposalPath(root, asset);
+		const firstLine = candidate.split(/\r?\n/, 1)[0] ?? "";
+		if (firstLine.startsWith("NO CHANGE:")) {
+			const reason = firstLine.slice("NO CHANGE:".length).trim();
+			if (!reason) throw new Error("Give a reason on the NO CHANGE: line.");
+			rmSync(pending, { force: true });
+			appendTaskAudit(root, {
+				action: "overlay-no-change",
+				skill: asset.id,
+				reason,
+			});
+			return { code: 0, text: `trume: NO CHANGE: ${reason}` };
+		}
+		const base = overlay.effectiveOverlay();
+		const { result: score, reasons } = scoreOverlay(
+			asset.kind,
+			base,
+			candidate,
+		);
+		const text = [
+			`trume: overlay score for ${asset.kind} ${asset.id}: ${score} (${lineChanges(base, candidate)}).`,
+			...reasons,
+		];
+		if (score === "blocked") {
+			rmSync(pending, { force: true });
+			return { code: 1, text: text.join("\n") };
+		}
+		ensureRuntimeDir(root);
+		mkdirSync(dirname(pending), { recursive: true });
+		const proposal = {
+			draftHash: hashDraft(bytes),
+			score,
+			reasons,
+			proposedAt: new Date().toISOString(),
+		};
+		writeAtomic(pending, `${JSON.stringify(proposal)}\n`);
+		text.push(
+			`Run the independent reviewer on ${draftFile(asset)}. On a pass, run trume approve overlay ${asset.kind} ${asset.id} and relay its notice.`,
+		);
+		return { code: 0, text: text.join("\n") };
+	});
+}
+
+export function pendingOverlayReviews(root: string): Record<string, string> {
+	const pending = join(root, ".trume", "overlays", "pending");
+	if (!lstatSync(pending, { throwIfNoEntry: false })?.isDirectory()) return {};
+	const entries: [string, string][] = [];
+	for (const file of readdirSync(pending)) {
+		if (!file.endsWith(".json")) continue;
+		const key = file.slice(0, -5);
+		const draft = `trume/overlay-drafts/${key}.md`;
+		const bytes = readRegularFile(join(root, draft));
+		const record = readRegularFile(join(pending, file));
+		if (!bytes || !record) continue;
+		const proposal = pendingSchema.safeParse(
+			JSON.parse(record.toString("utf8")),
+		);
+		if (proposal.success && proposal.data.draftHash === hashDraft(bytes))
+			entries.push([
+				draft,
+				createHash("sha256").update(bytes).update(record).digest("hex"),
+			]);
+	}
+	return Object.fromEntries(entries);
+}
+
+export function approveOverlay(root: string, asset: OverlayAsset): string {
+	return withOverlayLock(root, asset, (overlay) => {
+		const pending = proposalPath(root, asset);
+		const record = readRegularFile(pending);
+		if (!record)
+			throw new Error(
+				`No pending overlay proposal for ${asset.kind} ${asset.id}. Ask the agent to propose a draft first.`,
+			);
+		const { draftHash, score } = pendingSchema.parse(
+			JSON.parse(record.toString("utf8")),
+		);
+		const draft = checkedDraftPath(root, asset);
+		const bytes = readRegularFile(draft);
+		if (!bytes || hashDraft(bytes) !== draftHash)
+			throw new Error(
+				"Cannot approve the overlay because the draft changed after it was scored; ask the agent to propose again.",
+			);
+		overlay.applyOverlay(bytes.toString("utf8"), {
+			appliedAt: new Date().toISOString(),
+			score,
+		});
+		rmSync(pending, { force: true });
+		rmSync(draft, { force: true });
+		appendTaskAudit(root, {
+			action: "overlay-apply",
+			skill: asset.id,
+			reason: score,
+		});
+		return `trume: overlay score for ${asset.kind} ${asset.id}: ${score}\ntrume: approved ${draftFile(asset)} after review`;
+	});
+}
+
+export function rejectOverlay(root: string, asset: OverlayAsset): string {
+	return withOverlayLock(root, asset, () => {
+		const draft = checkedDraftPath(root, asset);
+		rmSync(proposalPath(root, asset), { force: true });
+		rmSync(draft, { force: true });
+		return `trume: rejected the overlay draft for ${asset.kind} ${asset.id}.`;
+	});
+}

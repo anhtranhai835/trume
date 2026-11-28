@@ -1,0 +1,347 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import {
+	approveBaseline,
+	baselineContext,
+	baselineFile,
+	baselineStop,
+} from "../src/core/baseline.ts";
+import {
+	characterizationGuard,
+	characterizationStop,
+} from "../src/core/characterize.ts";
+import { closeWork, startFeature, startFix } from "../src/core/feature.ts";
+import { guard } from "../src/core/guard.ts";
+import { initProject } from "../src/core/init.ts";
+import { readProjectConfig } from "../src/core/project.ts";
+import { readState, stateFilePath } from "../src/core/state.ts";
+import { startTask } from "../src/core/task.ts";
+import { runTest, verifyStop } from "../src/core/verify.ts";
+
+let root: string;
+const source = "lib/legacy.cjs";
+const legacy = "module.exports = (value) => value.trim();\n";
+const testFile = "test/legacy.test.cjs";
+const originalTest = `// trume-characterizes: ${source}\nconst test = require('node:test');\nconst assert = require('node:assert/strict');\nconst trim = require('../${source}');\ntest('preserves existing trimming', () => assert.equal(trim(' a '), 'a'));\n`;
+const settings = {
+	mode: "inherit",
+	language: "English",
+	force: false,
+} as const;
+
+function write(path: string, content: string) {
+	const file = join(root, path);
+	mkdirSync(dirname(file), { recursive: true });
+	writeFileSync(file, content);
+}
+
+function git(...args: string[]) {
+	const result = spawnSync("git", args, { cwd: root, encoding: "utf8" });
+	if (result.status !== 0) throw result.error ?? new Error(result.stderr);
+}
+
+const state = () => readState(stateFilePath(root));
+const config = () => readProjectConfig(root);
+
+beforeEach(() => {
+	root = mkdtempSync(join(tmpdir(), "trume-inherit-"));
+	git("init", "-q");
+	write(source, legacy);
+	write(".gitignore", "node_modules/\n");
+	write(
+		"package.json",
+		JSON.stringify({ scripts: { test: "node --test test/legacy.test.cjs" } }),
+	);
+	git("add", "--", source, "package.json", ".gitignore");
+	initProject(root, settings);
+	const project = "trume/project.yaml";
+	write(
+		project,
+		readFileSync(join(root, project), "utf8").replace(
+			"commands:\n",
+			"commands:\n  characterize: node --test {test}\n",
+		),
+	);
+});
+
+afterEach(() => {
+	rmSync(root, { recursive: true, force: true });
+});
+
+function fillBaseline(ui: "present" | "none") {
+	const baseline = readFileSync(join(root, baselineFile), "utf8")
+		.replace(
+			"## Stack and Commands\n",
+			"## Stack and Commands\n\nNode.js, node --test.\n",
+		)
+		.replace("## Module Map\n", "## Module Map\n\nlib/ trims user input.\n")
+		.replace(
+			"## Existing Test State\n",
+			"## Existing Test State\n\nThe legacy module has no tests yet.\n",
+		)
+		.replace(
+			"## Tech Debt and Risks\n",
+			"## Tech Debt and Risks\n\nThe input module lacks regression coverage.\n",
+		)
+		.replace(
+			"## Feature Backlog\n",
+			"## Feature Backlog\n\n- F001: Support tabs in the input.\n",
+		)
+		.replace("## UI Inventory\n", `## UI Inventory\n\n- UI: ${ui}\n`);
+	write(baselineFile, baseline);
+}
+
+function editTarget(file: string) {
+	return guard(
+		{
+			cli: "claude",
+			cwd: root,
+			sessionId: "session",
+			kind: "tool-pre",
+			tool: {
+				name: "Write",
+				kind: "write",
+				input: {},
+				writes: [join(root, file)],
+			},
+		},
+		root,
+		{
+			feature: state().feature,
+			task: state().task,
+			needsCharacterization: characterizationGuard(root, config(), state()),
+		},
+	);
+}
+
+test("Inherit initializes the baseline and binds approval to the existing UI inventory", () => {
+	expect(existsSync(join(root, baselineFile))).toBe(true);
+	expect(baselineContext(root, state())).toContain("Inherit BASELINE");
+	expect(() => startFeature(root, "Update logic")).toThrow("approve baseline");
+	expect(() => approveBaseline(root)).toThrow("Stack and Commands");
+	fillBaseline("present");
+	expect(() => approveBaseline(root)).toThrow("DESIGN.md");
+	write("DESIGN.md", "# Existing UI\n\nThe form uses compact labels.\n");
+	expect(baselineStop(root)).toMatchObject({
+		type: "continue",
+		reason: expect.stringContaining("approve baseline"),
+	});
+	approveBaseline(root);
+	write("DESIGN.md", "# Existing UI\n\nThe form uses larger labels.\n");
+	expect(() => startFeature(root, "Update logic")).toThrow("approve baseline");
+	approveBaseline(root);
+	expect(startFeature(root, "Update logic").phase).toBe("research");
+	const edited = readFileSync(join(root, baselineFile), "utf8");
+	initProject(root, settings);
+	expect(readFileSync(join(root, baselineFile), "utf8")).toBe(edited);
+});
+
+test("Quick Fix permits new files and requires genuinely passing linked tests for legacy files", async () => {
+	startFix(root, "Normalize input");
+	expect(editTarget(source)).toMatchObject({
+		type: "block",
+		reason: expect.stringContaining("characterization test"),
+	});
+	expect(editTarget("lib/new.cjs").type).toBe("allow");
+	write(testFile, originalTest.replace("'a'));", "'b'));"));
+	expect(await characterizationStop(root, config(), runTest)).toMatchObject({
+		type: "continue",
+		reason: expect.stringContaining("must pass"),
+	});
+	expect(editTarget(source).type).toBe("block");
+	write(testFile, originalTest);
+	expect(await characterizationStop(root, config(), runTest)).toMatchObject({
+		type: "continue",
+		reason: expect.stringContaining("characterization verified"),
+	});
+	expect(editTarget(source).type).toBe("allow");
+	write(testFile, `${originalTest}\n// Changed since verification.\n`);
+	expect(editTarget(source).type).toBe("block");
+	closeWork(root);
+});
+
+test("init needs tracked source and leaves no half-made project behind", () => {
+	const empty = mkdtempSync(join(tmpdir(), "trume-inherit-empty-"));
+	try {
+		spawnSync("git", ["init", "-q"], { cwd: empty });
+		writeFileSync(join(empty, "app.cjs"), legacy);
+		expect(() => initProject(empty, settings)).toThrow("git add");
+		expect(existsSync(join(empty, "trume", "project.yaml"))).toBe(false);
+		expect(
+			initProject(empty, { ...settings, mode: "idea" }).length,
+		).toBeGreaterThan(0);
+		expect(readProjectConfig(empty).mode).toBe("idea");
+	} finally {
+		rmSync(empty, { recursive: true, force: true });
+	}
+});
+
+test("rerunning init takes a pulled file as the new baseline but keeps an uncommitted edit", () => {
+	write("lib/other.cjs", legacy);
+	git("add", "--", "lib/other.cjs");
+	git(
+		"-c",
+		"user.name=t",
+		"-c",
+		"user.email=t@example.test",
+		"commit",
+		"-qm",
+		"seed",
+	);
+	initProject(root, settings);
+	const inventory = () =>
+		JSON.parse(readFileSync(join(root, ".trume/inherited-files.json"), "utf8"));
+	const before = inventory();
+	expect(Object.keys(before)).toContain("lib/other.cjs");
+	// A pulled change to one file and a local edit to the other.
+	write("lib/other.cjs", "module.exports = 2;\n");
+	git(
+		"-c",
+		"user.name=t",
+		"-c",
+		"user.email=t@example.test",
+		"commit",
+		"-qam",
+		"pull",
+	);
+	write(source, "module.exports = 3;\n");
+	initProject(root, settings);
+	expect(inventory()[source]).toBe(before[source]);
+	expect(inventory()["lib/other.cjs"]).not.toBe(before["lib/other.cjs"]);
+});
+
+test("a linked test reruns after a runner failure without repeating the message", async () => {
+	write(testFile, originalTest);
+	let calls = 0;
+	const flaky: typeof runTest = async (...args) => {
+		calls++;
+		return calls === 1
+			? { passed: false, output: "ECONNRESET" }
+			: runTest(...args);
+	};
+	expect(await characterizationStop(root, config(), flaky)).toMatchObject({
+		reason: expect.stringContaining("must pass"),
+	});
+	expect(await characterizationStop(root, config(), flaky)).toMatchObject({
+		reason: expect.stringContaining("characterization verified"),
+	});
+	expect(calls).toBe(2);
+});
+
+test("Stop spots unverified edits and does not accept tests on changed source", async () => {
+	write(source, "module.exports = (value) => value.toUpperCase();\n");
+	write(testFile, originalTest);
+	expect(await characterizationStop(root, config(), runTest)).toMatchObject({
+		type: "continue",
+		reason: expect.stringContaining("changed without valid characterization"),
+	});
+	expect(state().characterized).toBeUndefined();
+});
+
+test("characterization in a task preserves the red requirement-test phase", async () => {
+	fillBaseline("none");
+	approveBaseline(root);
+	const project = "trume/project.yaml";
+	write(
+		project,
+		readFileSync(join(root, project), "utf8").replace(
+			"test: npm run test",
+			"test: node --test",
+		),
+	);
+	startTask(root, { id: "T01", reqs: ["REQ-1"], files: [source] });
+	write(
+		"test/requirement.test.cjs",
+		`const test = require('node:test');\nconst assert = require('node:assert/strict');\ntest('REQ-1 uppercases input', () => assert.equal(require('../${source}')('a'), 'A'));\n`,
+	);
+	const stop = async () =>
+		(await characterizationStop(root, config(), runTest)) ??
+		(await verifyStop(
+			{
+				cli: "claude",
+				cwd: root,
+				kind: "stop",
+				sessionId: "session",
+				stopHookActive: false,
+			},
+			root,
+		));
+	expect(await stop()).toMatchObject({
+		type: "continue",
+		reason: expect.stringContaining("in this task's Files"),
+	});
+	expect(await stop()).toEqual({ type: "allow" });
+	expect(state().task?.phase).toBe("test");
+	write(testFile, originalTest);
+	expect(await stop()).toMatchObject({
+		type: "continue",
+		reason: expect.stringContaining("task's red tests"),
+	});
+	expect(state().task?.phase).toBe("test");
+	expect(editTarget(source)).toMatchObject({
+		type: "block",
+		reason: expect.stringContaining("step TEST"),
+	});
+	expect(await stop()).toMatchObject({
+		type: "continue",
+		reason: expect.stringContaining("tests fail as expected"),
+	});
+	expect(state().task?.phase).toBe("code");
+});
+
+test("an unrelated edit does not prevent a valid focused characterization", async () => {
+	write(
+		"package.json",
+		JSON.stringify({ scripts: { test: "node --test test/smoke.test.cjs" } }),
+	);
+	write("test/smoke.test.cjs", "require('node:test')('smoke', () => {});\n");
+	write(
+		testFile,
+		`${originalTest}\nthrow new Error('only the linked test fails');\n`,
+	);
+	expect(await characterizationStop(root, config(), runTest)).toMatchObject({
+		type: "continue",
+		reason: expect.stringContaining("must pass"),
+	});
+	expect(editTarget(source).type).toBe("block");
+	write(testFile, originalTest);
+	expect(await characterizationStop(root, config(), runTest)).toMatchObject({
+		type: "continue",
+		reason: expect.stringContaining("characterization verified"),
+	});
+	expect(editTarget(source).type).toBe("allow");
+});
+
+test("a changed characterization test can use the committed version of previously characterized source", async () => {
+	write(testFile, originalTest);
+	await characterizationStop(root, config(), runTest);
+	expect(editTarget(source).type).toBe("allow");
+	write(source, "module.exports = (value) => value.trim().toLowerCase();\n");
+	git("add", "--", source, testFile);
+	git(
+		"-c",
+		"user.name=Inherit Test",
+		"-c",
+		"user.email=inherit@example.test",
+		"commit",
+		"-qm",
+		"Record the verified behavior change",
+	);
+	write(testFile, originalTest.replace("trim(' a ')", "trim(' A ')"));
+	expect(editTarget(source).type).toBe("block");
+	expect(await characterizationStop(root, config(), runTest)).toMatchObject({
+		type: "continue",
+		reason: expect.stringContaining("characterization verified"),
+	});
+	expect(editTarget(source).type).toBe("allow");
+});

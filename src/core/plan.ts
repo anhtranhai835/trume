@@ -1,0 +1,350 @@
+// Code checks for the spec and the plan (0 tokens): REQ ids, open questions,
+// task structure, REQ coverage and per-task checklists.
+import { createHash } from "node:crypto";
+
+// `## Heading` -> section text without guidance comments.
+export function sectionBodies(content: string): Map<string, string> {
+	const sections = new Map<string, string>();
+	for (const part of content
+		.replace(/<!--[\s\S]*?-->/g, "")
+		.split(/^## +/m)
+		.slice(1)) {
+		const newline = part.indexOf("\n");
+		const heading = (newline === -1 ? part : part.slice(0, newline)).trim();
+		const body = newline === -1 ? "" : part.slice(newline + 1);
+		sections.set(heading, body.trim());
+	}
+	return sections;
+}
+
+export function tableCells(line: string): string[] {
+	const row = line.trim();
+	if (!row.startsWith("|") || !row.endsWith("|")) return [];
+	return row
+		.slice(1, -1)
+		.split(/(?<!\\)\|/)
+		.map((cell) => cell.trim().replaceAll("\\|", "|"));
+}
+
+export const decisionsTable = [
+	"| ID | Decision | Choice | Alternatives | Why | Source |",
+	"| --- | --- | --- | --- | --- | --- |",
+].join("\n");
+
+export function decisionRows(content: string): string[][] {
+	const lines = (sectionBodies(content).get("Decisions") ?? "").split(/\r?\n/);
+	const [header, separator] = lines.map(tableCells);
+	if (
+		header?.join("|").toLowerCase() !==
+			"id|decision|choice|alternatives|why|source" ||
+		separator?.length !== 6 ||
+		!separator.every((cell) => /^:?-+:?$/.test(cell))
+	)
+		return [];
+	return lines
+		.slice(2)
+		.map(tableCells)
+		.filter(
+			(row) =>
+				row.length === 6 &&
+				row.every(Boolean) &&
+				/^(user|doc|code|assumed)$/.test(row[5] ?? ""),
+		);
+}
+
+const reqPattern = /\bREQ-\d+\b/g;
+const noneLine = /^[-*]?\s*(?:none|n\/a|—|-)?\.?$/i;
+
+export function specReqs(content: string): string[] {
+	const requirements = sectionBodies(content).get("Requirements") ?? "";
+	const ids: string[] = [];
+	for (const line of requirements.split(/\r?\n/)) {
+		const id = /^\s*[-*]\s*(REQ-\d+)\b/.exec(line)?.[1];
+		if (id) ids.push(id);
+	}
+	return ids;
+}
+
+// Top-level bullets in Requirements without an id: they would reach no task
+// and no test. Indented bullets are details of the requirement above.
+function untaggedRequirements(content: string): string[] {
+	const requirements = sectionBodies(content).get("Requirements") ?? "";
+	return requirements
+		.split(/\r?\n/)
+		.filter(
+			(line) => /^[-*]\s+\S/.test(line) && !/^[-*]\s*REQ-\d+\b/.test(line),
+		)
+		.map((line) => line.replace(/^[-*]\s+/, "").trim());
+}
+
+const changelogHeader = /^\|\s*Date\s*\|\s*Change\s*\|\s*Reason\s*\|$/i;
+const changelogSeparator = /^\|(?:\s*:?-+:?\s*\|){3}$/;
+
+export function approvedSpecRevision(content: string, hash?: string) {
+	const changelog = sectionBodies(content).get("Changelog") ?? "";
+	const rows = changelog
+		.split(/\r?\n/)
+		.slice(2)
+		.flatMap((line) => {
+			const cells = line
+				.trim()
+				.match(/^\|((?:\\\||[^|])+)\|((?:\\\||[^|])+)\|((?:\\\||[^|])+)\|$/);
+			const values = cells?.slice(1).map((cell) => cell.trim());
+			return values?.every(Boolean) ? [JSON.stringify(values)] : [];
+		});
+	return {
+		hash: hash ?? createHash("sha256").update(content).digest("hex"),
+		rows,
+	};
+}
+
+export function specProblems(
+	content: string,
+	options: {
+		legacy?: boolean;
+		previous?: ReturnType<typeof approvedSpecRevision>;
+	} = {},
+): string[] {
+	const problems: string[] = [];
+	const sections = sectionBodies(content);
+	const ids = specReqs(content);
+	if (!ids.length) problems.push("Requirements has no line with a REQ-n id");
+	for (const line of untaggedRequirements(content)) {
+		problems.push(`give this requirement a REQ-n id: ${line}`);
+	}
+	const seen = new Set<string>();
+	for (const id of ids) {
+		if (seen.has(id)) problems.push(`${id} is duplicated`);
+		seen.add(id);
+	}
+	if (content.includes("[NEEDS CLARIFICATION]"))
+		problems.push("Resolve every [NEEDS CLARIFICATION] marker");
+	if (!options.legacy && !decisionRows(content).length)
+		problems.push("Decisions needs at least one row with a valid source");
+	const open = sections.get("Open Questions") ?? "";
+	if (open.split(/\r?\n/).some((line) => !noneLine.test(line.trim()))) {
+		problems.push("Open Questions still has unsettled questions");
+	}
+	if (!options.legacy) {
+		const [header = "", separator = ""] = (
+			sections.get("Changelog") ?? ""
+		).split(/\r?\n/);
+		if (
+			!changelogHeader.test(header.trim()) ||
+			!changelogSeparator.test(separator.trim())
+		)
+			problems.push("Changelog needs a Date | Change | Reason table");
+		const stories = sections.get("User Stories") ?? "";
+		const blocks = stories.split(/^\s*(?:[-*]\s+|###\s+)?As an?\s+/im).slice(1);
+		if (
+			!blocks.length ||
+			blocks.some(
+				(story) =>
+					!/^.+,\s*I want .+ so that .+/im.test(story) ||
+					!story
+						.split(/\r?\n/)
+						.slice(1)
+						.join("\n")
+						.match(reqPattern)
+						?.some((id) => seen.has(id)),
+			)
+		)
+			problems.push(
+				"Each user story needs acceptance criteria citing a requirement ID",
+			);
+		const contracts = sections.get("Interface Contracts") ?? "";
+		const directions = contracts.split(/^### +/m).slice(1);
+		if (
+			!["Exposed by this feature", "Required from others"].every((heading) =>
+				directions.some((part) => {
+					const [name, ...lines] = part.split(/\r?\n/);
+					return (
+						name?.trim().toLowerCase() === heading.toLowerCase() &&
+						lines.some((line) => line.trim())
+					);
+				}),
+			)
+		)
+			problems.push(
+				"Interface Contracts needs exposed and required interfaces, or None for either",
+			);
+		if (!/^\s*-\s+\[[ xX]\]\s+/m.test(sections.get("Definition of Done") ?? ""))
+			problems.push("Definition of Done needs a checklist");
+	}
+	const previous = options.previous;
+	if (previous) {
+		const revision = approvedSpecRevision(content);
+		const priorRows = new Set(previous.rows);
+		if (
+			revision.hash !== previous.hash &&
+			(!revision.rows.some((row) => !priorRows.has(row)) ||
+				previous.rows.some((row, index) => revision.rows[index] !== row))
+		)
+			problems.push(
+				"Append a new Changelog row before approving an edited spec",
+			);
+	}
+	return problems;
+}
+
+export type PlanTask = {
+	id: string;
+	title: string;
+	reqs: string[];
+	files: string[];
+	depends: string[];
+};
+
+type TaskBlock = PlanTask & {
+	hasReq: boolean;
+	hasFiles: boolean;
+	checklist: string[];
+};
+
+const field = (lines: string[], name: string) =>
+	lines
+		.find((line) => new RegExp(`^\\s*-\\s*${name}\\s*:`, "i").test(line))
+		?.replace(/^[^:]*:/, "");
+
+function taskBlocks(content: string): TaskBlock[] {
+	const tasks = sectionBodies(content).get("Tasks") ?? "";
+	return tasks
+		.split(/^### +/m)
+		.slice(1)
+		.flatMap((block) => {
+			const [header = "", ...lines] = block.split(/\r?\n/);
+			const match = /^(T\d+)\s*(.*)$/.exec(header.trim());
+			if (!match?.[1]) return [];
+			const req = field(lines, "REQ");
+			const depends = field(lines, "Depends") ?? "";
+			const files = (field(lines, "Files") ?? "")
+				.split(",")
+				.map((file) => file.replaceAll("`", "").trim())
+				.filter(Boolean);
+			return [
+				{
+					id: match[1],
+					title: (match[2] ?? "").trim(),
+					reqs: req?.match(reqPattern) ?? [],
+					files,
+					depends: depends.match(/\bT\d+\b/g) ?? [],
+					hasReq: Boolean(req?.match(reqPattern)),
+					hasFiles: files.length > 0,
+					checklist: lines.filter((line) => /^\s*-\s*\[[ xX]\]/.test(line)),
+				},
+			];
+		});
+}
+
+export function parsePlan(
+	content: string,
+	specIds: readonly string[],
+): { tasks: PlanTask[]; problems: string[] } {
+	const blocks = taskBlocks(content);
+	if (!blocks.length) {
+		return { tasks: [], problems: ["The plan has no tasks (### T01 …)"] };
+	}
+	const problems: string[] = [];
+	const ids = blocks.map((block) => block.id);
+	for (const [index, id] of ids.entries()) {
+		if (ids.indexOf(id) !== index) problems.push(`${id} is duplicated`);
+	}
+	for (const block of blocks) {
+		if (!block.hasReq) problems.push(`${block.id} has no REQ line`);
+		if (!block.hasFiles) problems.push(`${block.id} has no Files line`);
+		if (!block.checklist.length) problems.push(`${block.id} has no checklist`);
+	}
+	for (const block of blocks) {
+		for (const dep of block.depends) {
+			if (!ids.includes(dep)) {
+				problems.push(
+					`${block.id} depends on ${dep}, which is not in the plan`,
+				);
+			}
+		}
+	}
+	for (const cycle of dependencyCycles(blocks)) {
+		problems.push(`tasks depend on each other in a loop: ${cycle}`);
+	}
+	const covered = new Set(blocks.flatMap((block) => block.reqs));
+	for (const id of specIds) {
+		if (!covered.has(id)) problems.push(`${id} is not covered by any task`);
+	}
+	for (const block of blocks) {
+		for (const id of block.reqs) {
+			if (!specIds.includes(id))
+				problems.push(`${block.id} names ${id}, which is not in the spec`);
+		}
+	}
+	return {
+		tasks: blocks.map(({ id, title, reqs, files, depends }) => ({
+			id,
+			title,
+			reqs,
+			files,
+			depends,
+		})),
+		problems,
+	};
+}
+
+// Each dependency loop once, as "T01 -> T02 -> T01" (a self-dependency too):
+// no task in a loop could ever start.
+function dependencyCycles(tasks: readonly PlanTask[]): string[] {
+	const byId = new Map(tasks.map((task) => [task.id, task]));
+	const done = new Set<string>();
+	const cycles: string[] = [];
+	const visit = (id: string, path: string[]) => {
+		const start = path.indexOf(id);
+		if (start !== -1) {
+			cycles.push([...path.slice(start), id].join(" -> "));
+			return;
+		}
+		if (done.has(id) || !byId.has(id)) return;
+		for (const dep of byId.get(id)?.depends ?? []) visit(dep, [...path, id]);
+		done.add(id);
+	};
+	for (const task of tasks) visit(task.id, []);
+	return cycles;
+}
+
+// Tasks that may run at the same time (neither depends on the other, even
+// indirectly) but declare the same file. ponytail: exact paths only; globs
+// and folders in Files are not expanded.
+export function parallelOverlaps(tasks: readonly PlanTask[]): string[] {
+	const byId = new Map(tasks.map((task) => [task.id, task]));
+	const ancestors = (id: string, seen = new Set<string>()): Set<string> => {
+		for (const dep of byId.get(id)?.depends ?? []) {
+			if (seen.has(dep)) continue;
+			seen.add(dep);
+			ancestors(dep, seen);
+		}
+		return seen;
+	};
+	const before = new Map(tasks.map((task) => [task.id, ancestors(task.id)]));
+	const overlaps: string[] = [];
+	for (const [index, a] of tasks.entries()) {
+		for (const b of tasks.slice(index + 1)) {
+			if (before.get(a.id)?.has(b.id) || before.get(b.id)?.has(a.id)) continue;
+			const shared = a.files.filter((file) => b.files.includes(file));
+			if (shared.length) {
+				overlaps.push(`${a.id} and ${b.id} both list ${shared.join(", ")}`);
+			}
+		}
+	}
+	return overlaps;
+}
+
+// A task is done only when every checklist item is ticked or carries a
+// reason (`— changed: …` / `— skipped: …`).
+export function checklistProblems(content: string, taskId: string): string[] {
+	const block = taskBlocks(content).find((task) => task.id === taskId);
+	if (!block) return [`${taskId} is not in the plan`];
+	const open = block.checklist
+		.filter((line) => /^\s*-\s*\[ \]/.test(line))
+		.filter((line) => !/(?:—|--|-)\s*(?:changed|skipped)\s*:\s*\S/i.test(line))
+		.map((line) => line.replace(/^\s*-\s*\[ \]\s*/, "").trim());
+	return open.length
+		? [`${taskId}: not ticked and no reason given: ${open.join("; ")}`]
+		: [];
+}

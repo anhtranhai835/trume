@@ -1,0 +1,186 @@
+import { lstatSync } from "node:fs";
+import { join } from "node:path";
+import {
+	agentChanges,
+	clashMessage,
+	legacyAgentFiles,
+	syncAgents,
+} from "./agents.ts";
+import { printFilePlan } from "./init-cli.ts";
+import { removeInstallFiles, vendorManifest } from "./install-assets.ts";
+import { planLayoutMigration, stageScaffold } from "./layout-migration.ts";
+import {
+	cliSelection,
+	parseProjectConfig,
+	withProjectClis,
+} from "./project.ts";
+import {
+	planProjectInstall,
+	readText,
+	writeProjectFile,
+} from "./project-install.ts";
+import { findProjectRoot } from "./raw-log.ts";
+import type { HookCli } from "./types.ts";
+
+const usage =
+	"Usage: trume upgrade [--install link|vendor] [--cli claude|codex|both] [--dry-run]";
+const configPath = "trume/project.yaml";
+
+function withInstall(config: string, install: "link" | "vendor"): string {
+	const line = /^(\uFEFF?)install:[^\r\n]*/m;
+	if (line.test(config)) {
+		return config.replace(
+			line,
+			(current, bom: string) =>
+				`${bom}install: ${install}${current.match(/[ \t]+#[^\r\n]*$/)?.[0] ?? ""}`,
+		);
+	}
+	const eol = config.includes("\r\n") ? "\r\n" : "\n";
+	return `${config}${config && !config.endsWith("\n") ? eol : ""}install: ${install}${eol}`;
+}
+
+export function runUpgradeCli(
+	args: readonly string[],
+	cwd = process.cwd(),
+): number {
+	let selected: "link" | "vendor" | undefined;
+	let clis: HookCli[] | undefined;
+	let dryRun = false;
+	for (let index = 0; index < args.length; index++) {
+		const arg = args[index];
+		if (arg === "--dry-run") {
+			dryRun = true;
+			continue;
+		}
+		if (arg === "--cli" || arg?.startsWith("--cli=")) {
+			const hosts = cliSelection(
+				arg === "--cli" ? (args[++index] ?? "") : arg.slice(6),
+			);
+			if (!hosts || clis) {
+				console.error(usage);
+				return 2;
+			}
+			clis = hosts;
+			continue;
+		}
+		const value =
+			arg === "--install"
+				? args[++index]
+				: arg?.startsWith("--install=")
+					? arg.slice(10)
+					: undefined;
+		if ((value !== "link" && value !== "vendor") || selected) {
+			console.error(usage);
+			return 2;
+		}
+		selected = value;
+	}
+	try {
+		const root = findProjectRoot(cwd);
+		const current = root && readText(join(root, configPath));
+		if (!root || current === undefined) {
+			console.error("No trume project here. Run trume init first.");
+			return 2;
+		}
+		const config = parseProjectConfig(current);
+		const install = selected ?? config.install;
+		const next = { ...config, install, clis: clis ?? config.clis };
+		const dropped = config.clis.filter((cli) => !next.clis.includes(cli));
+		const layout = planLayoutMigration(root);
+		const plan = planProjectInstall(
+			root,
+			next,
+			config.install,
+			config.language ?? "English",
+			"upgrade",
+			dropped,
+		);
+		for (const [path, content] of stageScaffold) {
+			if (lstatSync(join(root, path), { throwIfNoEntry: false }))
+				plan.keep.push(path);
+			else plan.write.set(path, content);
+		}
+		let updated =
+			selected && selected !== config.install
+				? withInstall(current, selected)
+				: current;
+		if (clis) updated = withProjectClis(updated, clis);
+		if (updated !== current) {
+			parseProjectConfig(updated);
+			plan.write.set(configPath, updated);
+		}
+
+		const agents = agentChanges(root, next);
+		const legacy = legacyAgentFiles(root, next, dropped);
+		if (dryRun) {
+			const drifted = new Set(agents.drifted);
+			printFilePlan(
+				{
+					write: [
+						...plan.write.keys(),
+						...agents.drifted,
+						...(layout.updatePath ? [layout.updatePath] : []),
+					],
+					moves: layout.moves,
+					keep: [
+						...plan.keep,
+						...agents.files
+							.map(([path]) => path)
+							.filter((path) => !drifted.has(path)),
+						...agents.clashes,
+					],
+					remove: [...plan.remove.keys(), ...legacy],
+				},
+				(line) => console.log(line),
+			);
+			return 0;
+		}
+		layout.apply();
+		for (const { from, to } of layout.moves)
+			console.log(`✓ moved ${from} → ${to}`);
+		const write = (path: string, content: string | Buffer) => {
+			writeProjectFile(root, path, content);
+			console.log(`✓ wrote ${path}`);
+		};
+		for (const [path, content] of plan.write) {
+			if (path !== vendorManifest && path !== configPath) write(path, content);
+		}
+		if (agents.drifted.length || legacy.length) {
+			const drifted = new Set(agents.drifted);
+			syncAgents(
+				root,
+				{
+					...agents,
+					files: agents.files.filter(([path]) => drifted.has(path)),
+				},
+				legacy,
+			);
+			for (const path of agents.drifted) console.log(`✓ wrote ${path}`);
+			for (const path of legacy) console.log(`✓ removed ${path}`);
+		}
+		for (const path of removeInstallFiles(root, plan.remove))
+			console.log(`✓ removed ${path}`);
+		for (const path of [vendorManifest, configPath]) {
+			const content = plan.write.get(path);
+			if (content !== undefined) write(path, content);
+		}
+		if (agents.clashes.length)
+			console.log(`✗ agents: ${clashMessage(agents.clashes)}`);
+		if (
+			!plan.write.size &&
+			!plan.remove.size &&
+			!layout.moves.length &&
+			!layout.updatePath &&
+			!agents.drifted.length &&
+			!legacy.length &&
+			!agents.clashes.length
+		)
+			console.log("✓ already up to date");
+		return 0;
+	} catch (error) {
+		console.error(
+			`trume upgrade: ${error instanceof Error ? error.message : String(error)}`,
+		);
+		return 1;
+	}
+}

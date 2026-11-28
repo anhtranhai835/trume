@@ -1,0 +1,27 @@
+---
+name: spec
+description: "Turn research and grill decisions into trume/03-specs/<Fxxx-slug>.md with numbered REQ-n requirements the agent approves after independent review. Use in the SPEC step."
+---
+
+# Spec (trume)
+
+Synthesize the decisions in `trume/02-grill/<Fxxx-slug>.md`. Use the project's own vocabulary.
+
+1. **Read** the matching Markdown under `trume/01-research/` and `trume/02-grill/` and the code and input digests they cite. Use the decided backlog and source map.
+2. **Seams.** Decide where the feature will be tested: the highest public boundary possible, preferring existing seams, ideally one. When unsure, read `references/seams.md`.
+3. **Write** `trume/03-specs/<Fxxx-slug>.md` in English. Keep the template headings and their required markers.
+   - `## Goal`: 1–3 sentences, from the user's point of view.
+   - `## Requirements`: one line each, `- REQ-1: …`, unique ids, measurable. EARS style is recommended: read `references/ears.md`.
+   - `## Out of Scope`: what will not be built.
+   - `## User Stories` gives the role, action and benefit. Give each story acceptance criteria that cite REQ IDs.
+   - `## Interface Contracts` gives the interfaces exposed by this feature and those it requires from others.
+   - `## Screens` applies to UI features. Name the affected screens and interactions. After the user selects a design, trume records the selected HTML link under `trume/04-design/<Fxxx-slug>/` and the reasons for the rejected options.
+   - `## Definition of Done` is a checklist. Include matching screens to the approved design and using synthetic fixtures.
+   - `## Changelog` uses Date, Change and Reason. Append a row for any change to requirements or any edit to an approved spec.
+   - `## Decisions` carries the grill's ID | Decision | Choice | Alternatives | Why | Source table (user, doc, code or assumed). Cite the evidence for doc and code decisions.
+   - `## Sources` cites the SRC-n rows from the source map covered by the feature, or says None.
+   - `## Open Questions` must be empty (or `None.`). Resolve every `[NEEDS CLARIFICATION]` marker.
+4. Every REQ must be testable: a test will later name its id. Scan `../tdd/references/edge-cases.md` for the cases the feature must handle (empty input, wrong role, timeouts…) and give each behavior the user decided its own REQ; unsettled ones go to `## Open Questions`.
+5. Describe public interfaces and data shapes. Keep the design link in Screens.
+6. In multi mode delegate drafting to a fresh researcher. In either mode use a separate read-only reviewer with `trume:review`. Fix and re-review failures. After a pass for the current version, run `trume approve spec`, relay its notice and run `trume next`. Use `trume:design` for specs with Screens and `trume:plan` otherwise.
+7. If the user overrules a closed feature decision in a plain prompt, run `trume revise` in that turn. Edit the spec first with a new Changelog row, get it reviewed again, then update the tests and code through TDD.

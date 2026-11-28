@@ -1,0 +1,19 @@
+{
+  "session_id": "00000000-0000-0000-0000-000000000000",
+  "transcript_path": "C:\\Users\\dev\\.claude\\projects\\lab\\session.jsonl",
+  "cwd": "C:\\lab",
+  "scratchpad_dir": "C:\\Users\\dev\\AppData\\Local\\Temp\\claude\\lab",
+  "prompt_id": "a2332bcd-993e-43dc-84ca-650d08c91bc6",
+  "permission_mode": "acceptEdits",
+  "agent_id": "aca3b0972dad1a5e9",
+  "agent_type": "Explore",
+  "effort": {
+    "level": "high"
+  },
+  "hook_event_name": "SubagentStop",
+  "stop_hook_active": false,
+  "agent_transcript_path": "C:\\Users\\dev\\.claude\\projects\\lab\\agent.jsonl",
+  "last_assistant_message": "I found one definition of `sum`:\n\n`C:\\lab\\src\\sum.ts:1`\n```ts\nexport function sum(a: number, b: number): number {\n```",
+  "background_tasks": [],
+  "session_crons": []
+}

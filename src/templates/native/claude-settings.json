@@ -1,0 +1,36 @@
+{
+	"permissions": {
+		"deny": [
+			"Bash(trume approve:*)",
+			"Bash(trume override:*)",
+			"Bash(trume resume:*)",
+			"Bash(trume mode:*)",
+			"Bash(trume upgrade:*)",
+			"Bash(trume task resume:*)",
+			"Bash(trume task reopen-test:*)"
+		],
+		"ask": [
+			"Edit(.trume/**)",
+			"Edit(trume/project.yaml)",
+			"Edit(.claude/settings.json)",
+			"Edit(.claude/settings.local.json)",
+			"Edit(.claude/agents/**)",
+			"Edit(.codex/**)",
+			"Bash(gh pr merge*)",
+			"Bash(rm *)",
+			"Bash(rmdir *)",
+			"Bash(del *)",
+			"Bash(Remove-Item *)",
+			"Bash(ri *)",
+			"Bash(git rm *)",
+			"Bash(git clean *)",
+			"Bash(git reset --hard*)",
+			"Bash(git push --force*)",
+			"Bash(git push -f *)",
+			"Bash(git push --force-with-lease*)",
+			"Bash(git branch -D *)",
+			"Bash(git checkout -- .*)",
+			"Bash(git restore .*)"
+		]
+	}
+}

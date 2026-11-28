@@ -1,0 +1,17 @@
+{
+  "name": "trume",
+  "owner": {
+    "name": "trume"
+  },
+  "metadata": {
+    "description": "Protects trume project files and records hook events."
+  },
+  "plugins": [
+    {
+      "name": "trume",
+      "source": "./",
+      "description": "Protects trume project files and records hook events.",
+      "version": "0.5.0-beta.1"
+    }
+  ]
+}

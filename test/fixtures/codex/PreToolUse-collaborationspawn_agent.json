@@ -1,0 +1,16 @@
+{
+  "session_id": "00000000-0000-0000-0000-000000000000",
+  "turn_id": "01a1feba-26c1-78a0-8bd4-8b7100bbfb67",
+  "transcript_path": "C:\\Users\\dev\\.claude\\projects\\lab\\session.jsonl",
+  "cwd": "C:\\lab",
+  "hook_event_name": "PreToolUse",
+  "model": "gpt-6.2-sol",
+  "permission_mode": "bypassPermissions",
+  "tool_name": "collaborationspawn_agent",
+  "tool_input": {
+    "task_name": "find_sum",
+    "fork_turns": "none",
+    "message": "gAAAAABrAbj_FNwYglUqRVsiHEvKDUpIemu5HY9zXpoWZoEGO0mbXTM3HgVZXn76ET0zYtstSk7FrgF9CWAGsy7Ub-KzPoTgeGX2zN_rWN6d9Aefv6MGnUysBs48H8nklY4EJH87WvFDEYonECMbxdn-bD8s_fizkTRbwWP_1vXza7dGVrmpmR6iia-QbpSyInGycmElBGS2hC4cS3yUi9iUoGiQHLxl1KokllPtknJzOX64W-BvPd1vp7o3pTyI-XaP8ZMeh170DN7zqKZZN_ffb0qrebcOGj1JqPaAokOVGVOl0U-EqpTUeCFIlma4Meho7qPXKUxVQMgnxodtySg5v_zN9oX7SvyMwjJLyNDO_Y2ZfsjkQd3XV-eL4u7tKpx5gPtATdIPajoqwfWNS8dbkD6dL3ssBU5k-v7Wnd-qQqll2ZgO_1Omr4IAmYf1WvEbsRQR4aE37arHzZq6V8xjnQujgjQn3Ifvry4BIvAd3RuRNUyviFRAR1PZ4Ma8-zxl53HLlXsL8bmsprgcxjE0wrh_jOKprU7_EutPVE3TTiwV06LfTlg="
+  },
+  "tool_use_id": "call_bea58bfbc59246aa8e55fa28d8a06f24"
+}

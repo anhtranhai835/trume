@@ -1,0 +1,20 @@
+{
+  "session_id": "00000000-0000-0000-0000-000000000000",
+  "transcript_path": "C:\\Users\\dev\\.claude\\projects\\lab\\session.jsonl",
+  "cwd": "C:\\lab",
+  "scratchpad_dir": "C:\\Users\\dev\\AppData\\Local\\Temp\\claude\\lab",
+  "prompt_id": "a2332bcd-993e-43dc-84ca-650d08c91bc6",
+  "permission_mode": "acceptEdits",
+  "effort": {
+    "level": "high"
+  },
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Agent",
+  "tool_input": {
+    "description": "Find sum definition",
+    "prompt": "Repo: C:\\lab. Find where function `sum` is defined. Breadth: quick. Read-only. Report file:line and the definition line only.",
+    "subagent_type": "Explore",
+    "run_in_background": false
+  },
+  "tool_use_id": "toolu_01UgDpYZjxeQtkmWoBGXbK5z"
+}

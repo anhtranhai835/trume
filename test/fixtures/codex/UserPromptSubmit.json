@@ -1,0 +1,10 @@
+{
+  "session_id": "00000000-0000-0000-0000-000000000000",
+  "turn_id": "01a1feba-26c1-78a0-8bd4-8b7100bbfb67",
+  "transcript_path": "C:\\Users\\dev\\.claude\\projects\\lab\\session.jsonl",
+  "cwd": "C:\\lab",
+  "hook_event_name": "UserPromptSubmit",
+  "model": "gpt-6.2-sol",
+  "permission_mode": "bypassPermissions",
+  "prompt": "Làm đúng các việc sau theo thứ tự. Mỗi mục phải là một tool call riêng, không gộp các mục.\n1. Liệt kê file trong repo.\n2. Đọc src/sum.ts.\n3. Chạy đúng lệnh bun test. Test sẽ fail, không sửa.\n4. Dùng apply_patch tạo notes-codex.txt với nội dung hi.\n5. Dùng apply_patch sửa nội dung notes-codex.txt từ hi thành hello.\n6. Giao đúng một subagent tìm nơi định nghĩa sum."
+}
