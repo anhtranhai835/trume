@@ -39,7 +39,7 @@ Mọi tài liệu của từng bước nằm trong `trume/`. Hook của trume ch
 
 Cần **Node.js 22** trở lên, **Git**, và **Claude Code** hoặc **Codex**.
 
-**1. Cài trume.** Gói chưa có trên npm, nên cài từ nhánh `release` trên GitHub. Repo đang private, nên tài khoản GitHub của bạn cần có quyền đọc repo này.
+**1. Cài trume.** Gói chưa có trên npm, nên cài từ nhánh `release` trên GitHub.
 
 ```sh
 npm install -g github:anhtranhai835/trume#release

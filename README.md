@@ -27,7 +27,7 @@ trume runs on **Node.js 22 or newer** and activates in projects with `trume/proj
 
 You need **Node.js 22+**, **Git**, and **Claude Code** or **Codex**.
 
-**1. Install trume.** The package is not on npm yet, so install it from the `release` branch. The repository is private: your GitHub account needs read access.
+**1. Install trume.** The package is not on npm yet, so install it from the `release` branch.
 
 ```bash
 npm install -g github:anhtranhai835/trume#release
