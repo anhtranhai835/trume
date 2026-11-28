@@ -1,0 +1,88 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "*",
+        "hooks": [{ "type": "command", "command": "node -e \"process.exitCode=require('node:child_process').spawnSync(process.execPath,[require('node:path').join(process.env.PLUGIN_ROOT,'dist','trume.js'),'hook','codex'],{stdio:'inherit'}).status??1\"", "timeout": 30 }]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "matcher": "*",
+        "hooks": [{ "type": "command", "command": "node -e \"process.exitCode=require('node:child_process').spawnSync(process.execPath,[require('node:path').join(process.env.PLUGIN_ROOT,'dist','trume.js'),'hook','codex'],{stdio:'inherit'}).status??1\"", "timeout": 3 }]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "matcher": "*",
+        "hooks": [{ "type": "command", "command": "node -e \"process.exitCode=require('node:child_process').spawnSync(process.execPath,[require('node:path').join(process.env.PLUGIN_ROOT,'dist','trume.js'),'hook','codex'],{stdio:'inherit'}).status??1\"", "timeout": 30 }]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [{ "type": "command", "command": "node -e \"process.exitCode=require('node:child_process').spawnSync(process.execPath,[require('node:path').join(process.env.PLUGIN_ROOT,'dist','trume.js'),'hook','codex'],{stdio:'inherit'}).status??1\"", "timeout": 30 }]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "matcher": "*",
+        "hooks": [{ "type": "command", "command": "node -e \"process.exitCode=require('node:child_process').spawnSync(process.execPath,[require('node:path').join(process.env.PLUGIN_ROOT,'dist','trume.js'),'hook','codex'],{stdio:'inherit'}).status??1\"", "timeout": 30 }]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [{ "type": "command", "command": "node -e \"process.exitCode=require('node:child_process').spawnSync(process.execPath,[require('node:path').join(process.env.PLUGIN_ROOT,'dist','trume.js'),'hook','codex'],{stdio:'inherit'}).status??1\"", "timeout": 30 }]
+      }
+    ],
+    "PreCompact": [
+      {
+        "matcher": "*",
+        "hooks": [{ "type": "command", "command": "node -e \"process.exitCode=require('node:child_process').spawnSync(process.execPath,[require('node:path').join(process.env.PLUGIN_ROOT,'dist','trume.js'),'hook','codex'],{stdio:'inherit'}).status??1\"", "timeout": 30 }]
+      }
+    ],
+    "PostCompact": [
+      {
+        "matcher": "*",
+        "hooks": [{ "type": "command", "command": "node -e \"process.exitCode=require('node:child_process').spawnSync(process.execPath,[require('node:path').join(process.env.PLUGIN_ROOT,'dist','trume.js'),'hook','codex'],{stdio:'inherit'}).status??1\"", "timeout": 30 }]
+      }
+    ],
+    "PreModelRequest": [
+      {
+        "matcher": "*",
+        "hooks": [{ "type": "command", "command": "node -e \"process.exitCode=require('node:child_process').spawnSync(process.execPath,[require('node:path').join(process.env.PLUGIN_ROOT,'dist','trume.js'),'hook','codex'],{stdio:'inherit'}).status??1\"", "timeout": 30 }]
+      }
+    ],
+    "PostModelRequest": [
+      {
+        "matcher": "*",
+        "hooks": [{ "type": "command", "command": "node -e \"process.exitCode=require('node:child_process').spawnSync(process.execPath,[require('node:path').join(process.env.PLUGIN_ROOT,'dist','trume.js'),'hook','codex'],{stdio:'inherit'}).status??1\"", "timeout": 30 }]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "matcher": "*",
+        "hooks": [{ "type": "command", "command": "node -e \"process.exitCode=require('node:child_process').spawnSync(process.execPath,[require('node:path').join(process.env.PLUGIN_ROOT,'dist','trume.js'),'hook','codex'],{stdio:'inherit'}).status??1\"", "timeout": 30 }]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "matcher": "*",
+        "hooks": [{ "type": "command", "command": "node -e \"process.exitCode=require('node:child_process').spawnSync(process.execPath,[require('node:path').join(process.env.PLUGIN_ROOT,'dist','trume.js'),'hook','codex'],{stdio:'inherit'}).status??1\"", "timeout": 30 }]
+      }
+    ],
+    "Stop": [
+      {
+        "matcher": "*",
+        "hooks": [{ "type": "command", "command": "node -e \"process.exitCode=require('node:child_process').spawnSync(process.execPath,[require('node:path').join(process.env.PLUGIN_ROOT,'dist','trume.js'),'hook','codex'],{stdio:'inherit'}).status??1\"", "timeout": 600 }]
+      }
+    ],
+    "Interrupt": [
+      {
+        "matcher": "*",
+        "hooks": [{ "type": "command", "command": "node -e \"process.exitCode=require('node:child_process').spawnSync(process.execPath,[require('node:path').join(process.env.PLUGIN_ROOT,'dist','trume.js'),'hook','codex'],{stdio:'inherit'}).status??1\"", "timeout": 3 }]
+      }
+    ]
+  }
+}
