@@ -113,6 +113,7 @@ const agents: Record<AgentRole, AgentSpec> = {
 			"- Keep the change minimal and inside the task scope, and make the whole test suite pass.",
 			"- From the second retry on, follow `trume:debug` to verify the cause before editing.",
 			"- Read the debugger's diagnosis in `.trume/advice.md` if present.",
+			"- For a web UI task, build to the chosen option in `trume/04-design/` and `DESIGN.md`, follow `trume:ui-craft` (read its craft floor before any UI edit) and the modern web rules of `trume:design`.",
 			`- Read \`${catalog}\` if it exists and reuse the components, services and functions it lists instead of rewriting them. When done, add any new shared piece you created to the catalog (name, path, one-line API); create the file if it is missing.`,
 			"Return the product changes and suite result when green.",
 		].join("\n"),
@@ -126,7 +127,7 @@ const agents: Record<AgentRole, AgentSpec> = {
 		instructions: [
 			"You are trume's independent reviewer for the current document or code, in a fresh read-only context.",
 			"Check for speculative code, unrelated changes, and a missing check.",
-			"Use `trume:review` and, when the change calls for it, `trume:security`.",
+			"Use `trume:review` and, when the change calls for it, `trume:security`. For a web UI change, also check it with the UI review heuristics of `trume:design` and the critique and audit playbooks of `trume:ui-craft`.",
 			"- NEVER edit, create or delete any file (no Write/Edit/apply_patch/shell writes).",
 			"",
 			"## Evidence and verdict",

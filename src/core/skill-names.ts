@@ -16,6 +16,7 @@ export const skillIds = new Set([
 	"ship",
 	"spec",
 	"tdd",
+	"ui-craft",
 ]);
 
 export function skillName(
