@@ -333,11 +333,20 @@ function hasSource(root: string, config: ProjectConfig): boolean {
 	});
 }
 
-function assertCanOpenFeature(current: Feature | undefined): void {
-	if (current?.route === "feature" && current.phase !== "closed")
+// New work starts clean: no open feature or fix, and no unfinished task. A
+// finished task left in state would hand its phase and test locks to the
+// new work, so it is dropped here.
+function assertCanOpenFeature(state: RuntimeState): void {
+	const current = state.feature;
+	if (current && current.phase !== "closed")
 		throw new Error(
-			`Feature ${current.id} (${current.name}) is still open. Finish it, or ask the user in plain words whether to close it and run trume done in their answer turn.`,
+			`${current.route === "fix" ? "The fix" : "Feature"} ${current.route === "fix" ? `"${current.name}"` : `${current.id} (${current.name})`} is still open. Finish it, or ask the user in plain words whether to close it and run trume done in their answer turn.`,
 		);
+	if (state.task && state.task.phase !== "done")
+		throw new Error(
+			`Task ${state.task.id} is still at step ${state.task.phase.toUpperCase()}. Finish it first.`,
+		);
+	delete state.task;
 }
 
 export function startFeature(projectRoot: string, name: string): Feature {
@@ -365,7 +374,7 @@ function openNewFeature(
 					(state.task && state.task.phase !== "done"))
 			)
 				return undefined;
-			assertCanOpenFeature(state.feature);
+			assertCanOpenFeature(state);
 			const nextId = nextFeatureId(projectRoot);
 			const item = backlog
 				? nextBacklogFeature(projectRoot, state.feature?.id)
@@ -426,7 +435,7 @@ export function startFix(projectRoot: string, goal: string): Feature {
 	};
 	ensureRuntimeDir(projectRoot);
 	updateState(stateFilePath(projectRoot), (state) => {
-		assertCanOpenFeature(state.feature);
+		assertCanOpenFeature(state);
 		state.feature = fix;
 	});
 	appendTaskAudit(projectRoot, {
@@ -445,7 +454,11 @@ export function closeWork(projectRoot: string): string {
 		!setFeature(projectRoot, undefined, current, (state) => {
 			// The feature's open plan task closes with it, or the next feature
 			// (or a quick fix) would inherit its phase, test lock and file scope.
-			if (state.task?.id.startsWith(`${current.id}-`)) {
+			// A fix's tasks (trume task start <id>) carry no FIX- prefix.
+			if (
+				current.route === "fix" ||
+				state.task?.id.startsWith(`${current.id}-`)
+			) {
 				delete state.task;
 				state.attempts = {};
 			}

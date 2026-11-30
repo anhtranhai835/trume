@@ -25,7 +25,8 @@ import {
 import { designPath, stagedFeature, stagePath } from "../src/core/layout.ts";
 import { readProjectConfig } from "../src/core/project.ts";
 import { applyUserCommands, userCommand } from "../src/core/prompt-commands.ts";
-import { readState, stateFilePath } from "../src/core/state.ts";
+import { readState, stateFilePath, updateState } from "../src/core/state.ts";
+import { startTask } from "../src/core/task.ts";
 import { recordUserPrompt } from "../src/core/workflow-commands.ts";
 import { commitAll } from "./fixtures/git.ts";
 
@@ -430,6 +431,24 @@ describe("feature flow", () => {
 		expect(closeWork(root)).toContain("fix");
 		expect(feature()).toBeUndefined();
 		expect(closeWork(root)).toContain("no feature or fix is open");
+	});
+
+	test("a closed fix takes its task along, and new work never inherits a task", () => {
+		startFix(root, "login crash");
+		expect(() => startFeature(root, "Reception")).toThrow("still open");
+		startTask(root, { id: "login-crash", reqs: [] });
+		expect(closeWork(root)).toContain("fix");
+		expect(readState(stateFilePath(root)).task).toBeUndefined();
+
+		startTask(root, { id: "standalone", reqs: [] });
+		expect(() => startFeature(root, "Reception")).toThrow(
+			"Task standalone is still at step TEST",
+		);
+		updateState(stateFilePath(root), (state) => {
+			if (state.task) state.task.phase = "done";
+		});
+		startFeature(root, "Reception");
+		expect(readState(stateFilePath(root)).task).toBeUndefined();
 	});
 
 	test("context line names the phase, the doc and how to approve", () => {
