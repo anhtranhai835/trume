@@ -278,6 +278,14 @@ describe("trume init", () => {
 		expect(lines.join("\n")).toContain("kept trume/project.yaml");
 	});
 
+	test("reads odd package.json names safely", () => {
+		write("package.json", "null");
+		expect(() => initProject(root, { ...options, dryRun: true })).not.toThrow();
+		write("package.json", '{"name": "a$&b"}');
+		initProject(root, options);
+		expect(read("trume/architecture.md")).toContain("a$&b");
+	});
+
 	test("stops on a settings.json it cannot parse", () => {
 		write(".claude/settings.json", "{ not json");
 		expect(() => initProject(root, options)).toThrow(".claude/settings.json");
@@ -507,6 +515,26 @@ describe("trume init", () => {
 		expect(hosts).toEqual(["codex"]);
 	});
 
+	test("--help and unknown options never write or install anything", async () => {
+		const unexpected = {
+			find: () => {
+				throw new Error("Unexpected plugin check");
+			},
+			codexInstalled: () => false,
+			run: async () => {
+				throw new Error("Unexpected install");
+			},
+		};
+		const tty = { ...terminal(), plugins: unexpected };
+		expect(await runInitCli(["--help"], tty)).toBe(0);
+		expect(tty.output()).toContain("Usage: trume init");
+		expect(await runInitCli(["--dry-run"], tty)).toBe(2);
+		expect(tty.errors()).toContain("Unknown option --dry-run");
+		expect(files(root)).toEqual([]);
+		expect(await runAddCli(["taste", "--help"], tty)).toBe(0);
+		expect(await runAddCli(["taste", "--yes"], tty)).toBe(2);
+	});
+
 	test("checks selected plugins, reports a manual install on failure, and still writes", async () => {
 		const seen: string[][] = [];
 		const tty = terminal([
@@ -697,6 +725,66 @@ describe("trume init", () => {
 		} finally {
 			preview.mockRestore();
 		}
+	});
+
+	test("Claude settings never deny trume's workflow commands, and upgrade drops the old deny rules", async () => {
+		expect(await runInitCli(["--yes", "--cli=claude"], terminal())).toBe(0);
+		expect(read(".claude/settings.json")).not.toContain("Bash(trume");
+		const oldDeny = [
+			"Bash(trume approve:*)",
+			"Bash(trume resume:*)",
+			"Bash(trume task reopen-test:*)",
+		];
+		const settings = JSON.parse(read(".claude/settings.json"));
+		settings.permissions.deny = [...oldDeny, "Bash(my-deny)"];
+		write(".claude/settings.json", JSON.stringify(settings));
+		const record = JSON.parse(read(".trume/claude-permissions.json"));
+		record.deny = oldDeny;
+		write(".trume/claude-permissions.json", JSON.stringify(record));
+		const output = spyOn(console, "log").mockImplementation(() => {});
+		try {
+			expect(runUpgradeCli([], root)).toBe(0);
+		} finally {
+			output.mockRestore();
+		}
+		expect(JSON.parse(read(".claude/settings.json")).permissions.deny).toEqual([
+			"Bash(my-deny)",
+		]);
+	});
+
+	test("init --force regenerates an edited file in an existing project", async () => {
+		expect(await runInitCli(["--yes"], terminal())).toBe(0);
+		const readme = read("trume/README.md");
+		write("trume/README.md", "# Mine\n");
+		expect(await runInitCli(["--yes"], terminal())).toBe(0);
+		expect(read("trume/README.md")).toBe("# Mine\n");
+		expect(await runInitCli(["--yes", "--force"], terminal())).toBe(0);
+		expect(read("trume/README.md")).toBe(readme);
+	});
+
+	test("switching project.yaml to plugin drops the project hooks and skill copies", async () => {
+		expect(await runInitCli(["--yes", "--cli=both"], terminal())).toBe(0);
+		expect(existsSync(join(root, ".claude/skills/trume-tdd/SKILL.md"))).toBe(
+			true,
+		);
+		write(
+			"trume/project.yaml",
+			read("trume/project.yaml").replace(/^install: \w+$/m, "install: plugin"),
+		);
+		const output = spyOn(console, "log").mockImplementation(() => {});
+		try {
+			expect(runUpgradeCli([], root)).toBe(0);
+		} finally {
+			output.mockRestore();
+		}
+		for (const file of [
+			".claude/skills/trume-tdd/SKILL.md",
+			".agents/skills/trume-tdd/SKILL.md",
+			".trume/skill-install.json",
+		])
+			expect(existsSync(join(root, file))).toBe(false);
+		expect(read(".claude/settings.json")).not.toContain("trume hook");
+		expect(read(".codex/hooks.json")).not.toContain("trume hook");
 	});
 
 	test("preserves an existing user skill when adding its CLI", async () => {

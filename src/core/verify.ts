@@ -795,9 +795,17 @@ export async function verifyStop(
 		}
 
 		// Lock the versions that ran red; a save during the run means they did not.
-		const lockedTests = Object.fromEntries(
-			changed.map(({ path, hash }) => [path, hash]),
-		);
+		// Older tests (earlier tasks) stay locked too, so CODE cannot weaken a
+		// test it broke.
+		const lockedTests = {
+			...Object.fromEntries(
+				Object.entries(activeTask.baseTestSnapshots).filter(([path, hash]) => {
+					const file = join(projectRoot, path);
+					return existsSync(file) && hashFile(file) === hash;
+				}),
+			),
+			...Object.fromEntries(changed.map(({ path, hash }) => [path, hash])),
+		};
 		if (
 			changed.some(
 				({ path, hash }) =>

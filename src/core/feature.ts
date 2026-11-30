@@ -649,6 +649,9 @@ function validDesignEvidence(projectRoot: string, feature: Feature) {
 	};
 }
 
+const designChanged =
+	"The active design changed. Review the current options before choosing.";
+
 function approveDesign(
 	projectRoot: string,
 	featureId: string | undefined,
@@ -704,7 +707,7 @@ function approveDesign(
 					);
 			})
 		)
-			return "trume: the active design changed. Review the current options before choosing.";
+			throw new Error(designChanged);
 		appendTaskAudit(projectRoot, {
 			action: "approve",
 			taskId: feature.id,
@@ -731,8 +734,7 @@ function approveDesign(
 		approvals: { ...feature.approvals, design: evidence.version },
 		design: { ...design, selected: choice },
 	};
-	if (!setFeature(projectRoot, next, feature))
-		return "trume: the active design changed. Review the current options before choosing.";
+	if (!setFeature(projectRoot, next, feature)) throw new Error(designChanged);
 	appendTaskAudit(projectRoot, {
 		action: "approve",
 		taskId: feature.id,

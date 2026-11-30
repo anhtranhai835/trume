@@ -13,7 +13,13 @@ import {
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { z } from "zod";
 import { syncAgents } from "./agents.ts";
-import { isInstallAsset, skillDir } from "./install-paths.ts";
+import {
+	installPathspecs,
+	isInstallAsset,
+	skillDir,
+	skillIgnores,
+	vendorDir,
+} from "./install-paths.ts";
 import { stagePath, taskReview } from "./layout.ts";
 import { agentFilePath, agentMarker, agentRoles } from "./models.ts";
 import { copyTaskBlock } from "./plan.ts";
@@ -54,9 +60,8 @@ function blockedReview(lock: Locks[string], taskId: string) {
 	if (lock.merged) return undefined;
 	const state = readState(stateFilePath(lock.worktree));
 	if (state.parent?.task !== taskId) return undefined;
-	return state.task?.phase === "blocked" && state.task.reviewStatus === "failed"
-		? state.task
-		: undefined;
+	// Stuck in TEST, CODE or REVIEW: every blocked worktree waits for resume.
+	return state.task?.phase === "blocked" ? state.task : undefined;
 }
 
 export function blockedWorktrees(root: string) {
@@ -257,6 +262,7 @@ function singleRepoBase(root: string): string {
 		"--",
 		".",
 		":(exclude).trume",
+		...generatedExcludes,
 	]);
 	if (!dirty.ok) throw new Error(`git status failed: ${dirty.out}`);
 	if (dirty.out) {
@@ -413,11 +419,26 @@ function addWorkspaceWorktrees(
 	}
 }
 
-// Stage everything but the runtime folder. `:(exclude).trume` exits 1 when
-// .trume is gitignored, so it cannot tell a real add failure apart.
+// Stage everything but the runtime folder and the files trume regenerates in
+// every worktree (agents, installed skills, vendor copy). `:(exclude).trume`
+// exits 1 when .trume is gitignored, so it cannot tell a real add failure apart.
+const agentPaths = (["claude", "codex"] as const).flatMap((cli) =>
+	agentRoles.map((role) => agentFilePath(cli, role)),
+);
+const unstaged = [
+	".trume",
+	vendorDir,
+	...skillIgnores.map((path) => `:(glob)${path}**`),
+	...agentPaths,
+];
+// The same files never hold a task's unmerged work.
+const generatedExcludes = [
+	...installPathspecs,
+	...agentPaths.map((path) => `:(exclude)${path}`),
+];
 function stageAll(dir: string): { ok: boolean; out: string } {
 	const added = git(dir, ["add", "-A", "--", "."]);
-	return added.ok ? git(dir, ["reset", "-q", "--", ".trume"]) : added;
+	return added.ok ? git(dir, ["reset", "-q", "--", ...unstaged]) : added;
 }
 
 // A worktree task passed review with its checklist done: commit it, merge it
@@ -754,6 +775,14 @@ function workspaceDirectory(root: string, path: string): boolean {
 	return !entry || entry.isDirectory();
 }
 
+// Status lines that block a prune. Ignored folders are rebuilt output (see
+// pruneWorktrees); ignored files may be the only copy, so they count.
+function keptFiles(status: string): string[] {
+	return status
+		.split(/\r?\n/)
+		.filter((line) => line && !(line.startsWith("!! ") && line.endsWith("/")));
+}
+
 function pruneWorkspace(
 	root: string,
 	lock: Locks[string],
@@ -791,14 +820,14 @@ function pruneWorkspace(
 				"--untracked-files=all",
 				"--ignored=matching",
 			]);
+			const kept = status.ok ? keptFiles(status.out) : [];
 			if (
 				!current.ok ||
 				current.out !== lock.branch ||
 				!status.ok ||
-				status.out
+				kept.length
 			) {
-				if (status.ok && status.out && !left.includes(retained))
-					left.push(retained);
+				if (kept.length && !left.includes(retained)) left.push(retained);
 				removed = false;
 				continue;
 			}
@@ -861,14 +890,11 @@ function pruneWorktrees(
 				"--",
 				".",
 				":(exclude).trume",
+				...generatedExcludes,
 			]);
 			// ponytail: an ignored folder (node_modules/, dist/) is rebuilt output;
 			// an ignored file (.env.local) may be the only copy, so it is kept.
-			const kept = status.out
-				.split(/\r?\n/)
-				.filter(
-					(line) => line && !(line.startsWith("!! ") && line.endsWith("/")),
-				);
+			const kept = keptFiles(status.out);
 			if (
 				!current.ok ||
 				current.out !== lock.branch ||

@@ -1,14 +1,6 @@
 {
 	"permissions": {
-		"deny": [
-			"Bash(trume approve:*)",
-			"Bash(trume override:*)",
-			"Bash(trume resume:*)",
-			"Bash(trume mode:*)",
-			"Bash(trume upgrade:*)",
-			"Bash(trume task resume:*)",
-			"Bash(trume task reopen-test:*)"
-		],
+		"deny": [],
 		"ask": [
 			"Edit(.trume/**)",
 			"Edit(trume/project.yaml)",

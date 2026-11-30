@@ -913,6 +913,53 @@ test("blocked task keeps its locked tests protected until the user resumes it", 
 	).toEqual({ type: "allow" });
 });
 
+test("a parked or just-reviewed task keeps its locked tests without an open task", () => {
+	const edit = mainToolEvent("claude", "Edit", {
+		file_path: "C:/proj/test/calc.test.ts",
+		old_string: "1",
+		new_string: "2",
+	});
+	const parked = {
+		feature: {
+			tasks: [
+				{
+					id: "T01",
+					blockedTask: {
+						...codePhaseTask,
+						phase: "blocked",
+						blockedFrom: "code",
+					},
+				},
+			],
+		},
+		paths: defaultPaths,
+		models: defaultModels,
+	} as unknown as GuardOptions;
+	expect(guard(edit, "C:/proj", parked)).toMatchObject({
+		type: "block",
+		category: "locked-test",
+	});
+	expect(
+		guard(edit, "C:/proj", {
+			task: { ...codePhaseTask, phase: "done" },
+			paths: defaultPaths,
+			models: defaultModels,
+		}),
+	).toMatchObject({ type: "block", category: "locked-test" });
+});
+
+test("a scoped subagent writing trume's own files hits the system gate, not tdd", () => {
+	const task = { id: "T01", reqs: [], baseTestSnapshots: {}, lockedTests: {} };
+	const decision = guard(
+		subagentToolEvent("claude", "tester", "Bash", {
+			command: "echo x > trume/WORKFLOW.md",
+		}),
+		"C:/proj",
+		{ execution: "multi", task: { ...task, phase: "test" } },
+	);
+	expect(decision).toMatchObject({ type: "block", category: "trume-system" });
+});
+
 test("code phase allows implementer subagent with matching small model to edit production code, and hard-blocks main thread, wrong subagent, and mismatched model", () => {
 	const root = "C:/proj";
 	const opts: GuardOptions = {

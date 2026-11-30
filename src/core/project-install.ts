@@ -100,11 +100,24 @@ type HookSettings = { hooks?: Record<string, HookGroup[]> };
 type Permissions = { deny?: string[]; ask?: string[] };
 const permissionKeys = ["deny", "ask"] as const;
 const codexPermission = "Edit(.codex/**)";
+const bundledPermissions: Required<Permissions> = claudeSettings.permissions;
+// Older installs denied trume's own commands, so Claude refused them before
+// Guard could decide. Guard now decides who may run each one; upgrade drops
+// these rules even when no inventory recorded them.
+const retiredClaudeRules = new Set([
+	"Bash(trume approve:*)",
+	"Bash(trume override:*)",
+	"Bash(trume resume:*)",
+	"Bash(trume mode:*)",
+	"Bash(trume upgrade:*)",
+	"Bash(trume task resume:*)",
+	"Bash(trume task reopen-test:*)",
+]);
 
 function claudePermissions(clis: readonly HookCli[]): Permissions {
 	return {
-		deny: claudeSettings.permissions.deny,
-		ask: claudeSettings.permissions.ask.filter(
+		deny: bundledPermissions.deny,
+		ask: bundledPermissions.ask.filter(
 			(rule) => rule !== codexPermission || clis.includes("codex"),
 		),
 	};
@@ -121,20 +134,22 @@ function ownedClaudePermissions(
 			permissionKeys.map((key) => [
 				key,
 				Array.isArray(value?.[key])
-					? value[key].filter((rule) =>
-							claudeSettings.permissions[key].includes(rule),
-						)
+					? value[key].filter((rule) => bundledPermissions[key].includes(rule))
 					: [],
 			]),
 		);
 	}
 	// Legacy installs did not track individual additions. An exact bundled
 	// block in a trume install can be removed, while mixed rules are preserved.
+	const unretired = current && {
+		...current,
+		deny: current.deny?.filter((rule) => !retiredClaudeRules.has(rule)),
+	};
 	if (
 		isLegacyInstall &&
 		[["claude"], ["claude", "codex"]].some(
 			(clis) =>
-				JSON.stringify(current) ===
+				JSON.stringify(unretired) ===
 				JSON.stringify(claudePermissions(clis as HookCli[])),
 		)
 	)
@@ -210,6 +225,24 @@ function projectHooks(
 			},
 		),
 	);
+}
+
+// The user's hooks plus trume's project hooks; a plugin install keeps only
+// the user's, since the plugin registers trume's.
+function withProjectHooks<T extends HookSettings>(
+	settings: T,
+	cli: HookCli,
+	install: InstallMode,
+): T {
+	const hooks = projectHooks(
+		settings,
+		cli,
+		install === "plugin" ? undefined : install,
+	);
+	const next = { ...settings };
+	if (Object.keys(hooks).length) next.hooks = hooks;
+	else delete next.hooks;
+	return next;
 }
 
 function cliGuide(install: InstallMode): string {
@@ -322,21 +355,21 @@ export function planProjectInstall(
 		const record: Permissions = {};
 		for (const key of permissionKeys) {
 			const user = (permissions[key] ?? []).filter(
-				(rule) => !owned[key]?.includes(rule),
+				(rule) => !owned[key]?.includes(rule) && !retiredClaudeRules.has(rule),
 			);
 			const additions = (desired[key] ?? []).filter(
 				(rule) => !user.includes(rule),
 			);
-			permissions[key] = [...user, ...additions];
+			const rules = [...user, ...additions];
+			if (rules.length) permissions[key] = rules;
+			else delete permissions[key];
 			record[key] = additions;
 		}
-		const next = {
-			...settings,
-			permissions,
-			...(install !== "plugin" && {
-				hooks: projectHooks(settings, "claude", install),
-			}),
-		};
+		const next = withProjectHooks(
+			{ ...settings, permissions },
+			"claude",
+			install,
+		);
 		add(settingsPath, current, `${JSON.stringify(next, null, 2)}\n`);
 		add(
 			claudePermissionInventory,
@@ -345,18 +378,20 @@ export function planProjectInstall(
 		);
 	}
 
-	if (clis.includes("codex") && install !== "plugin") {
+	if (clis.includes("codex")) {
 		const path = nativeFiles.codex.settings;
 		const [settings, current] = readSettings<HookSettings>(
 			root,
 			path,
 			operation,
 		);
-		const next = {
-			...settings,
-			hooks: projectHooks(settings, "codex", install),
-		};
-		add(path, current, `${JSON.stringify(next, null, 2)}\n`);
+		// A plugin install brings its own hooks: drop the project copies only.
+		if (install !== "plugin" || current !== undefined)
+			add(
+				path,
+				current,
+				`${JSON.stringify(withProjectHooks(settings, "codex", install), null, 2)}\n`,
+			);
 	}
 	if (clis.includes("codex") && installRules) {
 		const rules = nativeFiles.codex.rules;
@@ -393,8 +428,11 @@ export function planProjectInstall(
 				const permissions = { ...next.permissions };
 				for (const key of permissionKeys) {
 					const rules = permissions[key];
-					if (!rules || !owned[key]?.length) continue;
-					const remaining = rules.filter((rule) => !owned[key]?.includes(rule));
+					if (!rules) continue;
+					const remaining = rules.filter(
+						(rule) =>
+							!owned[key]?.includes(rule) && !retiredClaudeRules.has(rule),
+					);
 					if (remaining.length) permissions[key] = remaining;
 					else delete permissions[key];
 				}

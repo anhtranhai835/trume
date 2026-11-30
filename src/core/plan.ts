@@ -2,16 +2,40 @@
 // task structure, REQ coverage and per-task checklists.
 import { createHash } from "node:crypto";
 
+// Lines split on "\n" with their offset and whether they sit in a ``` or ~~~
+// fenced block (fence lines included), following CommonMark: a closer uses
+// the opener's character, is at least as long and has no info string; a
+// backtick opener whose info string holds a backtick is inline code.
+export function markdownLines(
+	content: string,
+): { line: string; start: number; fenced: boolean }[] {
+	let fence: string | undefined;
+	let start = 0;
+	return content.split("\n").map((line) => {
+		const entry = { line, start, fenced: true };
+		start += line.length + 1;
+		if (fence) {
+			const end = /^ {0,3}(`{3,}|~{3,})[ \t]*\r?$/.exec(line)?.[1];
+			if (end && end[0] === fence[0] && end.length >= fence.length)
+				fence = undefined;
+			return entry;
+		}
+		const open = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+		if (open?.[1] && !(open[1][0] === "`" && open[2]?.includes("`"))) {
+			fence = open[1];
+			return entry;
+		}
+		return { ...entry, fenced: false };
+	});
+}
+
 // Text after each `marker` heading line (e.g. "## "), like
 // split(/^## +/m).slice(1), but a heading inside a ``` or ~~~ fenced
 // example is part of the text, not a new part.
 export function headingParts(content: string, marker: string): string[] {
 	const parts: string[][] = [];
-	let fence: string | undefined;
-	for (const line of content.split("\n")) {
-		const opener = /^\s*(`{3,}|~{3,})/.exec(line)?.[1]?.[0];
-		if (opener) fence = fence ? (opener === fence ? undefined : fence) : opener;
-		else if (!fence && line.startsWith(marker)) {
+	for (const { line, fenced } of markdownLines(content)) {
+		if (!fenced && line.startsWith(marker)) {
 			parts.push([line.slice(marker.length).replace(/^ +/, "")]);
 			continue;
 		}
@@ -367,13 +391,21 @@ export function copyTaskBlock(
 	source: string,
 	taskId: string,
 ): string | undefined {
-	const pattern = new RegExp(
-		`^### +${taskId}\\b[\\s\\S]*?(?=^#{2,3} |(?![\\s\\S]))`,
-		"m",
-	);
-	const block = pattern.exec(source)?.[0];
-	if (!block || !pattern.test(target)) return undefined;
-	return target.replace(pattern, () => block);
+	const range = (text: string): [number, number] | undefined => {
+		const lines = markdownLines(text).filter(({ fenced }) => !fenced);
+		const heading = new RegExp(`^### +${taskId}\\b`);
+		const index = lines.findIndex(({ line }) => heading.test(line));
+		const first = lines[index];
+		if (!first) return undefined;
+		const next = lines
+			.slice(index + 1)
+			.find(({ line }) => /^#{2,3} /.test(line));
+		return [first.start, next?.start ?? text.length];
+	};
+	const from = range(source);
+	const to = range(target);
+	if (!from || !to) return undefined;
+	return target.slice(0, to[0]) + source.slice(...from) + target.slice(to[1]);
 }
 
 // A task is done only when every checklist item is ticked or carries a

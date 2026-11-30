@@ -367,6 +367,32 @@ describe("verifyStop", () => {
 		expect(readFileSync(state, "utf8")).toBe(data);
 	});
 
+	test("the CODE step also locks tests written before the task", async () => {
+		mkdirSync(join(root, "test"), { recursive: true });
+		writeFileSync(
+			config,
+			"execution: multi\nsimplify: false\ncommands:\n  test: node test/new.test.cjs\n",
+		);
+		const oldTest = join(root, "test", "old.test.cjs");
+		writeFileSync(oldTest, "// REQ-0\nprocess.exit(0);\n");
+		startTask(root, { id: "T02", reqs: ["REQ-1"] });
+		writeFileSync(
+			join(root, "test", "new.test.cjs"),
+			'// REQ-1\nrequire("../src/missing.cjs");\n',
+		);
+		expect(await verifyStop(event, root)).toMatchObject({ type: "continue" });
+		const task = readState(state).task;
+		expect(task?.phase).toBe("code");
+		expect(task?.lockedTests).toMatchObject({
+			"test/old.test.cjs": hashFile(oldTest),
+		});
+		writeFileSync(oldTest, "// REQ-0 weakened\nprocess.exit(0);\n");
+		expect(await verifyStop(event, root)).toMatchObject({
+			type: "continue",
+			reason: expect.stringContaining("changed without permission"),
+		});
+	});
+
 	test("test phase requires a new/modified test mentioning REQ IDs and failing cleanly before locking and transitioning to code", async () => {
 		mkdirSync(join(root, "test"), { recursive: true });
 		mkdirSync(join(root, "src"), { recursive: true });

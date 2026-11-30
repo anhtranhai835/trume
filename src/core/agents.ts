@@ -313,7 +313,9 @@ export function agentChanges(
 			continue;
 		}
 		files.push([path, content]);
-		if (current !== content) drifted.push(path);
+		// Git with core.autocrlf=true checks the files out with CRLF.
+		if (current?.replaceAll("\r\n", "\n") !== content.replaceAll("\r\n", "\n"))
+			drifted.push(path);
 	}
 	return { files, clashes, drifted };
 }

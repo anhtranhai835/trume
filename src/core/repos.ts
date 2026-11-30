@@ -119,6 +119,7 @@ export function prepareTaskRepos(
 			"--",
 			".",
 			":(exclude).trume",
+			...installPathspecs,
 		]);
 		if (!status.ok)
 			throw new Error(`${repo.key}: git status failed: ${status.out}`);

@@ -19,7 +19,7 @@ import {
 } from "./overlay-store.ts";
 import { readProjectConfig } from "./project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
-import { skillName } from "./skill-names.ts";
+import { canonicalSkills, skillName } from "./skill-names.ts";
 import { skillSignalEvidence } from "./skill-signals.ts";
 import { readState, stateFilePath, writeAtomic } from "./state.ts";
 
@@ -146,7 +146,7 @@ export function proposeOverlay(
 		const bytes = readRegularFile(checkedDraftPath(root, asset));
 		if (!bytes)
 			throw new Error(`Overlay draft not found: ${draftFile(asset)}.`);
-		const candidate = bytes.toString("utf8");
+		const candidate = canonicalSkills(bytes.toString("utf8"));
 		const pending = proposalPath(root, asset);
 		const firstLine = candidate.split(/\r?\n/, 1)[0] ?? "";
 		if (firstLine.startsWith("NO CHANGE:")) {

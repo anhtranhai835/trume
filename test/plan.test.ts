@@ -3,6 +3,7 @@ import {
 	approvedSpecRevision,
 	checklistProblems,
 	copyTaskBlock,
+	markdownLines,
 	parallelOverlaps,
 	parsePlan,
 	specProblems,
@@ -229,5 +230,30 @@ describe("fenced examples", () => {
 		).toEqual(["T01"]);
 		const spec = `## Requirements\n- REQ-1: real\n\n## Notes\n${fence}\n## Requirements\n- REQ-9: example\n${fence}\n`;
 		expect(specReqs(spec)).toEqual(["REQ-1"]);
+	});
+});
+
+describe("fenced examples", () => {
+	test("an inline triple-backtick span does not open a fence", () => {
+		const plan = "### T01 First\n```foo``` is inline\n### T02 Second\nBody\n";
+		expect(markdownLines(plan).filter(({ fenced }) => fenced)).toEqual([]);
+	});
+
+	test("an inner ``` does not close a longer fence", () => {
+		const text = "````md\n```\n### T09 Fake\n```\n````\n### T01 Real\n";
+		const fenced = markdownLines(text).map(({ fenced }) => fenced);
+		expect(fenced).toEqual([true, true, true, true, true, false, false]);
+	});
+
+	test("copyTaskBlock keeps the checklist after a fenced sub-heading", () => {
+		const block = (mark: string) =>
+			`### T01 Do\n\`\`\`md\n### Sub\n\`\`\`\n- [${mark}] check\n`;
+		const parent = `# Plan\n${block(" ")}### T02 Next\n`;
+		const merged = copyTaskBlock(
+			parent,
+			`# Plan\n${block("x")}### T02 Next\n`,
+			"T01",
+		);
+		expect(merged).toBe(`# Plan\n${block("x")}### T02 Next\n`);
 	});
 });

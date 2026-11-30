@@ -9,7 +9,7 @@ import {
 	type FeatureLocation,
 	stagePath,
 } from "./layout.ts";
-import { sectionBodies } from "./plan.ts";
+import { markdownLines, sectionBodies } from "./plan.ts";
 import type { ProjectConfig } from "./project.ts";
 import { type RuntimeState, writeAtomic } from "./state.ts";
 import { projectTemplate } from "./template-assets.ts";
@@ -88,8 +88,12 @@ function updateSpecSection(
 	const visible = spec.replace(/<!--[\s\S]*?-->/g, (comment) =>
 		comment.replace(/[^\r\n]/g, " "),
 	);
-	const headings = [...visible.matchAll(/^## +(.+?)\s*\r?$/gm)];
-	const index = headings.findIndex((match) => match[1]?.trim() === heading);
+	// Example headings in fenced code are not sections either.
+	const headings = markdownLines(visible).flatMap(({ line, start, fenced }) => {
+		const title = fenced ? undefined : /^## +(.+?)\s*\r?$/.exec(line)?.[1];
+		return title === undefined ? [] : [{ title: title.trim(), index: start }];
+	});
+	const index = headings.findIndex((match) => match.title === heading);
 	const match = headings[index];
 	if (!match) return spec;
 	const newline = spec.indexOf("\n", match.index);

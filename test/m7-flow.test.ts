@@ -14,12 +14,14 @@ import { guard } from "../src/core/guard.ts";
 import { overlayAsset } from "../src/core/overlay-assets.ts";
 import { overlayEvidence, proposeOverlay } from "../src/core/overlay-drafts.ts";
 import {
+	applyOverlay,
 	effectiveOverlay,
 	rollbackOverlay,
 	savedOverlay,
 } from "../src/core/overlay-store.ts";
 import { applyUserCommands } from "../src/core/prompt-commands.ts";
 import { appendLog } from "../src/core/raw-log.ts";
+import { nameSkills } from "../src/core/skill-names.ts";
 import { compareOverlay } from "../src/core/skill-signals.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import claudeStop from "./fixtures/claude-code/Stop.json";
@@ -389,4 +391,14 @@ test("records activity once per skill and session only on main-thread Stop", asy
 	expect(readFileSync(join(root, ".trume", "errors.jsonl"), "utf8")).toContain(
 		"skill activity",
 	);
+});
+
+test("a link install's unchanged `overlay show` copy is not blocked and saves trume: names", () => {
+	const asset = overlayAsset("skill", "spec");
+	const shown = nameSkills(asset.base, "link");
+	expect(shown).toContain("trume-review");
+	writeFileSync(draftPath("skill--spec"), shown);
+	expect(proposeOverlay(root, asset).code).toBe(0);
+	applyOverlay(root, asset, shown);
+	expect(effectiveOverlay(root, asset)).toBe(asset.base);
 });

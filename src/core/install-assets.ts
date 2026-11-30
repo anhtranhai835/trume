@@ -275,7 +275,30 @@ export function planAssets(
 	dropped: readonly HookCli[] = [],
 ): AssetPlan {
 	const plan: AssetPlan = { write: new Map(), keep: [], remove: new Map() };
-	if (install === "plugin") return plan;
+	if (install === "plugin") {
+		// The plugin brings its own skills. Remove the copies an earlier link or
+		// vendor install left (project.yaml may already say plugin), keeping any
+		// file the user changed.
+		if (operation === "refresh") return plan;
+		for (const [inventoryPath, inventory] of [
+			[vendorManifest, readInstallInventory(root)],
+			[
+				linkSkillInventory,
+				readInstallInventory(root, linkSkillInventory, isProjectSkillPath),
+			],
+		] as const) {
+			if (!inventory) continue;
+			for (const [path, digest] of Object.entries(inventory)) {
+				const contents = readAsset(root, path);
+				if (contents && installDigest(contents) === digest)
+					plan.remove.set(path, digest);
+				else if (contents) plan.keep.push(path);
+			}
+			const record = readAsset(root, inventoryPath);
+			if (record) plan.remove.set(inventoryPath, installDigest(record));
+		}
+		return plan;
+	}
 	const belongsTo = (path: string, hosts: readonly HookCli[]) =>
 		hosts.some((cli) => path.startsWith(`${skillDir[cli]}/`));
 	const activeAsset = (path: string) =>

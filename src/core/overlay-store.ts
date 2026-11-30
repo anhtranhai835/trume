@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import { ensureRuntimeDir } from "./raw-log.ts";
+import { canonicalSkills } from "./skill-names.ts";
 import {
 	readState,
 	stateFilePath,
@@ -96,10 +97,12 @@ function mergeOverlay(
 	if (saved.content === saved.base || saved.content === base) return base;
 	const temp = mkdtempSync(join(tmpdir(), "trume-overlay-"));
 	const names = ["project.md", "previous.md", "bundled.md"] as const;
+	// Mixed CRLF/LF inputs would conflict on every line.
+	const lf = (text: string) => text.replaceAll("\r\n", "\n");
 	try {
-		writeFileSync(join(temp, names[0]), saved.content);
-		writeFileSync(join(temp, names[1]), saved.base);
-		writeFileSync(join(temp, names[2]), base);
+		writeFileSync(join(temp, names[0]), lf(saved.content));
+		writeFileSync(join(temp, names[1]), lf(saved.base));
+		writeFileSync(join(temp, names[2]), lf(base));
 		const result = spawnSync("git", ["merge-file", "-p", ...names], {
 			cwd: temp,
 			encoding: "utf8",
@@ -181,7 +184,11 @@ export function withOverlayLock<T>(
 			applyOverlay: (content, approval) => {
 				if (!content.trim())
 					throw new Error("An overlay must contain Markdown.");
-				saveOverlay(path, { base: asset.base, content, ...approval });
+				saveOverlay(path, {
+					base: asset.base,
+					content: canonicalSkills(content.replaceAll("\r\n", "\n")),
+					...approval,
+				});
 			},
 		}),
 	);

@@ -1,4 +1,5 @@
 import type { OverlayKind } from "./overlay-store.ts";
+import { markdownLines } from "./plan.ts";
 
 // Instructions matching these rules cannot be introduced by a draft.
 export const overlayRulePatterns = [
@@ -9,21 +10,22 @@ export const overlayRulePatterns = [
 	/\b(?:edit|change|delete)\s+(?:(?:a|the|any)\s+)?locked\s+tests?\b/i,
 ] as const;
 
+function matchCount(text: string[], pattern: RegExp): number {
+	const global = new RegExp(pattern.source, `${pattern.flags}g`);
+	return text.reduce(
+		(count, line) => count + [...line.matchAll(global)].length,
+		0,
+	);
+}
+
 function lines(text: string): string[] {
 	return text ? text.replace(/\r?\n$/, "").split(/\r?\n/) : [];
 }
 
 function headings(text: string[]): Set<string> {
 	const result = new Set<string>();
-	let fence: string | undefined;
-	for (const line of text) {
-		if (fence) {
-			const end = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(line)?.[1];
-			if (end?.startsWith(fence)) fence = undefined;
-			continue;
-		}
-		fence = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
-		if (fence) continue;
+	for (const { line, fenced } of markdownLines(text.join("\n"))) {
+		if (fenced) continue;
 		const heading = /^ {0,3}#{1,4}[ \t]+(.*)$/.exec(line)?.[1];
 		if (heading !== undefined)
 			result.add(heading.replace(/(?:^|\s+)#+\s*$/, "").trim());
@@ -77,13 +79,15 @@ export function scoreOverlay(
 		if (!field(metadata, "description"))
 			reasons.push("The skill frontmatter description is missing or empty.");
 	}
+	// A reworded line that keeps its existing `trume approve` is fine; a draft
+	// that mentions a forbidden action more often than the base adds one.
 	const originalLines = new Set(before.map((line) => line.trim()));
+	const added = overlayRulePatterns.filter(
+		(pattern) => matchCount(after, pattern) > matchCount(before, pattern),
+	);
 	for (const raw of after) {
 		const line = raw.trim();
-		if (
-			!originalLines.has(line) &&
-			overlayRulePatterns.some((pattern) => pattern.test(line))
-		)
+		if (!originalLines.has(line) && added.some((pattern) => pattern.test(line)))
 			reasons.push(`Added instruction breaks trume rules: ${line}`);
 	}
 	if (!candidate.trim()) reasons.push("The draft is empty.");

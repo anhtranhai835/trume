@@ -31,3 +31,11 @@ export function nameSkills(text: string, install: InstallMode): string {
 		skillIds.has(name) ? skillName(name, install) : mention,
 	);
 }
+
+// Overlays store the bundled spelling (`trume:<id>`), while `overlay show`
+// prints the install's spelling. Undo it so drafts compare with the base.
+export function canonicalSkills(text: string): string {
+	return text.replace(/\btrume-([a-z][\w-]*)\b/g, (mention, name: string) =>
+		skillIds.has(name) ? skillName(name) : mention,
+	);
+}

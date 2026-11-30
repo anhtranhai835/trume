@@ -300,10 +300,13 @@ export async function runAddCli(
 ): Promise<number> {
 	const name = args[0] as keyof typeof companions | undefined;
 	const companion = name && Object.hasOwn(companions, name) && companions[name];
-	if (!companion) {
-		stderr.write(
-			`Usage: trume add <${Object.keys(companions).join("|")}> [--cli claude|codex|both]\n`,
-		);
+	const usage = `Usage: trume add <${Object.keys(companions).join("|")}> [--cli claude|codex|both]\n`;
+	if (isHelp(args)) {
+		stdout.write(usage);
+		return 0;
+	}
+	if (!companion || unknownArg(args.slice(1), ["--cli"], [])) {
+		stderr.write(usage);
 		return 2;
 	}
 	// --cli codex and --cli=codex, like trume init.
@@ -344,6 +347,31 @@ export async function runAddCli(
 	return ok ? 0 : 1;
 }
 
+const isHelp = (args: readonly string[]) =>
+	args.some((arg) => arg === "--help" || arg === "-h");
+
+// The first argument that is not a known flag (or a known flag's value), so a
+// typo or --dry-run never runs a command that writes files.
+function unknownArg(
+	args: readonly string[],
+	valueFlags: readonly string[],
+	switches: readonly string[],
+): string | undefined {
+	for (let index = 0; index < args.length; index++) {
+		const arg = args[index] ?? "";
+		if (switches.includes(arg)) continue;
+		if (valueFlags.includes(arg)) {
+			index++;
+			continue;
+		}
+		if (valueFlags.some((flag) => arg.startsWith(`${flag}=`))) continue;
+		return arg;
+	}
+}
+
+export const initUsage =
+	"Usage: trume init [--mode <mode>] [--lang <language>] [--install link|vendor|plugin] [--cli claude|codex|both] [--execution single|multi] [--yes] [--force]\n";
+
 type InitTerminal = {
 	root: string;
 	stdin: PromptInput;
@@ -368,6 +396,19 @@ export async function runInitCli(
 		const index = args.indexOf(name);
 		return index >= 0 ? (args[index + 1] ?? "") : undefined;
 	};
+	if (isHelp(args)) {
+		stdout.write(initUsage);
+		return 0;
+	}
+	const unknown = unknownArg(
+		args,
+		["--mode", "--lang", "--install", "--execution", "--cli"],
+		["--yes", "--force"],
+	);
+	if (unknown !== undefined) {
+		stderr.write(`Unknown option ${unknown}.\n${initUsage}`);
+		return 2;
+	}
 	let mode = value("--mode") as InitOptions["mode"] | undefined;
 	if (mode !== undefined && !initModes.includes(mode)) {
 		stderr.write(`--mode must be ${initModes.join(" or ")}.\n`);

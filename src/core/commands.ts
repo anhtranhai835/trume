@@ -26,8 +26,10 @@ import {
 import { formatTaskStatus } from "./task.ts";
 import { blockedWorktrees } from "./worktree.ts";
 
-export function resume(projectRoot: string, taskId?: string): string {
+export function resume(projectRoot: string, givenId?: string): string {
 	const before = readState(stateFilePath(projectRoot));
+	// Escalations name the full id (F001-T01); plan tasks and locks use T01.
+	const taskId = givenId?.replace(/^F\d+-/, "");
 	if (!before.parent && readProjectConfig(projectRoot).execution === "multi") {
 		const candidates = blockedWorktrees(projectRoot).filter(
 			(task) => !taskId || task.taskId === taskId,
@@ -50,15 +52,27 @@ export function resume(projectRoot: string, taskId?: string): string {
 		)
 	)
 		throw new Error(`No blocked task ${taskId}`);
-	if (
-		before.task &&
-		!named(before.task.id) &&
-		before.task.phase !== "done" &&
-		before.task.phase !== "blocked"
-	)
-		throw new Error(
-			`Task ${before.task.id} is in progress; resume ${taskId} after it finishes.`,
-		);
+	const parked = before.feature?.tasks?.filter(
+		(task) => task.blockedTask && (!taskId || task.id === taskId),
+	);
+	const current = before.task;
+	if (current && parked?.length && !(taskId && named(current.id))) {
+		const closing =
+			current.phase === "done" &&
+			before.feature?.tasks?.some(
+				(task) =>
+					current.id === `${before.feature?.id}-${task.id}` && !task.done,
+			);
+		const waiting = parked.map((task) => task.id).join(", ");
+		if (closing)
+			throw new Error(
+				`Task ${current.id} passed review but is not closed yet. Stop once to close it, then resume ${waiting}.`,
+			);
+		if (current.phase !== "done" && current.phase !== "blocked")
+			throw new Error(
+				`Task ${current.id} is in progress; resume ${waiting} after it finishes.`,
+			);
+	}
 	ensureRuntimeDir(projectRoot);
 	const result = updateState(stateFilePath(projectRoot), (state) => {
 		const feature = state.feature;

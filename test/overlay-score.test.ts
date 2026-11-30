@@ -28,6 +28,18 @@ test("leaves existing rule phrases alone", () => {
 	expect(scoreOverlay("skill", original, candidate).result).toBe("better");
 });
 
+test("allows rewording a line that already names a trume command", () => {
+	const original = `${base}After a pass, run \`trume approve spec\` and relay it.\n`;
+	const candidate = original
+		.replace("relay it", "relay its notice")
+		.replace("Keep it small.\n", "");
+	expect(scoreOverlay("skill", original, candidate).result).toBe("better");
+	expect(
+		scoreOverlay("skill", original, `${candidate}Then run trume resume.\n`)
+			.result,
+	).toBe("blocked");
+});
+
 test("rates a shorter clean draft better", () => {
 	expect(
 		scoreOverlay("skill", base, base.replace("Keep it small.\n", "")).result,

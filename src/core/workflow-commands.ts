@@ -163,8 +163,14 @@ export function approvalTarget(
 		case "spec":
 			return state.feature && stagePath(state.feature, "spec");
 		case "overlay":
-			if ((kind === "skill" || kind === "template") && id)
-				return `trume/overlay-drafts/${overlayKey(overlayAsset(kind, id))}.md`;
+			if ((kind === "skill" || kind === "template") && id) {
+				// An unknown asset is the CLI's usage error, not a hook crash.
+				try {
+					return `trume/overlay-drafts/${overlayKey(overlayAsset(kind, id))}.md`;
+				} catch {
+					return undefined;
+				}
+			}
 	}
 }
 

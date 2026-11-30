@@ -64,7 +64,16 @@ function packageJson(root: string): {
 	scripts?: Record<string, string>;
 } {
 	try {
-		return JSON.parse(readText(join(root, "package.json")) ?? "{}");
+		const value = JSON.parse(readText(join(root, "package.json")) ?? "{}");
+		if (!value || typeof value !== "object") return {};
+		return {
+			...(typeof value.name === "string" && value.name.trim()
+				? { name: value.name.trim() }
+				: {}),
+			...(value.scripts && typeof value.scripts === "object"
+				? { scripts: value.scripts }
+				: {}),
+		};
 	} catch {
 		return {};
 	}
@@ -250,7 +259,8 @@ export function initProject(
 	// Write a generated file unless the user changed the copy trume wrote.
 	const generate = (path: string, template: string | (() => string)) => {
 		const current = readText(join(root, path));
-		if (reuseConfig && current !== undefined) {
+		// A re-run keeps the files; --force regenerates them over edits.
+		if (reuseConfig && current !== undefined && !options.force) {
 			plan.keep.push(path);
 			return current;
 		}
@@ -296,7 +306,7 @@ export function initProject(
 						.replace("{install}", options.install ?? "link")
 						.replace("{clis}", (options.clis ?? defaultClis).join(", "))
 						.replace("{execution}", options.execution ?? "single")
-						.replace("{commands}", detectCommands(root).join("\n"))
+						.replace("{commands}", () => detectCommands(root).join("\n"))
 						.replace("{repos}", () => reposBlock(root))
 						.replace(
 							"{sourcePaths}",
@@ -364,7 +374,7 @@ export function initProject(
 	generate("trume/architecture.md", () =>
 		readTemplate(root, "architecture")
 			.replace("{YYYY-MM-DD}", today)
-			.replace("{project name}", name),
+			.replace("{project name}", () => name),
 	);
 	if (config.clis.includes("codex"))
 		generate(".codex/rules/trume.rules", codexRules);

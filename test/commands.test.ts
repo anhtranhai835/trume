@@ -109,6 +109,51 @@ describe("resume", () => {
 		expect(state.feature?.tasks?.[0]?.blockedTask).toBeUndefined();
 	});
 
+	test("resume names the full id, and never touches an open or closing task", () => {
+		const task = (id: string, phase: string) => ({
+			id,
+			phase,
+			...(phase === "blocked" && { blockedFrom: "code" }),
+			reqs: [],
+			baseTestSnapshots: {},
+			lockedTests: {},
+		});
+		const planTask = (id: string) => ({
+			id,
+			title: id,
+			reqs: [],
+			files: [],
+			depends: [],
+			done: false,
+		});
+		const seed = (current: ReturnType<typeof task>) =>
+			writeAtomic(
+				stateFilePath(root),
+				`${JSON.stringify({
+					attempts: { s1: [new Date().toISOString()] },
+					feature: {
+						id: "F001",
+						name: "Demo",
+						route: "feature",
+						phase: "implement",
+						tasks: [
+							{ ...planTask("T01"), blockedTask: task("F001-T01", "blocked") },
+							planTask("T02"),
+						],
+					},
+					task: current,
+				})}\n`,
+			);
+		seed(task("F001-T02", "code"));
+		expect(() => resume(root)).toThrow("F001-T02 is in progress");
+		expect(readState(stateFilePath(root)).attempts).not.toEqual({});
+		seed(task("F001-T02", "done"));
+		expect(() => resume(root, "F001-T01")).toThrow("not closed yet");
+		expect(readState(stateFilePath(root)).task?.id).toBe("F001-T02");
+		seed(task("F001-T02", "blocked"));
+		expect(resume(root, "F001-T01")).toContain("task F001-T01 is back");
+	});
+
 	test("is harmless when nothing is stuck", () => {
 		expect(resume(root)).toContain("nothing is stuck");
 	});

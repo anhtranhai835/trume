@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { startNextTask } from "../src/core/feature.ts";
 import { readState, stateFilePath } from "../src/core/state.ts";
 import {
+	blockedWorktrees,
 	filesOfOtherTasks,
 	mergeTaskWorktree,
 	pruneMergedWorktrees,
@@ -212,4 +213,27 @@ test("never touches the user's merge, a switched branch or unmerged files", () =
 	rmSync(join(t01.path, ".env.local"));
 	expect(pruneMergedWorktrees(root)).toEqual(["T01"]);
 	expect(existsSync(t01.path)).toBe(false);
+}, 30_000);
+
+test("a worktree stuck in TEST or CODE waits for resume, and its commit leaves out generated agents", () => {
+	const t01 = startTaskWorktree(root, "T01");
+	const path = stateFilePath(t01.path);
+	const state = readState(path);
+	writeFileSync(
+		path,
+		JSON.stringify({
+			...state,
+			task: { ...state.task, phase: "blocked", blockedFrom: "code" },
+		}),
+	);
+	expect(blockedWorktrees(root).map(({ taskId }) => taskId)).toEqual(["T01"]);
+
+	writeFileSync(path, JSON.stringify(state));
+	writeFileSync(join(t01.path, "src", "a.js"), "export const a = 1;\n");
+	const planT01 = state.feature?.tasks?.[0];
+	if (!planT01) throw new Error("missing T01");
+	expect(mergeTaskWorktree(t01.path, state, planT01)).toBeUndefined();
+	expect(git(root, "show", "--name-only", "--format=", "HEAD^2")).toBe(
+		"src/a.js",
+	);
 }, 30_000);

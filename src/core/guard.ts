@@ -407,10 +407,14 @@ export function guard(
 					)
 				) {
 					const target = approvalTarget(args.slice(1), state);
+					// A malformed overlay approval has nothing to review: let the
+					// CLI report its usage error.
+					const malformed =
+						!target && approvalArgs(args.slice(1))[0] === "overlay";
 					if (
 						subagent ||
-						!target ||
-						!hasDocumentReview(projectRoot, state, target)
+						(!target && !malformed) ||
+						(target && !hasDocumentReview(projectRoot, state, target))
 					)
 						return {
 							verb,
@@ -654,7 +658,8 @@ export function guard(
 	);
 	const lockedNames = [
 		...new Set([
-			...Object.keys(activeTask?.lockedTests ?? {}),
+			// A task that just passed review keeps its locks until Stop closes it.
+			...Object.keys(options?.task?.lockedTests ?? {}),
 			...(state.feature?.tasks ?? []).flatMap((task) =>
 				Object.keys(task.blockedTask?.lockedTests ?? {}),
 			),
@@ -1046,7 +1051,14 @@ export function guard(
 		}
 	}
 
-	if (scopedTargets.size && !lockedTargets.size && !readOnlyRole) {
+	// trume's own files fall under the system gate first: a shadowed tdd gate
+	// must not let a scoped subagent write them.
+	if (
+		scopedTargets.size &&
+		!lockedTargets.size &&
+		!trumeTargets.size &&
+		!readOnlyRole
+	) {
 		const targets = [...scopedTargets];
 		const scope =
 			scopedRole === "simplifier"
@@ -1180,12 +1192,15 @@ export function guard(
 	}
 
 	// Priority 6: locked test files while a task holds them (hard block, no user prompt)
-	if (lockedTargets.size && activeTask) {
+	if (lockedTargets.size) {
 		const targets = [...lockedTargets.values()];
+		const holder = activeTask
+			? `at step ${activeTask.phase.toUpperCase()} of task ${activeTask.id}`
+			: "while their task is parked or finishing";
 		return blockDecision(
 			"locked-test",
 			targets,
-			`Locked test files (${targets.join(", ")}) may not be edited or deleted at step ${activeTask.phase.toUpperCase()} of task ${activeTask.id}.`,
+			`Locked test files (${targets.join(", ")}) may not be edited or deleted ${holder}.`,
 			"Fix the product code. If the test is wrong, explain why in plain words and use the reopen-test workflow after user direction.",
 		);
 	}

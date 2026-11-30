@@ -249,4 +249,12 @@ describe("syncAgents", () => {
 		// A clash is not drift: sync cannot fix it, so nothing asks for /clear.
 		expect(driftedAgentFiles(root)).toEqual([]);
 	});
+
+	test("a CRLF checkout of the agent files is not drift", () => {
+		writeFileSync(join(root, "trume", "project.yaml"), "schemaVersion: 1\n");
+		syncAgents(root);
+		const file = join(root, ".claude", "agents", "implementer.md");
+		writeFileSync(file, readFileSync(file, "utf8").replaceAll("\n", "\r\n"));
+		expect(driftedAgentFiles(root)).toEqual([]);
+	});
 });
