@@ -35,6 +35,7 @@ import { skillName } from "./skill-names.ts";
 import { skillSignalContext } from "./skill-signals.ts";
 import {
 	adviceFilePath,
+	isClosingTask,
 	maxAttempts,
 	type RuntimeState,
 	readState,
@@ -1135,7 +1136,9 @@ export async function verifyStop(
 		});
 	}
 
-	if (activeTask?.phase === "done") {
+	// Same rule as Guard: a reviewed task holds its locks until Stop closes its
+	// plan task; after that the tests are free to change.
+	if (activeTask && isClosingTask(activeTask, current.feature)) {
 		const tamperedDone = verifyLockedTestHashes(
 			projectRoot,
 			activeTask.lockedTests,

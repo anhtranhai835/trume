@@ -367,6 +367,56 @@ describe("verifyStop", () => {
 		expect(readFileSync(state, "utf8")).toBe(data);
 	});
 
+	test("a done task's locks end when Stop closes its plan task", async () => {
+		mkdirSync(join(root, "test"), { recursive: true });
+		mkdirSync(join(root, ".trume"), { recursive: true });
+		writeFileSync(config, 'commands:\n  test: node -e "process.exit(0)"\n');
+		const file = join(root, "test", "a.test.cjs");
+		writeFileSync(file, "// v1\n");
+		const seed = (planDone: boolean) =>
+			writeFileSync(
+				state,
+				JSON.stringify({
+					attempts: {},
+					feature: {
+						id: "F001",
+						name: "Demo",
+						route: "feature",
+						phase: planDone ? "closed" : "implement",
+						tasks: [
+							{
+								id: "T01",
+								title: "T01",
+								reqs: [],
+								files: [],
+								depends: [],
+								done: planDone,
+							},
+						],
+					},
+					task: {
+						id: "F001-T01",
+						phase: "done",
+						reqs: [],
+						baseTestSnapshots: {},
+						lockedTests: { "test/a.test.cjs": hashFile(file) },
+					},
+				}),
+			);
+		seed(false);
+		writeFileSync(file, "// v2\n");
+		expect(await verifyStop(event, root)).toMatchObject({
+			reason: expect.stringContaining("changed without permission"),
+		});
+		writeFileSync(file, "// v1\n");
+		seed(true);
+		writeFileSync(file, "// v2\n");
+		const decision = await verifyStop(event, root);
+		expect(decision.type === "continue" ? decision.reason : "").not.toContain(
+			"changed without permission",
+		);
+	});
+
 	test("the CODE step also locks tests written before the task", async () => {
 		mkdirSync(join(root, "test"), { recursive: true });
 		writeFileSync(
