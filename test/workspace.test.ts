@@ -19,7 +19,7 @@ import { findProjectRoot } from "../src/core/raw-log.ts";
 import { syncRepoBranches } from "../src/core/repos.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import { changedFiles } from "../src/core/task.ts";
-import { verifyStop } from "../src/core/verify.ts";
+import { stableFullRun, verifyStop } from "../src/core/verify.ts";
 
 let root: string;
 const write = (path: string, content: string) => {
@@ -332,4 +332,13 @@ test("a generated workspace key keeps the keys of existing repo folders availabl
 	expect(repos?.["code-frontend-2"]?.path).toBe("code-frontend-2");
 	expect(repos?.["code-frontend-3"]?.path).toBe("code/frontend");
 	expect(repos?.frontend?.path).toBe("frontend");
+});
+
+test("a root test command in a workspace still gets a stable run", async () => {
+	write(
+		"trume/project.yaml",
+		`${readFileSync(join(root, "trume", "project.yaml"), "utf8")}commands:\n  test: node -e "process.exit(0)"\n`,
+	);
+	const result = await stableFullRun(root, readProjectConfig(root));
+	expect(result).toMatchObject({ passed: true, stable: true });
 });

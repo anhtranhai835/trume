@@ -164,11 +164,15 @@ function suiteFingerprint(
 	projectRoot: string,
 	config: ProjectConfig,
 ): string | undefined {
-	if (!config.repos || config.commands.test)
-		return fingerprint(projectRoot, config.commands.test ?? "");
+	const rootTest = config.commands.test;
+	if (!config.repos) return fingerprint(projectRoot, rootTest ?? "");
+	// The workspace root is no git checkout: a root command covers every repo.
 	const parts = projectRepos(projectRoot, config)
-		.filter((repo) => repo.commands.test)
-		.map((repo) => [repo.key, fingerprint(repo.dir, repo.commands.test ?? "")]);
+		.filter((repo) => rootTest || repo.commands.test)
+		.map((repo) => [
+			repo.key,
+			fingerprint(repo.dir, rootTest ?? repo.commands.test ?? ""),
+		]);
 	if (parts.some(([, part]) => part === undefined)) return undefined;
 	return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 }
