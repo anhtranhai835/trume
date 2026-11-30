@@ -173,6 +173,14 @@ function suiteFingerprint(
 	return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 }
 
+// Every repo, changed or not; stable: false when files moved during the run.
+export async function stableFullRun(root: string, config: ProjectConfig) {
+	const { result, stable } = await testedRun(() =>
+		fullSuiteCheck(root, config, false),
+	);
+	return { ...result, stable };
+}
+
 function fullSuiteCheck(
 	root: string,
 	config: ProjectConfig,
@@ -211,8 +219,15 @@ export async function runSuite(
 		const result = await runTest(test, repo.dir, timeout);
 		outputs.push(`[${repo.key}] ${test}\n${result.output}`);
 		if (result.passed) {
-			if (before && fingerprint(repo.dir, test) === before)
+			if (before && fingerprint(repo.dir, test) === before) {
 				passes[repo.key] = before;
+				// Save each pass at once: a Stop hook that times out on a later
+				// repo must not rerun the repos that already passed.
+				ensureRuntimeDir(projectRoot);
+				updateState(stateFilePath(projectRoot), (state) => {
+					state.repoPasses = { ...state.repoPasses, [repo.key]: before };
+				});
+			}
 		} else
 			failed ??= {
 				...result,
@@ -739,7 +754,7 @@ export async function verifyStop(
 		}
 
 		const result = await runSuite(projectRoot, config);
-		const red = classifyRedRun(result);
+		const red = classifyRedRun(result, changedPaths);
 		if (!red.ok) {
 			const log = trimFailureLog(result.output);
 			const details = `${red.reason}\n${log}`;
@@ -760,14 +775,22 @@ export async function verifyStop(
 			});
 		}
 
-		const lockedEntries = changedPaths.map((relativePath) => [
-			relativePath,
-			hashFile(join(projectRoot, relativePath)),
-		]);
-		const lockedTests = Object.fromEntries(lockedEntries);
+		// Lock the versions that ran red; a save during the run means they did not.
+		const lockedTests = Object.fromEntries(
+			changed.map(({ path, hash }) => [path, hash]),
+		);
+		if (
+			changed.some(
+				({ path, hash }) =>
+					!existsSync(join(projectRoot, path)) ||
+					hashFile(join(projectRoot, path)) !== hash,
+			)
+		)
+			return changedWhileTesting;
 		return updateState(statePath, (state): VerifyDecision => {
 			if (existsSync(escalationPath)) return allow;
-			if (state.task?.phase !== "test") return allow;
+			if (state.task?.phase !== "test" || state.task.id !== activeTask.id)
+				return allow;
 			state.task = withTask(state.task, {
 				phase: "code",
 				lockedTests,

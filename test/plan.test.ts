@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
 	approvedSpecRevision,
 	checklistProblems,
+	copyTaskBlock,
 	parallelOverlaps,
 	parsePlan,
 	specProblems,
@@ -92,6 +93,7 @@ describe("plan parser", () => {
 				reqs: ["REQ-1"],
 				files: ["src/login.ts", "src/login.test.ts"],
 				depends: [],
+				checks: 2,
 			},
 			{
 				id: "T02",
@@ -99,6 +101,7 @@ describe("plan parser", () => {
 				reqs: ["REQ-2"],
 				files: ["src/errors.ts"],
 				depends: ["T01"],
+				checks: 1,
 			},
 		]);
 	});
@@ -178,5 +181,28 @@ describe("task checklist", () => {
 		expect(checklistProblems(noReason, "T02")).toEqual([
 			"T02: not ticked and no reason given: return clear errors — skipped:",
 		]);
+	});
+
+	test("rejects a checklist whose approved items were deleted", () => {
+		const emptied = plan.replace("- [ ] return clear errors\n", "");
+		expect(checklistProblems(emptied, "T02", 1)).toEqual([
+			"T02: the checklist has 0 of the 1 approved items; restore the removed items",
+		]);
+		expect(checklistProblems(emptied, "T02")[0]).toContain("0 of the 1");
+	});
+
+	test("copies one task block from the task's plan into the parent's", () => {
+		const ticked = plan.replace(
+			"- [ ] return clear errors",
+			"- [x] return clear errors",
+		);
+		const parent = plan.replace(
+			"- [x] write the login function",
+			"- [ ] other",
+		);
+		const merged = copyTaskBlock(parent, ticked, "T02") ?? "";
+		expect(merged).toContain("- [x] return clear errors");
+		expect(merged).toContain("- [ ] other");
+		expect(copyTaskBlock(parent, ticked, "T09")).toBeUndefined();
 	});
 });

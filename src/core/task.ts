@@ -238,9 +238,15 @@ function repoChangedFiles(
 		if (!name) continue;
 		const path = join(projectRoot, name);
 		if (revision === undefined) {
+			// A changed submodule is listed as its directory: record its commit.
+			const entry = lstatSync(path, { throwIfNoEntry: false });
 			files.set(
 				`${prefix}${name}`,
-				existsSync(path) ? hashFile(path) : "deleted",
+				!entry
+					? "deleted"
+					: entry.isDirectory()
+						? `submodule:${gitOutput(path, ["rev-parse", "HEAD"])?.toString("utf8").trim() ?? "unknown"}`
+						: hashFile(path),
 			);
 			continue;
 		}
@@ -312,11 +318,14 @@ export function findMissingReqs(
 	});
 }
 
-export function classifyRedRun(result: {
-	output: string;
-	passed?: boolean;
-	problem?: string;
-}): { ok: true } | { ok: false; reason: string } {
+export function classifyRedRun(
+	result: {
+		output: string;
+		passed?: boolean;
+		problem?: string;
+	},
+	newTests: readonly string[] = [],
+): { ok: true } | { ok: false; reason: string } {
 	if (result.problem) return { ok: false, reason: result.problem };
 	if (result.passed) {
 		return {
@@ -331,6 +340,20 @@ export function classifyRedRun(result: {
 			ok: false,
 			reason:
 				"the tests have a syntax error — fix the test syntax before they are locked",
+		};
+	}
+	// ponytail: runners name the failing file (or its basename) in the output;
+	// a red suite that names none of the new tests failed somewhere else.
+	const lower = plain.toLowerCase();
+	const named = newTests.some((path) => {
+		const file = path.split("/").pop()?.toLowerCase() ?? "";
+		const stem = file.replace(/\.[^.]+$/, "");
+		return lower.includes(file) || (stem.length > 2 && lower.includes(stem));
+	});
+	if (newTests.length && !named) {
+		return {
+			ok: false,
+			reason: `the failing output does not name the new tests (${newTests.join(", ")}) — an existing test may be failing; make the new tests fail and fix unrelated failures first`,
 		};
 	}
 	return { ok: true };

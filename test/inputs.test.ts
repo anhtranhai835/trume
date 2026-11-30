@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { changedInputs } from "../src/core/inputs.ts";
+import { changedInputs, markBacklogClosed } from "../src/core/inputs.ts";
 
 test("lists unindexed and changed inputs, skipping matching hashes", () => {
 	const index = [
@@ -20,4 +20,22 @@ test("lists unindexed and changed inputs, skipping matching hashes", () => {
 		{ file: "nested/edited.docx", sha256: "ffffffffffff".repeat(6) },
 		{ file: "new.md", sha256: "222222222222".repeat(6) },
 	]);
+});
+
+test("marks a closed feature in the backlog table or bullet list", () => {
+	const table = [
+		"| ID | Feature | Status |",
+		"| --- | --- | --- |",
+		"| F001 | Login | open |",
+		"| F002 | Signup | open |",
+	].join("\n");
+	expect(markBacklogClosed(table, "F001")).toContain("| F001 | Login | done |");
+	expect(markBacklogClosed(table, "F001")).toContain(
+		"| F002 | Signup | open |",
+	);
+	const bullets = "- [ ] F001: Login\n- F002 Signup\n- [ ] F0010 Other";
+	expect(markBacklogClosed(bullets, "F001")).toBe(
+		"- [x] F001: Login\n- F002 Signup\n- [ ] F0010 Other",
+	);
+	expect(markBacklogClosed(bullets, "F002")).toContain("- [x] F002 Signup");
 });

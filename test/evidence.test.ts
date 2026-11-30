@@ -92,6 +92,21 @@ test("matches run commands, not their text, and keeps a combined result unknown"
 	]);
 });
 
+test("does not blame the test for a failure earlier in an && chain", () => {
+	const fail = fixture("claude-code", "PostToolUseFailure-Bash-test-fail");
+	recordEvidence(
+		claudeToEvent({
+			...fail,
+			tool_input: { ...fail.tool_input, command: "npm ci && bun test" },
+		}),
+		root,
+		readProjectConfig(root),
+	);
+	expect(evidence().map((entry) => [entry.check, entry.result])).toEqual([
+		["test", "unknown"],
+	]);
+});
+
 test("ignores commands that are not configured checks", () => {
 	const event = claudeToEvent(fixture("claude-code", "PostToolUse-Bash"));
 	expect(recordEvidence(event, root, readProjectConfig(root))).toBe(false);

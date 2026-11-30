@@ -53,7 +53,8 @@ export function recordEvidence(
 	const { result } = event;
 	const output = result.ok === false ? result.error : outputText(result.output);
 	// One exit code covers the whole line. A passing `a && b` proves every
-	// step passed, a failing one proves a lone check failed; anything else
+	// step passed, a failing one proves a check failed only when it ran alone
+	// (`npm ci && npm test` may have failed in npm ci); anything else
 	// (`;`, `|`, `||`, several checks failing together) is unknown.
 	const andOnly = !/\|\||[;|\n]/.test(command.replaceAll("&&", ""));
 	const verdict =
@@ -63,7 +64,7 @@ export function recordEvidence(
 				? andOnly
 					? "pass"
 					: "unknown"
-				: andOnly && found.length === 1
+				: andOnly && found.length === 1 && segments.length === 1
 					? "fail"
 					: "unknown";
 	const tail = stripVTControlCharacters(output)

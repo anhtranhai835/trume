@@ -37,8 +37,10 @@ import { handoffReminder } from "./hygiene.ts";
 import {
 	digestedFiles,
 	initialDigestGuide,
+	inputBacklog,
 	inputResearchGuide,
 	inputSources,
+	markBacklogClosed,
 	nextBacklogFeature,
 	pendingInputs,
 	sourceMap,
@@ -100,7 +102,7 @@ import {
 	verifyLockedTestHashes,
 } from "./task.ts";
 import { type FeatureDoc, featureDocs, renderFeatureDoc } from "./templates.ts";
-import { runSuite, testLabel } from "./verify.ts";
+import { stableFullRun, testLabel } from "./verify.ts";
 import { documentOrder as docOrder } from "./workflow.ts";
 import {
 	dropFeatureLocks,
@@ -1325,8 +1327,21 @@ export async function featureTaskStop(
 		if (state.task?.phase !== "done" || !planTask || planTask.done) {
 			return undefined;
 		}
+		// The reviewed tests must still be the locked ones before the task lands.
+		const tampered = verifyLockedTestHashes(
+			projectRoot,
+			state.task.lockedTests,
+		);
+		if (tampered.length) {
+			return remindOnce(
+				projectRoot,
+				feature,
+				`locked:${planTask.id}:${tampered.join(",")}`,
+				`trume: IMPLEMENT — task ${planTask.id} passed review, but locked test files changed afterwards: ${tampered.join(", ")}.\nNext: Restore the locked version, then stop again.`,
+			);
+		}
 		const planText = readDoc(projectRoot, feature, "plan");
-		const problems = checklistProblems(planText, planTask.id);
+		const problems = checklistProblems(planText, planTask.id, planTask.checks);
 		if (problems.length) {
 			return remindOnce(
 				projectRoot,
@@ -1438,7 +1453,13 @@ export async function featureTaskStop(
 			reason: `trume: EVALUATE — ${feature.id} passed evaluation and needs a cutover decision. Evidence: ${cutover.targets.join(", ")}.\nNext: Review parity, deviations and rollback with the user. Ask in plain words whether to proceed. When they say yes, run trume approve ${feature.id} cutover yourself and relay its notice.`,
 		};
 	}
-	const closeProblems = evaluationReportProblems(report);
+	const closeProblems = evaluationReportProblems(
+		report,
+		config.repos && {
+			repos: Object.keys(config.repos),
+			shipped: Object.keys(feature.repos ?? {}),
+		},
+	);
 	if (closeProblems.length)
 		return remindOnce(
 			projectRoot,
@@ -1452,6 +1473,12 @@ export async function featureTaskStop(
 	if (
 		!setFeature(projectRoot, { ...feature, phase: "closed" }, feature, () => {
 			writeAtomic(join(projectRoot, evaluation), closeReport);
+			const backlog = join(projectRoot, inputBacklog);
+			if (existsSync(backlog)) {
+				const before = readFileSync(backlog, "utf8");
+				const after = markBacklogClosed(before, feature.id);
+				if (after !== before) writeAtomic(backlog, after);
+			}
 		})
 	)
 		return { type: "allow" };
@@ -1513,11 +1540,19 @@ async function evaluationProblems(
 	if (test === undefined) {
 		problems.push("trume/project.yaml has no commands.test");
 	} else {
-		// The full run: every repo, changed or not.
-		const result = await runSuite(projectRoot, config, false);
+		const result = await stableFullRun(projectRoot, config);
 		exitCode = result.exitCode;
 		if (!result.passed) problems.push(`test command fails (${test})`);
+		else if (!result.stable)
+			problems.push(
+				"files kept changing while the tests ran, so no green run covers the current code",
+			);
 	}
+	const spec = readDoc(projectRoot, feature, "spec");
+	if (feature.approvals?.spec && hash(spec) !== feature.approvals.spec)
+		problems.push(
+			`${stagePath(feature, "spec")} differs from the approved spec; restore it or approve the change again`,
+		);
 	const mentioned = new Set<string>();
 	for (const file of Object.keys(
 		snapshotTestFiles(projectRoot, config.paths.tests, config.paths.ignore),
@@ -1525,7 +1560,7 @@ async function evaluationProblems(
 		const text = readFileSync(join(projectRoot, file), "utf8");
 		for (const id of text.match(/\bREQ-\d+\b/g) ?? []) mentioned.add(id);
 	}
-	for (const id of specReqs(readDoc(projectRoot, feature, "spec"))) {
+	for (const id of specReqs(spec)) {
 		if (!mentioned.has(id)) problems.push(`${id} is not mentioned by any test`);
 	}
 	for (const task of feature.tasks ?? []) {
@@ -1627,7 +1662,12 @@ function writeEvaluation(
 	return report;
 }
 
-export function evaluationReportProblems(report: string): string[] {
+// Workspace only: rows must name its repos, and each repo the feature
+// changed (shipped) needs its own row.
+export function evaluationReportProblems(
+	report: string,
+	workspace?: { repos: readonly string[]; shipped: readonly string[] },
+): string[] {
 	const sections = sectionBodies(report);
 	const required = [
 		"What Was Built",
@@ -1668,6 +1708,16 @@ export function evaluationReportProblems(report: string): string[] {
 		problems.push(
 			"Delivery needs a Repository | Commit | Branch | PR | CI table with a row for each shipped repository",
 		);
+	if (!workspace) return problems;
+	const listed = entries.map(([repo]) => repo?.replaceAll("`", "") ?? "");
+	const unknown = listed.filter((repo) => !workspace.repos.includes(repo));
+	if (unknown.length)
+		problems.push(
+			`Delivery names ${unknown.join(", ")}, which is not a workspace repo (${workspace.repos.join(", ")})`,
+		);
+	const missing = workspace.shipped.filter((repo) => !listed.includes(repo));
+	if (missing.length)
+		problems.push(`Delivery has no row for ${missing.join(", ")}`);
 	return problems;
 }
 

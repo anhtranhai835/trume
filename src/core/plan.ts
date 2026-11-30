@@ -193,6 +193,8 @@ export type PlanTask = {
 	reqs: string[];
 	files: string[];
 	depends: string[];
+	// Checklist items in the approved plan; fewer later means some were deleted.
+	checks?: number;
 };
 
 type TaskBlock = PlanTask & {
@@ -277,12 +279,13 @@ export function parsePlan(
 		}
 	}
 	return {
-		tasks: blocks.map(({ id, title, reqs, files, depends }) => ({
+		tasks: blocks.map(({ id, title, reqs, files, depends, checklist }) => ({
 			id,
 			title,
 			reqs,
 			files,
 			depends,
+			checks: checklist.length,
 		})),
 		problems,
 	};
@@ -335,11 +338,35 @@ export function parallelOverlaps(tasks: readonly PlanTask[]): string[] {
 	return overlaps;
 }
 
+// Put one task's block (### Txx … up to the next ## or ### heading) from
+// source into target; undefined when either side lacks it.
+export function copyTaskBlock(
+	target: string,
+	source: string,
+	taskId: string,
+): string | undefined {
+	const pattern = new RegExp(
+		`^### +${taskId}\\b[\\s\\S]*?(?=^#{2,3} |(?![\\s\\S]))`,
+		"m",
+	);
+	const block = pattern.exec(source)?.[0];
+	if (!block || !pattern.test(target)) return undefined;
+	return target.replace(pattern, () => block);
+}
+
 // A task is done only when every checklist item is ticked or carries a
 // reason (`— changed: …` / `— skipped: …`).
-export function checklistProblems(content: string, taskId: string): string[] {
+export function checklistProblems(
+	content: string,
+	taskId: string,
+	approvedChecks = 1,
+): string[] {
 	const block = taskBlocks(content).find((task) => task.id === taskId);
 	if (!block) return [`${taskId} is not in the plan`];
+	if (block.checklist.length < approvedChecks)
+		return [
+			`${taskId}: the checklist has ${block.checklist.length} of the ${approvedChecks} approved items; restore the removed items`,
+		];
 	const open = block.checklist
 		.filter((line) => /^\s*-\s*\[ \]/.test(line))
 		.filter((line) => !/(?:—|--|-)\s*(?:changed|skipped)\s*:\s*\S/i.test(line))

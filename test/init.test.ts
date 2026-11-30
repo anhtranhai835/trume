@@ -194,6 +194,13 @@ describe("trume init", () => {
 		expect(read(".gitignore")).toContain(".trume/");
 	});
 
+	test("quotes a scoped package name so project.yaml stays valid", () => {
+		write("package.json", JSON.stringify({ name: "@acme/api" }));
+		initProject(root, options);
+		expect(read("trume/project.yaml")).toContain('name: "@acme/api"');
+		expect(() => readProjectConfig(root)).not.toThrow();
+	});
+
 	test("merges into existing settings, CLAUDE.md and .gitignore", () => {
 		write(
 			".claude/settings.json",

@@ -210,6 +210,7 @@ const stateSchema = z.strictObject({
 						reqs: z.array(z.string().min(1)),
 						files: z.array(z.string().min(1)),
 						depends: z.array(z.string().min(1)),
+						checks: z.number().int().optional(),
 						done: z.boolean(),
 						blockedTask: taskSchema.optional(),
 					}),

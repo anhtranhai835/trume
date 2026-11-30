@@ -25,6 +25,11 @@ import { readState, stateFilePath, writeAtomic } from "./state.ts";
 
 const pendingSchema = z.strictObject({
 	draftHash: z.string().regex(/^[a-f0-9]{64}$/),
+	// The overlay the draft was scored against; a newer one must be re-proposed.
+	baseHash: z
+		.string()
+		.regex(/^[a-f0-9]{64}$/)
+		.optional(),
 	score: proposalScoreSchema,
 	reasons: z.array(z.string()),
 	proposedAt: z.iso.datetime(),
@@ -173,6 +178,7 @@ export function proposeOverlay(
 		mkdirSync(dirname(pending), { recursive: true });
 		const proposal = {
 			draftHash: hashDraft(bytes),
+			baseHash: hashDraft(Buffer.from(base)),
 			score,
 			reasons,
 			proposedAt: new Date().toISOString(),
@@ -216,9 +222,16 @@ export function approveOverlay(root: string, asset: OverlayAsset): string {
 			throw new Error(
 				`No pending overlay proposal for ${asset.kind} ${asset.id}. Ask the agent to propose a draft first.`,
 			);
-		const { draftHash, score } = pendingSchema.parse(
+		const { draftHash, baseHash, score } = pendingSchema.parse(
 			JSON.parse(record.toString("utf8")),
 		);
+		if (
+			baseHash &&
+			hashDraft(Buffer.from(overlay.effectiveOverlay())) !== baseHash
+		)
+			throw new Error(
+				"Cannot approve the overlay because the active overlay changed after the draft was scored; ask the agent to propose again.",
+			);
 		const draft = checkedDraftPath(root, asset);
 		const bytes = readRegularFile(draft);
 		if (!bytes || hashDraft(bytes) !== draftHash)

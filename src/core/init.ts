@@ -270,7 +270,13 @@ export function initProject(
 			: generate(
 					configPath,
 					projectConfigTemplate
-						.replace("{name}", name)
+						// Scoped npm names (@acme/api) and other symbols need quotes.
+						.replace("{name}", () =>
+							/^[\p{L}\p{N}][\p{L}\p{N}\p{M} ._-]*$/u.test(name) &&
+							!/^(true|false|null)$/i.test(name)
+								? name
+								: JSON.stringify(name),
+						)
 						.replace("{mode}", options.mode)
 						.replace("{language}", () =>
 							/^[\p{L}][\p{L}\p{M} ()-]*$/u.test(language) &&

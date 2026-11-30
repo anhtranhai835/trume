@@ -127,6 +127,31 @@ export function nextBacklogFeature(root: string, closedId?: string) {
 	return undefined;
 }
 
+// Mark a closed feature in the committed backlog, so a fresh clone (no local
+// audit) does not pick it again. A table without a Status column stays as is.
+export function markBacklogClosed(content: string, id: string): string {
+	let statusColumn = -1;
+	return content
+		.split("\n")
+		.map((line) => {
+			const cells = tableCells(line);
+			if (/^id$/i.test(cells[0] ?? "")) {
+				statusColumn = cells.findIndex((cell) => /^status$/i.test(cell));
+				return line;
+			}
+			if (cells[0]?.toUpperCase() === id) {
+				if (statusColumn < 1 || statusColumn >= cells.length) return line;
+				cells[statusColumn] = "done";
+				return `| ${cells.map((cell) => cell.replaceAll("|", "\\|")).join(" | ")} |`;
+			}
+			const bullet = /^(\s*[-*]\s+)(?:\[[ xX]\]\s+)?(F\d+)\b(.*)$/i.exec(line);
+			return bullet?.[2]?.toUpperCase() === id
+				? `${bullet[1]}[x] ${bullet[2]}${bullet[3]}`
+				: line;
+		})
+		.join("\n");
+}
+
 export function pendingInputs(root: string): InputFingerprint[] {
 	try {
 		return changedInputs(

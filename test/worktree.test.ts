@@ -164,3 +164,40 @@ test("refuses a worktree while the main checkout has uncommitted changes", () =>
 	writeFileSync(join(root, "src", "a.js"), "dirty\n");
 	expect(() => startTaskWorktree(root, "T01")).toThrow("Commit first");
 });
+
+test("never touches the user's merge, a switched branch or unmerged files", () => {
+	const t01 = startTaskWorktree(root, "T01");
+	const inside = readState(stateFilePath(t01.path));
+	const planT01 = inside.feature?.tasks?.[0];
+	if (!planT01) throw new Error("missing T01");
+	writeFileSync(join(t01.path, "src", "a.js"), "export const a = 1;\n");
+
+	// The user is resolving a conflict in the main checkout.
+	git(root, "switch", "--quiet", "-c", "side");
+	writeFileSync(join(root, "src", "b.js"), "side\n");
+	git(root, "commit", "--quiet", "-am", "side");
+	git(root, "switch", "--quiet", "feat");
+	writeFileSync(join(root, "src", "b.js"), "feat\n");
+	git(root, "commit", "--quiet", "-am", "feat");
+	expect(() => git(root, "merge", "side")).toThrow();
+	expect(mergeTaskWorktree(t01.path, inside, planT01)).toContain(
+		"merge in progress",
+	);
+	expect(existsSync(join(root, ".git", "MERGE_HEAD"))).toBe(true);
+	git(root, "merge", "--abort");
+
+	// The task worktree was switched to another branch.
+	git(t01.path, "switch", "--quiet", "-c", "elsewhere");
+	expect(mergeTaskWorktree(t01.path, inside, planT01)).toContain(
+		"must be on trume/F001-T01",
+	);
+	git(t01.path, "switch", "--quiet", "trume/F001-T01");
+
+	// Merged, then a new file appears: cleanup keeps the worktree.
+	expect(mergeTaskWorktree(t01.path, inside, planT01)).toBeUndefined();
+	writeFileSync(join(t01.path, "src", "late.js"), "late\n");
+	const left: string[] = [];
+	expect(pruneMergedWorktrees(root, left)).toEqual([]);
+	expect(existsSync(join(t01.path, "src", "late.js"))).toBe(true);
+	expect(left.join("\n")).toContain("not merged");
+}, 30_000);

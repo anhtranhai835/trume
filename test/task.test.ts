@@ -156,6 +156,22 @@ describe("task lifecycle and test locking", () => {
 				passed: false,
 			}),
 		).toEqual({ ok: true });
+		// Red must come from the new tests, not from an existing failure.
+		expect(
+			classifyRedRun(
+				{ output: "(fail) test/old.test.ts > legacy", passed: false },
+				["test/login.test.ts"],
+			),
+		).toEqual({
+			ok: false,
+			reason: expect.stringContaining("does not name the new tests"),
+		});
+		expect(
+			classifyRedRun(
+				{ output: "test/login.test.ts:\n(fail) REQ-1 login", passed: false },
+				["test/login.test.ts"],
+			),
+		).toEqual({ ok: true });
 		expect(
 			classifyRedRun({
 				output: 'error: Expected ")" but found "}"',

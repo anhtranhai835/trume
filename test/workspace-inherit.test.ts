@@ -435,6 +435,12 @@ test("a workspace migration protects the legacy sibling and closes after parity 
 			`${deliveryRow}\n## Requirements`,
 		),
 	);
+	// A row for a repo outside the workspace is not delivery evidence.
+	expect(await featureTaskStop(root, "s1", config())).toMatchObject({
+		reason: expect.stringContaining("not a workspace repo"),
+	});
+	expect(feature()?.phase).toBe("evaluate");
+	write(report, read(report).replace("| app |", "| api |"));
 	await featureTaskStop(root, "s1", config());
 	expect(feature()?.phase).toBe("closed");
 	expect(read(stagePath(started, "evaluation"))).toContain("Approved by user");

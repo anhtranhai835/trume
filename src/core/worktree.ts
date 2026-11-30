@@ -14,8 +14,9 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import { z } from "zod";
 import { syncAgents } from "./agents.ts";
 import { isInstallAsset, skillDir } from "./install-paths.ts";
-import { taskReview } from "./layout.ts";
+import { stagePath, taskReview } from "./layout.ts";
 import { agentFilePath, agentMarker, agentRoles } from "./models.ts";
+import { copyTaskBlock } from "./plan.ts";
 import { type ProjectConfig, readProjectConfig } from "./project.ts";
 import {
 	installSettingsPaths,
@@ -412,6 +413,13 @@ function addWorkspaceWorktrees(
 	}
 }
 
+// Stage everything but the runtime folder. `:(exclude).trume` exits 1 when
+// .trume is gitignored, so it cannot tell a real add failure apart.
+function stageAll(dir: string): { ok: boolean; out: string } {
+	const added = git(dir, ["add", "-A", "--", "."]);
+	return added.ok ? git(dir, ["reset", "-q", "--", ".trume"]) : added;
+}
+
 // A worktree task passed review with its checklist done: commit it, merge it
 // into the parent's feature branch and mark it done there. undefined = done;
 // otherwise the reason it could not merge (the lock stays).
@@ -450,6 +458,18 @@ export function mergeTaskWorktree(
 					mkdirSync(dirname(destination), { recursive: true });
 					writeAtomic(destination, readFileSync(source));
 				}
+				// The ticks and reasons were written in the task's copy of the plan.
+				const planFile = stagePath(feature, "plan");
+				const parentPlan = join(parent.root, planFile);
+				const taskPlan = join(projectRoot, planFile);
+				if (existsSync(parentPlan) && existsSync(taskPlan)) {
+					const merged = copyTaskBlock(
+						readFileSync(parentPlan, "utf8"),
+						readFileSync(taskPlan, "utf8"),
+						task.id,
+					);
+					if (merged !== undefined) writeAtomic(parentPlan, merged);
+				}
 				markTaskMerged(
 					parent,
 					feature,
@@ -462,7 +482,11 @@ export function mergeTaskWorktree(
 			return error instanceof Error ? error.message : String(error);
 		}
 	}
-	git(projectRoot, ["add", "-A", "--", ".", ":(exclude).trume"]);
+	const taskBranch = git(projectRoot, ["symbolic-ref", "--short", "HEAD"]);
+	if (!taskBranch.ok || taskBranch.out !== branch)
+		return `the task worktree must be on ${branch}`;
+	const added = stageAll(projectRoot);
+	if (!added.ok) return `git add failed: ${added.out}`;
 	const staged = git(projectRoot, ["diff", "--cached", "--quiet"]);
 	if (!staged.ok) {
 		const commit = git(projectRoot, [
@@ -480,6 +504,9 @@ export function mergeTaskWorktree(
 	if (isDefaultBranch(parent.root, parent.branch)) {
 		return `${parent.branch} is the main branch; merge tasks into a feature branch instead`;
 	}
+	const mergeHead = ["rev-parse", "--verify", "-q", "MERGE_HEAD"];
+	if (git(parent.root, mergeHead).ok)
+		return "the main checkout has a merge in progress; finish or abort it first";
 	const merge = git(parent.root, [
 		"merge",
 		"--no-ff",
@@ -490,7 +517,8 @@ export function mergeTaskWorktree(
 	]);
 	if (!merge.ok) {
 		const failure = mergeFailure(parent.root, merge.out);
-		git(parent.root, ["merge", "--abort"]);
+		// Abort only the merge this call started.
+		if (git(parent.root, mergeHead).ok) git(parent.root, ["merge", "--abort"]);
 		return failure;
 	}
 	markTaskMerged(parent, feature, task, branch, parent.branch);
@@ -520,7 +548,7 @@ function mergeWorkspaceRepos(
 		const childBranch = git(child, ["symbolic-ref", "--short", "HEAD"]);
 		if (!childBranch.ok || childBranch.out !== branch)
 			return `${repo.key}: the task worktree must be on ${branch}`;
-		const added = git(child, ["add", "-A", "--", ".", ":(exclude).trume"]);
+		const added = stageAll(child);
 		if (!added.ok) return `${repo.key}: git add failed: ${added.out}`;
 		const staged = git(child, ["diff", "--cached", "--name-only"]);
 		if (!staged.ok) return `${repo.key}: git diff failed: ${staged.out}`;
@@ -800,6 +828,26 @@ function pruneWorktrees(
 		if (config.repos) {
 			if (pruneWorkspace(root, lock, config, left)) removed.push(taskId);
 			continue;
+		}
+		if (existsSync(lock.worktree)) {
+			const current = git(lock.worktree, ["symbolic-ref", "--short", "HEAD"]);
+			const status = git(lock.worktree, [
+				"status",
+				"--porcelain",
+				"--untracked-files=all",
+				"--",
+				".",
+				":(exclude).trume",
+			]);
+			if (
+				!current.ok ||
+				current.out !== lock.branch ||
+				!status.ok ||
+				status.out
+			) {
+				left.push(`left ${lock.worktree}: it has changes that were not merged`);
+				continue;
+			}
 		}
 		const worktree = git(root, [
 			"worktree",
