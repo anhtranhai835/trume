@@ -98,8 +98,18 @@ export function nextBacklogFeature(root: string, closedId?: string) {
 			// An interrupted audit append can leave a partial line.
 		}
 	}
+	const next = backlogEntries(readOptional(join(root, inputBacklog))).find(
+		(entry) => !entry.done && !closed.has(entry.id),
+	);
+	return next && { id: next.id, name: next.name };
+}
+
+// Backlog features: a table row or a bullet that starts with its F-number.
+// An F-number mentioned inside another feature's text is not an entry.
+function backlogEntries(content: string) {
+	const entries: { id: string; name: string; done: boolean }[] = [];
 	let statusColumn = -1;
-	for (const line of readOptional(join(root, inputBacklog)).split(/\r?\n/)) {
+	for (const line of content.split(/\r?\n/)) {
 		const cells = tableCells(line);
 		if (/^id$/i.test(cells[0] ?? "")) {
 			statusColumn = cells.findIndex((cell) => /^status$/i.test(cell));
@@ -112,19 +122,18 @@ export function nextBacklogFeature(root: string, closedId?: string) {
 		const id = (cells[0] ?? bullet?.[2])?.toUpperCase();
 		const name = cells[1] ?? bullet?.[3]?.trim();
 		const status = cells[statusColumn] ?? "";
-		if (
-			id &&
-			/^F\d+$/.test(id) &&
-			name &&
-			!closed.has(id) &&
-			!/^[xX]$/.test(bullet?.[1] ?? "") &&
-			!/^(?:closed|done|complete|completed|shipped|cancelled|canceled)$/i.test(
-				status,
-			)
-		)
-			return { id, name };
+		if (id && /^F\d+$/.test(id) && name)
+			entries.push({
+				id,
+				name,
+				done:
+					/^[xX]$/.test(bullet?.[1] ?? "") ||
+					/^(?:closed|done|complete|completed|shipped|cancelled|canceled)$/i.test(
+						status,
+					),
+			});
 	}
-	return undefined;
+	return entries;
 }
 
 // Mark a closed feature in the committed backlog, so a fresh clone (no local
@@ -200,7 +209,11 @@ export function digestedFiles(root: string): Set<string> {
 }
 
 function sourceRows(root: string) {
-	const backlog = readOptional(join(root, inputBacklog));
+	const features = new Set(
+		backlogEntries(readOptional(join(root, inputBacklog))).map(
+			(entry) => entry.id,
+		),
+	);
 	return readOptional(join(root, sourceMap))
 		.split(/\r?\n/)
 		.map(tableCells)
@@ -212,7 +225,7 @@ function sourceRows(root: string) {
 					heading &&
 					target &&
 					(/^F\d+$/i.test(target)
-						? new RegExp(`\\b${target}\\b`, "i").test(backlog)
+						? features.has(target.toUpperCase())
 						: target.toLowerCase() === "out of scope" && reason),
 			),
 		);

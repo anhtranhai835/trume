@@ -53,6 +53,7 @@ import {
 	gitOutput,
 	hashFile,
 	simplifiableFiles,
+	snapshotFiles,
 	taskContextLine,
 	verifyLockedTestHashes,
 } from "./task.ts";
@@ -166,12 +167,25 @@ function suiteFingerprint(
 ): string | undefined {
 	const rootTest = config.commands.test;
 	if (!config.repos) return fingerprint(projectRoot, rootTest ?? "");
-	// The workspace root is no git checkout: a root command covers every repo.
-	const parts = projectRepos(projectRoot, config)
+	// The workspace root is no git checkout: a root command covers every repo
+	// and the root's own files (its scripts, configs).
+	const repos = projectRepos(projectRoot, config);
+	const parts = repos
 		.filter((repo) => rootTest || repo.commands.test)
 		.map((repo) => [
 			repo.key,
 			fingerprint(repo.dir, rootTest ?? repo.commands.test ?? ""),
+		]);
+	// ponytail: walks every root file outside the repos on each check.
+	if (rootTest)
+		parts.push([
+			"(root)",
+			JSON.stringify(
+				snapshotFiles(
+					projectRoot,
+					(path) => !repos.some((repo) => path.startsWith(repo.prefix)),
+				),
+			),
 		]);
 	if (parts.some(([, part]) => part === undefined)) return undefined;
 	return createHash("sha256").update(JSON.stringify(parts)).digest("hex");

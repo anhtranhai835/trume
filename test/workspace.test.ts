@@ -342,3 +342,18 @@ test("a root test command in a workspace still gets a stable run", async () => {
 	const result = await stableFullRun(root, readProjectConfig(root));
 	expect(result).toMatchObject({ passed: true, stable: true });
 });
+
+test("Stop reruns a root suite after its root script changes", async () => {
+	write("suite.cjs", "process.exit(0);\n");
+	write(
+		"trume/project.yaml",
+		`${readFileSync(join(root, "trume", "project.yaml"), "utf8")}commands:\n  test: node suite.cjs\n`,
+	);
+	expect(await verifyStop({ ...stop, cwd: root }, root)).toEqual({
+		type: "allow",
+	});
+	write("suite.cjs", "process.exit(1);\n");
+	expect(await verifyStop({ ...stop, cwd: root }, root)).toMatchObject({
+		type: "continue",
+	});
+});

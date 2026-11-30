@@ -219,3 +219,15 @@ describe("task checklist", () => {
 		expect(copyTaskBlock(parent, ticked, "T09")).toBeUndefined();
 	});
 });
+
+describe("fenced examples", () => {
+	const fence = "```";
+	test("a heading inside a code block is not a task or a section", () => {
+		const withExample = `## Tasks\n\n### T01 Real\n- REQ: REQ-1\n- Files: a.ts\n- [ ] do it\n\n${fence}md\n### T02 Example\n- REQ: REQ-9\n${fence}\n`;
+		expect(
+			parsePlan(withExample, ["REQ-1"]).tasks.map((task) => task.id),
+		).toEqual(["T01"]);
+		const spec = `## Requirements\n- REQ-1: real\n\n## Notes\n${fence}\n## Requirements\n- REQ-9: example\n${fence}\n`;
+		expect(specReqs(spec)).toEqual(["REQ-1"]);
+	});
+});

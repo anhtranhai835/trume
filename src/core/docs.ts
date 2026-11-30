@@ -132,6 +132,8 @@ function copyPath(source: string): string {
 	return join(folder, `${twins.length > 1 ? name : stem(name)}.md`);
 }
 
+const convertedMarker = "<!-- Converted from ";
+
 function within(directory: string, file: string) {
 	const rel = relative(directory, file);
 	return (
@@ -167,16 +169,24 @@ async function readDocument(cwd: string, args: readonly string[]) {
 			return { code: 0, lines: [converted.markdown, ...converted.warnings] };
 		const target = flag === "--page" ? `Page ${selection}` : selection;
 		const headings = [...converted.markdown.matchAll(/^(#{1,6}) +(.+?)\s*$/gm)];
+		// Word headings may come out bold (**Requirements**): compare plain text.
+		const plain = (text = "") =>
+			text.replace(/[*_`]/g, "").trim().toLowerCase();
 		const index = headings.findIndex(
-			(heading) => heading[2]?.toLowerCase() === target.toLowerCase(),
+			(heading) => plain(heading[2]) === plain(target),
 		);
 		const match = headings[index];
 		if (!match)
 			return { code: 1, lines: [`No section named "${target}" in ${name}.`] };
 		const level = match[1]?.length ?? 0;
+		// A page ends at the next page, not at a heading inside the page.
 		const next = headings
 			.slice(index + 1)
-			.find((heading) => (heading[1]?.length ?? 0) <= level);
+			.find((heading) =>
+				flag === "--page"
+					? /^page \d+$/.test(plain(heading[2]))
+					: (heading[1]?.length ?? 0) <= level,
+			);
 		return {
 			code: 0,
 			lines: [
@@ -270,11 +280,22 @@ export async function runDocs(
 				lines.push(`– skipped ${display(path)} (up to date)`);
 				continue;
 			}
+			// A Markdown file without the converter header was written by hand.
+			if (
+				!force &&
+				copy &&
+				!readFileSync(output, "utf8").startsWith(convertedMarker)
+			) {
+				lines.push(
+					`– skipped ${display(path)} (${display(output)} was not made by trume docs convert; use --force to replace it)`,
+				);
+				continue;
+			}
 			const converted =
 				format(path) === ".docx"
 					? await convertDocx(path)
 					: await convertPdf(path);
-			const header = `<!-- Converted from ${basename(path)} by trume docs convert. Do not edit; rerun the command after changing the source. -->`;
+			const header = `${convertedMarker}${basename(path)} by trume docs convert. Do not edit; rerun the command after changing the source. -->`;
 			writeAtomic(output, `${header}\n\n${converted.markdown}\n`);
 			lines.push(
 				`✓ ${display(path)} → ${display(output)} (${converted.summary})`,

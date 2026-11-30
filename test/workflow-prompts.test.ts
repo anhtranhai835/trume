@@ -213,7 +213,28 @@ test("idea starts with research then grill and the plan gate names missing found
 		"Unmapped input headings: requirements.md Screens",
 	);
 	expect(unmappedHeadings(root)).toEqual(["requirements.md Screens"]);
+	// F002 named only inside F001's note is no backlog feature to map to.
+	write("trume/00-baseline/backlog.md", "- F001 Intake (F002 later)\n");
+	write(
+		"trume/00-baseline/source-map.md",
+		"| SRC-1 | requirements.md | Scope | F001 | Intake |\n| SRC-2 | requirements.md | Screens | F002 | Later |\n",
+	);
+	expect(unmappedHeadings(root)).toEqual(["requirements.md Screens"]);
+	write(
+		"trume/00-baseline/source-map.md",
+		"| SRC-1 | requirements.md | Scope | F001 | Intake |\n",
+	);
 	expect(check(`cat ${input}`)).toMatchObject({ type: "block" });
+	// Grill starts from the research hand-off, so it must be there.
+	write(
+		stagePath(feature, "research"),
+		researchDone.replace("### Questions for GRILL\nNone.\n", ""),
+	);
+	expect(featureStop(root, sessionId, true)).toMatchObject({
+		type: "continue",
+		reason: expect.stringContaining("### Questions for GRILL"),
+	});
+	expect(readState(stateFilePath(root)).feature?.phase).toBe("research");
 	write(stagePath(feature, "research"), researchDone);
 	expect(featureStop(root, sessionId, true)).toMatchObject({
 		type: "continue",

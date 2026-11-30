@@ -480,6 +480,20 @@ describe("trume init", () => {
 		]);
 		expect(tty.output()).toContain("Codex is missing from PATH");
 		expect(await runAddCli(["nope"], tty)).toBe(2);
+		// --cli=codex picks Codex only, like --cli codex.
+		const hosts: string[] = [];
+		await runAddCli(["taste", "--cli=codex"], {
+			...tty,
+			plugins: {
+				find: (name) => {
+					hosts.push(name);
+					return undefined;
+				},
+				codexInstalled: () => false,
+				run: async () => ({ ok: true, stdout: "" }),
+			},
+		});
+		expect(hosts).toEqual(["codex"]);
 	});
 
 	test("checks selected plugins, reports a manual install on failure, and still writes", async () => {

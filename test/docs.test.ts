@@ -182,6 +182,26 @@ test("reads selected input pages and headings without writing Markdown copies", 
 	expect(existsSync(join(root, inputs, "requirements.md"))).toBe(false);
 });
 
+test("docs convert keeps hand-written Markdown and reads a whole page", async () => {
+	writeFileSync(source("brief.md"), "# My notes\n");
+	writeFileSync(
+		source("brief.pdf"),
+		pdfFixture(["## Checklist", "Second page text"]),
+	);
+	const skipped = await convert();
+	expect(skipped.output).toContain("was not made by trume docs convert");
+	expect(read("brief.md")).toBe("# My notes\n");
+	// A heading inside a page does not end the page.
+	const page = await runDocs(root, root, [
+		"read",
+		join(sourcesPath, "brief.pdf"),
+		"--page",
+		"1",
+	]);
+	expect(page.lines[0]).toContain("Checklist");
+	expect(page.lines[0]).not.toContain("Second page text");
+});
+
 test("docs convert continues after a corrupt PDF and exits 1", async () => {
 	writeFileSync(source("broken.pdf"), "not a PDF");
 	writeFileSync(source("good.docx"), await docxFixture());

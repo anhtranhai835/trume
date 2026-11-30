@@ -2,13 +2,31 @@
 // task structure, REQ coverage and per-task checklists.
 import { createHash } from "node:crypto";
 
+// Text after each `marker` heading line (e.g. "## "), like
+// split(/^## +/m).slice(1), but a heading inside a ``` or ~~~ fenced
+// example is part of the text, not a new part.
+export function headingParts(content: string, marker: string): string[] {
+	const parts: string[][] = [];
+	let fence: string | undefined;
+	for (const line of content.split("\n")) {
+		const opener = /^\s*(`{3,}|~{3,})/.exec(line)?.[1]?.[0];
+		if (opener) fence = fence ? (opener === fence ? undefined : fence) : opener;
+		else if (!fence && line.startsWith(marker)) {
+			parts.push([line.slice(marker.length).replace(/^ +/, "")]);
+			continue;
+		}
+		parts.at(-1)?.push(line);
+	}
+	return parts.map((lines) => lines.join("\n"));
+}
+
 // `## Heading` -> section text without guidance comments.
 export function sectionBodies(content: string): Map<string, string> {
 	const sections = new Map<string, string>();
-	for (const part of content
-		.replace(/<!--[\s\S]*?-->/g, "")
-		.split(/^## +/m)
-		.slice(1)) {
+	for (const part of headingParts(
+		content.replace(/<!--[\s\S]*?-->/g, ""),
+		"## ",
+	)) {
 		const newline = part.indexOf("\n");
 		const heading = (newline === -1 ? part : part.slice(0, newline)).trim();
 		const body = newline === -1 ? "" : part.slice(newline + 1);
@@ -153,7 +171,7 @@ export function specProblems(
 				"Each user story needs acceptance criteria citing a requirement ID",
 			);
 		const contracts = sections.get("Interface Contracts") ?? "";
-		const directions = contracts.split(/^### +/m).slice(1);
+		const directions = headingParts(contracts, "### ");
 		if (
 			!["Exposed by this feature", "Required from others"].every((heading) =>
 				directions.some((part) => {
@@ -217,32 +235,29 @@ const field = (lines: string[], name: string) =>
 
 function taskBlocks(content: string): TaskBlock[] {
 	const tasks = sectionBodies(content).get("Tasks") ?? "";
-	return tasks
-		.split(/^### +/m)
-		.slice(1)
-		.flatMap((block) => {
-			const [header = "", ...lines] = block.split(/\r?\n/);
-			const match = /^(T\d+)\s*(.*)$/.exec(header.trim());
-			if (!match?.[1]) return [];
-			const req = field(lines, "REQ");
-			const depends = field(lines, "Depends") ?? "";
-			const files = (field(lines, "Files") ?? "")
-				.split(",")
-				.map((file) => file.replaceAll("`", "").trim())
-				.filter(Boolean);
-			return [
-				{
-					id: match[1],
-					title: (match[2] ?? "").trim(),
-					reqs: req?.match(reqPattern) ?? [],
-					files,
-					depends: depends.match(/\bT\d+\b/g) ?? [],
-					hasReq: Boolean(req?.match(reqPattern)),
-					hasFiles: files.length > 0,
-					checklist: lines.filter((line) => /^\s*-\s*\[[ xX]\]/.test(line)),
-				},
-			];
-		});
+	return headingParts(tasks, "### ").flatMap((block) => {
+		const [header = "", ...lines] = block.split(/\r?\n/);
+		const match = /^(T\d+)\s*(.*)$/.exec(header.trim());
+		if (!match?.[1]) return [];
+		const req = field(lines, "REQ");
+		const depends = field(lines, "Depends") ?? "";
+		const files = (field(lines, "Files") ?? "")
+			.split(",")
+			.map((file) => file.replaceAll("`", "").trim())
+			.filter(Boolean);
+		return [
+			{
+				id: match[1],
+				title: (match[2] ?? "").trim(),
+				reqs: req?.match(reqPattern) ?? [],
+				files,
+				depends: depends.match(/\bT\d+\b/g) ?? [],
+				hasReq: Boolean(req?.match(reqPattern)),
+				hasFiles: files.length > 0,
+				checklist: lines.filter((line) => /^\s*-\s*\[[ xX]\]/.test(line)),
+			},
+		];
+	});
 }
 
 export function parsePlan(

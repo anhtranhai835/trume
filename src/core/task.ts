@@ -57,7 +57,7 @@ export function snapshotTestFiles(
 	);
 }
 
-function snapshotFiles(
+export function snapshotFiles(
 	projectRoot: string,
 	include: (path: string) => boolean,
 	skipHidden = false,

@@ -168,6 +168,15 @@ function docProblems(
 	doc: FeatureDoc,
 	content: string,
 ): string[] {
+	// Grill starts from this hand-off; "None." is fine when nothing is open.
+	if (
+		doc === "research" &&
+		!isLegacyFeature(feature) &&
+		!/^### Questions for GRILL[ \t]*\r?$/m.test(content)
+	)
+		return [
+			'end Research with "### Questions for GRILL" (write "None." when no questions remain)',
+		];
 	if (
 		doc === "grill" &&
 		!isLegacyFeature(feature) &&

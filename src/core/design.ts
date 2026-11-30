@@ -137,7 +137,9 @@ export function recordSpecDesign(
 	if (updated === spec) return spec;
 	return updateSpecSection(updated, "Changelog", (body) => {
 		const row = `| ${new Date().toISOString().slice(0, 10)} | Record design option ${choice} | User approved the design |\n`;
-		return body.replace(/(^\|[^\r\n]*\r?\n)(?!\|)/m, `$1${row}`);
+		// A spec may end right after the table, without a final newline.
+		const text = /\r?\n$/.test(body) ? body : `${body}\n`;
+		return text.replace(/(^\|[^\r\n]*\r?\n)(?!\|)/m, `$1${row}`);
 	});
 }
 

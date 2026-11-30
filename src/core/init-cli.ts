@@ -306,10 +306,14 @@ export async function runAddCli(
 		);
 		return 2;
 	}
+	// --cli codex and --cli=codex, like trume init.
 	const cliIndex = args.indexOf("--cli");
+	const cli =
+		args.find((arg) => arg.startsWith("--cli="))?.slice("--cli=".length) ??
+		(cliIndex >= 0 ? (args[cliIndex + 1] ?? "") : undefined);
 	let hosts: readonly HookCli[] | undefined =
-		cliIndex >= 0 ? cliSelection(args[cliIndex + 1] ?? "") : undefined;
-	if (cliIndex >= 0 && !hosts) {
+		cli === undefined ? undefined : cliSelection(cli);
+	if (cli !== undefined && !hosts) {
 		stderr.write("--cli must be claude, codex or both.\n");
 		return 2;
 	}
