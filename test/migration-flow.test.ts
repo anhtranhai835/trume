@@ -21,6 +21,7 @@ import { stagePath } from "../src/core/layout.ts";
 import { legacyEvidence } from "../src/core/migration-parity.ts";
 import { readProjectConfig } from "../src/core/project.ts";
 import { readState, stateFilePath } from "../src/core/state.ts";
+import { commitAll } from "./fixtures/git.ts";
 
 import {
 	completedArchitecture,
@@ -152,6 +153,7 @@ test("a migration feature needs legacy runs before Implement and the user's cuto
 		["verdict: pending", "verdict: matches-legacy"],
 	]);
 	expect(() => approveFeature(root, ["F001", "cutover"])).toThrow();
+	commitAll(root);
 	expect(await featureTaskStop(root, "s1", config)).toMatchObject({
 		type: "continue",
 		reason: expect.stringContaining("approve F001 cutover"),
@@ -235,6 +237,7 @@ test("with cutover confirmation off, a cited deviation still waits for the user"
 			},
 		})}\n`,
 	);
+	commitAll(root);
 	expect(
 		await featureTaskStop(root, "s1", readProjectConfig(root)),
 	).toMatchObject({

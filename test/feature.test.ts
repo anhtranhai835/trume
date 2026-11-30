@@ -27,6 +27,7 @@ import { readProjectConfig } from "../src/core/project.ts";
 import { applyUserCommands, userCommand } from "../src/core/prompt-commands.ts";
 import { readState, stateFilePath } from "../src/core/state.ts";
 import { recordUserPrompt } from "../src/core/workflow-commands.ts";
+import { commitAll } from "./fixtures/git.ts";
 
 import {
 	completedArchitecture,
@@ -719,6 +720,7 @@ describe("tasks from the plan", () => {
 			}
 		}
 		writeFileSync(join(root, "test", "errors.test.ts"), "// REQ-2\n");
+		commitAll(root);
 		expect(await featureTaskStop(root, "s3", config)).toMatchObject({
 			type: "continue",
 			reason: expect.stringContaining("ship"),
