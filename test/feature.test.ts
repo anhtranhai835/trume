@@ -435,10 +435,19 @@ describe("feature flow", () => {
 
 	test("a closed fix takes its task along, and new work never inherits a task", () => {
 		startFix(root, "login crash");
-		expect(() => startFeature(root, "Reception")).toThrow("still open");
 		startTask(root, { id: "login-crash", reqs: [] });
 		expect(closeWork(root)).toContain("fix");
 		expect(readState(stateFilePath(root)).task).toBeUndefined();
+
+		// A feature that replaces an open fix drops the fix's task too.
+		startFix(root, "login crash");
+		startTask(root, { id: "login-crash", reqs: [] });
+		const replaced = startFeature(root, "Intake");
+		expect(readState(stateFilePath(root)).task).toBeUndefined();
+		updateState(stateFilePath(root), (state) => {
+			if (state.feature) state.feature.phase = "closed";
+		});
+		expect(replaced.id).toBe("F001");
 
 		startTask(root, { id: "standalone", reqs: [] });
 		expect(() => startFeature(root, "Reception")).toThrow(

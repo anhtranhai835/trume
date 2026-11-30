@@ -333,20 +333,23 @@ function hasSource(root: string, config: ProjectConfig): boolean {
 	});
 }
 
-// New work starts clean: no open feature or fix, and no unfinished task. A
-// finished task left in state would hand its phase and test locks to the
-// new work, so it is dropped here.
+// New work starts clean. An open feature blocks it; an open fix is replaced
+// together with its task (as trume done would close it). Otherwise an
+// unfinished task blocks it, and a finished one is dropped, or the new work
+// would inherit its phase and test locks.
 function assertCanOpenFeature(state: RuntimeState): void {
 	const current = state.feature;
-	if (current && current.phase !== "closed")
+	if (current?.route === "feature" && current.phase !== "closed")
 		throw new Error(
-			`${current.route === "fix" ? "The fix" : "Feature"} ${current.route === "fix" ? `"${current.name}"` : `${current.id} (${current.name})`} is still open. Finish it, or ask the user in plain words whether to close it and run trume done in their answer turn.`,
+			`Feature ${current.id} (${current.name}) is still open. Finish it, or ask the user in plain words whether to close it and run trume done in their answer turn.`,
 		);
-	if (state.task && state.task.phase !== "done")
+	const replacingFix = current?.route === "fix" && current.phase !== "closed";
+	if (!replacingFix && state.task && state.task.phase !== "done")
 		throw new Error(
 			`Task ${state.task.id} is still at step ${state.task.phase.toUpperCase()}. Finish it first.`,
 		);
 	delete state.task;
+	if (replacingFix) state.attempts = {};
 }
 
 export function startFeature(projectRoot: string, name: string): Feature {
