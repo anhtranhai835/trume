@@ -380,7 +380,18 @@ describe("trume init", () => {
 		expect(detectInit(root)).toEqual({
 			location: "Workspace with Git repos in code/api.",
 			tests: ["code/api (npm run test)"],
+			gitWarning: undefined,
 		});
+	});
+
+	test("warns at the end of init when the folder has no Git repository", async () => {
+		const tty = terminal();
+		expect(await runInitCli(["--yes", "--cli", "claude"], tty)).toBe(0);
+		expect(tty.output()).toContain(
+			"Warning: this folder is not a Git repository",
+		);
+		git(root, "init");
+		expect(detectInit(root).gitWarning).toBeUndefined();
 	});
 
 	test("includes the workspace repos in the confirmation summary and final output", async () => {

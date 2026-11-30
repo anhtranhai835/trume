@@ -394,6 +394,7 @@ export async function runInitCli(
 	const hosts = () => selected ?? savedClis;
 	const color = useColor(stdout.isTTY);
 	const print = (line: string) => stdout.write(`${line}\n`);
+	const warn = (line: string) => (color ? `\x1b[33m${line}\x1b[0m` : line);
 	let finishPlugins: (() => Promise<void>) | undefined;
 	const options = (): InitOptions => ({
 		mode: mode ?? "idea",
@@ -415,9 +416,10 @@ export async function runInitCli(
 		if (!args.includes("--yes") && stdin.isTTY && stdout.isTTY) {
 			const { select, input, confirm } = createPrompts(stdin, stdout, color);
 			print(renderBanner(color));
-			const { location, tests } = detectInit(root);
+			const { location, tests, gitWarning } = detectInit(root);
 			print(`\nFolder: ${root}`);
 			print(location);
+			if (gitWarning) print(warn(gitWarning));
 			print(
 				tests.length
 					? `Test command${tests.length === 1 ? "" : "s"}: ${tests.join(", ")}`
@@ -517,6 +519,9 @@ export async function runInitCli(
 			);
 		if (prompt)
 			print(promptNotice(root, "init", "trume: initialized project", prompt));
+		// Repeated at the end: with --yes it is the only place it shows.
+		const { gitWarning } = detectInit(root);
+		if (gitWarning) print(warn(gitWarning));
 		const next = `Open ${hosts()
 			.map((host) => hostNames[host])
 			.join(

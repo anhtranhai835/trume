@@ -177,6 +177,12 @@ export function detectInit(root: string) {
 	return {
 		location,
 		tests,
+		// Init itself works without Git; closing a feature, shipping and
+		// parallel tasks do not, so say so before the work starts.
+		gitWarning:
+			workspace || git
+				? undefined
+				: "Warning: this folder is not a Git repository. trume needs Git to close features (Evaluate), ship PRs and run parallel tasks. Run git init, then git add -A and git commit before you start a feature.",
 	};
 }
 
