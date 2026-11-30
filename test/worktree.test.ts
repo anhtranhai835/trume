@@ -250,9 +250,10 @@ test("a kept worktree of a closed feature does not block the next feature's T01"
 	const planT01 = state.feature?.tasks?.[0];
 	if (!planT01) throw new Error("missing T01");
 	expect(mergeTaskWorktree(t01.path, state, planT01)).toBeUndefined();
-	expect(pruneMergedWorktrees(root)).toEqual([
-		expect.stringContaining("not merged"),
-	]);
+	const left: string[] = [];
+	expect(pruneMergedWorktrees(root, left)).toEqual([]);
+	expect(left).toEqual([expect.stringContaining("not merged")]);
+	expect(existsSync(t01.path)).toBe(true);
 	dropFeatureLocks(root, "F001");
 	expect(readLocks(root).T01?.merged).toBe(true);
 
