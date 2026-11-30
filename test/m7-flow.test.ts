@@ -405,6 +405,7 @@ test("a link install's unchanged `overlay show` copy is not blocked and saves tr
 });
 
 test("an overlay draft reviewed while a task waits in REVIEW does not review the task", () => {
+	mkdirSync(join(root, ".trume"), { recursive: true });
 	updateState(stateFilePath(root), (state) => {
 		state.task = {
 			id: "F001-T01",
