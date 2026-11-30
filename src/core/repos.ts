@@ -148,7 +148,12 @@ export function prepareTaskRepos(
 		const head = git(repo.dir, ["rev-parse", "HEAD"]);
 		if (!head.ok)
 			throw new Error(`${repo.key}: could not read HEAD: ${head.out}`);
-		recorded[repo.key] = { branch, lastCommit: head.out };
+		const known = feature.repos?.[repo.key];
+		recorded[repo.key] = {
+			branch,
+			lastCommit: head.out,
+			...(known ? known.base && { base: known.base } : { base: head.out }),
+		};
 	}
 	updateState(stateFilePath(root), (state) => {
 		if (state.feature?.id !== feature.id || state.feature.phase !== "implement")

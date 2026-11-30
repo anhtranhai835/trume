@@ -131,24 +131,28 @@ export function nextBacklogFeature(root: string, closedId?: string) {
 // audit) does not pick it again. A table without a Status column stays as is.
 export function markBacklogClosed(content: string, id: string): string {
 	let statusColumn = -1;
+	const mark = (line: string) => {
+		const cells = tableCells(line);
+		if (/^id$/i.test(cells[0] ?? "")) {
+			statusColumn = cells.findIndex((cell) => /^status$/i.test(cell));
+			return line;
+		}
+		if (cells[0]?.toUpperCase() === id) {
+			if (statusColumn < 1 || statusColumn >= cells.length) return line;
+			cells[statusColumn] = "done";
+			return `| ${cells.map((cell) => cell.replaceAll("|", "\\|")).join(" | ")} |`;
+		}
+		const bullet = /^(\s*[-*]\s+)(?:\[[ xX]\]\s+)?(F\d+)\b(.*)$/i.exec(line);
+		return bullet?.[2]?.toUpperCase() === id
+			? `${bullet[1]}[x] ${bullet[2]}${bullet[3]}`
+			: line;
+	};
+	// Keep Windows line endings: mark the line without its \r.
 	return content
 		.split("\n")
-		.map((line) => {
-			const cells = tableCells(line);
-			if (/^id$/i.test(cells[0] ?? "")) {
-				statusColumn = cells.findIndex((cell) => /^status$/i.test(cell));
-				return line;
-			}
-			if (cells[0]?.toUpperCase() === id) {
-				if (statusColumn < 1 || statusColumn >= cells.length) return line;
-				cells[statusColumn] = "done";
-				return `| ${cells.map((cell) => cell.replaceAll("|", "\\|")).join(" | ")} |`;
-			}
-			const bullet = /^(\s*[-*]\s+)(?:\[[ xX]\]\s+)?(F\d+)\b(.*)$/i.exec(line);
-			return bullet?.[2]?.toUpperCase() === id
-				? `${bullet[1]}[x] ${bullet[2]}${bullet[3]}`
-				: line;
-		})
+		.map((line) =>
+			line.endsWith("\r") ? `${mark(line.slice(0, -1))}\r` : mark(line),
+		)
 		.join("\n");
 }
 

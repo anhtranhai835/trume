@@ -200,4 +200,16 @@ test("never touches the user's merge, a switched branch or unmerged files", () =
 	expect(pruneMergedWorktrees(root, left)).toEqual([]);
 	expect(existsSync(join(t01.path, "src", "late.js"))).toBe(true);
 	expect(left.join("\n")).toContain("not merged");
+
+	// An ignored file may be the only copy; an ignored folder is build output.
+	rmSync(join(t01.path, "src", "late.js"));
+	writeFileSync(join(root, ".git", "info", "exclude"), ".env*\nbuild/\n");
+	mkdirSync(join(t01.path, "build"));
+	writeFileSync(join(t01.path, "build", "out.js"), "x\n");
+	writeFileSync(join(t01.path, ".env.local"), "SECRET=1\n");
+	expect(pruneMergedWorktrees(root)).toEqual([]);
+	expect(existsSync(join(t01.path, ".env.local"))).toBe(true);
+	rmSync(join(t01.path, ".env.local"));
+	expect(pruneMergedWorktrees(root)).toEqual(["T01"]);
+	expect(existsSync(t01.path)).toBe(false);
 }, 30_000);

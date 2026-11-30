@@ -174,7 +174,13 @@ const stateSchema = z.strictObject({
 			repos: z
 				.record(
 					z.string(),
-					z.strictObject({ branch: z.string().min(1), lastCommit: z.string() }),
+					z.strictObject({
+						branch: z.string().min(1),
+						lastCommit: z.string(),
+						// HEAD when a task recorded an unchanged repo; absent when
+						// the repo was recorded because it already had changes.
+						base: z.string().optional(),
+					}),
 				)
 				.optional(),
 			// Approved doc -> fingerprint of the approved content.
@@ -210,7 +216,7 @@ const stateSchema = z.strictObject({
 						reqs: z.array(z.string().min(1)),
 						files: z.array(z.string().min(1)),
 						depends: z.array(z.string().min(1)),
-						checks: z.number().int().optional(),
+						checkItems: z.array(z.string()).optional(),
 						done: z.boolean(),
 						blockedTask: taskSchema.optional(),
 					}),

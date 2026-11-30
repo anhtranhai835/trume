@@ -1341,7 +1341,11 @@ export async function featureTaskStop(
 			);
 		}
 		const planText = readDoc(projectRoot, feature, "plan");
-		const problems = checklistProblems(planText, planTask.id, planTask.checks);
+		const problems = checklistProblems(
+			planText,
+			planTask.id,
+			planTask.checkItems,
+		);
 		if (problems.length) {
 			return remindOnce(
 				projectRoot,
@@ -1457,28 +1461,26 @@ export async function featureTaskStop(
 		report,
 		config.repos && {
 			repos: Object.keys(config.repos),
-			shipped: Object.keys(feature.repos ?? {}),
+			shipped: shippedRepos(projectRoot, config, feature),
 		},
 	);
-	if (closeProblems.length)
+	if (closeProblems.length) {
+		// Mark the backlog now, so the ship commit carries it to fresh clones.
+		markBacklog(projectRoot, feature.id);
 		return remindOnce(
 			projectRoot,
 			feature,
 			`ship:${closeProblems.join(",")}`,
 			`trume: EVALUATE — verification passed and the delivery record is incomplete. ${closeProblems.join(". ")}.\nNext: Use ${skillName("ship", config.install)} and record the commit, branch, PR and green CI in ## Delivery of ${stagePath(feature, "evaluation")}, then stop to close the feature.`,
 		);
+	}
 	const evaluation = stagePath(feature, "evaluation");
 	const closeReport = `${report.trimEnd()}\n\n${backlogCloseLine(projectRoot, feature.id)}\n`;
 	// The tests ran for a while: close only the feature that was evaluated.
 	if (
 		!setFeature(projectRoot, { ...feature, phase: "closed" }, feature, () => {
 			writeAtomic(join(projectRoot, evaluation), closeReport);
-			const backlog = join(projectRoot, inputBacklog);
-			if (existsSync(backlog)) {
-				const before = readFileSync(backlog, "utf8");
-				const after = markBacklogClosed(before, feature.id);
-				if (after !== before) writeAtomic(backlog, after);
-			}
+			markBacklog(projectRoot, feature.id);
 		})
 	)
 		return { type: "allow" };
@@ -1494,6 +1496,14 @@ export async function featureTaskStop(
 		type: "continue",
 		reason: `trume: ${feature.id} is closed.\nNext: Give the user the same report as ${evaluation} in your final message.${cleanup}\n\n${closeReport}`,
 	};
+}
+
+function markBacklog(root: string, featureId: string): void {
+	const backlog = join(root, inputBacklog);
+	if (!existsSync(backlog)) return;
+	const before = readFileSync(backlog, "utf8");
+	const after = markBacklogClosed(before, featureId);
+	if (after !== before) writeAtomic(backlog, after);
 }
 
 function cutoverEvidence(root: string, feature: Feature) {
@@ -1660,6 +1670,24 @@ function writeEvaluation(
 	].join("\n");
 	if (report !== previous) writeAtomic(file, report);
 	return report;
+}
+
+// Workspace repos the feature changed: recorded with changes (no base), or
+// whose feature branch moved past the commit a task started from.
+function shippedRepos(
+	root: string,
+	config: ProjectConfig,
+	feature: Feature,
+): string[] {
+	return projectRepos(root, config)
+		.filter((repo) => {
+			const recorded = feature.repos?.[repo.key];
+			if (!recorded) return false;
+			if (!recorded.base) return true;
+			const head = gitOutput(repo.dir, ["rev-parse", recorded.branch]);
+			return head?.toString("utf8").trim() !== recorded.base;
+		})
+		.map((repo) => repo.key);
 }
 
 // Workspace only: rows must name its repos, and each repo the feature

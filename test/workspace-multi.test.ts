@@ -122,8 +122,14 @@ test("starts a workspace with every child repo and records the feature branches"
 		api: {
 			branch: featureBranch,
 			lastCommit: git(join(root, "api"), "rev-parse", "HEAD"),
+			// The start commit: an unchanged repo needs no Delivery row.
+			base: git(join(root, "api"), "rev-parse", "HEAD"),
 		},
-		web: { branch: featureBranch, lastCommit: git(web, "rev-parse", "HEAD") },
+		web: {
+			branch: featureBranch,
+			lastCommit: git(web, "rev-parse", "HEAD"),
+			base: git(web, "rev-parse", "HEAD"),
+		},
 	};
 	expect(readState(stateFilePath(root)).feature?.repos).toEqual(recorded);
 	expect(inside.feature?.repos).toEqual(recorded);

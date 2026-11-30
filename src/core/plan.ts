@@ -193,9 +193,16 @@ export type PlanTask = {
 	reqs: string[];
 	files: string[];
 	depends: string[];
-	// Checklist items in the approved plan; fewer later means some were deleted.
-	checks?: number;
+	// Checklist item texts of the approved plan; each must stay in the plan.
+	checkItems?: string[];
 };
+
+// An item's text without its box and its "— changed/skipped: …" reason.
+const checkItem = (line: string) =>
+	line
+		.replace(/^\s*-\s*\[[ xX]\]\s*/, "")
+		.replace(/\s*(?:—|--|-)\s*(?:changed|skipped)\s*:.*$/i, "")
+		.trim();
 
 type TaskBlock = PlanTask & {
 	hasReq: boolean;
@@ -285,7 +292,7 @@ export function parsePlan(
 			reqs,
 			files,
 			depends,
-			checks: checklist.length,
+			checkItems: checklist.map(checkItem),
 		})),
 		problems,
 	};
@@ -359,13 +366,16 @@ export function copyTaskBlock(
 export function checklistProblems(
 	content: string,
 	taskId: string,
-	approvedChecks = 1,
+	approvedItems: readonly string[] = [],
 ): string[] {
 	const block = taskBlocks(content).find((task) => task.id === taskId);
 	if (!block) return [`${taskId} is not in the plan`];
-	if (block.checklist.length < approvedChecks)
+	if (!block.checklist.length) return [`${taskId} has no checklist items`];
+	const items = block.checklist.map(checkItem);
+	const removed = approvedItems.filter((item) => !items.includes(item));
+	if (removed.length)
 		return [
-			`${taskId}: the checklist has ${block.checklist.length} of the ${approvedChecks} approved items; restore the removed items`,
+			`${taskId}: approved checklist items were removed or reworded: ${removed.join("; ")}; restore them`,
 		];
 	const open = block.checklist
 		.filter((line) => /^\s*-\s*\[ \]/.test(line))

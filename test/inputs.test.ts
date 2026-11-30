@@ -38,4 +38,7 @@ test("marks a closed feature in the backlog table or bullet list", () => {
 		"- [x] F001: Login\n- F002 Signup\n- [ ] F0010 Other",
 	);
 	expect(markBacklogClosed(bullets, "F002")).toContain("- [x] F002 Signup");
+	expect(markBacklogClosed("- [ ] F001 Login\r\n- F002 B\r\n", "F001")).toBe(
+		"- [x] F001 Login\r\n- F002 B\r\n",
+	);
 });

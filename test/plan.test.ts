@@ -93,7 +93,7 @@ describe("plan parser", () => {
 				reqs: ["REQ-1"],
 				files: ["src/login.ts", "src/login.test.ts"],
 				depends: [],
-				checks: 2,
+				checkItems: ["write the login function", "add logging"],
 			},
 			{
 				id: "T02",
@@ -101,7 +101,7 @@ describe("plan parser", () => {
 				reqs: ["REQ-2"],
 				files: ["src/errors.ts"],
 				depends: ["T01"],
-				checks: 1,
+				checkItems: ["return clear errors"],
 			},
 		]);
 	});
@@ -184,11 +184,24 @@ describe("task checklist", () => {
 	});
 
 	test("rejects a checklist whose approved items were deleted", () => {
+		const approved = ["return clear errors"];
 		const emptied = plan.replace("- [ ] return clear errors\n", "");
-		expect(checklistProblems(emptied, "T02", 1)).toEqual([
-			"T02: the checklist has 0 of the 1 approved items; restore the removed items",
+		expect(checklistProblems(emptied, "T02", approved)).toEqual([
+			"T02 has no checklist items",
 		]);
-		expect(checklistProblems(emptied, "T02")[0]).toContain("0 of the 1");
+		// A ticked duplicate cannot stand in for the unfinished approved item.
+		const swapped = plan.replace(
+			"- [ ] return clear errors",
+			"- [x] write the login function",
+		);
+		expect(checklistProblems(swapped, "T02", approved)).toEqual([
+			"T02: approved checklist items were removed or reworded: return clear errors; restore them",
+		]);
+		const ticked = plan.replace(
+			"- [ ] return clear errors",
+			"- [x] return clear errors",
+		);
+		expect(checklistProblems(ticked, "T02", approved)).toEqual([]);
 	});
 
 	test("copies one task block from the task's plan into the parent's", () => {

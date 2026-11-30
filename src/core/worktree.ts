@@ -441,6 +441,21 @@ export function mergeTaskWorktree(
 				const main = readState(stateFilePath(parent.root)).feature;
 				if (lock?.branch !== branch || main?.id !== feature.id)
 					return `${task.id} no longer has an active lock for ${feature.id}`;
+				// The ticks and reasons were written in the task's copy of the plan;
+				// without a place for them in the parent, cleanup would lose them.
+				const planFile = stagePath(feature, "plan");
+				const parentPlan = join(parent.root, planFile);
+				const taskPlan = join(projectRoot, planFile);
+				const read = (file: string) =>
+					existsSync(file) ? readFileSync(file, "utf8") : "";
+				const taskText = read(taskPlan);
+				const plan = copyTaskBlock(read(parentPlan), taskText, task.id);
+				// copyTaskBlock(x, x) only asks whether the task copy has the block.
+				if (
+					plan === undefined &&
+					copyTaskBlock(taskText, taskText, task.id) !== undefined
+				)
+					return `${task.id} is missing from ${planFile} in the main checkout; restore it so the task's checklist is not lost`;
 				const failure = mergeWorkspaceRepos(
 					projectRoot,
 					parent.root,
@@ -458,18 +473,7 @@ export function mergeTaskWorktree(
 					mkdirSync(dirname(destination), { recursive: true });
 					writeAtomic(destination, readFileSync(source));
 				}
-				// The ticks and reasons were written in the task's copy of the plan.
-				const planFile = stagePath(feature, "plan");
-				const parentPlan = join(parent.root, planFile);
-				const taskPlan = join(projectRoot, planFile);
-				if (existsSync(parentPlan) && existsSync(taskPlan)) {
-					const merged = copyTaskBlock(
-						readFileSync(parentPlan, "utf8"),
-						readFileSync(taskPlan, "utf8"),
-						task.id,
-					);
-					if (merged !== undefined) writeAtomic(parentPlan, merged);
-				}
+				if (plan !== undefined) writeAtomic(parentPlan, plan);
 				markTaskMerged(
 					parent,
 					feature,
@@ -497,6 +501,23 @@ export function mergeTaskWorktree(
 		]);
 		if (!commit.ok) return `git commit failed: ${commit.out}`;
 	}
+	try {
+		// One merge at a time: a parallel task's failure must not abort ours.
+		return withWorkspaceWorktrees(parent.root, () =>
+			mergeIntoParent(parent, feature, task, branch),
+		);
+	} catch (error) {
+		return error instanceof Error ? error.message : String(error);
+	}
+}
+
+function mergeIntoParent(
+	parent: NonNullable<RuntimeState["parent"]>,
+	feature: Feature,
+	task: PlanTask,
+	branch: string,
+): string | undefined {
+	if (readLocks(parent.root)[task.id]?.merged) return undefined;
 	const current = git(parent.root, ["rev-parse", "--abbrev-ref", "HEAD"]);
 	if (current.out !== parent.branch) {
 		return `the main checkout is on branch ${current.out}, not ${parent.branch}`;
@@ -511,6 +532,7 @@ export function mergeTaskWorktree(
 		"merge",
 		"--no-ff",
 		"--no-edit",
+		"--no-overwrite-ignore",
 		"-m",
 		`Merge ${task.id} (${feature.id}) into ${parent.branch}`,
 		branch,
@@ -835,15 +857,23 @@ function pruneWorktrees(
 				"status",
 				"--porcelain",
 				"--untracked-files=all",
+				"--ignored=matching",
 				"--",
 				".",
 				":(exclude).trume",
 			]);
+			// ponytail: an ignored folder (node_modules/, dist/) is rebuilt output;
+			// an ignored file (.env.local) may be the only copy, so it is kept.
+			const kept = status.out
+				.split(/\r?\n/)
+				.filter(
+					(line) => line && !(line.startsWith("!! ") && line.endsWith("/")),
+				);
 			if (
 				!current.ok ||
 				current.out !== lock.branch ||
 				!status.ok ||
-				status.out
+				kept.length
 			) {
 				left.push(`left ${lock.worktree}: it has changes that were not merged`);
 				continue;
