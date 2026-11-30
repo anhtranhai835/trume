@@ -21,8 +21,10 @@ export type DangerousAction =
 	| { category: "inline-delete"; via: string; detail: string };
 
 const quoted = /'(?:''|[^'])*'|"(?:\\["\\]|\x60["\x60]|[^"])*"/y;
+// A lone `&` (bash background, PowerShell call operator) and subshell
+// parentheses end a command too; `>&2` and `2>&1` stay redirects.
 const operator =
-	/(?<output>(?:\d+|[&*])?>>?)|(?<input><)|(?<separator>&&|\|\|?|[;\r\n])/y;
+	/(?<output>(?:\d+|[&*])?>>?(?:&(?:\d+|-))?)|(?<input><)|(?<separator>&&|\|\|?|&|[;()\r\n])/y;
 
 function substitutionEnd(command: string, start: number): number {
 	let depth = 1;
@@ -125,7 +127,7 @@ function* commands(command: string): Generator<Command> {
 
 		operator.lastIndex = i;
 		const match =
-			(word === undefined || /[><;\r\n|&]/.test(char)) &&
+			(word === undefined || /[><;()\r\n|&]/.test(char)) &&
 			operator.exec(command);
 		if (match) {
 			finishWord();
@@ -145,7 +147,8 @@ function* commands(command: string): Generator<Command> {
 						}
 					}
 				}
-			} else {
+			} else if (!/&(?:\d+|-)$/.test(match[0])) {
+				// `2>&1` duplicates a stream: no file follows it.
 				redirect = match.groups?.output ? "output" : "input";
 			}
 		} else {
@@ -449,6 +452,71 @@ const sqlClients =
 const sqlDestructive =
 	/\b(?:drop\s+(?:table|database|schema|index|view|trigger|function)|truncate(?:\s+table)?)\b/i;
 
+const wrapperName = (word: Word | undefined) =>
+	(word?.value.split(/[\\/]/).pop() ?? "")
+		.toLowerCase()
+		.replace(/\.(?:exe|cmd|bat)$/, "");
+// Wrapper options that take the next word as their value.
+const wrapperValues: Record<string, RegExp> = {
+	env: /^-(?:u|-unset|C|-chdir|S|-split-string)$/,
+	exec: /^-a$/,
+	nice: /^-(?:n|-adjustment)$/,
+	timeout: /^-(?:s|-signal|k|-kill-after)$/,
+	npx: /^-(?:p|-package)$/,
+	bunx: /^-(?:p|-package)$/,
+	pnpx: /^-(?:p|-package)$/,
+};
+
+// Index of the program a command really runs: past VAR=value prefixes, a
+// `{` group, PowerShell's `&` / `.` call operators and wrappers such as env,
+// nohup, timeout or npx. Wrapping must not hide `trume override` or `rm`.
+function commandStart(words: readonly Word[]): number {
+	let i = 0;
+	for (;;) {
+		const word = words[i];
+		if (!word) return i;
+		if (/^[A-Za-z_]\w*=/.test(word.value) || /^[{&.]$/.test(word.value)) {
+			i++;
+			continue;
+		}
+		const name = wrapperName(word);
+		const next = wrapperName(words[i + 1]);
+		let skip: number;
+		if (
+			/^(?:env|command|builtin|exec|nohup|nice|time|timeout|npx|bunx|pnpx)$/.test(
+				name,
+			)
+		)
+			skip = 1;
+		else if (
+			((name === "npm" || name === "pnpm" || name === "yarn") &&
+				(next === "exec" || next === "dlx")) ||
+			(name === "bun" && next === "x") ||
+			(name === "bundle" && next === "exec") ||
+			((name === "poetry" || name === "uv") && next === "run")
+		)
+			skip = 2;
+		else return i;
+		i += skip;
+		// Options, env assignments and timeout's duration before the program.
+		for (;;) {
+			const arg = words[i]?.value ?? "";
+			if (arg === "--") {
+				i++;
+				break;
+			}
+			if (wrapperValues[name]?.test(arg)) i += 2;
+			else if (
+				(arg.startsWith("-") && arg !== "-") ||
+				(name === "env" && /^[A-Za-z_]\w*=/.test(arg)) ||
+				(name === "timeout" && /^\d+(?:\.\d+)?[smhd]?$/.test(arg))
+			)
+				i++;
+			else break;
+		}
+	}
+}
+
 function unwrapPackageRunner(
 	name: string,
 	args: string[],
@@ -723,7 +791,7 @@ export function shellDangerousActions(
 ): DangerousAction[] {
 	const actions: DangerousAction[] = [];
 	for (const { words } of commands(command)) {
-		const start = words.findIndex(({ value }) => !/^[A-Za-z_]\w*=/.test(value));
+		const start = commandStart(words);
 		const program = words[start]?.value.split(/[\\/]/).pop();
 		if (!program) continue;
 		const name = program.toLowerCase().replace(/\.exe$/, "");
@@ -862,7 +930,7 @@ export function shellWriteTargets(
 	for (const { words, redirects } of commands(command)) {
 		for (const target of redirects) push(target, "redirect");
 
-		const start = words.findIndex(({ value }) => !/^[A-Za-z_]\w*=/.test(value));
+		const start = commandStart(words);
 		const program = words[start]?.value.split(/[\\/]/).pop();
 		if (!program) continue;
 		const name = program.toLowerCase().replace(/\.exe$/, "");
@@ -914,9 +982,7 @@ const trumeScript = /(?:^|[\\/])(?:trume\.js|cli\.ts)$/i;
 
 export function shellArguments(command: string): string[] {
 	return [...commands(command)].flatMap(({ words, inputs }) => {
-		const executable = words.findIndex(
-			({ value }) => !/^[A-Za-z_]\w*=/.test(value),
-		);
+		const executable = commandStart(words);
 		const name =
 			words[executable]?.value
 				.split(/[\\/]/)
@@ -938,7 +1004,7 @@ export function shellArguments(command: string): string[] {
 export function trumeInvocations(command: string): string[][] {
 	const invocations: string[][] = [];
 	for (const { words } of commands(command)) {
-		const start = words.findIndex(({ value }) => !/^[A-Za-z_]\w*=/.test(value));
+		const start = commandStart(words);
 		const program = words[start]?.value.split(/[\\/]/).pop();
 		if (!program) continue;
 		const name = program.toLowerCase().replace(/\.(?:exe|cmd|bat)$/, "");
@@ -997,7 +1063,7 @@ function positionalAfterFlags(
 export function shellGhPrActions(command: string): GhPrAction[] {
 	const actions: GhPrAction[] = [];
 	for (const { words } of commands(command)) {
-		const start = words.findIndex(({ value }) => !/^[A-Za-z_]\w*=/.test(value));
+		const start = commandStart(words);
 		const program = words[start]?.value.split(/[\\/]/).pop();
 		if (!program) continue;
 		const name = program.toLowerCase().replace(/\.(?:exe|cmd|bat)$/, "");

@@ -961,6 +961,41 @@ test("a parked or just-reviewed task keeps its locked tests without an open task
 	});
 });
 
+test("subshells, groups, call operators and wrappers do not hide commands", () => {
+	const options: GuardOptions = {
+		task: codePhaseTask,
+		paths: defaultPaths,
+		models: defaultModels,
+	};
+	const run = (command: string) =>
+		guard(mainToolEvent("claude", "Bash", { command }), "C:/proj", options);
+	for (const command of [
+		"(trume override tdd)",
+		"{ trume override tdd; }",
+		"& trume override tdd",
+		"& 'C:/Program Files/nodejs/node.exe' plugin/dist/trume.js override tdd",
+		"env FOO=1 trume override tdd",
+		"npx trume override tdd",
+		"nohup timeout 5 trume override tdd",
+		"sleep 1 & trume override tdd",
+		"(trume task reopen-test --reason x)",
+		"(trume approve spec)",
+	])
+		expect(run(command)).toMatchObject({ category: "trume-command" });
+	for (const command of [
+		"(rm -rf test/calc.test.ts)",
+		"(cd test && rm calc.test.ts)",
+		"& Remove-Item test/calc.test.ts",
+		"env rm -rf test/calc.test.ts",
+	])
+		expect(run(command)).toMatchObject({
+			type: "block",
+			category: "locked-test",
+		});
+	// Stream duplication is not a file write.
+	expect(run("trume status 2>&1 | head")).toEqual({ type: "allow" });
+});
+
 test("a scoped subagent writing trume's own files hits the system gate, not tdd", () => {
 	const task = { id: "T01", reqs: [], baseTestSnapshots: {}, lockedTests: {} };
 	const decision = guard(
