@@ -546,13 +546,15 @@ export function recordSessionBaseline(
 ): void {
 	if (event.source === "resume" || event.source === "compact") return;
 	const config = readProjectConfig(projectRoot);
-	const { test } = config.commands;
 	const statePath = stateFilePath(projectRoot);
 	const { sessionId } = event;
 	const state = readState(statePath);
+	// The same fingerprint Stop compares, so workspaces (per-repo commands,
+	// no git checkout at the root) record a usable baseline too.
 	const baseline =
-		test !== undefined && !Object.hasOwn(state.baselines ?? {}, sessionId)
-			? fingerprint(projectRoot, test)
+		testLabel(projectRoot, config) !== undefined &&
+		!Object.hasOwn(state.baselines ?? {}, sessionId)
+			? suiteFingerprint(projectRoot, config)
 			: undefined;
 	let checkout: CheckoutBaseline | undefined;
 	if (

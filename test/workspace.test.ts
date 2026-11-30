@@ -19,7 +19,11 @@ import { findProjectRoot } from "../src/core/raw-log.ts";
 import { syncRepoBranches } from "../src/core/repos.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import { changedFiles } from "../src/core/task.ts";
-import { stableFullRun, verifyStop } from "../src/core/verify.ts";
+import {
+	recordSessionBaseline,
+	stableFullRun,
+	verifyStop,
+} from "../src/core/verify.ts";
 
 let root: string;
 const write = (path: string, content: string) => {
@@ -356,4 +360,25 @@ test("Stop reruns a root suite after its root script changes", async () => {
 	expect(await verifyStop({ ...stop, cwd: root }, root)).toMatchObject({
 		type: "continue",
 	});
+});
+
+test("a read-only session in a workspace runs no repo tests at Stop", async () => {
+	mkdirSync(join(root, ".trume"), { recursive: true });
+	recordSessionBaseline(
+		{
+			cli: "claude",
+			sessionId: "s1",
+			cwd: root,
+			kind: "session-start",
+			source: "startup",
+		},
+		root,
+	);
+	expect(readState(stateFilePath(root)).baselines?.s1).toEqual(
+		expect.any(String),
+	);
+	expect(await verifyStop({ ...stop, cwd: root }, root)).toEqual({
+		type: "allow",
+	});
+	expect(runs()).toBe("");
 });
