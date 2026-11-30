@@ -227,7 +227,9 @@ function startWorktree(
 				`${taskId} shares files with a running task: ${shared.join(", ")}. Wait until that task is merged, then run this again.`,
 			);
 		}
-		if (repos && running?.merged && running.branch !== branch)
+		// A merged task's kept worktree (an ignored .env.local) stays tracked
+		// under its branch so prune can retry it.
+		if (running?.merged && running.branch !== branch)
 			locks[running.branch] = running;
 		locks[taskId] = { files: task.files, worktree: path, branch };
 	});
@@ -928,14 +930,9 @@ function pruneWorktrees(
 // A closed feature's unmerged tasks no longer own files in the main checkout.
 export function dropFeatureLocks(root: string, featureId: string): void {
 	if (!existsSync(locksPath(root))) return;
-	const config = readProjectConfig(root);
-	const workspace = Boolean(config.repos);
 	updateLocks(root, (locks) => {
 		for (const [taskId, lock] of Object.entries(locks)) {
-			if (
-				lock.branch.startsWith(`trume/${featureId}-`) &&
-				!(workspace && lock.merged)
-			)
+			if (lock.branch.startsWith(`trume/${featureId}-`) && !lock.merged)
 				delete locks[taskId];
 		}
 	});
@@ -965,7 +962,8 @@ export function multiTaskLine(
 		.filter(
 			(task) =>
 				!task.done &&
-				(!locks[task.id] || (workspace && locks[task.id]?.merged)) &&
+				// A merged lock is an earlier feature's kept worktree, not a run.
+				(!locks[task.id] || locks[task.id]?.merged) &&
 				task.depends.every((dep) => done.has(dep)),
 		)
 		.slice(0, Math.max(0, config.maxParallel - running.length));

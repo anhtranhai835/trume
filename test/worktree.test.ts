@@ -13,8 +13,10 @@ import { startNextTask } from "../src/core/feature.ts";
 import { readState, stateFilePath } from "../src/core/state.ts";
 import {
 	blockedWorktrees,
+	dropFeatureLocks,
 	filesOfOtherTasks,
 	mergeTaskWorktree,
+	multiTaskLine,
 	pruneMergedWorktrees,
 	readLocks,
 	startTaskWorktree,
@@ -236,4 +238,39 @@ test("a worktree stuck in TEST or CODE waits for resume, and its commit leaves o
 	expect(git(root, "show", "--name-only", "--format=", "HEAD^2")).toBe(
 		"src/a.js",
 	);
+}, 30_000);
+
+test("a kept worktree of a closed feature does not block the next feature's T01", () => {
+	writeFileSync(join(root, ".gitignore"), ".trume/\n.env.local\n");
+	git(root, "commit", "--quiet", "-am", "ignore env");
+	const t01 = startTaskWorktree(root, "T01");
+	writeFileSync(join(t01.path, ".env.local"), "SECRET=1\n");
+	const state = readState(stateFilePath(t01.path));
+	writeFileSync(join(t01.path, "src", "a.js"), "export const a = 1;\n");
+	const planT01 = state.feature?.tasks?.[0];
+	if (!planT01) throw new Error("missing T01");
+	expect(mergeTaskWorktree(t01.path, state, planT01)).toBeUndefined();
+	expect(pruneMergedWorktrees(root)).toEqual([
+		expect.stringContaining("not merged"),
+	]);
+	dropFeatureLocks(root, "F001");
+	expect(readLocks(root).T01?.merged).toBe(true);
+
+	const next = {
+		id: "F002",
+		name: "Next",
+		route: "feature" as const,
+		phase: "implement" as const,
+		tasks: [task("T01", ["src/b.js"])],
+	};
+	writeFileSync(
+		stateFilePath(root),
+		JSON.stringify({ attempts: {}, feature: next }),
+	);
+	expect(multiTaskLine(root, next)).toContain("tasks ready now: T01");
+	const fresh = startTaskWorktree(root, "T01");
+	expect(fresh.branch).toBe("trume/F002-T01");
+	const locks = readLocks(root);
+	expect(locks.T01?.branch).toBe("trume/F002-T01");
+	expect(locks["trume/F001-T01"]?.worktree).toBe(t01.path);
 }, 30_000);
