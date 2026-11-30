@@ -344,13 +344,14 @@ export function classifyRedRun(
 	}
 	// ponytail: runners name the failing file (or its basename) in the output;
 	// a red suite that names none of the new tests failed somewhere else.
+	// A silent runner gives nothing to judge, so it keeps counting as red.
 	const lower = plain.toLowerCase();
 	const named = newTests.some((path) => {
 		const file = path.split("/").pop()?.toLowerCase() ?? "";
 		const stem = file.replace(/\.[^.]+$/, "");
 		return lower.includes(file) || (stem.length > 2 && lower.includes(stem));
 	});
-	if (newTests.length && !named) {
+	if (newTests.length && lower.trim() && !named) {
 		return {
 			ok: false,
 			reason: `the failing output does not name the new tests (${newTests.join(", ")}) — an existing test may be failing; make the new tests fail and fix unrelated failures first`,
