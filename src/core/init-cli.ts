@@ -305,8 +305,9 @@ export async function runAddCli(
 		stdout.write(usage);
 		return 0;
 	}
-	if (!companion || unknownArg(args.slice(1), ["--cli"], [])) {
-		stderr.write(usage);
+	const problem = argProblem(args.slice(1), ["--cli"], []);
+	if (!companion || problem) {
+		stderr.write(`${problem ? `${problem}\n` : ""}${usage}`);
 		return 2;
 	}
 	// --cli codex and --cli=codex, like trume init.
@@ -350,22 +351,27 @@ export async function runAddCli(
 const isHelp = (args: readonly string[]) =>
 	args.some((arg) => arg === "--help" || arg === "-h");
 
-// The first argument that is not a known flag (or a known flag's value), so a
-// typo or --dry-run never runs a command that writes files.
-function unknownArg(
+// The first problem with the flags: an unknown one, a value flag with no
+// value (or another flag as its value) or a repeated flag. A typo or
+// --dry-run never runs a command that writes files.
+function argProblem(
 	args: readonly string[],
 	valueFlags: readonly string[],
 	switches: readonly string[],
 ): string | undefined {
+	const seen = new Set<string>();
 	for (let index = 0; index < args.length; index++) {
 		const arg = args[index] ?? "";
-		if (switches.includes(arg)) continue;
-		if (valueFlags.includes(arg)) {
-			index++;
-			continue;
+		const flag = arg.split("=", 1)[0] ?? arg;
+		if (switches.includes(arg) || valueFlags.includes(flag)) {
+			if (seen.has(flag)) return `${flag} is given twice.`;
+			seen.add(flag);
 		}
-		if (valueFlags.some((flag) => arg.startsWith(`${flag}=`))) continue;
-		return arg;
+		if (switches.includes(arg)) continue;
+		if (!valueFlags.includes(flag)) return `Unknown option ${arg}.`;
+		const value = arg === flag ? args[++index] : arg.slice(flag.length + 1);
+		if (!value?.trim() || value.startsWith("-"))
+			return `${flag} needs a value.`;
 	}
 }
 
@@ -400,13 +406,13 @@ export async function runInitCli(
 		stdout.write(initUsage);
 		return 0;
 	}
-	const unknown = unknownArg(
+	const problem = argProblem(
 		args,
 		["--mode", "--lang", "--install", "--execution", "--cli"],
 		["--yes", "--force"],
 	);
-	if (unknown !== undefined) {
-		stderr.write(`Unknown option ${unknown}.\n${initUsage}`);
+	if (problem !== undefined) {
+		stderr.write(`${problem}\n${initUsage}`);
 		return 2;
 	}
 	let mode = value("--mode") as InitOptions["mode"] | undefined;

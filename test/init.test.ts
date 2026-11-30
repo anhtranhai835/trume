@@ -530,9 +530,21 @@ describe("trume init", () => {
 		expect(tty.output()).toContain("Usage: trume init");
 		expect(await runInitCli(["--dry-run"], tty)).toBe(2);
 		expect(tty.errors()).toContain("Unknown option --dry-run");
+		for (const [args, message] of [
+			[["--yes", "--lang", "--dry-run"], "--lang needs a value"],
+			[["--lang", "--yes"], "--lang needs a value"],
+			[["--yes", "--lang"], "--lang needs a value"],
+			[["--yes", "--install", "plugin", "--install=bogus"], "given twice"],
+		] as const) {
+			expect(await runInitCli(args, tty)).toBe(2);
+			expect(tty.errors()).toContain(message);
+		}
 		expect(files(root)).toEqual([]);
 		expect(await runAddCli(["taste", "--help"], tty)).toBe(0);
 		expect(await runAddCli(["taste", "--yes"], tty)).toBe(2);
+		expect(
+			await runAddCli(["taste", "--cli", "codex", "--cli", "bogus"], tty),
+		).toBe(2);
 	});
 
 	test("checks selected plugins, reports a manual install on failure, and still writes", async () => {
