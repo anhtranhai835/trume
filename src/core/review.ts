@@ -140,21 +140,22 @@ export function handleSubagentStart(
 		return { type: "allow" };
 	const phase = phaseForRole[role];
 	const state = readState(stateFilePath(projectRoot));
-	if (state.task?.phase !== phase) {
-		if (role === "reviewer") {
-			const versions = documentReviewVersions(projectRoot, state);
-			if (Object.keys(versions).length) {
-				ensureRuntimeDir(projectRoot);
-				updateState(stateFilePath(projectRoot), (latest) => {
-					latest.documentReviewRuns = {
-						...latest.documentReviewRuns,
-						[event.agentId ?? event.sessionId]: versions,
-					};
-				});
-			}
+	// A reviewer may check a document (an overlay draft, a handoff) even while
+	// a task waits in REVIEW: record both, and SubagentStop routes by its
+	// Reviewed: line.
+	if (role === "reviewer") {
+		const versions = documentReviewVersions(projectRoot, state);
+		if (Object.keys(versions).length) {
+			ensureRuntimeDir(projectRoot);
+			updateState(stateFilePath(projectRoot), (latest) => {
+				latest.documentReviewRuns = {
+					...latest.documentReviewRuns,
+					[event.agentId ?? event.sessionId]: versions,
+				};
+			});
 		}
-		return { type: "allow" };
 	}
+	if (state.task?.phase !== phase) return { type: "allow" };
 
 	ensureRuntimeDir(projectRoot);
 	patchTask(projectRoot, phase, {
@@ -249,6 +250,14 @@ function saveDiagnosis(event: SubagentStopEvent, projectRoot: string): void {
 	});
 }
 
+// The document a reviewer names on its `Reviewed: <path>` line.
+function reviewedDocument(message: string | undefined): string | undefined {
+	return message
+		?.match(/^Reviewed:\s+(.+)$/im)?.[1]
+		?.trim()
+		.replace(/^[`']|[`']$/g, "");
+}
+
 function finishDocumentReview(
 	event: SubagentStopEvent,
 	root: string,
@@ -261,10 +270,7 @@ function finishDocumentReview(
 		actualSubagentModels(event),
 	);
 	const verdict = parseReviewVerdict(event.lastMessage);
-	const reviewed = event.lastMessage
-		?.match(/^Reviewed:\s+(.+)$/im)?.[1]
-		?.trim()
-		.replace(/^[`']|[`']$/g, "");
+	const reviewed = reviewedDocument(event.lastMessage);
 	const path = stateFilePath(root);
 	const current = readState(path);
 	const versions = current.documentReviewRuns?.[agent] ?? {};
@@ -320,14 +326,21 @@ export function handleSubagentStop(
 		return { type: "allow" };
 
 	const current = readState(stateFilePath(projectRoot));
-	if (
-		role === "reviewer" &&
-		Object.hasOwn(
-			current.documentReviewRuns ?? {},
-			event.agentId ?? event.sessionId,
+	const agent = event.agentId ?? event.sessionId;
+	const documentRun =
+		role === "reviewer" ? current.documentReviewRuns?.[agent] : undefined;
+	if (documentRun) {
+		// During a task's REVIEW only a run that names one of its documents
+		// is a document review; anything else is the task's code review.
+		if (
+			current.task?.phase !== "review" ||
+			Object.hasOwn(documentRun, reviewedDocument(event.lastMessage) ?? "")
 		)
-	)
-		return finishDocumentReview(event, projectRoot);
+			return finishDocumentReview(event, projectRoot);
+		updateState(stateFilePath(projectRoot), (state) => {
+			delete state.documentReviewRuns?.[agent];
+		});
+	}
 	if (!current.task || current.task.phase !== phaseForRole[role])
 		return { type: "allow" };
 	const taskId = current.task.id;

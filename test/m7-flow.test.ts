@@ -21,6 +21,7 @@ import {
 } from "../src/core/overlay-store.ts";
 import { applyUserCommands } from "../src/core/prompt-commands.ts";
 import { appendLog } from "../src/core/raw-log.ts";
+import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
 import { nameSkills } from "../src/core/skill-names.ts";
 import { compareOverlay } from "../src/core/skill-signals.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
@@ -401,4 +402,54 @@ test("a link install's unchanged `overlay show` copy is not blocked and saves tr
 	expect(proposeOverlay(root, asset).code).toBe(0);
 	applyOverlay(root, asset, shown);
 	expect(effectiveOverlay(root, asset)).toBe(asset.base);
+});
+
+test("an overlay draft reviewed while a task waits in REVIEW does not review the task", () => {
+	updateState(stateFilePath(root), (state) => {
+		state.task = {
+			id: "F001-T01",
+			phase: "review",
+			reqs: [],
+			baseTestSnapshots: {},
+			lockedTests: {},
+			reviewStatus: "pending",
+			reviewAttempts: 0,
+		};
+	});
+	const asset = overlayAsset("skill", "tdd");
+	writeFileSync(
+		draftPath("skill--tdd"),
+		asset.base.replace(
+			"Work in vertical slices:",
+			"Work one behavior at a time:",
+		),
+	);
+	expect(proposeOverlay(root, asset).code).toBe(0);
+	const reviewer = {
+		agentType: "reviewer",
+		agentId: "review-1",
+		cli: "codex",
+		cwd: root,
+		sessionId: "one",
+		model: "gpt-6.2-sol",
+	} as const;
+	handleSubagentStart({ ...reviewer, kind: "subagent-start" }, root);
+	handleSubagentStop(
+		{
+			...reviewer,
+			kind: "subagent-stop",
+			stopHookActive: false,
+			lastMessage:
+				"Reviewed: trume/overlay-drafts/skill--tdd.md\nVERDICT: pass",
+		},
+		root,
+	);
+	const state = readState(stateFilePath(root));
+	expect(state.task).toMatchObject({
+		phase: "review",
+		reviewStatus: "pending",
+	});
+	expect(state.documentReviews?.["trume/overlay-drafts/skill--tdd.md"]).toEqual(
+		expect.any(String),
+	);
 });
