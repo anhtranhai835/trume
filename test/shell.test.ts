@@ -23,10 +23,7 @@ const cases: [string, HookCli, [string, string][]][] = [
 	[
 		"bun test 2>&1 | tee test-output.txt",
 		"claude",
-		[
-			["&1", "redirect"],
-			["test-output.txt", "tee"],
-		],
+		[["test-output.txt", "tee"]],
 	],
 	["echo x > /dev/null", "claude", [["/dev/null", "redirect"]]],
 	["git status 2> $null", "codex", [["$null", "redirect"]]],
