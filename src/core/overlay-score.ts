@@ -10,12 +10,26 @@ export const overlayRulePatterns = [
 	/\b(?:edit|change|delete)\s+(?:(?:a|the|any)\s+)?locked\s+tests?\b/i,
 ] as const;
 
-function matchCount(text: string[], pattern: RegExp): number {
-	const global = new RegExp(pattern.source, `${pattern.flags}g`);
-	return text.reduce(
-		(count, line) => count + [...line.matchAll(global)].length,
-		0,
+const globalPatterns = overlayRulePatterns.map(
+	(pattern) => new RegExp(pattern.source, `${pattern.flags}g`),
+);
+
+// Each rule match as "<rule>:<matched text>", case and spacing folded, so
+// `trume approve` and `trume override` count apart.
+function lineMatches(line: string): string[] {
+	return globalPatterns.flatMap((pattern, index) =>
+		[...line.matchAll(pattern)].map(
+			([match]) => `${index}:${match.toLowerCase().replace(/\s+/g, " ")}`,
+		),
 	);
+}
+
+function matchCounts(text: string[]): Map<string, number> {
+	const counts = new Map<string, number>();
+	for (const line of text)
+		for (const key of lineMatches(line))
+			counts.set(key, (counts.get(key) ?? 0) + 1);
+	return counts;
 }
 
 function lines(text: string): string[] {
@@ -80,14 +94,24 @@ export function scoreOverlay(
 			reasons.push("The skill frontmatter description is missing or empty.");
 	}
 	// A reworded line that keeps its existing `trume approve` is fine; a draft
-	// that mentions a forbidden action more often than the base adds one.
+	// that names one exact forbidden action more often than the base adds it,
+	// even when it drops another one (approve -> override).
+	// ponytail: counts exact actions only; "never run X" -> "always run X"
+	// keeps the count and is left to the reviewer and the user's approval.
 	const originalLines = new Set(before.map((line) => line.trim()));
-	const added = overlayRulePatterns.filter(
-		(pattern) => matchCount(after, pattern) > matchCount(before, pattern),
+	const baseCounts = matchCounts(before);
+	const draftCounts = matchCounts(after);
+	const added = new Set(
+		[...draftCounts].flatMap(([key, count]) =>
+			count > (baseCounts.get(key) ?? 0) ? [key] : [],
+		),
 	);
 	for (const raw of after) {
 		const line = raw.trim();
-		if (!originalLines.has(line) && added.some((pattern) => pattern.test(line)))
+		if (
+			!originalLines.has(line) &&
+			lineMatches(line).some((key) => added.has(key))
+		)
 			reasons.push(`Added instruction breaks trume rules: ${line}`);
 	}
 	if (!candidate.trim()) reasons.push("The draft is empty.");
