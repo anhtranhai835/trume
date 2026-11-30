@@ -66,6 +66,49 @@ describe("resume", () => {
 		expect(JSON.parse(audit.trim()).action).toBe("resume");
 	});
 
+	test("resumes the named parked task, parking the other blocked one", () => {
+		const blocked = (id: string) => ({
+			id,
+			phase: "blocked",
+			blockedFrom: "code",
+			reqs: [],
+			baseTestSnapshots: {},
+			lockedTests: {},
+			reviewAttempts: 3,
+		});
+		const planTask = (id: string) => ({
+			id,
+			title: id,
+			reqs: [],
+			files: [],
+			depends: [],
+			done: false,
+		});
+		writeAtomic(
+			stateFilePath(root),
+			`${JSON.stringify({
+				attempts: {},
+				feature: {
+					id: "F001",
+					name: "Demo",
+					route: "feature",
+					phase: "implement",
+					tasks: [
+						{ ...planTask("T01"), blockedTask: blocked("F001-T01") },
+						planTask("T02"),
+					],
+				},
+				task: blocked("F001-T02"),
+			})}\n`,
+		);
+		expect(resume(root, "T01")).toContain("task F001-T01 is back");
+		const state = readState(stateFilePath(root));
+		expect(state.task?.id).toBe("F001-T01");
+		expect(state.task?.phase).toBe("code");
+		expect(state.feature?.tasks?.[1]?.blockedTask?.id).toBe("F001-T02");
+		expect(state.feature?.tasks?.[0]?.blockedTask).toBeUndefined();
+	});
+
 	test("is harmless when nothing is stuck", () => {
 		expect(resume(root)).toContain("nothing is stuck");
 	});

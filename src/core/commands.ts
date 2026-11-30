@@ -39,17 +39,43 @@ export function resume(projectRoot: string, taskId?: string): string {
 			);
 		if (candidates[0]) return resume(candidates[0].worktree);
 	}
+	// Task state ids are "F001-T01"; the user may name "T01".
+	const named = (id: string) =>
+		!taskId || id === taskId || id === `${before.feature?.id}-${taskId}`;
 	if (
 		taskId &&
-		before.task?.id !== taskId &&
+		!(before.task && named(before.task.id)) &&
 		!before.feature?.tasks?.some(
 			(task) => task.id === taskId && task.blockedTask,
 		)
 	)
 		throw new Error(`No blocked task ${taskId}`);
+	if (
+		before.task &&
+		!named(before.task.id) &&
+		before.task.phase !== "done" &&
+		before.task.phase !== "blocked"
+	)
+		throw new Error(
+			`Task ${before.task.id} is in progress; resume ${taskId} after it finishes.`,
+		);
 	ensureRuntimeDir(projectRoot);
 	const result = updateState(stateFilePath(projectRoot), (state) => {
 		const feature = state.feature;
+		// Another blocked task holds the slot: park it so the named one resumes.
+		const current = state.task;
+		if (
+			current?.phase === "blocked" &&
+			!named(current.id) &&
+			feature?.tasks?.some((task) => current.id === `${feature.id}-${task.id}`)
+		) {
+			feature.tasks = feature.tasks.map((task) =>
+				current.id === `${feature.id}-${task.id}`
+					? { ...task, blockedTask: current }
+					: task,
+			);
+			delete state.task;
+		}
 		if ((!state.task || state.task.phase === "done") && feature?.tasks) {
 			const parked = feature.tasks.find(
 				(task) => task.blockedTask && (!taskId || task.id === taskId),

@@ -175,10 +175,11 @@ function suiteFingerprint(
 
 // Every repo, changed or not; stable: false when files moved during the run.
 export async function stableFullRun(root: string, config: ProjectConfig) {
-	const { result, stable } = await testedRun(() =>
+	const { result, stable, after } = await testedRun(() =>
 		fullSuiteCheck(root, config, false),
 	);
-	return { ...result, stable };
+	// No fingerprint (not a git checkout) proves nothing about the code.
+	return { ...result, stable: stable && after !== undefined };
 }
 
 function fullSuiteCheck(

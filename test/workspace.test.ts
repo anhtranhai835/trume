@@ -312,6 +312,14 @@ test("init also finds repos cloned into one folder such as code/", () => {
 	]);
 });
 
+test("init quotes a repo folder named only with digits", () => {
+	rmSync(join(root, "trume"), { recursive: true });
+	write("2026/app.js", "x\n");
+	git("2026", "init", "-q");
+	initProject(root, { mode: "idea", language: "English", force: false });
+	expect(readProjectConfig(root).repos?.["2026"]?.path).toBe("2026");
+});
+
 test("a generated workspace key keeps the keys of existing repo folders available", () => {
 	rmSync(join(root, "trume"), { recursive: true });
 	for (const folder of ["code/frontend", "code-frontend", "code-frontend-2"]) {

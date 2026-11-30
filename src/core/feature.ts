@@ -1555,7 +1555,7 @@ async function evaluationProblems(
 		if (!result.passed) problems.push(`test command fails (${test})`);
 		else if (!result.stable)
 			problems.push(
-				"files kept changing while the tests ran, so no green run covers the current code",
+				"files kept changing while the tests ran (or the code is not in a git checkout), so no green run covers the current code",
 			);
 	}
 	const spec = readDoc(projectRoot, feature, "spec");

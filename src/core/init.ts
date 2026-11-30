@@ -89,6 +89,15 @@ function detectCommands(root: string): string[] {
 	return lines.length ? lines : ["  timeout: 300"];
 }
 
+// A plain YAML string stays bare; numbers (2026), booleans, scoped npm names
+// (@acme/api) and other symbols are quoted so they read back as strings.
+function yamlString(value: string): string {
+	return /^[\p{L}_][\p{L}\p{N}\p{M} ._/-]*$/u.test(value) &&
+		!/^(true|false|null|yes|no|on|off)$/i.test(value)
+		? value
+		: JSON.stringify(value);
+}
+
 // A folder that is not a git repo but holds child repos is a workspace: list
 // each child folder with a .git (not hidden, not node_modules) and its
 // scripts, also one level down in a folder that only groups repos (code/api).
@@ -133,7 +142,7 @@ function reposBlock(root: string): string {
 			}
 			reserved.add(name);
 		}
-		lines.push(`  ${name}:`, `    path: ${path}`);
+		lines.push(`  ${name}:`, `    path: ${yamlString(path)}`);
 		// Only the test runs per repo (Stop and Evaluate).
 		const commands = detectCommands(join(root, path)).filter((line) =>
 			line.trimStart().startsWith("test:"),
@@ -270,13 +279,7 @@ export function initProject(
 			: generate(
 					configPath,
 					projectConfigTemplate
-						// Scoped npm names (@acme/api) and other symbols need quotes.
-						.replace("{name}", () =>
-							/^[\p{L}\p{N}][\p{L}\p{N}\p{M} ._-]*$/u.test(name) &&
-							!/^(true|false|null)$/i.test(name)
-								? name
-								: JSON.stringify(name),
-						)
+						.replace("{name}", () => yamlString(name))
 						.replace("{mode}", options.mode)
 						.replace("{language}", () =>
 							/^[\p{L}][\p{L}\p{M} ()-]*$/u.test(language) &&
