@@ -939,13 +939,26 @@ test("a parked or just-reviewed task keeps its locked tests without an open task
 		type: "block",
 		category: "locked-test",
 	});
-	expect(
-		guard(edit, "C:/proj", {
-			task: { ...codePhaseTask, phase: "done" },
+	const finished = (planDone: boolean) =>
+		({
+			task: { ...codePhaseTask, id: "F001-T01", phase: "done" },
+			feature: {
+				id: "F001",
+				phase: planDone ? "evaluate" : "implement",
+				tasks: [{ id: "T01", done: planDone }],
+			},
 			paths: defaultPaths,
 			models: defaultModels,
-		}),
-	).toMatchObject({ type: "block", category: "locked-test" });
+		}) as unknown as GuardOptions;
+	// Passed review, not closed by Stop yet: still locked.
+	expect(guard(edit, "C:/proj", finished(false))).toMatchObject({
+		type: "block",
+		category: "locked-test",
+	});
+	// Closed by Stop: the lock ends with the task.
+	expect(guard(edit, "C:/proj", finished(true))).not.toMatchObject({
+		category: "locked-test",
+	});
 });
 
 test("a scoped subagent writing trume's own files hits the system gate, not tdd", () => {

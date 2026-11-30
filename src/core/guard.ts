@@ -46,7 +46,7 @@ import {
 	shellWriteTargets,
 	trumeInvocations,
 } from "./shell.ts";
-import type { RuntimeState, TaskState } from "./state.ts";
+import { isClosingTask, type RuntimeState, type TaskState } from "./state.ts";
 import type { HookCli } from "./types.ts";
 import { workflowFile } from "./workflow.ts";
 import {
@@ -659,7 +659,14 @@ export function guard(
 	const lockedNames = [
 		...new Set([
 			// A task that just passed review keeps its locks until Stop closes it.
-			...Object.keys(options?.task?.lockedTests ?? {}),
+			...Object.keys(
+				(
+					activeTask ??
+					(isClosingTask(options?.task, state.feature)
+						? options?.task
+						: undefined)
+				)?.lockedTests ?? {},
+			),
 			...(state.feature?.tasks ?? []).flatMap((task) =>
 				Object.keys(task.blockedTask?.lockedTests ?? {}),
 			),

@@ -246,6 +246,23 @@ export type TaskPhase = TaskState["phase"];
 export type RuntimeState = z.infer<typeof stateSchema>;
 export type SessionState = NonNullable<RuntimeState["sessions"]>[string];
 
+// A task that passed review but that Stop has not closed yet: its plan task
+// is still open. Stop marks the plan task done and leaves state.task as is.
+export function isClosingTask(
+	task: TaskState | undefined,
+	feature:
+		| Pick<NonNullable<RuntimeState["feature"]>, "id" | "tasks">
+		| undefined,
+): boolean {
+	return Boolean(
+		task?.phase === "done" &&
+			feature?.tasks?.some(
+				(planTask) =>
+					task.id === `${feature.id}-${planTask.id}` && !planTask.done,
+			),
+	);
+}
+
 export type TaskChanges = {
 	[K in keyof TaskState]?: TaskState[K] | undefined;
 };

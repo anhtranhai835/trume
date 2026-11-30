@@ -17,6 +17,7 @@ import { readProjectConfig } from "./project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
 import { compareOverlay, skillSignalReport } from "./skill-signals.ts";
 import {
+	isClosingTask,
 	maxAttempts,
 	readState,
 	resumeBlocked,
@@ -57,14 +58,8 @@ export function resume(projectRoot: string, givenId?: string): string {
 	);
 	const current = before.task;
 	if (current && parked?.length && !(taskId && named(current.id))) {
-		const closing =
-			current.phase === "done" &&
-			before.feature?.tasks?.some(
-				(task) =>
-					current.id === `${before.feature?.id}-${task.id}` && !task.done,
-			);
 		const waiting = parked.map((task) => task.id).join(", ");
-		if (closing)
+		if (isClosingTask(current, before.feature))
 			throw new Error(
 				`Task ${current.id} passed review but is not closed yet. Stop once to close it, then resume ${waiting}.`,
 			);
