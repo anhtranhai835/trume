@@ -763,3 +763,31 @@ test("runs end-to-end L2 CLI task start, context hints, guard blocking, Stop aut
 	const afterReopen = await runCli(["task", "status"], "");
 	expect(afterReopen.stdout).toContain("Current step: test");
 }, 30_000);
+
+test("an interrupted Codex turn ends the user's turn", async () => {
+	mkdirSync(join(cwd, ".trume"), { recursive: true });
+	const sessionId = "00000000-0000-0000-0000-000000000000";
+	writeFileSync(
+		join(cwd, ".trume", "state.json"),
+		JSON.stringify({
+			attempts: {},
+			userPrompts: {
+				[sessionId]: { sessionId, at: new Date().toISOString(), text: "go" },
+			},
+			promptCommands: { [sessionId]: ['["approve","F001","spec"]'] },
+		}),
+	);
+	const fixture = await Bun.file(
+		join(import.meta.dir, "fixtures/codex/Interrupt.json"),
+	).json();
+	const result = await runCli(
+		["hook", "codex"],
+		JSON.stringify({ ...fixture, cwd }),
+	);
+	expect(result.exitCode).toBe(0);
+	const state = JSON.parse(
+		readFileSync(join(cwd, ".trume", "state.json"), "utf8"),
+	);
+	expect(state.userPrompts?.[sessionId]).toBeUndefined();
+	expect(state.promptCommands?.[sessionId]).toBeUndefined();
+});

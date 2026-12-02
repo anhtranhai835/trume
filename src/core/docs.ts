@@ -211,7 +211,10 @@ export async function runDocs(
 ): Promise<{ code: number; lines: string[] }> {
 	const [command, ...options] = args;
 	if (command === "read") return readDocument(cwd, options);
-	if (command !== "convert") {
+	if (
+		command !== "convert" ||
+		options.some((arg) => arg.startsWith("-") && arg !== "--force")
+	) {
 		return {
 			code: 2,
 			lines: [
@@ -253,6 +256,8 @@ export async function runDocs(
 				}
 			} else if (format(path)) {
 				sources.add(path);
+			} else {
+				fail(path, "not a .docx or .pdf file");
 			}
 		} catch (error) {
 			fail(path, error);

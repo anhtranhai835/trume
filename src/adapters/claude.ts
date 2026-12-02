@@ -9,6 +9,15 @@ import {
 import { parseHookPayload, parseToolInput } from "../core/types.ts";
 
 function claudeTool(name: string, raw: unknown): HookTool {
+	const field = (key: string) =>
+		typeof raw === "object" && raw !== null
+			? (raw as Record<string, unknown>)[key]
+			: undefined;
+	// Grep reads file contents; NotebookEdit writes the notebook it names.
+	if (name === "Grep") return { name, kind: "read", input: raw, writes: [] };
+	const notebook = field("notebook_path");
+	if (name === "NotebookEdit" && typeof notebook === "string")
+		return { name, kind: "edit", input: raw, writes: [notebook] };
 	const parsed = parseToolInput("claude", name, raw);
 	if (parsed.kind === "unknown") {
 		return { name, kind: "other", input: raw, writes: [] };

@@ -154,6 +154,57 @@ describe("resume", () => {
 		expect(resume(root, "F001-T01")).toContain("task F001-T01 is back");
 	});
 
+	test("a resumed task keeps the tests of tasks finished meanwhile locked", () => {
+		const own = "a".repeat(64);
+		const later = "b".repeat(64);
+		const planTask = (id: string, done: boolean) => ({
+			id,
+			title: id,
+			reqs: [],
+			files: [],
+			depends: [],
+			done,
+		});
+		writeAtomic(
+			stateFilePath(root),
+			`${JSON.stringify({
+				attempts: {},
+				feature: {
+					id: "F001",
+					name: "Demo",
+					route: "feature",
+					phase: "implement",
+					tasks: [
+						{
+							...planTask("T01", false),
+							blockedTask: {
+								id: "F001-T01",
+								phase: "blocked",
+								blockedFrom: "code",
+								reqs: [],
+								baseTestSnapshots: {},
+								lockedTests: { "test/t01.test.ts": own },
+							},
+						},
+						planTask("T02", true),
+					],
+				},
+				task: {
+					id: "F001-T02",
+					phase: "done",
+					reqs: [],
+					baseTestSnapshots: {},
+					lockedTests: { "test/t01.test.ts": own, "test/t02.test.ts": later },
+				},
+			})}\n`,
+		);
+		expect(resume(root, "T01")).toContain("task F001-T01 is back");
+		expect(readState(stateFilePath(root)).task?.lockedTests).toEqual({
+			"test/t01.test.ts": own,
+			"test/t02.test.ts": later,
+		});
+	});
+
 	test("is harmless when nothing is stuck", () => {
 		expect(resume(root)).toContain("nothing is stuck");
 	});

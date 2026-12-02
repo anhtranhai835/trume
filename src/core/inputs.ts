@@ -74,6 +74,7 @@ export function runInputs(root: string, args: readonly string[]) {
 export const digestDirectory = `${stageDirectory("baseline")}/inputs`;
 export const inputBacklog = `${stageDirectory("baseline")}/backlog.md`;
 export const sourceMap = `${stageDirectory("baseline")}/source-map.md`;
+const baselineDocument = `${stageDirectory("baseline")}/baseline.md`;
 
 function readOptional(path: string): string {
 	try {
@@ -98,10 +99,39 @@ export function nextBacklogFeature(root: string, closedId?: string) {
 			// An interrupted audit append can leave a partial line.
 		}
 	}
-	const next = backlogEntries(readOptional(join(root, inputBacklog))).find(
-		(entry) => !entry.done && !closed.has(entry.id),
+	// A committed passing evaluation closes the feature on a fresh clone too.
+	const evaluations = join(root, stageDirectory("evaluation"));
+	for (const name of readdirSafe(evaluations)) {
+		const id = /^(F\d+)\b/i.exec(name)?.[1]?.toUpperCase();
+		if (id && /^verdict: pass$/m.test(readOptional(join(evaluations, name))))
+			closed.add(id);
+	}
+	const entries = backlogEntries(backlogText(root));
+	const done = new Set(
+		entries.filter((entry) => entry.done).map((entry) => entry.id),
+	);
+	const next = entries.find(
+		(entry) => !done.has(entry.id) && !closed.has(entry.id),
 	);
 	return next && { id: next.id, name: next.name };
+}
+
+function readdirSafe(path: string): string[] {
+	try {
+		return readdirSync(path);
+	} catch {
+		return [];
+	}
+}
+
+// Digested inputs list features in backlog.md; every mode's baseline keeps
+// them under ## Feature Backlog.
+function backlogText(root: string): string {
+	const baseline = readOptional(join(root, baselineDocument));
+	return [
+		readOptional(join(root, inputBacklog)),
+		sectionBodies(baseline).get("Feature Backlog") ?? "",
+	].join("\n");
 }
 
 // Backlog features: a table row or a bullet that starts with its F-number.
@@ -210,9 +240,7 @@ export function digestedFiles(root: string): Set<string> {
 
 function sourceRows(root: string) {
 	const features = new Set(
-		backlogEntries(readOptional(join(root, inputBacklog))).map(
-			(entry) => entry.id,
-		),
+		backlogEntries(backlogText(root)).map((entry) => entry.id),
 	);
 	return readOptional(join(root, sourceMap))
 		.split(/\r?\n/)
@@ -286,7 +314,7 @@ export function initialDigestGuide(): string {
 		digestDirectory +
 		"/<file>.md with requirements and rules, screens and data, open questions, page and heading citations, and a ## Source Headings bullet list (use a page or Whole document if unheaded). Write " +
 		inputBacklog +
-		" with F-numbered features and their inputs. In " +
+		" as a table ID | Feature | Status | Inputs with F-numbered features, Status open, and their inputs. In " +
 		sourceMap +
 		" use a table with ID | File | Heading | Target | Reason. Give each heading a SRC-n ID and map it to a backlog feature or out of scope with a reason. Update " +
 		inputIndex +

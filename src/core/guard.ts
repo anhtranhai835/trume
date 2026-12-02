@@ -35,6 +35,7 @@ import {
 	type ModelsConfig,
 	matchesAnyGlob,
 	type ProjectConfig,
+	plannedFile,
 } from "./project.ts";
 import {
 	type DangerousAction,
@@ -163,6 +164,9 @@ const promptCommands = new Set([
 	"override",
 	"done",
 	"revise",
+	// The user asks for an overlay improvement and decides to reject one.
+	"improve",
+	"reject",
 ]);
 
 export function needsPrompt(
@@ -233,10 +237,8 @@ function inlineTargets(
 	);
 }
 
-const inlineWriteArg =
-	/\b(?:write|append|copy|rename|mkdir|rm|unlink|open|create|move|save|touch)\w*\s*\(\s*(['"`])([^'"`]+)\1/gi;
 const inlineWriteCall =
-	/\b(?:write|append|copy|rename|rm|unlink|truncate|open|create|move|save|touch|replace|chmod)\w*\s*\(|\bBun\.write\s*\(/i;
+	/\b(?:write|append|copy|cp|rename|rm|unlink|truncate|open|create|move|save|touch|replace|chmod)\w*\s*\(|\bBun\.write\s*\(/i;
 const outsidePath = /^(?:[A-Za-z]:\/|\/|~\/|\.\.\/)/;
 
 // Absolute, home or parent-relative write targets in inline code.
@@ -247,9 +249,8 @@ function inlineOutsidePaths(code: string): string[] {
 }
 
 function inlineWriteLiterals(code: string): string[] {
-	const normalized = slashes(code.replace(/\\+/g, "\\"));
-	return [...normalized.matchAll(inlineWriteArg)]
-		.map((match) => match[2] ?? "")
+	return inlineWritePaths(code)
+		.map(slashes)
 		.filter((path) => Boolean(path) && path !== "/dev/null");
 }
 
@@ -314,10 +315,15 @@ export function guard(
 					? tool.writes.map((target) => ({ target, via: tool.name }))
 					: [];
 
-	// Also check git rm action targets that aren't in shellWriteTargets.
+	// Every delete target (git rm, find -delete, nested scripts) gets the same
+	// locked-test and trume-system checks as a write.
 	const extraPathChecks = dangerousActions.flatMap((action) =>
-		action.category === "delete" && action.via === "git rm"
-			? action.targets.map((target) => ({ target, via: action.via }))
+		action.category === "delete"
+			? action.targets.map((target) => ({
+					target,
+					via: action.via,
+					isDelete: true,
+				}))
 			: [],
 	);
 
@@ -541,8 +547,9 @@ export function guard(
 		["grill", "research", "spec", "design"].includes(state.feature.phase)
 			? (state.feature.initialInputFiles ?? [])
 			: [];
+	// Grep on the inputs folder reads every original in it.
 	const possibleInputs = readPaths.filter((target) =>
-		originalInput(target, false),
+		originalInput(target, tool.name === "Grep"),
 	);
 	const indexed =
 		possibleInputs.length && initialInputs.length
@@ -767,18 +774,17 @@ export function guard(
 	const guardsFeature = options?.feature?.route === "feature";
 	const featureTargets = new Map<string, string>();
 	const featureReasons = new Set<"outside" | "stray">();
-	const owners = new Map(
-		Object.entries(options?.otherTaskFiles ?? {}).map(([file, task]) => [
-			compare(slashes(file)),
-			task,
-		]),
+	// Files entries may be folders or globs, so match each one, not a lookup.
+	const owners = Object.entries(options?.otherTaskFiles ?? {}).map(
+		([file, task]) => [compare(slashes(file)), task] as const,
 	);
 	const otherTaskTargets = new Map<string, string>();
 	const legacyTargets = new Map<string, string>();
 	const checkFeature = (rel: string) => {
 		if (rel && options?.needsCharacterization?.(rel))
 			legacyTargets.set(compare(rel), rel);
-		const owner = rel && owners.get(compare(rel));
+		const owner =
+			rel && owners.find(([file]) => plannedFile(compare(rel), [file]))?.[1];
 		if (owner) otherTaskTargets.set(compare(rel), `${rel} (${owner})`);
 		const foundationFile =
 			options?.foundationPending &&
@@ -800,7 +806,11 @@ export function guard(
 		loweredCommand.includes(name.toLowerCase()),
 	);
 
-	for (const { target, via } of [...writes, ...extraPathChecks]) {
+	const pathChecks: { target: string; via: string; isDelete?: boolean }[] = [
+		...writes,
+		...extraPathChecks,
+	];
+	for (const { target, via, isDelete } of pathChecks) {
 		if (isInlineInterpreter(via)) {
 			for (const mention of inlineTargets(
 				target,
@@ -849,7 +859,7 @@ export function guard(
 			if (
 				phaseRules ||
 				guardsFeature ||
-				owners.size ||
+				owners.length ||
 				options?.needsCharacterization
 			) {
 				for (const literal of inlineWriteLiterals(target)) {
@@ -953,7 +963,9 @@ export function guard(
 				activeTask?.phase === "test" &&
 				rel &&
 				!matchesAnyGlob(rel, testGlobs) &&
-				!matchesAnyGlob(rel, ignoreGlobs)
+				!matchesAnyGlob(rel, ignoreGlobs) &&
+				// A deleted test folder is checked with the delete actions below.
+				!(isDelete && matchesAnyGlob(`${rel}/_`, testGlobs))
 			) {
 				sourceTargets.set(compare(rel), rel);
 			}
@@ -979,7 +991,7 @@ export function guard(
 	}
 
 	// Deleting is writing too for the feature flow.
-	if (guardsFeature || owners.size || options?.needsCharacterization) {
+	if (guardsFeature || owners.length || options?.needsCharacterization) {
 		for (const action of dangerousActions) {
 			if (action.category !== "delete") continue;
 			for (const target of action.targets) {

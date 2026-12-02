@@ -182,6 +182,7 @@ function inspectEvidence(
 	const targets = new Set<string>();
 	let tests: Record<string, string> | undefined;
 	let deviations: string[][] | undefined;
+	let cited = false;
 	if (!units.length) problems.push(`no migration units mapped to ${featureId}`);
 	for (const unit of [...units].sort()) {
 		const path = evidencePath(feature, unit);
@@ -208,6 +209,7 @@ function inspectEvidence(
 				targets.add(proof.test);
 			}
 		}
+		if (proof.deviations.size) cited = true;
 		for (const id of proof.deviations) {
 			deviations ??=
 				migrationTable(
@@ -238,6 +240,8 @@ function inspectEvidence(
 		version: hash(JSON.stringify([featureId, ...reviewed])),
 		legacyVersion: hash(JSON.stringify([featureId, ...observations])),
 		targets: [...targets],
+		// A unit ships a behavior the legacy system did not have.
+		deviations: cited,
 	};
 }
 

@@ -3,7 +3,7 @@ import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { HookDecision } from "./event.ts";
 import { isInstallAsset } from "./install-paths.ts";
-import { matchesAnyGlob, type ProjectConfig } from "./project.ts";
+import { matchesAnyGlob, type ProjectConfig, plannedFile } from "./project.ts";
 import { appendTaskAudit } from "./raw-log.ts";
 import { projectRepos, type Repo, repoOf } from "./repos.ts";
 import {
@@ -255,10 +255,10 @@ export async function characterizationStop(
 	const changed = [...uncovered.keys()].filter(
 		(file) => current.get(file) !== uncovered.get(file),
 	);
-	const taskFiles = new Set(state.task?.files ?? []);
+	const taskFiles = state.task?.files ?? [];
 	const required =
 		state.task?.phase === "test"
-			? [...uncovered.keys()].filter((file) => taskFiles.has(file))
+			? [...uncovered.keys()].filter((file) => plannedFile(file, taskFiles))
 			: [];
 	const canRun =
 		!state.task || state.task.phase === "test" || state.task.phase === "done";

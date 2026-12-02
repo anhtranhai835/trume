@@ -456,8 +456,12 @@ export async function runInitCli(
 		const existingRoot = findProjectRoot(cwd);
 		const root = existingRoot ?? cwd;
 		if (existingRoot) {
+			// A re-run keeps every setting the user did not pass again.
 			const config = readProjectConfig(root);
-			install = config.install;
+			mode ??= initModes.find((saved) => saved === config.mode);
+			language ??= config.language;
+			install ??= config.install;
+			execution ??= config.execution;
 			savedClis = config.clis;
 		}
 		if (!args.includes("--yes") && stdin.isTTY && stdout.isTTY) {

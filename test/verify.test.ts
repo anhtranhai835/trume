@@ -25,6 +25,7 @@ import {
 	recordSessionBaseline,
 	trimFailureLog,
 	verifyStop,
+	writeReviewDiff,
 } from "../src/core/verify.ts";
 
 describe("trimFailureLog", () => {
@@ -717,6 +718,40 @@ describe("verifyStop", () => {
 		expect(readFileSync(source, "utf8")).toBe("green\r\n");
 		expect(readFileSync(unrelated, "utf8")).toBe("other change\n");
 		expect(readdirSync(join(root, ".trume"))).toEqual([]);
+	});
+
+	test("the review diff keeps changes committed during CODE", () => {
+		writeFileSync(config, "commands:\n  test: bun test\n");
+		mkdirSync(join(root, "src"));
+		writeFileSync(join(root, "src", "a.ts"), "export const a = 1;\n");
+		const git = (...args: string[]) =>
+			execFileSync(
+				"git",
+				["-c", "user.name=t", "-c", "user.email=t@example.test", ...args],
+				{ cwd: root, stdio: "pipe" },
+			);
+		git("init", "-q");
+		git("add", "-A");
+		git("commit", "-qm", "seed");
+		const task = startTask(root, { id: "T01", reqs: [] });
+		writeFileSync(join(root, "src", "a.ts"), "export const a = 2;\n");
+		git("commit", "-qam", "code");
+		writeReviewDiff(root, task);
+		expect(
+			readFileSync(join(root, ".trume", "review-diff.patch"), "utf8"),
+		).toContain("+export const a = 2;");
+	});
+
+	test("restores a file whose folder SIMPLIFY removed", () => {
+		mkdirSync(join(root, ".trume"));
+		mkdirSync(join(root, "sub"));
+		writeFileSync(join(root, "sub", "helper.cjs"), "green\n");
+		const id = saveSimplification(root, ["sub/helper.cjs"]);
+		rmSync(join(root, "sub"), { recursive: true });
+		revertSimplification(root, id, ["sub/helper.cjs"]);
+		expect(readFileSync(join(root, "sub", "helper.cjs"), "utf8")).toBe(
+			"green\n",
+		);
 	});
 
 	test("marks active task as blocked and writes escalation after 3 failed Stop checks", async () => {

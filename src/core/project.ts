@@ -573,6 +573,29 @@ export function matchesAnyGlob(
 	return patterns.some((pattern) => matchesGlob(relativePath, pattern));
 }
 
+// A plan task's Files entry is a file, a folder (`src/auth/`) or a glob.
+export function plannedFile(path: string, files: readonly string[]): boolean {
+	return (
+		matchesAnyGlob(path, files) ||
+		files.some((entry) => entry.endsWith("/") && path.startsWith(entry))
+	);
+}
+
+const openEntry = (entry: string) =>
+	/[*?[{]/.test(entry) || entry.endsWith("/");
+const fixedPrefix = (entry: string) => entry.split(/[*?[{]/)[0] ?? "";
+
+// Two Files entries may name the same file. Two folders or globs overlap when
+// one's fixed prefix contains the other's, which may over-report but never
+// misses a shared file.
+export function plannedFilesOverlap(a: string, b: string): boolean {
+	if (a === b) return true;
+	if (!openEntry(a) || !openEntry(b))
+		return plannedFile(a, [b]) || plannedFile(b, [a]);
+	const [pa, pb] = [fixedPrefix(a), fixedPrefix(b)];
+	return pa.startsWith(pb) || pb.startsWith(pa);
+}
+
 export function readProjectConfig(projectRoot: string): ProjectConfig {
 	return parseProjectConfig(
 		readFileSync(join(projectRoot, configPath), "utf8"),

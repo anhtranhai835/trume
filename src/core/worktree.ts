@@ -18,12 +18,17 @@ import {
 	isInstallAsset,
 	skillDir,
 	skillIgnores,
+	trumeCommand,
 	vendorDir,
 } from "./install-paths.ts";
 import { stagePath, taskReview } from "./layout.ts";
 import { agentFilePath, agentMarker, agentRoles } from "./models.ts";
 import { copyTaskBlock } from "./plan.ts";
-import { type ProjectConfig, readProjectConfig } from "./project.ts";
+import {
+	type ProjectConfig,
+	plannedFilesOverlap,
+	readProjectConfig,
+} from "./project.ts";
 import {
 	installSettingsPaths,
 	removeTaskWorkspaceInstall,
@@ -219,7 +224,9 @@ function startWorktree(
 			.filter(([, lock]) => !lock.merged)
 			.flatMap(([other, lock]) =>
 				task.files
-					.filter((file) => lock.files.includes(file))
+					.filter((file) =>
+						lock.files.some((other) => plannedFilesOverlap(file, other)),
+					)
 					.map((file) => `${file} (${other})`),
 			);
 		if (shared.length) {
@@ -989,7 +996,7 @@ export function multiTaskLine(
 				: undefined;
 		return [...left, line].filter(Boolean).join("\n") || undefined;
 	}
-	const command = `node "${process.argv[1]}" task worktree`;
+	const command = `${trumeCommand()} task worktree`;
 	const target = workspace ? "the workspace feature branches" : "this branch";
 	const simplify = config.simplify
 		? " → SIMPLIFY with the simplifier when CODE changes product files"

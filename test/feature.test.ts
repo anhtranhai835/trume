@@ -17,6 +17,7 @@ import {
 	featureStop,
 	featureTaskStop,
 	missingSections,
+	reviseFeature,
 	slugify,
 	startFeature,
 	startFix,
@@ -458,6 +459,48 @@ describe("feature flow", () => {
 		});
 		startFeature(root, "Reception");
 		expect(readState(stateFilePath(root)).task).toBeUndefined();
+	});
+
+	test("closing or replacing a fix removes its escalation, advice and counters", () => {
+		const escalation = join(root, ".trume", "escalation.md");
+		const advice = join(root, ".trume", "advice.md");
+		const stuck = () => {
+			writeFileSync(escalation, "# stuck\n");
+			writeFileSync(advice, "diagnosis\n");
+			updateState(stateFilePath(root), (state) => {
+				state.attempts = { s1: [new Date().toISOString()] };
+			});
+		};
+		startFix(root, "login crash");
+		stuck();
+		expect(closeWork(root)).toContain("fix");
+		expect(existsSync(escalation)).toBe(false);
+		expect(existsSync(advice)).toBe(false);
+		expect(readState(stateFilePath(root)).attempts).toEqual({});
+
+		startFix(root, "login crash");
+		stuck();
+		startFix(root, "logout crash");
+		expect(existsSync(escalation)).toBe(false);
+		expect(readState(stateFilePath(root)).attempts).toEqual({});
+	});
+
+	test("a revision forgets the closed feature's repo branches", () => {
+		startFeature(root, "Login");
+		for (const stage of ["spec", "plan"] as const) {
+			mkdirSync(dirname(doc(stage)), { recursive: true });
+			writeFileSync(doc(stage), "# Doc\n");
+		}
+		updateState(stateFilePath(root), (state) => {
+			if (!state.feature) return;
+			state.feature.phase = "closed";
+			state.feature.repos = {
+				api: { branch: "feat/F001-login", lastCommit: "abc" },
+			};
+		});
+		reviseFeature(root);
+		expect(feature()?.phase).toBe("spec");
+		expect(feature()?.repos).toBeUndefined();
 	});
 
 	test("context line names the phase, the doc and how to approve", () => {

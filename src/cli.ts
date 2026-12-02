@@ -131,6 +131,14 @@ const blockingKinds = new Map<string, HookEvent["kind"]>([
 	["SubagentStop", "subagent-stop"],
 ]);
 
+// A value flag with no value, or another flag as its value, is a mistake:
+// running anyway would drop the checks the value was meant to set.
+function optionValue(flag: string, value: string | undefined): string {
+	if (!value?.trim() || value.startsWith("-"))
+		throw new Error(`${flag} needs a value.`);
+	return value;
+}
+
 function runTaskCli(args: readonly string[]): void {
 	const [subcommand, ...rest] = args;
 	const root = findProjectRoot(process.cwd());
@@ -150,10 +158,9 @@ function runTaskCli(args: readonly string[]): void {
 			for (let i = 0; i < rest.length; i++) {
 				const arg = rest[i] ?? "";
 				if (arg === "--req") {
-					const value = rest[++i] ?? "";
-					reqs.push(...value.split(","));
+					reqs.push(...optionValue("--req", rest[++i]).split(","));
 				} else if (arg.startsWith("--req=")) {
-					reqs.push(...arg.slice(6).split(","));
+					reqs.push(...optionValue("--req", arg.slice(6)).split(","));
 				} else if (!arg.startsWith("-") && !id) {
 					id = arg;
 				} else {
@@ -183,9 +190,9 @@ function runTaskCli(args: readonly string[]): void {
 			for (let i = 0; i < rest.length; i++) {
 				const arg = rest[i] ?? "";
 				if (arg === "--reason") {
-					reason = rest[++i] ?? "";
+					reason = optionValue("--reason", rest[++i]);
 				} else if (arg.startsWith("--reason=")) {
-					reason = arg.slice(9);
+					reason = optionValue("--reason", arg.slice(9));
 				} else {
 					throw new Error(`Invalid argument: ${arg}`);
 				}
@@ -378,7 +385,9 @@ async function runUserCli(
 			command === "feature" ||
 			command === "fix" ||
 			command === "done" ||
-			command === "approve"
+			command === "approve" ||
+			command === "improve" ||
+			command === "reject"
 		) {
 			// Same commands as the `!trume …` prompt lines; a refusal throws
 			// and exits 2 below.
@@ -492,7 +501,9 @@ async function runCommand(
 		command === "feature" ||
 		command === "fix" ||
 		command === "done" ||
-		command === "approve"
+		command === "approve" ||
+		command === "improve" ||
+		command === "reject"
 	) {
 		process.exitCode = await runUserCli(command, commandArgs);
 		return;
@@ -618,8 +629,13 @@ async function main(source: HookCli, projectHook: boolean): Promise<void> {
 				recordSessionTokens(projectRoot, event.sessionId, tokens);
 		}
 
+		// A turn the user interrupts (Codex) or an API error ends (Claude
+		// StopFailure) never reaches Stop, but it ends the turn all the same.
+		const turnBroken =
+			event.kind === "ignored" &&
+			(event.event === "Interrupt" || event.event === "StopFailure");
 		if (
-			(event.kind === "stop" || event.kind === "session-end") &&
+			(event.kind === "stop" || event.kind === "session-end" || turnBroken) &&
 			!event.agentId &&
 			!event.agentType
 		)

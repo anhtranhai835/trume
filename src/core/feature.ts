@@ -81,6 +81,7 @@ import {
 import {
 	type InstallMode,
 	type ProjectConfig,
+	plannedFilesOverlap,
 	readProjectConfig,
 } from "./project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
@@ -96,6 +97,7 @@ import {
 	writeAtomic,
 } from "./state.ts";
 import {
+	discardTask,
 	gitOutput,
 	snapshotTestFiles,
 	startTask,
@@ -337,7 +339,7 @@ function hasSource(root: string, config: ProjectConfig): boolean {
 // together with its task (as trume done would close it). Otherwise an
 // unfinished task blocks it, and a finished one is dropped, or the new work
 // would inherit its phase and test locks.
-function assertCanOpenFeature(state: RuntimeState): void {
+function assertCanOpenFeature(projectRoot: string, state: RuntimeState): void {
 	const current = state.feature;
 	if (current?.route === "feature" && current.phase !== "closed")
 		throw new Error(
@@ -348,8 +350,7 @@ function assertCanOpenFeature(state: RuntimeState): void {
 		throw new Error(
 			`Task ${state.task.id} is still at step ${state.task.phase.toUpperCase()}. Finish it first.`,
 		);
-	delete state.task;
-	if (replacingFix) state.attempts = {};
+	discardTask(projectRoot, state);
 }
 
 export function startFeature(projectRoot: string, name: string): Feature {
@@ -377,7 +378,7 @@ function openNewFeature(
 					(state.task && state.task.phase !== "done"))
 			)
 				return undefined;
-			assertCanOpenFeature(state);
+			assertCanOpenFeature(projectRoot, state);
 			const nextId = nextFeatureId(projectRoot);
 			const item = backlog
 				? nextBacklogFeature(projectRoot, state.feature?.id)
@@ -438,7 +439,7 @@ export function startFix(projectRoot: string, goal: string): Feature {
 	};
 	ensureRuntimeDir(projectRoot);
 	updateState(stateFilePath(projectRoot), (state) => {
-		assertCanOpenFeature(state);
+		assertCanOpenFeature(projectRoot, state);
 		state.feature = fix;
 	});
 	appendTaskAudit(projectRoot, {
@@ -461,10 +462,8 @@ export function closeWork(projectRoot: string): string {
 			if (
 				current.route === "fix" ||
 				state.task?.id.startsWith(`${current.id}-`)
-			) {
-				delete state.task;
-				state.attempts = {};
-			}
+			)
+				discardTask(projectRoot, state);
 			if (
 				current.phase !== "design" ||
 				current.design?.rejections !== maxAttempts
@@ -512,13 +511,14 @@ export function reviseFeature(projectRoot: string): string {
 		approvals: undefined,
 		design: undefined,
 		tasks: undefined,
+		// The old branches may be merged and gone: the revision records its own.
+		repos: undefined,
 		planToRevise: hash(readDoc(projectRoot, feature, "plan")),
 	};
 	if (
-		!setFeature(projectRoot, next, feature, (state) => {
-			delete state.task;
-			state.attempts = {};
-		})
+		!setFeature(projectRoot, next, feature, (state) =>
+			discardTask(projectRoot, state),
+		)
 	)
 		throw new Error("The active feature changed. Read trume status.");
 	const file = join(projectRoot, stagePath(feature, "evaluation"));
@@ -1254,10 +1254,11 @@ export function startNextTask(
 			!task.done &&
 			!task.blockedTask &&
 			blocked?.id !== `${feature.id}-${task.id}` &&
-			!task.files.some(
-				(file) =>
-					blocked?.files?.includes(file) ||
-					tasks.some((other) => other.blockedTask?.files?.includes(file)),
+			!task.files.some((file) =>
+				[
+					...(blocked?.files ?? []),
+					...tasks.flatMap((other) => other.blockedTask?.files ?? []),
+				].some((other) => plannedFilesOverlap(file, other)),
 			) &&
 			task.depends.every((dep) => done.has(dep)),
 	);
@@ -1441,14 +1442,21 @@ export async function featureTaskStop(
 		? cutoverEvidence(projectRoot, feature)
 		: undefined;
 	if (cutover) problems.push(...cutover.problems);
+	// approvals.migrationCutover: false lets a passing evaluation cut over,
+	// unless a unit cites a deviation from the legacy behavior.
 	const needsCutoverApproval =
-		cutover && feature.approvals?.cutover !== cutover.version;
+		cutover &&
+		(config.migrationCutover !== false || cutover.deviations) &&
+		feature.approvals?.cutover !== cutover.version;
 	const cutoverStatus = cutover
 		? problems.length
 			? "Blocked by evaluation"
 			: needsCutoverApproval
 				? "Awaiting user approval"
-				: "Approved by user"
+				: config.migrationCutover === false &&
+						feature.approvals?.cutover !== cutover.version
+					? "Approved by configuration (approvals.migrationCutover: false)"
+					: "Approved by user"
 		: undefined;
 	const report = writeEvaluation(
 		projectRoot,

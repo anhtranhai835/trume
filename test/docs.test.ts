@@ -260,3 +260,11 @@ test("docs convert preserves merged DOCX table cells", async () => {
 		'<td colspan="2"><p>Width</p></td><td><p>42</p></td>',
 	);
 });
+
+test("docs convert refuses unknown flags and files it cannot convert", async () => {
+	expect((await convert(["--dry-run"])).code).toBe(2);
+	writeFileSync(join(root, "spec.doc"), "old Word file");
+	const result = await convert(["spec.doc"]);
+	expect(result.code).toBe(1);
+	expect(result.output).toContain("spec.doc: not a .docx or .pdf file");
+});

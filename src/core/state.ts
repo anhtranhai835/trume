@@ -49,6 +49,9 @@ const taskSchema = z.strictObject({
 	// hash, or "deleted") when it started: writes outside them get a warning.
 	files: z.array(z.string().min(1)).optional(),
 	baseChanges: z.record(z.string(), z.string()).optional(),
+	// Repo key -> commit when the task started: REVIEW diffs against it, so
+	// commits made during CODE stay in the reviewed diff.
+	baseCommits: z.record(z.string(), z.string()).optional(),
 	simplifySnapshot: z.array(z.string()).optional(),
 	simplifyBackup: z.uuid().optional(),
 	simplifierFinished: z.boolean().optional(),

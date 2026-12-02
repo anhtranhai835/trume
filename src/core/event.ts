@@ -189,6 +189,19 @@ export function encodeHookResponse(
 						}),
 					};
 				}
+				// Claude Code adds plain stdout to the context only at SessionStart
+				// and UserPromptSubmit; a subagent gets it as additionalContext.
+				if (event.cli === "claude" && event.kind === "subagent-start") {
+					return {
+						...response,
+						stdout: JSON.stringify({
+							hookSpecificOutput: {
+								hookEventName: "SubagentStart",
+								additionalContext: decision.text,
+							},
+						}),
+					};
+				}
 				return { ...response, stdout: decision.text };
 			}
 			break;

@@ -24,6 +24,7 @@ import {
 	taskContextLine,
 	verifyLockedTestHashes,
 } from "../src/core/task.ts";
+import { commitAll } from "./fixtures/git.ts";
 
 describe("task lifecycle and test locking", () => {
 	let root: string;
@@ -71,6 +72,25 @@ describe("task lifecycle and test locking", () => {
 		expect(snapshots["test/a.test.ts"]).toBe(
 			hashFile(join(root, "test", "a.test.ts")),
 		);
+	});
+
+	test("skips test files Git ignores, keeps new untracked ones", () => {
+		mkdirSync(join(root, "test"), { recursive: true });
+		mkdirSync(join(root, "dist", "test"), { recursive: true });
+		writeFileSync(join(root, ".gitignore"), "dist/\n");
+		writeFileSync(join(root, "test", "a.test.ts"), "a\n");
+		writeFileSync(join(root, "dist", "test", "a.test.js"), "built\n");
+		commitAll(root);
+		writeFileSync(join(root, "test", "b.test.ts"), "b\n");
+		const snapshots = snapshotTestFiles(
+			root,
+			defaultTestGlobs,
+			defaultIgnoreGlobs,
+		);
+		expect(Object.keys(snapshots).sort()).toEqual([
+			"test/a.test.ts",
+			"test/b.test.ts",
+		]);
 	});
 
 	test("detects newly added and modified test files against base snapshots", () => {

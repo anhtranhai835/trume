@@ -285,7 +285,7 @@ const shellCases: [string, HookCli, Expected][] = [
 	// Shell file/dir delete
 	["rm -rf src/a", "claude", { category: "delete", targets: ["src/a"] }],
 	["Remove-Item src/b", "codex", { category: "delete", targets: ["src/b"] }],
-	["cd src && rm a", "claude", { category: "delete", targets: ["a"] }],
+	["cd src && rm a", "claude", { category: "delete", targets: ["src/a"] }],
 	[
 		"node -e \"fs.rmSync('a')\"",
 		"claude",
@@ -339,6 +339,61 @@ const shellCases: [string, HookCli, Expected][] = [
 		"npx prisma migrate reset",
 		"codex",
 		{ category: "db-destructive", targets: ["prisma migrate reset"] },
+	],
+	// Command substitution runs its body as a command of its own.
+	[
+		"echo $(rm -rf .trume)",
+		"claude",
+		{ category: "trume-system", targets: [".trume"] },
+	],
+	[
+		"echo `rm -rf .trume`",
+		"claude",
+		{ category: "trume-system", targets: [".trume"] },
+	],
+	[
+		'echo "$(rm -rf .trume)"',
+		"claude",
+		{ category: "trume-system", targets: [".trume"] },
+	],
+	// A quote inside a heredoc inside "$(...)" does not end the parse early.
+	[
+		'git commit -m "$(cat <<\'EOF\'\nFix "quoted\nEOF\n)" ; rm -rf .trume',
+		"claude",
+		{ category: "trume-system", targets: [".trume"] },
+	],
+	['git commit -m "$(cat <<\'EOF\'\nFix "quoted\nEOF\n)"', "claude", null],
+	[
+		"unlink .trume/state.json",
+		"claude",
+		{ category: "trume-system", targets: [".trume/state.json"] },
+	],
+	[
+		"cd .trume && unlink state.json",
+		"claude",
+		{ category: "trume-system", targets: [".trume/state.json"] },
+	],
+	[
+		"cd .trume && find . -delete",
+		"claude",
+		{ category: "trume-system", targets: [".trume"] },
+	],
+	// A cd inside subshell parentheses ends with them.
+	["(cd .. && ls) && echo hi > notes.txt", "claude", null],
+	[
+		"python -c \"from pathlib import Path; Path('../x.py').write_text('ok')\"",
+		"claude",
+		{ category: "outside-workspace", targets: ["C:/x.py"] },
+	],
+	[
+		"python -c \"from pathlib import Path; Path('a.py').write_text('../ok')\"",
+		"claude",
+		null,
+	],
+	[
+		"node -e \"require('fs').cpSync('a', '../b')\"",
+		"claude",
+		{ category: "outside-workspace", targets: ["C:/b"] },
 	],
 ];
 
@@ -1711,4 +1766,21 @@ test("guards workflow changes while allowing status and opening new work", () =>
 			guard(mainToolEvent("claude", "Bash", { command }), "C:/proj"),
 		).toEqual({ type: "allow" });
 	}
+});
+
+test("NotebookEdit writes are checked like Edit", () => {
+	expectDecision(
+		toolEvent("claude", "NotebookEdit", {
+			notebook_path: "C:/proj/.trume/x.ipynb",
+			new_source: "x",
+		}),
+		{ category: "trume-system", targets: [".trume/x.ipynb"] },
+	);
+	expectDecision(
+		toolEvent("claude", "NotebookEdit", {
+			notebook_path: "C:/proj/nb.ipynb",
+			new_source: "x",
+		}),
+		null,
+	);
 });

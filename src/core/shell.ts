@@ -1,6 +1,14 @@
 type WriteTarget = { target: string; via: string };
 type Word = { value: string; raw: string };
-type Command = { words: Word[]; redirects: string[]; inputs: string[] };
+// `substitutions` holds the bodies of $(...) and `...`: they run as commands
+// of their own. `depth` counts the subshell parentheses around the command.
+type Command = {
+	words: Word[];
+	redirects: string[];
+	inputs: string[];
+	substitutions: string[];
+	depth: number;
+};
 
 export type DangerousAction =
 	| {
@@ -20,22 +28,102 @@ export type DangerousAction =
 	| { category: "db-destructive"; via: string; detail: string }
 	| { category: "inline-delete"; via: string; detail: string };
 
-const quoted = /'(?:''|[^'])*'|"(?:\\["\\]|\x60["\x60]|[^"])*"/y;
+const singleQuoted = /'(?:''|[^'])*'/y;
 // A lone `&` (bash background, PowerShell call operator) and subshell
 // parentheses end a command too; `>&2` and `2>&1` stay redirects.
 const operator =
 	/(?<output>(?:\d+|[&*])?>>?(?:&(?:\d+|-))?)|(?<input><)|(?<separator>&&|\|\|?|&|[;()\r\n])/y;
+const heredocOpener = /^<<(-)?[ \t]*(['"]?)(\\?[\w.+/-]+)\2(?=[\s;|&<>)]|$)/;
+const escapable = /[;|&<>"'\s]/;
 
+type Heredoc = { delimiter: string; tabs: boolean };
+
+// Index after the heredoc bodies that start at the line after `start`.
+function skipHeredocs(command: string, start: number, heredocs: Heredoc[]) {
+	let i = start;
+	for (const { delimiter, tabs } of heredocs.splice(0)) {
+		while (i < command.length) {
+			const newline = command.indexOf("\n", i);
+			const end = newline === -1 ? command.length : newline;
+			const line = command.slice(i, end).replace(/\r$/, "");
+			i = newline === -1 ? end : end + 1;
+			if ((tabs ? line.replace(/^\t+/, "") : line) === delimiter) break;
+		}
+	}
+	return i;
+}
+
+// End of the `...` substitution opened at `start`, or -1 without a closing one.
+function backtickEnd(command: string, start: number): number {
+	for (let i = start + 1; i < command.length; i++) {
+		if (command[i] === "\\") i++;
+		else if (command[i] === "\x60") return i + 1;
+	}
+	return -1;
+}
+
+// End of the double-quoted string opened at `start` (-1 when it never
+// closes). The $(...) and `...` inside it still run: their bodies go to subs.
+function doubleQuotedEnd(
+	command: string,
+	start: number,
+	subs: string[],
+): number {
+	for (let i = start + 1; i < command.length; i++) {
+		const char = command[i];
+		const next = command[i + 1];
+		if (char === '"') return i + 1;
+		if (char === "\\") i++;
+		else if (char === "\x60") {
+			// PowerShell escapes `" and ``; elsewhere a backtick substitutes.
+			if (next === '"' || next === "\x60") i++;
+			else {
+				const end = backtickEnd(command, i);
+				if (end !== -1) {
+					subs.push(command.slice(i + 1, end - 1));
+					i = end - 1;
+				}
+			}
+		} else if (char === "$" && next === "(") {
+			const end = substitutionEnd(command, i);
+			subs.push(command.slice(i + 2, end - 1));
+			i = end - 1;
+		}
+	}
+	return -1;
+}
+
+// End of the $(...) opened at `start`, skipping quotes and heredoc bodies.
 function substitutionEnd(command: string, start: number): number {
 	let depth = 1;
+	const heredocs: Heredoc[] = [];
 	for (let i = start + 2; i < command.length; i++) {
-		quoted.lastIndex = i;
-		const literal = quoted.exec(command)?.[0];
-		if (literal) {
-			i += literal.length - 1;
-		} else if (command[i] === "(") {
+		const char = command[i];
+		if (char === "<" && command[i + 1] === "<") {
+			const opener = heredocOpener.exec(command.slice(i));
+			if (opener?.[3]) {
+				heredocs.push({
+					delimiter: opener[3].replace(/^\\/, ""),
+					tabs: Boolean(opener[1]),
+				});
+				i += opener[0].length - 1;
+				continue;
+			}
+		}
+		if (char === "\n" && heredocs.length) {
+			i = skipHeredocs(command, i + 1, heredocs) - 1;
+		} else if (char === "\\") {
+			i++;
+		} else if (char === "'") {
+			singleQuoted.lastIndex = i;
+			const literal = singleQuoted.exec(command)?.[0];
+			i = literal ? i + literal.length - 1 : command.length;
+		} else if (char === '"') {
+			const end = doubleQuotedEnd(command, i, []);
+			i = end === -1 ? command.length : end - 1;
+		} else if (char === "(") {
 			depth++;
-		} else if (command[i] === ")" && --depth === 0) {
+		} else if (char === ")" && --depth === 0) {
 			return i + 1;
 		}
 	}
@@ -43,10 +131,18 @@ function substitutionEnd(command: string, start: number): number {
 }
 
 function* commands(command: string): Generator<Command> {
-	let result: Command = { words: [], redirects: [], inputs: [] };
+	let depth = 0;
+	const fresh = (): Command => ({
+		words: [],
+		redirects: [],
+		inputs: [],
+		substitutions: [],
+		depth,
+	});
+	let result = fresh();
 	let redirect: "input" | "output" | undefined;
 	let word: Word | undefined;
-	const heredocs: { delimiter: string; tabs: boolean }[] = [];
+	const heredocs: Heredoc[] = [];
 	const append = (value: string, raw: string) => {
 		word ??= { value: "", raw: "" };
 		word.value += value;
@@ -80,9 +176,7 @@ function* commands(command: string): Generator<Command> {
 			command[i + 2] !== "<" &&
 			command[i - 1] !== "<"
 		) {
-			const opener = /^<<(-)?[ \t]*(['"]?)(\\?[\w.+/-]+)\2(?=[\s;|&<>]|$)/.exec(
-				command.slice(i),
-			);
+			const opener = heredocOpener.exec(command.slice(i));
 			if (opener?.[3]) {
 				finishWord();
 				heredocs.push({
@@ -93,31 +187,45 @@ function* commands(command: string): Generator<Command> {
 				continue;
 			}
 		}
-		quoted.lastIndex = i;
-		const literal = quoted.exec(command)?.[0];
-		if (literal) {
-			const value = literal.slice(1, -1);
-			append(
-				char === "'"
-					? value.replaceAll("''", "'")
-					: value.replace(/[\\\x60]"/g, '"'),
-				literal,
-			);
+		if (char === "'") {
+			singleQuoted.lastIndex = i;
+			const literal = singleQuoted.exec(command)?.[0];
+			// An unclosed quote is a syntax error: the shell runs nothing.
+			if (!literal) return;
+			append(literal.slice(1, -1).replaceAll("''", "'"), literal);
 			i += literal.length;
 			continue;
 		}
-		if (char === "'" || char === '"') return;
+		if (char === '"') {
+			const end = doubleQuotedEnd(command, i, result.substitutions);
+			if (end === -1) return;
+			const literal = command.slice(i, end);
+			append(literal.slice(1, -1).replace(/[\\\x60]"/g, '"'), literal);
+			i = end;
+			continue;
+		}
 		if (char === "$" && next === "(") {
 			const end = substitutionEnd(command, i);
 			const raw = command.slice(i, end);
+			result.substitutions.push(command.slice(i + 2, end - 1));
 			append(raw, raw);
 			i = end;
 			continue;
 		}
-		if ((char === "\\" || char === "\x60") && /[;|&<>"'\s]/.test(next)) {
+		if ((char === "\\" || char === "\x60") && escapable.test(next)) {
 			if (next !== "\n") append(next, command.slice(i, i + 2));
 			i += 2;
 			continue;
+		}
+		if (char === "\x60") {
+			const end = backtickEnd(command, i);
+			if (end !== -1) {
+				const raw = command.slice(i, end);
+				result.substitutions.push(raw.slice(1, -1));
+				append(raw, raw);
+				i = end;
+				continue;
+			}
 		}
 		if (char === "#" && word === undefined) {
 			const newline = command.indexOf("\n", i + 1);
@@ -134,19 +242,11 @@ function* commands(command: string): Generator<Command> {
 			i += match[0].length;
 			if (match.groups?.separator) {
 				yield result;
-				result = { words: [], redirects: [], inputs: [] };
+				if (char === "(") depth++;
+				else if (char === ")") depth = Math.max(0, depth - 1);
+				result = fresh();
 				redirect = undefined;
-				if (char === "\n") {
-					for (const { delimiter, tabs } of heredocs.splice(0)) {
-						while (i < command.length) {
-							const newline = command.indexOf("\n", i);
-							const end = newline === -1 ? command.length : newline;
-							const line = command.slice(i, end).replace(/\r$/, "");
-							i = newline === -1 ? end : end + 1;
-							if ((tabs ? line.replace(/^\t+/, "") : line) === delimiter) break;
-						}
-					}
-				}
+				if (char === "\n") i = skipHeredocs(command, i, heredocs);
 			} else if (!/&(?:\d+|-)$/.test(match[0])) {
 				// `2>&1` duplicates a stream: no file follows it.
 				redirect = match.groups?.output ? "output" : "input";
@@ -210,8 +310,7 @@ function powerShellArgs(args: string[]) {
 }
 
 const contentCommands = /^(?:set-content|add-content|out-file|sc|ac)$/;
-const pathCommands =
-	/^(?:tee|rm|del|rmdir|ri|remove-item|touch|mkdir|md|new-item)$/;
+const pathCommands = /^(?:tee|touch|mkdir|md|new-item)$/;
 const transferCommands = /^(?:cp|copy|copy-item|mv|move|move-item)$/;
 
 function transferTargets(name: string, args: string[]): string[] {
@@ -252,6 +351,7 @@ function commandTargets(name: string, args: string[]): string[] {
 		const { path, positional } = powerShellArgs(args);
 		return [path ?? positional[0] ?? ""];
 	}
+	if (deleteCommands.test(name)) return deleteTargets(name, args);
 	if (pathCommands.test(name)) {
 		const { named, path, positional } = powerShellArgs(args);
 		const paths =
@@ -358,14 +458,16 @@ function gitDangerousAction(
 ): DangerousAction | undefined {
 	const parsed = gitSubcommand(args);
 	if (!parsed) return;
-	const { sub, rest } = parsed;
+	const { sub, rest, dir } = parsed;
 	if (rest.some((arg) => arg === "--help" || arg === "-h")) return;
 	const meta = { argv, ...(nested && { nested: true }) };
 	const detail = `git ${sub}${rest.length ? ` ${rest.join(" ")}` : ""}`;
 
 	switch (sub) {
 		case "rm": {
-			const targets = operands(rest, /^--pathspec-from-file$/).filter(Boolean);
+			const targets = operands(rest, /^--pathspec-from-file$/)
+				.filter(Boolean)
+				.map((target) => within(dir, target));
 			if (!targets.length) return;
 			return { category: "delete", via: "git rm", targets, ...meta };
 		}
@@ -785,12 +887,22 @@ function inlineDeleteAction(
 	}
 }
 
+// Delete targets are relative to the directory a previous cd moved to.
+function relocate(action: DangerousAction, dir?: string): DangerousAction {
+	return action.category === "delete" && dir !== undefined
+		? { ...action, targets: action.targets.map((t) => within(dir, t)) }
+		: action;
+}
+
 export function shellDangerousActions(
 	command: string,
 	nested = false,
 ): DangerousAction[] {
 	const actions: DangerousAction[] = [];
-	for (const { words } of commands(command)) {
+	for (const { words, substitutions, dir } of located(command)) {
+		for (const body of substitutions)
+			for (const action of shellDangerousActions(body, true))
+				actions.push(relocate(action, dir));
 		const start = commandStart(words);
 		const program = words[start]?.value.split(/[\\/]/).pop();
 		if (!program) continue;
@@ -798,66 +910,81 @@ export function shellDangerousActions(
 		const args = words.slice(start + 1);
 		const script = shellScript(name, args);
 		if (script) {
-			actions.push(...shellDangerousActions(script, true));
+			for (const action of shellDangerousActions(script, true))
+				actions.push(relocate(action, dir));
 			continue;
 		}
-
-		const code = inlineScript(name, args);
-		if (code) {
-			const inlineAction = inlineDeleteAction(name, code);
-			if (inlineAction) actions.push(inlineAction);
-			continue;
+		const before = actions.length;
+		pushActions(name, args, words, nested, actions);
+		for (let i = before; i < actions.length; i++) {
+			const action = actions[i];
+			if (action) actions[i] = relocate(action, dir);
 		}
-
-		const argValues = args.map(({ value }) => value);
-		const argv = words.map(({ value }) => value);
-		if (deleteCommands.test(name)) {
-			const targets = deleteTargets(name, argValues);
-			if (targets.length) {
-				actions.push({
-					category: "delete",
-					via: name,
-					targets,
-					argv,
-					...(nested && { nested: true }),
-				});
-			}
-			continue;
-		}
-		if (name === "git") {
-			const gitAction = gitDangerousAction(argValues, argv, nested);
-			if (gitAction) actions.push(gitAction);
-			continue;
-		}
-		if (name === "find") {
-			const exec = argValues.findIndex((arg) =>
-				/^-(?:exec|execdir|ok|okdir)$/.test(arg),
-			);
-			const execProgram = (argValues[exec + 1] ?? "")
-				.split(/[\\/]/)
-				.pop()
-				?.toLowerCase();
-			if (
-				argValues.includes("-delete") ||
-				(exec !== -1 && deleteCommands.test(execProgram ?? ""))
-			) {
-				// Start paths come before the first test, action or operator.
-				const first = argValues.findIndex((arg) => /^[-(!]/.test(arg));
-				const roots = first === -1 ? argValues : argValues.slice(0, first);
-				actions.push({
-					category: "delete",
-					via: "find",
-					targets: roots.length ? roots : ["."],
-					argv,
-					...(nested && { nested: true }),
-				});
-			}
-			continue;
-		}
-		const dbAction = dbDangerousAction(name, argValues);
-		if (dbAction) actions.push(dbAction);
 	}
 	return actions;
+}
+
+function pushActions(
+	name: string,
+	args: Word[],
+	words: Word[],
+	nested: boolean,
+	actions: DangerousAction[],
+): void {
+	const code = inlineScript(name, args);
+	if (code) {
+		const inlineAction = inlineDeleteAction(name, code);
+		if (inlineAction) actions.push(inlineAction);
+		return;
+	}
+
+	const argValues = args.map(({ value }) => value);
+	const argv = words.map(({ value }) => value);
+	if (deleteCommands.test(name)) {
+		const targets = deleteTargets(name, argValues);
+		if (targets.length) {
+			actions.push({
+				category: "delete",
+				via: name,
+				targets,
+				argv,
+				...(nested && { nested: true }),
+			});
+		}
+		return;
+	}
+	if (name === "git") {
+		const gitAction = gitDangerousAction(argValues, argv, nested);
+		if (gitAction) actions.push(gitAction);
+		return;
+	}
+	if (name === "find") {
+		const exec = argValues.findIndex((arg) =>
+			/^-(?:exec|execdir|ok|okdir)$/.test(arg),
+		);
+		const execProgram = (argValues[exec + 1] ?? "")
+			.split(/[\\/]/)
+			.pop()
+			?.toLowerCase();
+		if (
+			argValues.includes("-delete") ||
+			(exec !== -1 && deleteCommands.test(execProgram ?? ""))
+		) {
+			// Start paths come before the first test, action or operator.
+			const first = argValues.findIndex((arg) => /^[-(!]/.test(arg));
+			const roots = first === -1 ? argValues : argValues.slice(0, first);
+			actions.push({
+				category: "delete",
+				via: "find",
+				targets: roots.length ? roots : ["."],
+				argv,
+				...(nested && { nested: true }),
+			});
+		}
+		return;
+	}
+	const dbAction = dbDangerousAction(name, argValues);
+	if (dbAction) actions.push(dbAction);
 }
 
 const cdCommands = /^(?:cd|chdir|pushd|set-location|sl)$/;
@@ -871,17 +998,54 @@ function within(dir: string | undefined, target: string): string {
 		: `${dir}/${target}`;
 }
 
+// Commands with the directory a previous cd left them in, relative to the
+// hook cwd. A cd inside subshell parentheses ends with them.
+function* located(
+	command: string,
+): Generator<Command & { dir: string | undefined }> {
+	let dir: string | undefined;
+	const outer: (string | undefined)[] = [];
+	for (const entry of commands(command)) {
+		while (outer.length > entry.depth) dir = outer.pop();
+		while (outer.length < entry.depth) outer.push(dir);
+		yield { ...entry, dir };
+		const start = commandStart(entry.words);
+		const program = entry.words[start]?.value.split(/[\\/]/).pop();
+		if (!cdCommands.test(program?.toLowerCase() ?? "")) continue;
+		const { path, positional } = powerShellArgs(
+			entry.words.slice(start + 1).map(({ value }) => value),
+		);
+		// No operand means the home directory, which is outside the project.
+		dir = within(dir, path ?? positional[0] ?? "~");
+	}
+}
+
 // Literal arguments of common inline filesystem calls. A copy only changes its
 // destination, a rename changes both paths, and open defaults to read mode.
+// pathlib methods write the path given to Path(...), not their own argument.
+const pathlibCall =
+	/\bPath\s*\(\s*(['"`])([^'"`]+)\1\s*\)\s*\.\s*(write_text|write_bytes|touch|mkdir|unlink|rmdir|rename|replace|open)\s*\(\s*(?:(['"`])([^'"`]*)\4)?/g;
+
 export function inlineWritePaths(code: string): string[] {
 	const paths: string[] = [];
+	const source = code.replace(/\+/g, "\\");
+	for (const match of source.matchAll(pathlibCall)) {
+		const [, , path = "", method = "", , arg] = match;
+		if (method === "open" && !/[wax+]/i.test(arg ?? "")) continue;
+		paths.push(path);
+		if ((method === "rename" || method === "replace") && arg) paths.push(arg);
+	}
 	const calls =
-		/\b(write\w*|append\w*|copy\w*|rename\w*|mkdir\w*|rm\w*|unlink\w*|open\w*|creat(?:e|eWriteStream)\w*|move\w*|save\w*|touch\w*|truncate\w*|chmod\w*|remove\w*)\s*\(\s*(['"`])([^'"`]+)\2(?:\s*,\s*(?:mode\s*=\s*)?(['"`])([^'"`]*)\4)?/gi;
-	for (const match of code.replace(/\\+/g, "\\").matchAll(calls)) {
+		/\b(write\w*|append\w*|copy\w*|cp(?:Sync)?|rename\w*|mkdir\w*|rm\w*|unlink\w*|open\w*|creat(?:e|eWriteStream)\w*|move\w*|save\w*|touch\w*|truncate\w*|chmod\w*|remove\w*)\s*\(\s*(['"`])([^'"`]+)\2(?:\s*,\s*(?:mode\s*=\s*)?(['"`])([^'"`]*)\4)?/gi;
+	for (const match of source.matchAll(calls)) {
+		// A method on Path(...) was read above; its argument is content.
+		if (/\bPath\s*\([^()]*\)\s*\.\s*$/.test(source.slice(0, match.index)))
+			continue;
 		const [, name = "", , first = "", , second] = match;
 		if (/^createReadStream$/i.test(name)) continue;
-		if (/^copy|^rename|^move/i.test(name) && second) paths.push(second);
-		if (/^copy/i.test(name)) continue;
+		const copy = /^(?:copy|cp)/i.test(name);
+		if ((copy || /^rename|^move/i.test(name)) && second) paths.push(second);
+		if (copy) continue;
 		if (/^open/i.test(name) && !/[wax+]/i.test(second ?? "")) continue;
 		paths.push(first);
 	}
@@ -923,11 +1087,20 @@ export function shellWriteTargets(
 	repositoryPaths = false,
 ): WriteTarget[] {
 	const targets: WriteTarget[] = [];
-	// Directory left by cd/Set-Location/pushd, relative to the hook cwd.
 	let dir: string | undefined;
 	const push = (target: string, via: string) =>
 		targets.push({ target: within(dir, target), via });
-	for (const { words, redirects } of commands(command)) {
+	const pushNested = (script: string) => {
+		for (const nested of shellWriteTargets(script, repositoryPaths)) {
+			if (!repositoryPaths && isInlineInterpreter(nested.via))
+				targets.push(nested);
+			else push(nested.target, nested.via);
+		}
+	};
+	for (const entry of located(command)) {
+		const { words, redirects, substitutions } = entry;
+		dir = entry.dir;
+		for (const body of substitutions) pushNested(body);
 		for (const target of redirects) push(target, "redirect");
 
 		const start = commandStart(words);
@@ -935,21 +1108,10 @@ export function shellWriteTargets(
 		if (!program) continue;
 		const name = program.toLowerCase().replace(/\.exe$/, "");
 		const args = words.slice(start + 1);
-		if (cdCommands.test(name)) {
-			const { path, positional } = powerShellArgs(
-				args.map(({ value }) => value),
-			);
-			// No operand means the home directory, which is outside the project.
-			dir = within(dir, path ?? positional[0] ?? "~");
-			continue;
-		}
+		if (cdCommands.test(name)) continue;
 		const script = shellScript(name, args);
 		if (script) {
-			for (const nested of shellWriteTargets(script, repositoryPaths)) {
-				if (!repositoryPaths && isInlineInterpreter(nested.via))
-					targets.push(nested);
-				else push(nested.target, nested.via);
-			}
+			pushNested(script);
 			continue;
 		}
 
@@ -981,7 +1143,7 @@ const runtimeInterpreters = /^(?:node|bun|deno)$/;
 const trumeScript = /(?:^|[\\/])(?:trume\.js|cli\.ts)$/i;
 
 export function shellArguments(command: string): string[] {
-	return [...commands(command)].flatMap(({ words, inputs }) => {
+	return [...commands(command)].flatMap(({ words, inputs, substitutions }) => {
 		const executable = commandStart(words);
 		const name =
 			words[executable]?.value
@@ -992,6 +1154,7 @@ export function shellArguments(command: string): string[] {
 		const script = shellScript(name, words.slice(executable + 1));
 		return [
 			...inputs,
+			...substitutions.flatMap(shellArguments),
 			...(script
 				? shellArguments(script)
 				: words.map(({ value }) =>
@@ -1003,7 +1166,9 @@ export function shellArguments(command: string): string[] {
 
 export function trumeInvocations(command: string): string[][] {
 	const invocations: string[][] = [];
-	for (const { words } of commands(command)) {
+	for (const { words, substitutions } of commands(command)) {
+		for (const body of substitutions)
+			invocations.push(...trumeInvocations(body));
 		const start = commandStart(words);
 		const program = words[start]?.value.split(/[\\/]/).pop();
 		if (!program) continue;
@@ -1062,7 +1227,8 @@ function positionalAfterFlags(
 
 export function shellGhPrActions(command: string): GhPrAction[] {
 	const actions: GhPrAction[] = [];
-	for (const { words } of commands(command)) {
+	for (const { words, substitutions } of commands(command)) {
+		for (const body of substitutions) actions.push(...shellGhPrActions(body));
 		const start = commandStart(words);
 		const program = words[start]?.value.split(/[\\/]/).pop();
 		if (!program) continue;

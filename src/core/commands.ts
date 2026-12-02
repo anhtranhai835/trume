@@ -90,7 +90,14 @@ export function resume(projectRoot: string, givenId?: string): string {
 				(task) => task.blockedTask && (!taskId || task.id === taskId),
 			);
 			if (parked?.blockedTask) {
-				state.task = parked.blockedTask;
+				// Tests that tasks finished while this one waited stay locked: the
+				// last finished task's locks cover every test written before it.
+				const finished =
+					state.task?.phase === "done" ? state.task.lockedTests : {};
+				state.task = {
+					...parked.blockedTask,
+					lockedTests: { ...parked.blockedTask.lockedTests, ...finished },
+				};
 				delete parked.blockedTask;
 			}
 		}

@@ -30,7 +30,12 @@ import {
 	workspaceDirectory,
 } from "./layout.ts";
 import { approvedSpecRevision } from "./plan.ts";
-import { readState, stateFilePath, updateState } from "./state.ts";
+import {
+	readState,
+	stateFilePath,
+	type TaskState,
+	updateState,
+} from "./state.ts";
 
 const descriptions: Record<Stage, string> = {
 	inputs:
@@ -136,6 +141,26 @@ function assertDestination(root: string, path: string) {
 	}
 }
 
+// A task's recorded paths follow the files the migration moved.
+function remapTask(
+	task: TaskState,
+	remap: (file: string) => string,
+): TaskState {
+	const files = (entries?: Record<string, string>) =>
+		entries &&
+		Object.fromEntries(
+			Object.entries(entries).map(([file, digest]) => [remap(file), digest]),
+		);
+	return {
+		...task,
+		...(task.lastReviewFile && { lastReviewFile: remap(task.lastReviewFile) }),
+		...(task.files && { files: task.files.map(remap) }),
+		...(task.baseChanges && { baseChanges: files(task.baseChanges) }),
+		baseTestSnapshots: files(task.baseTestSnapshots) ?? {},
+		lockedTests: files(task.lockedTests) ?? {},
+	};
+}
+
 export function planLayoutMigration(root: string) {
 	const path = stateFilePath(root);
 	const empty: string[] = [];
@@ -177,13 +202,13 @@ export function planLayoutMigration(root: string) {
 				destinations.set(file, taskReview(feature, taskId, Number(attempt)));
 		}
 	}
-	const task = state?.task;
-	if (
-		nextFeature &&
-		task?.phase === "blocked" &&
-		existsSync(join(root, runtimeEscalation))
-	) {
-		const to = taskEscalation(nextFeature, task.id);
+	// The escalation belongs to the blocked task, in progress or parked.
+	const blockedId =
+		state?.task?.phase === "blocked"
+			? state.task.id
+			: active?.tasks?.find((item) => item.blockedTask)?.blockedTask?.id;
+	if (nextFeature && blockedId && existsSync(join(root, runtimeEscalation))) {
+		const to = taskEscalation(nextFeature, blockedId);
 		if (to !== runtimeEscalation) destinations.set(runtimeEscalation, to);
 	}
 
@@ -247,31 +272,13 @@ export function planLayoutMigration(root: string) {
 								tasks: active.tasks.map((item) => ({
 									...item,
 									files: item.files.map(remap),
+									...(item.blockedTask && {
+										blockedTask: remapTask(item.blockedTask, remap),
+									}),
 								})),
 							}),
 						};
-						if (current.task) {
-							if (current.task.lastReviewFile)
-								current.task.lastReviewFile = remap(
-									current.task.lastReviewFile,
-								);
-							if (current.task.files)
-								current.task.files = current.task.files.map(remap);
-							for (const key of [
-								"baseChanges",
-								"baseTestSnapshots",
-								"lockedTests",
-							] as const) {
-								const entries = current.task[key];
-								if (entries)
-									current.task[key] = Object.fromEntries(
-										Object.entries(entries).map(([file, digest]) => [
-											remap(file),
-											digest,
-										]),
-									);
-							}
-						}
+						if (current.task) current.task = remapTask(current.task, remap);
 					});
 				} else applyMoves();
 			} catch (error) {

@@ -16,6 +16,7 @@ import {
 	handleSubagentStop,
 	handleSubagentToolFailure,
 	parseReviewVerdict,
+	reviewedDocument,
 } from "../src/core/review.ts";
 import {
 	readState,
@@ -43,6 +44,29 @@ describe("parseReviewVerdict", () => {
 		expect(parseReviewVerdict("Looks good without verdict line")).toBeNull();
 		expect(parseReviewVerdict("VERDICT: pass\nVERDICT: fail")).toBeNull();
 		expect(parseReviewVerdict(undefined)).toBeNull();
+	});
+
+	test("ignores quoted earlier verdicts and fenced examples", () => {
+		expect(
+			parseReviewVerdict("Last round:\n> VERDICT: fail\n\nVERDICT: pass"),
+		).toBe("pass");
+		expect(
+			parseReviewVerdict("Format:\n```\nVERDICT: fail\n```\nVERDICT: pass"),
+		).toBe("pass");
+	});
+});
+
+describe("reviewedDocument", () => {
+	test("reads the path through Markdown decoration", () => {
+		const path = "trume/03-specs/F001-login.md";
+		for (const line of [
+			`Reviewed: ${path}`,
+			`**Reviewed:** \`${path}\``,
+			`- Reviewed: ${path}`,
+			`> Reviewed: "${path}"`,
+		])
+			expect(reviewedDocument(`${line}\nVERDICT: pass`)).toBe(path);
+		expect(reviewedDocument("```\nReviewed: x.md\n```")).toBeUndefined();
 	});
 });
 

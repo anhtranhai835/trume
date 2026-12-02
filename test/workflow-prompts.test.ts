@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { claudeToEvent } from "../src/adapters/claude.ts";
 import { statusReport } from "../src/core/commands.ts";
 import type { HookEvent } from "../src/core/event.ts";
 import { closeWork, featureStop, startFeature } from "../src/core/feature.ts";
@@ -48,6 +49,24 @@ function write(file: string, content: string) {
 	const target = join(root, file);
 	mkdirSync(dirname(target), { recursive: true });
 	writeFileSync(target, content);
+}
+
+function grep(path: string) {
+	const state = readState(stateFilePath(root));
+	const event = claudeToEvent({
+		session_id: sessionId,
+		transcript_path: join(root, "t.jsonl"),
+		cwd: root,
+		permission_mode: "default",
+		hook_event_name: "PreToolUse",
+		tool_name: "Grep",
+		tool_input: { pattern: "Scope", path },
+		tool_use_id: "toolu_1",
+	});
+	return guard(event, root, {
+		state,
+		...(state.feature && { feature: state.feature }),
+	});
 }
 
 function check(command: string, agentId?: string) {
@@ -118,6 +137,12 @@ test("agent opens work with no user turn and needs a prompt for design, cutover 
 	allowPromptCommands(root, sessionId, [argv]);
 	expect(takeCommandPrompt(root, argv)).toEqual(prompt);
 	expect(takeCommandPrompt(root, argv)).toBeUndefined();
+	// Two tool calls in one turn: the second does not drop the first's command.
+	const other = ["approve", "F001", "spec"];
+	allowPromptCommands(root, sessionId, [argv]);
+	allowPromptCommands(root, sessionId, [other]);
+	expect(takeCommandPrompt(root, argv)).toEqual(prompt);
+	expect(takeCommandPrompt(root, other)).toEqual(prompt);
 	allowPromptCommands(root, sessionId, [argv]);
 	endUserTurn(root, sessionId);
 	expect(takeCommandPrompt(root, argv)).toBeUndefined();
@@ -177,6 +202,38 @@ test("a feature that cannot write its agent files leaves no draft and no used ID
 	expect(startFeature(root, "Intake").id).toBe("F001");
 });
 
+test("the CLI routes improve and reject like the prompt lines", () => {
+	const run = (...args: string[]) =>
+		spawnSync(
+			process.execPath,
+			[join(import.meta.dir, "../src/cli.ts"), ...args],
+			{ cwd: root, encoding: "utf8" },
+		);
+	for (const args of [["improve"], ["reject", "overlay"]]) {
+		const result = run(...args);
+		expect(result.status).toBe(2);
+		expect(result.stderr).toContain(`Usage: trume ${args.join(" ")}`);
+	}
+});
+
+test("task options need a real value", () => {
+	for (const args of [
+		["task", "start", "T01", "--req"],
+		["task", "start", "T01", "--req", "--foo"],
+		["task", "start", "T01", "--req="],
+		["task", "reopen-test", "--reason"],
+	]) {
+		const result = spawnSync(
+			process.execPath,
+			[join(import.meta.dir, "../src/cli.ts"), ...args],
+			{ cwd: root, encoding: "utf8" },
+		);
+		expect(result.status).toBe(2);
+		expect(result.stderr).toContain("needs a value");
+	}
+	expect(readState(stateFilePath(root)).task).toBeUndefined();
+});
+
 test("feature --help prints usage and opens nothing", () => {
 	const result = spawnSync(
 		process.execPath,
@@ -225,6 +282,9 @@ test("idea starts with research then grill and the plan gate names missing found
 		"| SRC-1 | requirements.md | Scope | F001 | Intake |\n",
 	);
 	expect(check(`cat ${input}`)).toMatchObject({ type: "block" });
+	// Grep reads contents too, also across the whole inputs folder.
+	for (const path of [input, "trume/00-inputs"])
+		expect(grep(path)).toMatchObject({ type: "block" });
 	// Grill starts from the research hand-off, so it must be there.
 	write(
 		stagePath(feature, "research"),

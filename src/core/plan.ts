@@ -1,6 +1,7 @@
 // Code checks for the spec and the plan (0 tokens): REQ ids, open questions,
 // task structure, REQ coverage and per-task checklists.
 import { createHash } from "node:crypto";
+import { plannedFilesOverlap } from "./project.ts";
 
 // Lines split on "\n" with their offset and whether they sit in a ``` or ~~~
 // fenced block (fence lines included), following CommonMark: a closer uses
@@ -375,7 +376,9 @@ export function parallelOverlaps(tasks: readonly PlanTask[]): string[] {
 	for (const [index, a] of tasks.entries()) {
 		for (const b of tasks.slice(index + 1)) {
 			if (before.get(a.id)?.has(b.id) || before.get(b.id)?.has(a.id)) continue;
-			const shared = a.files.filter((file) => b.files.includes(file));
+			const shared = a.files.filter((file) =>
+				b.files.some((other) => plannedFilesOverlap(file, other)),
+			);
 			if (shared.length) {
 				overlaps.push(`${a.id} and ${b.id} both list ${shared.join(", ")}`);
 			}

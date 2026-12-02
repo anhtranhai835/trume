@@ -245,7 +245,10 @@ const dangerousCases: [string, Partial<DangerousAction>[]][] = [
 	],
 	["ri a.txt", [{ category: "delete", via: "ri", targets: ["a.txt"] }]],
 	["git rm a.ts", [{ category: "delete", via: "git rm", targets: ["a.ts"] }]],
-	["cd src && rm a.ts", [{ category: "delete", via: "rm", targets: ["a.ts"] }]],
+	[
+		"cd src && rm a.ts",
+		[{ category: "delete", via: "rm", targets: ["src/a.ts"] }],
+	],
 	[
 		'bash -c "rm -rf a"',
 		[{ category: "delete", via: "rm", targets: ["a"], nested: true }],
@@ -475,6 +478,8 @@ test.each([
 	["node plugin/dist/trume.js agents sync", true],
 	['rg "trume agents" src', false],
 	['echo "trume agents sync"', false],
+	["echo $(trume agents sync)", true],
+	["echo `trume agents sync`", true],
 ] as const)("isTrumeAgentsCommand(%p) === %s", (command, expected) => {
 	expect(isTrumeCommand(command, "agents")).toBe(expected);
 });
@@ -490,6 +495,8 @@ test.each([
 	["gh pr view 1", []],
 	['rg "gh pr create" src', []],
 	['echo "gh pr merge"', []],
+	["echo $(gh pr merge 1)", [{ subcommand: "merge" }]],
+	['echo "$(gh pr create --fill)"', [{ subcommand: "create" }]],
 ] as const)("shellGhPrActions(%p)", (command, expected) => {
 	const actions = shellGhPrActions(command);
 	expect(actions).toHaveLength(expected.length);

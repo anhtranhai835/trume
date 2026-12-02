@@ -57,9 +57,13 @@ export function allowPromptCommands(
 ): void {
 	updateState(stateFilePath(root), (state) => {
 		if (!Object.hasOwn(state.userPrompts ?? {}, sessionId)) return;
+		// Parallel tool calls each add theirs; each command is taken once.
 		state.promptCommands = {
 			...state.promptCommands,
-			[sessionId]: commands.map(commandKey),
+			[sessionId]: [
+				...(state.promptCommands?.[sessionId] ?? []),
+				...commands.map(commandKey),
+			],
 		};
 	});
 }

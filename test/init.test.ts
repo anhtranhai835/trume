@@ -452,7 +452,7 @@ describe("trume init", () => {
 		expect(tty.output()).not.toContain("Workspace:");
 	}, 30_000);
 
-	test("sets execution noninteractively and preserves the value when setting up a clone", async () => {
+	test("sets execution noninteractively and applies it again on a re-run", async () => {
 		expect(
 			await runInitCli(["--yes", "--execution", "multi"], terminal()),
 		).toBe(0);
@@ -475,7 +475,7 @@ describe("trume init", () => {
 			}),
 		).toBe(0);
 		expect(tty.output()).not.toContain("How should the work run?");
-		expect(readProjectConfig(root).execution).toBe("multi");
+		expect(readProjectConfig(root).execution).toBe("single");
 	});
 
 	test("trume add taste installs the companion plugin and reports a failed host", async () => {
@@ -1072,7 +1072,7 @@ describe("project install with the Node bundle", () => {
 		expect(read(marker)).toBe("old\n");
 	});
 
-	test("initializes a vendor clone without asking for its existing settings", async () => {
+	test("a re-run applies the settings passed as flags without asking", async () => {
 		cli(
 			"init",
 			"--yes",
@@ -1102,12 +1102,28 @@ describe("project install with the Node bundle", () => {
 		expect(tty.output()).not.toContain("How should trume be installed");
 		expect(tty.output()).toContain("codex plugin remove trume@trume");
 		expect(tty.output()).not.toContain("How should the work run?");
-		expect(read("trume/project.yaml")).toBe(config);
+		expect(read("trume/project.yaml")).not.toBe(config);
 		expect(readProjectConfig(root)).toMatchObject({
-			mode: "docs",
-			install: "vendor",
-			language: "Vietnamese",
+			mode: "idea",
+			install: "link",
+			language: "French",
 		});
+	}, 30_000);
+
+	test("a re-run without flags keeps the saved settings", async () => {
+		cli(
+			"init",
+			"--yes",
+			"--install",
+			"vendor",
+			"--mode",
+			"docs",
+			"--lang",
+			"Vietnamese",
+		);
+		const config = read("trume/project.yaml");
+		cli("init", "--yes");
+		expect(read("trume/project.yaml")).toBe(config);
 		expect(read("AGENTS.md")).toContain("reply to the user in Vietnamese");
 	}, 30_000);
 

@@ -245,3 +245,56 @@ test("with cutover confirmation off, a cited deviation still waits for the user"
 	});
 	expect(feature()?.phase).toBe("evaluate");
 });
+
+test("with cutover confirmation off, matching parity closes without asking", async () => {
+	write(
+		"trume/project.yaml",
+		read("trume/project.yaml").replace(
+			/migrationCutover: true/,
+			"migrationCutover: false",
+		),
+	);
+	const started = startFeature(root, "Billing");
+	const dir = stagePath(started, "implement");
+	write(
+		stagePath(started, "spec"),
+		"## Goal\nBilling.\n\n## Requirements\n- REQ-1: Write invoices.\n\n## Out of Scope\nNone.\n\n## Open Questions\nNone.\n\n" +
+			specSections,
+	);
+	write("test/bill.test.js", "// REQ-1\n");
+	const [unitDir] = (await import("node:fs")).readdirSync(join(root, dir));
+	const evidence = `${dir}/${unitDir}`;
+	edit(evidence, [
+		["| Legacy | | | |", "| Legacy | clerk | june | en |"],
+		["| New | | | |", "| New | clerk | june | en |"],
+		["## Steps\n", "## Steps\n\nBill account 7.\n"],
+		["## Legacy Result\n", "## Legacy Result\n\nOne row with a fax field.\n"],
+		["- Legacy run:", "- Legacy run: php billing.php 7 printed one row."],
+		["## Target Result\n", "## Target Result\n\nOne row without fax.\n"],
+		["- Automated test:", "- Automated test: test/bill.test.js"],
+		["## Verdict\n", "## Verdict\n\nFax dropped per DEV-001.\n"],
+		["## Cutover Grill\n", "## Cutover Grill\n\nSwitch on Monday.\n"],
+		["## Rollback\n", "## Rollback\n\nRe-enable the PHP job.\n"],
+		["status: draft", "status: done"],
+		["verdict: pending", "verdict: matches-legacy"],
+	]);
+	const state = readState(stateFilePath(root));
+	writeFileSync(
+		stateFilePath(root),
+		`${JSON.stringify({
+			...state,
+			feature: {
+				...state.feature,
+				phase: "evaluate",
+				tasks: [],
+				legacyVersion: legacyEvidence(root, started, ["bill"]).version,
+			},
+		})}\n`,
+	);
+	commitAll(root);
+	const decision = await featureTaskStop(root, "s1", readProjectConfig(root));
+	expect(JSON.stringify(decision)).not.toContain("approve F001 cutover");
+	expect(read(stagePath(started, "evaluation"))).toContain(
+		"Approved by configuration",
+	);
+});

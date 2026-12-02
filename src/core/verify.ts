@@ -41,6 +41,7 @@ import {
 	readState,
 	resumeBlocked,
 	stateFilePath,
+	type TaskState,
 	updateState,
 	withTask,
 	writeAtomic,
@@ -73,7 +74,10 @@ export const reviewDiffFile = ".trume/review-diff.patch";
 // The read-only reviewer cannot run git on Claude Code, so the diff it
 // reviews (with deletions, and the new files to read in full) is written
 // for it when the task enters REVIEW.
-function writeReviewDiff(projectRoot: string): void {
+// A repo without any commit yet diffs against the empty tree.
+const emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+
+export function writeReviewDiff(projectRoot: string, task?: TaskState): void {
 	const diffs: string[] = [];
 	const added: string[] = [];
 	// Workspace repos prefix their paths with the repo folder.
@@ -81,10 +85,15 @@ function writeReviewDiff(projectRoot: string): void {
 		projectRoot,
 		readProjectConfig(projectRoot),
 	)) {
+		const base =
+			task?.baseCommits?.[repo.key] ??
+			(gitOutput(repo.dir, ["rev-parse", "--verify", "HEAD"])
+				? "HEAD"
+				: emptyTree);
 		diffs.push(
 			gitOutput(repo.dir, [
 				"diff",
-				"HEAD",
+				base,
 				"--no-color",
 				"--no-ext-diff",
 				`--src-prefix=a/${repo.prefix}`,
@@ -94,7 +103,7 @@ function writeReviewDiff(projectRoot: string): void {
 				":(exclude).trume",
 				...installPathspecs,
 			])?.toString("utf8") ??
-				`(git diff HEAD is not available in ${repo.prefix || "."})\n`,
+				`(git diff ${base} is not available in ${repo.prefix || "."})\n`,
 		);
 		for (const file of gitOutput(repo.dir, [
 			"ls-files",
@@ -977,7 +986,7 @@ export async function verifyStop(
 						reason: `trume: every test passes. ${taskContextLine(state.task, { cli: event.cli, models: config.models, execution: config.execution })}${uiReference}${scopeWarning}`,
 					};
 				}
-				writeReviewDiff(projectRoot);
+				writeReviewDiff(projectRoot, state.task);
 				if (after === undefined) delete state.lastPassFingerprint;
 				else state.lastPassFingerprint = after;
 				delete state.attempts[event.sessionId];
@@ -1089,7 +1098,7 @@ export async function verifyStop(
 					type: "continue",
 					reason: `trume: restored the green CODE files, but the suite still fails. Check the failure before review.\n${trimFailureLog(checked.result.output)}`,
 				};
-			writeReviewDiff(projectRoot);
+			writeReviewDiff(projectRoot, state.task);
 			state.task = withTask(state.task, {
 				phase: "review",
 				reviewStatus: "pending",

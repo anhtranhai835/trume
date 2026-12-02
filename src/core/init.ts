@@ -26,6 +26,7 @@ import {
 	type InstallMode,
 	parseProjectConfig,
 	withProjectClis,
+	withProjectSetting,
 } from "./project.ts";
 import {
 	planProjectInstall,
@@ -285,10 +286,22 @@ export function initProject(
 		return content;
 	};
 
-	const selectedConfig =
-		reuseConfig && options.clis
+	let selectedConfig = currentConfig;
+	if (reuseConfig && previous && currentConfig !== undefined) {
+		let text = options.clis
 			? withProjectClis(currentConfig, options.clis)
 			: currentConfig;
+		const settings: [string, string | undefined, string | undefined][] = [
+			["mode", options.mode, previous.mode],
+			["language", language, previous.language ?? "English"],
+			["install", options.install, previous.install],
+			["execution", options.execution, previous.execution],
+		];
+		for (const [key, value, saved] of settings)
+			if (value !== undefined && value !== saved)
+				text = withProjectSetting(text, [key], value);
+		selectedConfig = text;
+	}
 	const config = parseProjectConfig(
 		reuseConfig
 			? (selectedConfig ?? currentConfig)

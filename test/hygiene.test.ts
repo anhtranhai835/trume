@@ -238,3 +238,21 @@ describe("encodeHookResponse context notice", () => {
 		expect(codex.stdout).toBe("ctx\n");
 	});
 });
+
+test("a Claude subagent gets its context as SubagentStart additionalContext", () => {
+	const decision = { type: "context", text: "skills\n" } as const;
+	const claude = encodeHookResponse(
+		{ cli: "claude", kind: "subagent-start" },
+		decision,
+	);
+	expect(JSON.parse(claude.stdout)).toEqual({
+		hookSpecificOutput: {
+			hookEventName: "SubagentStart",
+			additionalContext: "skills\n",
+		},
+	});
+	expect(
+		encodeHookResponse({ cli: "codex", kind: "subagent-start" }, decision)
+			.stdout,
+	).toBe("skills\n");
+});

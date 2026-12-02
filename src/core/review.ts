@@ -9,6 +9,7 @@ import {
 	roleModel,
 	verifySubagentModels,
 } from "./models.ts";
+import { markdownLines } from "./plan.ts";
 import { readProjectConfig } from "./project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
 import { skillSignalContext } from "./skill-signals.ts";
@@ -42,22 +43,35 @@ const phaseForRole: Record<PhaseRole, TaskPhase> = {
 const adviceFile = ".trume/advice.md";
 
 // Markdown decoration around a verdict line (`**VERDICT:** pass`,
-// `## VERDICT: pass`, `- \`VERDICT: fail\``) is ignored.
+// `## VERDICT: pass`, `- \`VERDICT: fail\``) is ignored. Lines in fenced
+// examples never count, and quoted lines (`> VERDICT: fail` from an earlier
+// round) count only when no plain line gives a verdict.
 const verdictLine = /^verdict\s*:\s*(pass|fail)\.?$/i;
+
+function reviewLines(text: string): { line: string; quoted: boolean }[] {
+	return markdownLines(text)
+		.filter(({ fenced }) => !fenced)
+		.map(({ line }) => ({
+			quoted: /^\s*>/.test(line),
+			line: line
+				.replace(/[*`]/g, "")
+				.replace(/^\s*(?:>\s*)*(?:#+|[-+])?\s*/, "")
+				.trim(),
+		}));
+}
 
 export function parseReviewVerdict(
 	text: string | undefined,
 ): "pass" | "fail" | null {
 	if (!text?.trim()) return null;
-	const found = new Set<"pass" | "fail">();
-	for (const raw of text.split(/\r?\n/)) {
-		const line = raw
-			.replace(/[*`]/g, "")
-			.replace(/^\s*(?:#+|[-+>])\s*/, "")
-			.trim();
+	const plain = new Set<"pass" | "fail">();
+	const quoted = new Set<"pass" | "fail">();
+	for (const { line, quoted: isQuoted } of reviewLines(text)) {
 		const value = verdictLine.exec(line)?.[1]?.toLowerCase();
-		if (value === "pass" || value === "fail") found.add(value);
+		if (value === "pass" || value === "fail")
+			(isQuoted ? quoted : plain).add(value);
 	}
+	const found = plain.size ? plain : quoted;
 	if (found.size !== 1) return null;
 	return found.has("pass") ? "pass" : "fail";
 }
@@ -251,11 +265,15 @@ function saveDiagnosis(event: SubagentStopEvent, projectRoot: string): void {
 }
 
 // The document a reviewer names on its `Reviewed: <path>` line.
-function reviewedDocument(message: string | undefined): string | undefined {
-	return message
-		?.match(/^Reviewed:\s+(.+)$/im)?.[1]
-		?.trim()
-		.replace(/^[`']|[`']$/g, "");
+export function reviewedDocument(
+	message: string | undefined,
+): string | undefined {
+	if (!message) return undefined;
+	for (const { line } of reviewLines(message)) {
+		const path = /^Reviewed:\s*(.+)$/i.exec(line)?.[1]?.trim();
+		if (path) return path.replace(/^["']|["']$/g, "");
+	}
+	return undefined;
 }
 
 function finishDocumentReview(

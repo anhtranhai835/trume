@@ -123,6 +123,23 @@ test("execution: multi blocks writes to files another running task owns", () => 
 	expect(guard(claudeWrite("src/a.ts"), root, others).type).toBe("allow");
 });
 
+test("execution: multi matches folder and glob Files of another task", () => {
+	for (const owned of ["src/auth/", "src/auth/**"]) {
+		const others: GuardOptions = {
+			feature: feature("implement"),
+			otherTaskFiles: { [owned]: "T02" },
+		};
+		expect(guard(claudeWrite("src/auth/login.ts"), root, others)).toMatchObject(
+			{
+				type: "block",
+				category: "task-guard",
+				targets: ["src/auth/login.ts (T02)"],
+			},
+		);
+		expect(guard(claudeWrite("src/a.ts"), root, others).type).toBe("allow");
+	}
+});
+
 test("before Implement only trume/ can be written", () => {
 	const spec = opts(feature("spec"));
 	for (const event of [

@@ -69,6 +69,12 @@ export function runUpgradeCli(
 				: arg?.startsWith("--install=")
 					? arg.slice(10)
 					: undefined;
+		if (value === "plugin") {
+			console.error(
+				"Switching to the plugin needs the CLI plugin install: run `trume init --install plugin`.",
+			);
+			return 2;
+		}
 		if ((value !== "link" && value !== "vendor") || selected) {
 			console.error(usage);
 			return 2;

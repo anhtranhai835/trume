@@ -18,6 +18,7 @@ import {
 	defaultModels,
 	type ModelsConfig,
 	matchesAnyGlob,
+	plannedFile,
 	readProjectConfig,
 } from "./project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
@@ -27,6 +28,7 @@ import { skillName } from "./skill-names.ts";
 import { skillSignalContext } from "./skill-signals.ts";
 import {
 	adviceFilePath,
+	type RuntimeState,
 	readState,
 	stateFilePath,
 	type TaskState,
@@ -63,7 +65,49 @@ export function snapshotFiles(
 	skipHidden = false,
 ): Record<string, string> {
 	const results: [string, string][] = [];
+	const join2 = (prefix: string, name: string) =>
+		prefix ? `${prefix}/${name}` : name;
 	const walk = (absoluteDir: string, relativePrefix: string) => {
+		// In a Git checkout, files Git ignores (dist/, .venv/, build output)
+		// are not the project's: list what Git tracks or would add.
+		const listed =
+			relativePrefix === "" || existsSync(join(absoluteDir, ".git"))
+				? gitOutput(absoluteDir, [
+						"ls-files",
+						"--cached",
+						"--others",
+						"--exclude-standard",
+						"-z",
+					])
+				: undefined;
+		if (listed) {
+			for (const file of listed.toString("utf8").split("\0")) {
+				if (!file) continue;
+				// An embedded repository is listed as its folder.
+				if (file.endsWith("/")) {
+					walk(
+						join(absoluteDir, file),
+						join2(relativePrefix, file.slice(0, -1)),
+					);
+					continue;
+				}
+				const relativePath = join2(relativePrefix, file);
+				const segments = relativePath.split("/");
+				if (
+					segments.some(
+						(name) =>
+							skippedDirs.has(name) || (skipHidden && name.startsWith(".")),
+					) ||
+					isInstallAsset(relativePath) ||
+					!include(relativePath)
+				)
+					continue;
+				const absolute = join(absoluteDir, file);
+				if (!lstatSync(absolute, { throwIfNoEntry: false })?.isFile()) continue;
+				results.push([relativePath, hashFile(absolute)]);
+			}
+			return;
+		}
 		const entries = readdirSync(absoluteDir, { withFileTypes: true });
 		for (const entry of entries) {
 			if (entry.isSymbolicLink() || (skipHidden && entry.name.startsWith(".")))
@@ -115,13 +159,6 @@ export function changedFiles(
 		Object.assign(files, changed);
 	}
 	return files;
-}
-
-function plannedFile(path: string, files: readonly string[]): boolean {
-	return (
-		matchesAnyGlob(path, files) ||
-		files.some((entry) => entry.endsWith("/") && path.startsWith(entry))
-	);
 }
 
 function isProductFile(
@@ -422,6 +459,14 @@ export function startTask(
 		config.paths.tests,
 		config.paths.ignore,
 	);
+	const baseCommits = Object.fromEntries(
+		projectRepos(projectRoot, config).flatMap((repo) => {
+			const head = gitOutput(repo.dir, ["rev-parse", "--verify", "HEAD"])
+				?.toString("utf8")
+				.trim();
+			return head ? [[repo.key, head]] : [];
+		}),
+	);
 	ensureRuntimeDir(projectRoot);
 	rmSync(adviceFilePath(projectRoot), { force: true });
 	const statePath = stateFilePath(projectRoot);
@@ -440,6 +485,7 @@ export function startTask(
 			reqs,
 			...(files.length && { files }),
 			...(baseChanges && { baseChanges }),
+			...(Object.keys(baseCommits).length && { baseCommits }),
 			baseTestSnapshots,
 			lockedTests: {},
 			reviewStatus: "pending",
@@ -450,6 +496,20 @@ export function startTask(
 		delete state.lastPassFingerprint;
 		return task;
 	});
+}
+
+// Drops the open task with its runtime leftovers (simplify backup, escalation,
+// debugger advice, retry counters): a leftover escalation.md would let every
+// later Stop pass without running the tests.
+export function discardTask(projectRoot: string, state: RuntimeState): void {
+	if (state.task?.simplifyBackup)
+		removeSimplification(projectRoot, state.task.simplifyBackup);
+	rmSync(join(projectRoot, taskEscalation(state.feature, state.task?.id)), {
+		force: true,
+	});
+	rmSync(adviceFilePath(projectRoot), { force: true });
+	delete state.task;
+	state.attempts = {};
 }
 
 export function reopenTest(projectRoot: string, reason: string): TaskState {

@@ -1,5 +1,12 @@
 import { expect, test } from "bun:test";
-import { changedInputs, markBacklogClosed } from "../src/core/inputs.ts";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+	changedInputs,
+	markBacklogClosed,
+	nextBacklogFeature,
+} from "../src/core/inputs.ts";
 
 test("lists unindexed and changed inputs, skipping matching hashes", () => {
 	const index = [
@@ -41,4 +48,44 @@ test("marks a closed feature in the backlog table or bullet list", () => {
 	expect(markBacklogClosed("- [ ] F001 Login\r\n- F002 B\r\n", "F001")).toBe(
 		"- [x] F001 Login\r\n- F002 B\r\n",
 	);
+});
+
+test("picks the next feature from the baseline backlog, skipping passed evaluations", () => {
+	const root = mkdtempSync(join(tmpdir(), "trume-backlog-"));
+	try {
+		const write = (path: string, text: string) => {
+			mkdirSync(join(root, path, ".."), { recursive: true });
+			writeFileSync(join(root, path), text);
+		};
+		write(
+			"trume/00-baseline/baseline.md",
+			[
+				"# Baseline",
+				"",
+				"## Feature Backlog",
+				"",
+				"| ID | Feature | Has screens? |",
+				"| --- | --- | --- |",
+				"| F001 | Login | no |",
+				"| F002 | Signup | no |",
+				"",
+				"## Open Questions",
+				"",
+				"- F009 is not a feature",
+			].join("\n"),
+		);
+		expect(nextBacklogFeature(root)).toEqual({ id: "F001", name: "Login" });
+		write(
+			"trume/07-evaluation/F001-login.md",
+			"---\nfeature: F001\nverdict: pass\n---\n",
+		);
+		expect(nextBacklogFeature(root)).toEqual({ id: "F002", name: "Signup" });
+		write(
+			"trume/07-evaluation/F002-signup.md",
+			"---\nfeature: F002\nverdict: fail\n---\n",
+		);
+		expect(nextBacklogFeature(root)?.id).toBe("F002");
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
 });

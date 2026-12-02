@@ -199,3 +199,45 @@ test("upgrade previews Git moves, refuses dirty tracked files and preserves hist
 	expect(history).toContain("legacy layout");
 	expect(runUpgradeCli(["--dry-run"], root)).toBe(0);
 });
+
+test("init moves a parked blocked task's review and escalation with it", () => {
+	legacyFeature();
+	const review = ".trume/reviews/F001-T01/review-1.md";
+	write(review, "VERDICT: fail\n");
+	write(".trume/escalation.md", "# stuck\n");
+	const current = state();
+	write(
+		".trume/state.json",
+		JSON.stringify({
+			...current,
+			feature: {
+				...current.feature,
+				phase: "implement",
+				tasks: [
+					{
+						id: "T01",
+						title: "Login",
+						reqs: [],
+						files: [],
+						depends: [],
+						done: false,
+						blockedTask: {
+							id: "F001-T01",
+							phase: "blocked",
+							blockedFrom: "code",
+							reqs: [],
+							baseTestSnapshots: {},
+							lockedTests: {},
+							lastReviewFile: review,
+						},
+					},
+				],
+			},
+		}),
+	);
+	initProject(root, options);
+	const parked = state().feature?.tasks?.[0]?.blockedTask;
+	expect(parked?.lastReviewFile).not.toBe(review);
+	expect(existsSync(join(root, parked?.lastReviewFile ?? review))).toBe(true);
+	expect(existsSync(join(root, ".trume/escalation.md"))).toBe(false);
+});

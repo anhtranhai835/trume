@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { chmodSync, lstatSync, readFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { chmodSync, lstatSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { localProjectFile } from "./install-assets.ts";
 import { writeAtomic } from "./state.ts";
 
@@ -58,8 +58,11 @@ export function revertSimplification(
 		const target = productPath(root, path);
 		const stat = lstatSync(target, { throwIfNoEntry: false });
 		const saved = Buffer.from(bytes, "base64");
-		if (!stat || !readFileSync(target).equals(saved))
+		if (!stat || !readFileSync(target).equals(saved)) {
+			// SIMPLIFY may have removed the folder along with the file.
+			mkdirSync(dirname(target), { recursive: true });
 			writeAtomic(target, saved);
+		}
 		if ((lstatSync(target).mode & 0o777) !== mode) chmodSync(target, mode);
 	}
 }

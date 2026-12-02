@@ -42,14 +42,8 @@ gates:
   guard: hard
   context: soft
 
-retry:
-  maxAttemptsPerStep: 3
-
 # The agent approves spec and baseline after an independent review. The user chooses design and cutover.
 approvals:
-  baseline: true
-  spec: true
-  designChoice: true
   migrationCutover: true   # migration mode only; hard to undo, so it asks by default
 
 # How plan tasks run:
