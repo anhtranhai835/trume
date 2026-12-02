@@ -24,6 +24,7 @@ import { closeWork, startFeature, startFix } from "../src/core/feature.ts";
 import { guard } from "../src/core/guard.ts";
 import { initProject } from "../src/core/init.ts";
 import { readProjectConfig } from "../src/core/project.ts";
+import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
 import { readState, stateFilePath } from "../src/core/state.ts";
 import { hashFile, startTask } from "../src/core/task.ts";
 import { runTest, verifyStop } from "../src/core/verify.ts";
@@ -136,6 +137,25 @@ test("Inherit initializes the baseline and binds approval to the existing UI inv
 		type: "continue",
 		reason: expect.stringContaining("approve baseline"),
 	});
+	const reviewer = {
+		cli: "codex",
+		sessionId: "main",
+		agentId: "baseline-review",
+		agentType: "reviewer",
+		cwd: root,
+		model: "gpt-6.2-sol",
+	} as const;
+	handleSubagentStart({ ...reviewer, kind: "subagent-start" }, root);
+	handleSubagentStop(
+		{
+			...reviewer,
+			kind: "subagent-stop",
+			stopHookActive: false,
+			lastMessage: `Reviewed: ${baselineFile} and DESIGN.md\nVERDICT: pass`,
+		},
+		root,
+	);
+	expect(state().documentReviews?.[baselineFile]).toBeDefined();
 	approveBaseline(root);
 	write("DESIGN.md", "# Existing UI\n\nThe form uses larger labels.\n");
 	expect(() => startFeature(root, "Update logic")).toThrow("approve baseline");
@@ -292,11 +312,27 @@ test("characterization in a task preserves the red requirement-test phase", asyn
 		type: "block",
 		reason: expect.stringContaining("step TEST"),
 	});
+	rmSync(join(root, "test/requirement.test.cjs"));
+	write(
+		testFile,
+		originalTest +
+			"test('REQ-1 uppercases a plain value', () => assert.equal(trim('a'), 'A'));\n",
+	);
 	expect(await stop()).toMatchObject({
 		type: "continue",
 		reason: expect.stringContaining("tests fail as expected"),
 	});
 	expect(state().task?.phase).toBe("code");
+	write(
+		source,
+		"module.exports = (value) => value === 'a' ? 'A' : value.trim();\n",
+	);
+	await stop();
+	expect(state().characterized?.[source]?.[testFile]).toBe(
+		hashFileOf(testFile),
+	);
+	startTask(root, { id: "T02", reqs: ["REQ-2"], files: [source] });
+	expect(await characterizationStop(root, config(), runTest)).toBeUndefined();
 });
 
 test("an unrelated edit does not prevent a valid focused characterization", async () => {

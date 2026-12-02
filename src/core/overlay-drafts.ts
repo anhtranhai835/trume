@@ -214,7 +214,11 @@ export function pendingOverlayReviews(root: string): Record<string, string> {
 	return Object.fromEntries(entries);
 }
 
-export function approveOverlay(root: string, asset: OverlayAsset): string {
+export function approveOverlay(
+	root: string,
+	asset: OverlayAsset,
+	checkReview?: import("./workflow-commands.ts").CheckDocumentReview,
+): string {
 	return withOverlayLock(root, asset, (overlay) => {
 		const pending = proposalPath(root, asset);
 		const record = readRegularFile(pending);
@@ -238,6 +242,10 @@ export function approveOverlay(root: string, asset: OverlayAsset): string {
 			throw new Error(
 				"Cannot approve the overlay because the draft changed after it was scored; ask the agent to propose again.",
 			);
+		checkReview?.(
+			draftFile(asset),
+			createHash("sha256").update(bytes).update(record).digest("hex"),
+		);
 		overlay.applyOverlay(bytes.toString("utf8"), {
 			appliedAt: new Date().toISOString(),
 			score,

@@ -2,7 +2,12 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ProjectConfig } from "./project.ts";
 import { appendLog, ensureRuntimeDir } from "./raw-log.ts";
-import { type RuntimeState, stateFilePath, updateState } from "./state.ts";
+import {
+	type RuntimeState,
+	readState,
+	stateFilePath,
+	updateState,
+} from "./state.ts";
 
 const skills = [
 	"research",
@@ -82,12 +87,16 @@ function* signalRows(root: string) {
 	}
 }
 
+function skillOwner(root: string): string {
+	return readState(stateFilePath(root)).parent?.root ?? root;
+}
+
 export function skillSignalReport(
 	root: string,
 	{ minSignals, minSessions }: ProjectConfig["skillSignals"],
 ): string[] {
 	const counts = new Map<Skill, { total: number; sessions: Set<string> }>();
-	for (const row of signalRows(root)) {
+	for (const row of signalRows(skillOwner(root))) {
 		const skill = skills.find((name) => name === row.skill);
 		if (!skill) continue;
 		const { sessionId } = row;
@@ -112,7 +121,7 @@ export function skillSignalReport(
 }
 
 export function skillSignalEvidence(root: string, skill: string): string[] {
-	const rows = Array.from(signalRows(root))
+	const rows = Array.from(signalRows(skillOwner(root)))
 		.filter((row) => row.skill === skill)
 		.map(({ ts, action, reason }) => ({
 			ts: typeof ts === "string" ? ts : "",
@@ -135,6 +144,7 @@ export function recordSkillSession(
 	sessionId: string,
 ): void {
 	if (!sessionId) return;
+	root = skillOwner(root);
 	ensureRuntimeDir(root);
 	updateState(stateFilePath(root), (state) => {
 		const key = `${sessionId}:${skill}`;
@@ -161,6 +171,7 @@ export function compareOverlay(
 	appliedAt: string,
 	minSessions: number,
 ): Comparison {
+	root = skillOwner(root);
 	const before = { signals: 0, sessions: 0 };
 	const after = { signals: 0, sessions: 0 };
 	const beforeSessions = new Set<string>();

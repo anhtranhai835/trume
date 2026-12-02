@@ -260,6 +260,8 @@ export function parseToolInput(
 	) {
 		return knownTool(toolName, commandInput.parse(toolInput));
 	}
+	if (cli === "codex" && toolName === "request_user_input")
+		return knownTool(toolName, questionInput.parse(toolInput));
 	if (cli === "claude") {
 		switch (toolName) {
 			case "Write":

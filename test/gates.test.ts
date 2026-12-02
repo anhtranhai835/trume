@@ -22,6 +22,7 @@ import {
 import type { GuardDecision } from "../src/core/guard.ts";
 import { readProjectConfig } from "../src/core/project.ts";
 import { readState, stateFilePath, writeAtomic } from "../src/core/state.ts";
+import { startTask } from "../src/core/task.ts";
 
 let root: string;
 const hour = 3_600_000;
@@ -56,6 +57,13 @@ function seedTask(id: string, phase: "code" | "done") {
 }
 
 describe("gate levels", () => {
+	test("restarting the same task ends task-scoped overrides", () => {
+		seedTask("T01", "code");
+		setOverride(root, "lock", "task", "cli");
+		expect(levels().lock).toBe("shadow");
+		startTask(root, { id: "T01", reqs: ["REQ-1"] });
+		expect(levels().lock).toBe("hard");
+	});
 	test("default to hard enforcement with soft context reminders", () => {
 		expect(levels()).toEqual({
 			verify: "hard",

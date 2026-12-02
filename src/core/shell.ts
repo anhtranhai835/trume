@@ -247,7 +247,9 @@ function* commands(command: string): Generator<Command> {
 		}
 		if (char === '"') {
 			let subs: string[] = [];
-			let end = doubleQuotedEnd(command, i, subs);
+			const name = wrapperName(result.words[commandStart(result.words)]) ?? "";
+			const backslash = !(contentCommands.test(name) || /-item$/.test(name));
+			let end = doubleQuotedEnd(command, i, subs, backslash);
 			if (end === -1) {
 				subs = [];
 				end = doubleQuotedEnd(command, i, subs, false);
@@ -255,7 +257,10 @@ function* commands(command: string): Generator<Command> {
 			if (end === -1) return;
 			result.substitutions.push(...subs);
 			const literal = command.slice(i, end);
-			append(literal.slice(1, -1).replace(/[\\\x60]"/g, '"'), literal);
+			append(
+				literal.slice(1, -1).replace(backslash ? /[\\\x60]"/g : /\x60"/g, '"'),
+				literal,
+			);
 			i = end;
 			continue;
 		}
@@ -422,20 +427,24 @@ function commandTargets(name: string, args: string[]): string[] {
 	if (name === "sed") return sedTargets(args);
 	if (name === "truncate")
 		return operands(args, /^(?:-[co]*[sr]|--size|--reference)$/);
-	const git = name === "git" ? gitSubcommand(args) : null;
-	if (git?.sub === "checkout") {
-		const separator = git.rest.indexOf("--");
-		if (separator !== -1) return git.rest.slice(separator + 1);
+	return [];
+}
+
+function gitWorktreePaths(sub: string, args: string[]): string[] {
+	if (sub === "mv") return operands(args);
+	if (sub === "checkout") {
+		const separator = args.indexOf("--");
+		if (separator !== -1) return args.slice(separator + 1);
 		// `-b`/`-B`/`--orphan` start a branch. Otherwise every operand may be
 		// a path: `git checkout HEAD file` restores file, and a lone operand
 		// can be a branch or a file.
-		if (git.rest.some((arg) => /^(?:-[bB]|--orphan)$/.test(arg))) return [];
-		const files = operands(git.rest);
+		if (args.some((arg) => /^(?:-[bB]|--orphan)$/.test(arg))) return [];
+		const files = operands(args);
 		if (files.length > 1) return files.slice(1);
 		return files.filter((file) => /[\\/.]/.test(file));
 	}
-	if (git?.sub === "restore") {
-		const paths = git.rest;
+	if (sub === "restore") {
+		const paths = args;
 		const separator = paths.indexOf("--");
 		const flags = separator === -1 ? paths : paths.slice(0, separator);
 		if (
@@ -505,6 +514,10 @@ function shellScript(
 		: body.map(({ raw }) => raw).join(" ");
 }
 
+const jsValueOptions =
+	/^(?:--input-type|-r|--require|--import|--loader|--experimental-loader|--conditions|-C)$/;
+const pythonValueOptions = /^(?:-W|-X|--check-hash-based-pycs)$/;
+
 function inlineScript(
 	name: string,
 	args: Word[],
@@ -513,11 +526,22 @@ function inlineScript(
 	const js = jsInterpreter.test(name);
 	if (!js && !pythonInterpreter.test(name)) return;
 	if (name === "deno" && args[0]?.value === "eval") return args[1]?.value;
-	const flag = scriptFlag(args, js ? /^(?:-e|-p|--eval(?:=.*)?)$/s : /^-c$/);
+	const values = js ? jsValueOptions : pythonValueOptions;
+	const flag = scriptFlag(
+		args,
+		js ? /^(?:-e|-p|--eval(?:=.*)?)$/s : /^-c$/,
+		"-",
+		values,
+	);
 	if (flag === -1) {
 		// `python3 <<'EOF'` or `node - <<EOF` runs the body as the script.
-		const file = args.find(({ value }) => !value.startsWith("-"));
-		return !file && stdin.length ? stdin.join("\n") : undefined;
+		const [file] = operands(
+			args.map(({ value }) => value),
+			values,
+		);
+		return (file === undefined || file === "-") && stdin.length
+			? stdin.join("\n")
+			: undefined;
 	}
 	const option = args[flag]?.value ?? "";
 	return option.startsWith("--eval=") ? option.slice(7) : args[flag + 1]?.value;
@@ -1144,7 +1168,7 @@ export function inlineWritePaths(code: string): string[] {
 		if ((method === "rename" || method === "replace") && arg) paths.push(arg);
 	}
 	const calls =
-		/\b(write\w*|append\w*|copy\w*|cp(?:Sync)?|rename\w*|mkdir\w*|rm\w*|unlink\w*|open\w*|creat(?:e|eWriteStream)\w*|move\w*|save\w*|touch\w*|truncate\w*|chmod\w*|remove\w*)\s*\(\s*(['"`])([^'"`]+)\2(?:\s*,\s*(?:mode\s*=\s*)?(['"`])([^'"`]*)\4)?/gi;
+		/\b(write\w*|append\w*|copy\w*|cp(?:Sync)?|rename\w*|os\.replace|mkdir\w*|rm\w*|unlink\w*|open\w*|creat(?:e|eWriteStream)\w*|move\w*|save\w*|touch\w*|truncate\w*|chmod\w*|remove\w*)\s*\(\s*(['"`])([^'"`]+)\2(?:\s*,\s*(?:mode\s*=\s*)?(['"`])([^'"`]*)\4)?/gi;
 	for (const match of source.matchAll(calls)) {
 		// A method on Path(...) was read above; its argument is content.
 		if (/\bPath\s*\([^()]*\)\s*\.\s*$/.test(source.slice(0, match.index)))
@@ -1152,7 +1176,8 @@ export function inlineWritePaths(code: string): string[] {
 		const [, name = "", , first = "", , second] = match;
 		if (/^createReadStream$/i.test(name)) continue;
 		const copy = /^(?:copy|cp)/i.test(name);
-		if ((copy || /^rename|^move/i.test(name)) && second) paths.push(second);
+		if ((copy || /^(?:rename|os\.replace|move)/i.test(name)) && second)
+			paths.push(second);
 		if (copy) continue;
 		if (/^open/i.test(name) && !/[wax+]/i.test(second ?? "")) continue;
 		paths.push(first);
@@ -1162,7 +1187,7 @@ export function inlineWritePaths(code: string): string[] {
 
 // Git writes both named worktree paths and repository metadata. Resolve -C
 // relative to the shell cwd so a sibling legacy checkout can be protected.
-function gitRepositoryWriteTargets(args: string[]): string[] {
+function gitWriteTargets(args: string[], repositoryPaths: boolean): string[] {
 	const parsed = gitSubcommand(args);
 	if (!parsed) return [];
 	const { sub, rest, dir } = parsed;
@@ -1172,8 +1197,9 @@ function gitRepositoryWriteTargets(args: string[]): string[] {
 		rest.includes("--dry-run")
 	)
 		return [];
-	let targets = commandTargets("git", [sub, ...rest]);
-	if (sub === "rm" || sub === "mv") targets = operands(rest);
+	let targets = gitWorktreePaths(sub, rest);
+	if (!repositoryPaths) return targets.map((target) => within(dir, target));
+	if (sub === "rm") targets = operands(rest);
 	if (sub === "clean" && !rest.some((arg) => /^-[a-z]*n/i.test(arg))) {
 		targets = operands(rest, /^(?:-e|--exclude)$/);
 		if (!targets.length) targets = ["."];
@@ -1229,8 +1255,7 @@ export function shellWriteTargets(
 		} else if (code) targets.push({ target: code, via: name });
 		const values = args.map(({ value }) => value);
 		let paths = commandTargets(name, values);
-		if (repositoryPaths && name === "git")
-			paths = gitRepositoryWriteTargets(values);
+		if (name === "git") paths = gitWriteTargets(values, repositoryPaths);
 		else if (repositoryPaths && deleteCommands.test(name))
 			paths = deleteTargets(name, values);
 		else if (repositoryPaths && name === "find") {
@@ -1300,13 +1325,27 @@ export function trumeInvocations(command: string): string[][] {
 // True when the shell line runs one program with no redirects or nested
 // commands, so nothing else can run between a check and that program.
 export function isSoleCommand(command: string): boolean {
-	const all = [...commands(command)].filter(({ words }) => words.length);
+	const all = [...commands(command)].filter(
+		({ words, redirects, inputs, stdin, substitutions }) =>
+			words.length ||
+			redirects.length ||
+			inputs.length ||
+			stdin.length ||
+			substitutions.length,
+	);
+	const entry = all[0];
+	if (!entry) return false;
+	const start = commandStart(entry.words);
+	const name = wrapperName(entry.words[start]) ?? "";
 	return (
 		all.length === 1 &&
-		all[0]?.depth === 0 &&
-		!all[0]?.redirects.length &&
-		!all[0]?.inputs.length &&
-		!all[0]?.substitutions.length
+		entry.words.length > 0 &&
+		entry.depth === 0 &&
+		!entry.redirects.length &&
+		!entry.inputs.length &&
+		!entry.stdin.length &&
+		!entry.substitutions.length &&
+		shellScript(name, entry.words.slice(start + 1)) === undefined
 	);
 }
 

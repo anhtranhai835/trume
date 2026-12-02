@@ -1,5 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { baselineEvidence, baselineFile } from "./baseline.ts";
 import type { HookDecision, HookEvent } from "./event.ts";
 import { taskEscalation, taskReview } from "./layout.ts";
 import {
@@ -81,7 +82,6 @@ function patchTask(
 	projectRoot: string,
 	phase: TaskPhase,
 	changes: TaskChanges,
-	resetAttempts = false,
 	taskId?: string,
 ): void {
 	updateState(stateFilePath(projectRoot), (state) => {
@@ -89,7 +89,6 @@ function patchTask(
 		// A late or parallel subagent result must not land on another task.
 		if (taskId !== undefined && state.task.id !== taskId) return;
 		state.task = withTask(state.task, changes);
-		if (resetAttempts) state.attempts = {};
 	});
 }
 
@@ -107,7 +106,6 @@ function rejectRun(
 			: role === "simplifier"
 				? { simplifierFinished: undefined, simplifierRejectedReason: reason }
 				: { reviewRejectedReason: reason },
-		false,
 		taskId,
 	);
 }
@@ -153,33 +151,29 @@ export function handleSubagentStart(
 	if (role !== "implementer" && role !== "simplifier" && role !== "reviewer")
 		return { type: "allow" };
 	const phase = phaseForRole[role];
-	const state = readState(stateFilePath(projectRoot));
-	// A reviewer may check a document (an overlay draft, a handoff) even while
-	// a task waits in REVIEW: record both, and SubagentStop routes by its
-	// Reviewed: line.
-	if (role === "reviewer") {
-		const versions = documentReviewVersions(projectRoot, state);
-		if (Object.keys(versions).length) {
-			ensureRuntimeDir(projectRoot);
-			updateState(stateFilePath(projectRoot), (latest) => {
-				latest.documentReviewRuns = {
-					...latest.documentReviewRuns,
-					[event.agentId ?? event.sessionId]: versions,
-				};
-			});
-		}
-	}
-	if (state.task?.phase !== phase) return { type: "allow" };
-
 	ensureRuntimeDir(projectRoot);
-	patchTask(projectRoot, phase, {
-		activeSubagent: {
-			agentId: event.agentId ?? event.sessionId,
-			agentType: event.agentType,
-			role,
-			startedAt: new Date().toISOString(),
-			waited: false,
-		},
+	updateState(stateFilePath(projectRoot), (state) => {
+		const agentId = event.agentId ?? event.sessionId;
+		if (role === "reviewer") {
+			const versions = documentReviewVersions(projectRoot, state);
+			if (Object.keys(versions).length)
+				state.documentReviewRuns = {
+					...state.documentReviewRuns,
+					[agentId]: versions,
+				};
+		}
+		if (state.task?.phase !== phase) return;
+		if (role === "reviewer")
+			state.task.reviewerRuns = { ...state.task.reviewerRuns, [agentId]: true };
+		state.task = withTask(state.task, {
+			activeSubagent: (role === "reviewer" && state.task.activeSubagent) || {
+				agentId,
+				agentType: event.agentType,
+				role,
+				startedAt: new Date().toISOString(),
+				waited: false,
+			},
+		});
 	});
 	return { type: "allow" };
 }
@@ -293,7 +287,18 @@ function finishDocumentReview(
 	const current = readState(path);
 	const versions = current.documentReviewRuns?.[agent] ?? {};
 	const targets = Object.keys(versions);
-	const target = reviewed ?? (targets.length === 1 ? targets[0] : undefined);
+	const baselineTargets =
+		Object.hasOwn(versions, baselineFile) &&
+		(config.mode === "inherit" || config.mode === "migration")
+			? baselineEvidence(root, config.mode).targets
+			: [];
+	const target =
+		reviewed && reviewed === baselineTargets.join(" and ")
+			? baselineFile
+			: (reviewed ??
+				(current.task?.phase !== "review" && targets.length === 1
+					? targets[0]
+					: undefined));
 	if (
 		model.ok &&
 		(!target || !Object.hasOwn(versions, target) || !verdict) &&
@@ -302,13 +307,14 @@ function finishDocumentReview(
 		return {
 			type: "continue",
 			reason:
-				"trume: REVIEW — the document or verdict is missing.\nNext: Identify the document with Reviewed: <project-relative path> and finish with VERDICT: pass or VERDICT: fail.",
+				"trume: REVIEW — the review subject or verdict is missing.\nNext: Use Reviewed: <project-relative path> for a document or Reviewed: task <task ID> for code. Finish with VERDICT: pass or VERDICT: fail.",
 		};
 	updateState(path, (state) => {
 		// This run was tracked as the task's reviewer at SubagentStart; it
 		// reviewed a document, so the task waits for its own reviewer again.
 		if (state.task?.activeSubagent?.agentId === agent)
 			state.task = withTask(state.task, {});
+		delete state.task?.reviewerRuns?.[agent];
 		const version =
 			target &&
 			Object.hasOwn(state.documentReviewRuns?.[agent] ?? {}, target) &&
@@ -327,6 +333,8 @@ function finishDocumentReview(
 		else delete state.documentReviews[target];
 		appendTaskAudit(root, {
 			action: verdict === "pass" ? "review-pass" : "review-fail",
+			skill: "review",
+			sessionId: event.sessionId,
 			taskId: state.feature?.id ?? "-",
 			reason: `Independent document review (${model.model}): ${verdict}`,
 			targets: [target],
@@ -351,13 +359,16 @@ export function handleSubagentStop(
 	const agent = event.agentId ?? event.sessionId;
 	const documentRun =
 		role === "reviewer" ? current.documentReviewRuns?.[agent] : undefined;
-	// A code review names no document: any run with a Reviewed: line is a
-	// document review, even when that document is not one trume tracks.
 	const named =
 		role === "reviewer" ? reviewedDocument(event.lastMessage) : undefined;
-	if (documentRun || named !== undefined) {
-		if (current.task?.phase !== "review" || named !== undefined)
-			return finishDocumentReview(event, projectRoot);
+	const namedTask =
+		current.task?.phase === "review" && named === `task ${current.task.id}`;
+	const registeredReviewer =
+		role === "reviewer" &&
+		Object.hasOwn(current.task?.reviewerRuns ?? {}, agent);
+	if (!namedTask && (documentRun || named !== undefined || registeredReviewer))
+		return finishDocumentReview(event, projectRoot);
+	if (documentRun) {
 		updateState(stateFilePath(projectRoot), (state) => {
 			delete state.documentReviewRuns?.[agent];
 		});
@@ -368,9 +379,12 @@ export function handleSubagentStop(
 	// SubagentStart recorded which run this phase waits for; another run of
 	// the same role (a parallel session, a late result) is not its verdict.
 	const active = current.task.activeSubagent;
+	const trackedTaskReview =
+		namedTask && (registeredReviewer || active?.agentId === agent);
 	if (
-		active?.role === role &&
-		active.agentId !== (event.agentId ?? event.sessionId)
+		namedTask
+			? !trackedTaskReview
+			: active?.role === role && active.agentId !== agent
 	)
 		return { type: "allow" };
 
@@ -406,7 +420,6 @@ export function handleSubagentStop(
 				},
 				implementerRejectedReason: undefined,
 			},
-			false,
 			taskId,
 		);
 		return { type: "allow" };
@@ -416,7 +429,6 @@ export function handleSubagentStop(
 			projectRoot,
 			"simplify",
 			{ simplifierFinished: true, simplifierRejectedReason: undefined },
-			false,
 			taskId,
 		);
 		return { type: "allow" };
@@ -454,89 +466,99 @@ export function handleSubagentStop(
 		return { type: "allow" };
 	}
 
-	const attempt = (current.task.reviewAttempts ?? 0) + 1;
-	const relReviewPath = taskReview(current.feature, current.task.id, attempt);
-	const absReviewPath = join(projectRoot, relReviewPath);
-	mkdirSync(dirname(absReviewPath), { recursive: true });
-	writeAtomic(
-		absReviewPath,
-		formatReviewDocument({
-			taskId: current.task.id,
-			attempt,
-			verdict,
-			model: modelCheck.model,
-			agentType: event.agentType,
-			body: event.lastMessage ?? "",
-		}),
+	return updateState(
+		stateFilePath(projectRoot),
+		(latest): SubagentStopDecision => {
+			const task = latest.task;
+			if (
+				task?.phase !== "review" ||
+				task.id !== taskId ||
+				(registeredReviewer && !Object.hasOwn(task.reviewerRuns ?? {}, agent))
+			)
+				return { type: "allow" };
+
+			const attempt = (task.reviewAttempts ?? 0) + 1;
+			const relReviewPath = taskReview(latest.feature, task.id, attempt);
+			const absReviewPath = join(projectRoot, relReviewPath);
+			mkdirSync(dirname(absReviewPath), { recursive: true });
+			writeAtomic(
+				absReviewPath,
+				formatReviewDocument({
+					taskId: task.id,
+					attempt,
+					verdict,
+					model: modelCheck.model,
+					agentType: event.agentType,
+					body: event.lastMessage ?? "",
+				}),
+			);
+
+			appendTaskAudit(projectRoot, {
+				action: verdict === "pass" ? "review-pass" : "review-fail",
+				...(verdict === "fail" && skillSignalContext(latest, event.sessionId)),
+				taskId: task.id,
+				reason: `Review attempt ${attempt} (${modelCheck.model}): ${verdict}`,
+				targets: [relReviewPath],
+			});
+
+			const reviewed = {
+				reviewAttempts: attempt,
+				lastReviewFile: relReviewPath,
+				reviewRejectedReason: undefined,
+			};
+			latest.attempts = {};
+
+			if (verdict === "pass") {
+				latest.task = withTask(task, {
+					...reviewed,
+					phase: "done",
+					reviewStatus: "approved",
+				});
+				return { type: "allow" };
+			}
+
+			// A failed review always sends the task back to CODE; after the last
+			// attempt it waits for the user there (escalation.md) instead.
+			const failed = {
+				...reviewed,
+				reviewStatus: "failed" as const,
+				codeVerifiedBy: undefined,
+			};
+			if (attempt >= maxReviewFailures) {
+				const excerpt = (event.lastMessage ?? "")
+					.trim()
+					.split(/\r?\n/)
+					.slice(0, 40)
+					.map((line) => `    ${line}`)
+					.join("\n");
+				writeAtomic(
+					join(projectRoot, taskEscalation(latest.feature, task.id)),
+					[
+						`# trume — Task ${task.id} stuck in REVIEW after ${maxReviewFailures} failed reviews`,
+						"",
+						`Latest review: ${relReviewPath}`,
+						`Reviewer model: ${modelCheck.model}`,
+						"",
+						`Requirements: ${task.reqs.join(", ")}`,
+						"",
+						"Last review",
+						"",
+						excerpt || "    (empty)",
+						"",
+						`${config.debugger ? "Give the debugger this review and the related code for root-cause diagnosis. " : ""}Explain the failing requirements to the user in plain words. Continue any independent tasks. When the user gives direction, run trume resume in that turn to return this task to CODE.`,
+						"",
+					].join("\n"),
+				);
+				latest.task = withTask(task, {
+					...failed,
+					phase: "blocked",
+					blockedFrom: "code",
+				});
+				return { type: "allow" };
+			}
+
+			latest.task = withTask(task, { ...failed, phase: "code" });
+			return { type: "allow" };
+		},
 	);
-
-	appendTaskAudit(projectRoot, {
-		action: verdict === "pass" ? "review-pass" : "review-fail",
-		...(verdict === "fail" && skillSignalContext(current, event.sessionId)),
-		taskId: current.task.id,
-		reason: `Review attempt ${attempt} (${modelCheck.model}): ${verdict}`,
-		targets: [relReviewPath],
-	});
-
-	const reviewed = {
-		reviewAttempts: attempt,
-		lastReviewFile: relReviewPath,
-		reviewRejectedReason: undefined,
-	};
-
-	if (verdict === "pass") {
-		patchTask(
-			projectRoot,
-			"review",
-			{ ...reviewed, phase: "done", reviewStatus: "approved" },
-			true,
-			taskId,
-		);
-		return { type: "allow" };
-	}
-
-	// A failed review always sends the task back to CODE; after the last
-	// attempt it waits for the user there (escalation.md) instead.
-	const failed = {
-		...reviewed,
-		reviewStatus: "failed" as const,
-		codeVerifiedBy: undefined,
-	};
-	if (attempt >= maxReviewFailures) {
-		const excerpt = (event.lastMessage ?? "")
-			.trim()
-			.split(/\r?\n/)
-			.slice(0, 40)
-			.map((line) => `    ${line}`)
-			.join("\n");
-		writeAtomic(
-			join(projectRoot, taskEscalation(current.feature, current.task.id)),
-			[
-				`# trume — Task ${current.task.id} stuck in REVIEW after ${maxReviewFailures} failed reviews`,
-				"",
-				`Latest review: ${relReviewPath}`,
-				`Reviewer model: ${modelCheck.model}`,
-				"",
-				`Requirements: ${current.task.reqs.join(", ")}`,
-				"",
-				"Last review",
-				"",
-				excerpt || "    (empty)",
-				"",
-				`${config.debugger ? "Give the debugger this review and the related code for root-cause diagnosis. " : ""}Explain the failing requirements to the user in plain words. Continue any independent tasks. When the user gives direction, run trume resume in that turn to return this task to CODE.`,
-				"",
-			].join("\n"),
-		);
-		patchTask(
-			projectRoot,
-			"review",
-			{ ...failed, phase: "blocked", blockedFrom: "code" },
-			true,
-			taskId,
-		);
-		return { type: "allow" };
-	}
-
-	patchTask(projectRoot, "review", { ...failed, phase: "code" }, true, taskId);
-	return { type: "allow" };
 }

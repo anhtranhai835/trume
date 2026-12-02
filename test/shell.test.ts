@@ -31,6 +31,29 @@ const cases: [string, HookCli, [string, string][]][] = [
 	["echo x > $OUT", "claude", [["$OUT", "redirect"]]],
 	["Set-Content $env:F x", "codex", [["$env:F", "set-content"]]],
 	[
+		'Set-Content -Value "C:\\folder\\" -Path "output\\report.json"',
+		"codex",
+		[["output\\report.json", "set-content"]],
+	],
+	[
+		'Copy-Item "C:\\folder\\" "output\\report.json"',
+		"codex",
+		[["output\\report.json", "copy-item"]],
+	],
+	[
+		"git -C test restore -- calc.test.ts",
+		"claude",
+		[["test/calc.test.ts", "git"]],
+	],
+	[
+		"git mv test/calc.test.ts test/moved.test.ts",
+		"claude",
+		[
+			["test/calc.test.ts", "git"],
+			["test/moved.test.ts", "git"],
+		],
+	],
+	[
 		'echo {"x":1} > .trume/evidence.json',
 		"claude",
 		[[".trume/evidence.json", "redirect"]],

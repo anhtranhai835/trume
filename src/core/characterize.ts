@@ -10,6 +10,7 @@ import {
 	type RuntimeState,
 	readState,
 	stateFilePath,
+	type TaskState,
 	updateState,
 } from "./state.ts";
 import { gitOutput, hashFile, snapshotTestFiles } from "./task.ts";
@@ -158,15 +159,66 @@ function proofStillValid(
 	root: string,
 	proofs: Proofs,
 	file: string,
-	locked: Readonly<Record<string, string>> = {},
+	task?: TaskState,
 ): boolean {
 	return (
 		Object.hasOwn(proofs, file) &&
 		Object.entries(proofs[file] ?? {}).every(([test, hash]) => {
 			const now = fingerprint(root, test);
-			return now === hash || (now !== undefined && locked[test] === now);
+			if (now === hash) return true;
+			if (!now || !task) return false;
+			const fromTest =
+				task.phase === "test" &&
+				(task.baseTestSnapshots[test] === hash ||
+					task.characterizationSnapshots?.[test] === hash);
+			return (
+				(fromTest || task.lockedTests[test] === now) &&
+				characterizedFiles(readFileSync(join(root, test), "utf8")).has(file)
+			);
 		})
 	);
+}
+
+function currentProofs(state: RuntimeState): Proofs {
+	return {
+		...(state.parent &&
+			readState(stateFilePath(state.parent.root)).characterized),
+		...state.characterized,
+	};
+}
+
+// Advance an existing proof only after the full suite passed with the locked
+// requirement tests. A new task can then use the updated test without locks.
+export function refreshCharacterizationProofs(
+	root: string,
+	state: RuntimeState,
+	task: TaskState,
+): void {
+	for (const [file, linked] of Object.entries(currentProofs(state))) {
+		if (!proofStillValid(root, { [file]: linked }, file, task)) continue;
+		const updated = Object.entries(linked).map(
+			([test, hash]) => [test, task.lockedTests[test] ?? hash] as const,
+		);
+		if (updated.every(([test, hash]) => linked[test] === hash)) continue;
+		state.characterized ??= {};
+		state.characterized[file] = Object.fromEntries(updated);
+		task.characterizationSnapshots = {
+			...task.characterizationSnapshots,
+			...state.characterized[file],
+		};
+	}
+}
+
+export function carryCharacterizationProofs(
+	root: string,
+	state: RuntimeState,
+	proofs: RuntimeState["characterized"],
+): void {
+	for (const [file, linked] of Object.entries(proofs ?? {})) {
+		if (!proofStillValid(root, { [file]: linked }, file)) continue;
+		state.characterized ??= {};
+		state.characterized[file] = linked;
+	}
 }
 
 export function characterizationGuard(
@@ -185,9 +237,7 @@ export function characterizationGuard(
 			const files = readInventory(owner);
 			paths =
 				files && new Map([...files.keys()].map((path) => [key(path), path]));
-			proofs =
-				(owner === root ? state : readState(stateFilePath(owner)))
-					.characterized ?? {};
+			proofs = currentProofs(state);
 		}
 		if (!paths) return isInheritedSource(file, config);
 		const target = key(file);
@@ -195,13 +245,13 @@ export function characterizationGuard(
 		if (exact)
 			return (
 				isInheritedSource(exact, config) &&
-				!proofStillValid(root, proofs, exact, state.task?.lockedTests)
+				!proofStillValid(root, proofs, exact, state.task)
 			);
 		for (const [legacy, path] of paths) {
 			if (
 				legacy.startsWith(`${target}/`) &&
 				isInheritedSource(path, config) &&
-				!proofStillValid(root, proofs, path, state.task?.lockedTests)
+				!proofStillValid(root, proofs, path, state.task)
 			)
 				return true;
 		}
@@ -231,14 +281,12 @@ export async function characterizationStop(
 	const owner = state.parent?.root ?? root;
 	const files = readInventory(owner);
 	if (!files) return undefined;
-	const proofs =
-		(owner === root ? state : readState(stateFilePath(owner))).characterized ??
-		{};
+	const proofs = currentProofs(state);
 	const uncovered = new Map(
 		[...files].filter(
 			([file]) =>
 				isInheritedSource(file, config) &&
-				!proofStillValid(root, proofs, file, state.task?.lockedTests),
+				!proofStillValid(root, proofs, file, state.task),
 		),
 	);
 	if (!uncovered.size) return undefined;
@@ -399,11 +447,16 @@ export async function characterizationStop(
 		return report(
 			`trume: CHARACTERIZE — characterization tests must pass on unchanged inherited code.${warning}\nNext: Fix the linked tests and stop again.\n${failures.slice(0, 3).join("\n")}${guidance}`,
 		);
-	updateState(stateFilePath(owner), (latest) => {
+	updateState(stateFilePath(root), (latest) => {
 		latest.characterized = {
 			...latest.characterized,
 			...Object.fromEntries(verified),
 		};
+		if (latest.task?.phase === "test" && latest.task.id === state.task?.id)
+			latest.task.characterizationSnapshots = {
+				...latest.task.characterizationSnapshots,
+				...Object.assign({}, ...verified.map(([, linked]) => linked)),
+			};
 	});
 	appendTaskAudit(owner, {
 		action: "characterize",

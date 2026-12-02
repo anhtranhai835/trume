@@ -521,6 +521,10 @@ export function startTask(
 			reviewAttempts: 0,
 		};
 		state.task = task;
+		for (const [gate, override] of Object.entries(state.overrides ?? {})) {
+			if (override?.task && state.overrides)
+				delete state.overrides[gate as keyof typeof state.overrides];
+		}
 		state.attempts = {};
 		delete state.lastPassFingerprint;
 		return task;
@@ -575,6 +579,7 @@ export function reopenTest(projectRoot: string, reason: string): TaskState {
 			files: state.task.files,
 			baseChanges: state.task.baseChanges,
 			baseTestSnapshots: state.task.baseTestSnapshots,
+			characterizationSnapshots: state.task.characterizationSnapshots,
 			lockedTests: {},
 			reviewStatus: "pending",
 			reviewAttempts: 0,
@@ -643,7 +648,7 @@ export function taskContextLine(
 		return `trume: task ${task.id} is at step SIMPLIFY — ${owner}simplify only these product files while preserving behavior: ${task.simplifySnapshot?.join(", ")}. Stop reruns the full suite and restores the green CODE version if it fails.`;
 	}
 	if (task.phase === "review") {
-		return `trume: task ${task.id} is at step REVIEW — files are frozen; call ${subagentCall(cli, "reviewer", models)} to review the code and return a VERDICT.`;
+		return `trume: task ${task.id} is at step REVIEW — files are frozen. Call ${subagentCall(cli, "reviewer", models)} to review the code and return Reviewed: task ${task.id} and a VERDICT.`;
 	}
 	return undefined;
 }

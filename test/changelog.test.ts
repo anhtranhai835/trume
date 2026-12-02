@@ -39,4 +39,8 @@ test("orders versions by semver, prereleases first", () => {
 	expect(compareVersions("0.5.0-beta.3", "0.5.0")).toBe(-1);
 	expect(compareVersions("0.10.0", "0.9.9")).toBe(1);
 	expect(compareVersions("1.0.0", "1.0.0")).toBe(0);
+	expect(compareVersions("0.5.0-rc-1", "0.5.0-rc-2")).toBe(-1);
+	expect(compareVersions("0.5.1+build1", "0.5.0")).toBe(1);
+	expect(compareVersions("0.5.1+build1", "0.5.1+build2")).toBe(0);
+	expect(compareVersions("1.0.0-2", "1.0.0-1a")).toBe(-1);
 });

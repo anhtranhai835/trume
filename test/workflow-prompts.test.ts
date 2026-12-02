@@ -31,9 +31,11 @@ import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import {
 	allowPromptCommands,
 	endUserTurn,
+	recordQuestionAnswer,
 	recordUserPrompt,
 	takeCommandPrompt,
 } from "../src/core/workflow-commands.ts";
+import claudeQuestion from "./fixtures/claude-code/PostToolUse-AskUserQuestion.json";
 import { completedArchitecture } from "./fixtures/spec.ts";
 
 let root: string;
@@ -100,6 +102,37 @@ beforeEach(() => {
 	write(projectFile, "mode: idea\n");
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+test("question answers provide user context through the end of the turn", () => {
+	expect(check("trume inputs digest").type).toBe("block");
+	recordQuestionAnswer(root, sessionId, { answers: { Choice: " " } });
+	expect(check("trume inputs digest").type).toBe("block");
+	const hook = spawnSync(
+		process.execPath,
+		[join(import.meta.dir, "../src/cli.ts"), "hook", "claude"],
+		{
+			cwd: root,
+			encoding: "utf8",
+			input: JSON.stringify({
+				...claudeQuestion,
+				session_id: sessionId,
+				cwd: root,
+			}),
+		},
+	);
+	expect(hook.status).toBe(0);
+	expect(check("trume inputs digest").type).toBe("allow");
+	endUserTurn(root, sessionId);
+	expect(check("trume inputs digest").type).toBe("block");
+	recordQuestionAnswer(
+		root,
+		sessionId,
+		'{"answers":{"choice":{"answers":["Continue"]}}}',
+	);
+	expect(readState(stateFilePath(root)).userPrompts?.[sessionId]?.text).toBe(
+		"Continue",
+	);
+});
 
 test("agent opens work with no user turn and needs a prompt for design, cutover and changes to open work", () => {
 	expect(check("trume feature Intake")).toEqual({ type: "allow" });
@@ -394,7 +427,7 @@ test("Grill flows into Spec above the handoff threshold", () => {
 	expect(JSON.stringify(result)).not.toContain("trume/handoff.md");
 });
 
-test("closing reports the next backlog item and continue opens its exact ID", () => {
+test("pausing keeps the feature in the backlog and continue reopens it", () => {
 	write(
 		"trume/00-baseline/backlog.md",
 		"| ID | Feature | Status |\n| --- | --- | --- |\n| F001 | Intake | Open |\n| F002 | Old scope | Closed |\n| F003 | Follow-up | Open |\n",
@@ -404,16 +437,15 @@ test("closing reports the next backlog item and continue opens its exact ID", ()
 		"finish the current step",
 	);
 	expect(closeWork(root)).toEndWith(
-		'Next in the backlog: F003 Follow-up. Say "continue" to start it.',
+		'Next in the backlog: F001 Intake. Say "continue" to start it.',
 	);
 	expect(userCommand(root, "next", [], sessionId)?.()).toContain(
-		"F003 (Follow-up) is at step RESEARCH",
+		"F001 (Intake) is at step RESEARCH",
 	);
 	expect(readState(stateFilePath(root)).feature).toMatchObject({
-		id: "F003",
+		id: "F001",
 		phase: "research",
 	});
-	expect(closeWork(root)).toEndWith("Say what to build next.");
 });
 
 test("a named feature outside the backlog skips the reserved numbers", () => {

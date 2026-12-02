@@ -76,7 +76,10 @@ export function baselineEvidence(root: string, mode: string) {
 	};
 }
 
-export function approveBaseline(root: string): string {
+export function approveBaseline(
+	root: string,
+	checkReview?: import("./workflow-commands.ts").CheckDocumentReview,
+): string {
 	const mode = readProjectConfig(root).mode;
 	if (mode !== "inherit" && mode !== "migration")
 		throw new Error(
@@ -88,6 +91,7 @@ export function approveBaseline(root: string): string {
 		throw new Error(`Baseline is incomplete: ${proof.problems.join("; ")}.`);
 	ensureRuntimeDir(root);
 	updateState(stateFilePath(root), (state) => {
+		checkReview?.(baselineFile, proof.version);
 		state.baselineApproval = proof.version;
 	});
 	appendTaskAudit(root, {

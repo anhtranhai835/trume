@@ -177,6 +177,7 @@ test.each([
 );
 
 test("gives a reviewer the review overlay text instead of a command", async () => {
+	writeFileSync(join(root, "trume", "project.yaml"), "install: link\n");
 	const args = ["skill", "review"];
 	const base = await cli(root, "overlay", "show", ...args);
 	const copy = join(root, "approved.md");
@@ -191,6 +192,8 @@ test("gives a reviewer the review overlay text instead of a command", async () =
 		JSON.stringify({ ...fixture, cwd: root, agent_type: "reviewer" }),
 	);
 	expect(stdout).toContain("Check the locked tests first.");
+	expect(stdout).toContain("trume-security");
+	expect(stdout).toContain(".claude/skills/trume-review");
 	expect(stdout).not.toContain("overlay show skill review");
 });
 

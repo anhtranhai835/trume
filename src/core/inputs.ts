@@ -93,7 +93,16 @@ export function nextBacklogFeature(root: string, closedId?: string) {
 		if (!line) continue;
 		try {
 			const row = JSON.parse(line);
-			if (row?.action === "feature-close" && /^F\d+$/i.test(row.taskId))
+			if (
+				row?.action === "feature-close" &&
+				/^F\d+$/i.test(row.taskId) &&
+				Array.isArray(row.targets) &&
+				row.targets.some(
+					(path: unknown) =>
+						typeof path === "string" &&
+						path.startsWith(`${stageDirectory("evaluation")}/`),
+				)
+			)
 				closed.add(row.taskId.toUpperCase());
 		} catch {
 			// An interrupted audit append can leave a partial line.

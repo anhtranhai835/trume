@@ -6,13 +6,13 @@ import {
 	legacyAgentFiles,
 	syncAgents,
 } from "./agents.ts";
-import {
-	installedVersion,
-	recordAppliedVersion,
-	whatsNew,
-} from "./changelog.ts";
+import { appliedVersionFile, installedVersion, whatsNew } from "./changelog.ts";
 import { printFilePlan } from "./init-cli.ts";
-import { removeInstallFiles, vendorManifest } from "./install-assets.ts";
+import {
+	removeInstallFiles,
+	trumeVersion,
+	vendorManifest,
+} from "./install-assets.ts";
 import { planLayoutMigration, stageScaffold } from "./layout-migration.ts";
 import {
 	cliSelection,
@@ -99,7 +99,9 @@ export function runUpgradeCli(
 		const previousInstall = installedMode(root, config.install);
 		const install = selected ?? config.install;
 		const next = { ...config, install, clis: clis ?? config.clis };
-		const dropped = config.clis.filter((cli) => !next.clis.includes(cli));
+		const dropped = (["claude", "codex"] as const).filter(
+			(cli) => !next.clis.includes(cli),
+		);
 		const layout = planLayoutMigration(root);
 		const plan = planProjectInstall(
 			root,
@@ -123,6 +125,9 @@ export function runUpgradeCli(
 			parseProjectConfig(updated);
 			plan.write.set(configPath, updated);
 		}
+		const applied = readText(join(root, appliedVersionFile));
+		if (applied?.trim() !== trumeVersion)
+			plan.write.set(appliedVersionFile, `${trumeVersion}\n`);
 
 		const agents = agentChanges(root, next);
 		const legacy = legacyAgentFiles(root, next, dropped);
@@ -157,7 +162,8 @@ export function runUpgradeCli(
 			console.log(`✓ wrote ${path}`);
 		};
 		for (const [path, content] of plan.write) {
-			if (path !== vendorManifest && path !== configPath) write(path, content);
+			if (![vendorManifest, configPath, appliedVersionFile].includes(path))
+				write(path, content);
 		}
 		if (agents.drifted.length || legacy.length) {
 			const drifted = new Set(agents.drifted);
@@ -174,7 +180,7 @@ export function runUpgradeCli(
 		}
 		for (const path of removeInstallFiles(root, plan.remove))
 			console.log(`✓ removed ${path}`);
-		for (const path of [vendorManifest, configPath]) {
+		for (const path of [vendorManifest, configPath, appliedVersionFile]) {
 			const content = plan.write.get(path);
 			if (content !== undefined) write(path, content);
 		}
@@ -192,7 +198,6 @@ export function runUpgradeCli(
 			console.log("✓ already up to date");
 		const news = whatsNew(previousVersion);
 		if (news) console.log(`\n${news}`);
-		recordAppliedVersion(root);
 		return 0;
 	} catch (error) {
 		console.error(

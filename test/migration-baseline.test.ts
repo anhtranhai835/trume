@@ -103,7 +103,7 @@ test("approval binds the baseline, mapping, and semantics and survives a new dev
 	);
 	requireBaseline(root, "F001");
 	for (const name of ["baseline", "unit-map", "legacy-semantics"]) {
-		write(name, read(name) + "\n");
+		write(name, `${read(name)}\n`);
 		expect(() => requireBaseline(root)).toThrow("approve baseline");
 		approveBaseline(root);
 	}
@@ -151,6 +151,6 @@ test("semantics requires filled observations or an explicit inspected source", (
 		"## Rules\n\nNone found in billing.sql or settle.c.\n",
 	);
 	approveBaseline(root);
-	write("baseline", read("baseline") + "\nWho owns cutover?\n");
+	write("baseline", `${read("baseline")}\nWho owns cutover?\n`);
 	expect(() => approveBaseline(root)).toThrow("Open Questions");
 });
