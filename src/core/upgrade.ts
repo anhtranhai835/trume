@@ -6,6 +6,7 @@ import {
 	legacyAgentFiles,
 	syncAgents,
 } from "./agents.ts";
+import { installedVersion, whatsNew } from "./changelog.ts";
 import { printFilePlan } from "./init-cli.ts";
 import { removeInstallFiles, vendorManifest } from "./install-assets.ts";
 import { planLayoutMigration, stageScaffold } from "./layout-migration.ts";
@@ -89,6 +90,7 @@ export function runUpgradeCli(
 			return 2;
 		}
 		const config = parseProjectConfig(current);
+		const previousVersion = installedVersion(root, config.clis);
 		const install = selected ?? config.install;
 		const next = { ...config, install, clis: clis ?? config.clis };
 		const dropped = config.clis.filter((cli) => !next.clis.includes(cli));
@@ -182,6 +184,8 @@ export function runUpgradeCli(
 			!agents.clashes.length
 		)
 			console.log("✓ already up to date");
+		const news = whatsNew(previousVersion);
+		if (news) console.log(`\n${news}`);
 		return 0;
 	} catch (error) {
 		console.error(

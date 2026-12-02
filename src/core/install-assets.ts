@@ -72,7 +72,7 @@ export function localProjectFile(root: string, path: string): string {
 	return target;
 }
 
-function readAsset(root: string, path: string): Buffer | undefined {
+export function readAsset(root: string, path: string): Buffer | undefined {
 	const target = localProjectFile(root, path);
 	try {
 		return readFileSync(target);
