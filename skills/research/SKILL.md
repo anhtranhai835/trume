@@ -9,7 +9,7 @@ Start every feature here. In single mode write it yourself. In multi mode delega
 
 ## Research inputs
 
-Use trume/00-baseline/inputs/ digests, backlog.md and source-map.md. Read originals only to create the first digest at the start of the first feature, or when the user explicitly asks for a refresh in plain words. On a refresh, run trume inputs digest in the user turn before opening originals. A new or changed input reported by status is a prompt to ask whether to digest it.
+Use trume/00-baseline/inputs/ digests, backlog.md and source-map.md. Use the terms of `trume/glossary.md` and respect the decisions in `trume/adr/` if they exist. Read originals only to create the first digest at the start of the first feature, or when the user explicitly asks for a refresh in plain words. On a refresh, run trume inputs digest in the user turn before opening originals. A new or changed input reported by status is a prompt to ask whether to digest it.
 
 For a digest, run trume inputs changed for hash prefixes. Read the listed originals once. For PDF and DOCX use trume docs read <path>, optionally with --page or --heading. Write one digest to trume/00-baseline/inputs/<file>.md with requirements and rules, screens and data, open questions, citations to pages and headings, and a complete ## Source Headings bullet list. Use a page identifier or Whole document for unheaded material.
 

@@ -9,7 +9,7 @@ Review in a fresh, separate read-only context in both modes. Check `trume/03-spe
 
 **100% read-only:** never edit, create or delete any file.
 
-1. **Collect.** The current diff (`.trume/review-diff.patch`, written by trume when the task enters REVIEW, ending with the new files to read in full), the locked test files, the code the task touches, the task's REQs in `trume/03-specs/<Fxxx-slug>.md`, and the repo's standards (`CONTRIBUTING.md`, `CODING_STANDARDS.md`, lint config, `CLAUDE.md`/`AGENTS.md` if present). Then search the repo for the callers of every exported symbol the diff changes, and the error paths no test covers: a caller outside the diff that breaks is a Spec finding.
+1. **Collect.** The current diff (`.trume/review-diff.patch`, written by trume when the task enters REVIEW, ending with the new files to read in full), the locked test files, the code the task touches, the task's REQs in `trume/03-specs/<Fxxx-slug>.md`, `trume/glossary.md` and `trume/adr/` if they exist (a name that conflicts with the glossary or a change that breaks an ADR is a finding), and the repo's standards (`CONTRIBUTING.md`, `CODING_STANDARDS.md`, lint config, `CLAUDE.md`/`AGENTS.md` if present). Then search the repo for the callers of every exported symbol the diff changes, and the error paths no test covers: a caller outside the diff that breaks is a Spec finding.
 2. **Spec axis.** For each REQ: missing, partial, or implemented but wrong? Anything in the diff nobody asked for (scope creep)? Quote the REQ for each finding. Also fail:
    - hardcoding or fake branches that only exist to pass the tests;
    - unhandled edge cases (empty input, boundaries, errors, every `IF … THEN` REQ);
