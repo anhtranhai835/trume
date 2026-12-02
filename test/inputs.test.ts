@@ -76,6 +76,11 @@ test("picks the next feature from the baseline backlog, skipping passed evaluati
 		);
 		expect(nextBacklogFeature(root)).toEqual({ id: "F001", name: "Login" });
 		write(
+			".trume/audit.jsonl",
+			'{"action":"feature-close","taskId":"F001","targets":["trume/06-implementation/F001-login"]}\n',
+		);
+		expect(nextBacklogFeature(root)?.id).toBe("F001");
+		write(
 			"trume/07-evaluation/F001-login.md",
 			"---\nfeature: F001\nverdict: pass\n---\n",
 		);

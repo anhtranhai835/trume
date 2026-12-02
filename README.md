@@ -111,7 +111,9 @@ trume upgrade --cli both
 
 Run upgrade with the trume version you want the project to use. It refreshes trume's workflow manual, hooks, skills and agents, and updates the bundled runtime in vendor mode. When switching from vendor to link, stage the deleted runtime and skill files before opening a new session. The next session start or `trume init` recreates the now-ignored skill copies. After a global CLI update, link projects refresh their local skills on the next session start. Upgrade then prints the `CHANGELOG.md` sections for the versions the project skipped.
 
-Use `trume upgrade --cli claude|codex|both` to change the saved selection. Add `--dry-run` to see the files trume will write or remove. Dropping a CLI removes trume's generated files and leaves user-owned files in place.
+Commit `trume/version` with the project so clean checkouts know which version was last applied. For older projects without a version record, upgrade can show the available change history.
+
+Use `trume upgrade --cli claude|codex|both` to change the saved selection. Upgrade also applies CLI selections edited directly in `trume/project.yaml`. Add `--dry-run` to see the files trume will write or remove. Dropping a CLI removes trume's generated files and leaves user-owned files in place.
 
 Upgrade and init move documents from the old `trume/features/` tree into the stage folders and update local workflow state. Upgrade previews the moves with `--dry-run`. For tracked documents, trume uses `git mv` and leaves the renames staged. Commit or stash tracked edits under `trume/` before migrating.
 
@@ -301,6 +303,8 @@ The orchestrator starts a session in the printed folder for each independent rea
 ## Feature close report
 
 Trume writes the feature report under `trume/07-evaluation/`. It includes what was built, the test command and exit code, assumptions to check, input coverage and the shipped commit, branch, PR and green CI. When you say “merge”, the agent merges the green PR, deletes its branch and updates the default branch. After closing, say “continue” to start the next unfinished feature in `trume/00-baseline/backlog.md`. To overrule a decision, say what should change. The agent revises the spec and Changelog first, then the tests and code.
+
+Use `trume done` to pause unfinished feature work. Its backlog entry stays open and “continue” can pick it up again.
 
 In single execution, once a session passes `context.handoff` (150,000 tokens by default), trume waits until the current task or document step is finished, never interrupting work in progress. The agent then saves `trume/handoff.md` and asks you to open a new chat and say “continue”. Grill flows straight into Spec. In multi execution, each step has a fresh role agent and the orchestrator carries the plan, verdicts and handoff.
 

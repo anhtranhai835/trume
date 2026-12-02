@@ -25,6 +25,7 @@ import { dirtyRepos } from "./repos.ts";
 import type { UserPrompt } from "./state.ts";
 import {
 	approvalArgs,
+	type CheckDocumentReview,
 	promptNotice,
 	recordUserPrompt,
 } from "./workflow-commands.ts";
@@ -96,6 +97,7 @@ export function userCommand(
 	rest: readonly string[],
 	sessionId = "",
 	prompt?: UserPrompt,
+	checkReview?: CheckDocumentReview,
 ): (() => string) | undefined {
 	const verb = verbRaw.toLowerCase();
 	const text = rest.join(" ");
@@ -162,6 +164,7 @@ export function userCommand(
 				approveOverlay(
 					projectRoot,
 					commandAsset(rest.slice(1), "trume approve overlay"),
+					checkReview,
 				);
 		if (verb === "reject")
 			return () =>
@@ -172,7 +175,7 @@ export function userCommand(
 	}
 	if (verb === "approve")
 		return () => {
-			const result = approveFeature(projectRoot, rest, sessionId);
+			const result = approveFeature(projectRoot, rest, sessionId, checkReview);
 			const [subject] = approvalArgs(rest);
 			return subject === "design" || subject === "cutover"
 				? promptNotice(projectRoot, `approve ${subject}`, result, prompt)

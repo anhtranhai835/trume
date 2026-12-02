@@ -261,7 +261,7 @@ describe("UI design", () => {
 			featureStop(root);
 			applyUserCommands(root, "!trume approve design reject");
 		}
-		expect(closeWork(root)).toContain("closed feature");
+		expect(closeWork(root)).toContain("paused feature");
 		expect(existsSync(join(root, ".trume", "escalation.md"))).toBe(false);
 	});
 });

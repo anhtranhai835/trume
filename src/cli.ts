@@ -67,7 +67,7 @@ import {
 	runInputs,
 } from "./core/inputs.ts";
 import { trumeVersion } from "./core/install-assets.ts";
-import { trumeCommand } from "./core/install-paths.ts";
+import { skillDir, trumeCommand } from "./core/install-paths.ts";
 import { resolveAgentRole } from "./core/models.ts";
 import { overlayAsset } from "./core/overlay-assets.ts";
 import { overlayEvidence, proposeOverlay } from "./core/overlay-drafts.ts";
@@ -116,9 +116,9 @@ import {
 	allowPromptCommands,
 	approvalTarget,
 	endUserTurn,
-	hasDocumentReview,
 	needsUserAnswer,
 	promptNotice,
+	recordQuestionAnswer,
 	takeCommandPrompt,
 } from "./core/workflow-commands.ts";
 import { filesOfOtherTasks, startTaskWorktree } from "./core/worktree.ts";
@@ -307,7 +307,7 @@ function runOverlay(
 function projectSkillHint(
 	root: string,
 	skill: string | undefined,
-	inline = false,
+	inlineFor?: HookCli,
 ): string | undefined {
 	if (!skill) return undefined;
 	try {
@@ -316,9 +316,15 @@ function projectSkillHint(
 		if (!(error instanceof OverlayConflict)) throw error;
 		return `trume: ${error.message} Ask the user to resolve the conflict before continuing this step.`;
 	}
-	const name = skillName(skill, readProjectConfig(root).install);
-	if (inline)
-		return `trume: this project has an overlay for ${name}. Follow these instructions instead of the skill's own SKILL.md:\n\n${effectiveOverlay(root, overlayAsset("skill", skill))}`;
+	const { install } = readProjectConfig(root);
+	const name = skillName(skill, install);
+	if (inlineFor) {
+		const references =
+			install === "plugin"
+				? "Use the installed skill's directory for relative references."
+				: `Resolve relative references from ${skillDir[inlineFor]}/${name}. Use the installed trume- directory names for sibling skills.`;
+		return `trume: this project has an overlay for ${name}. ${references} Follow these instructions instead of its SKILL.md:\n\n${nameSkills(effectiveOverlay(root, overlayAsset("skill", skill)), install)}`;
+	}
 	return `trume: this project has an overlay for ${name}. Read the effective instructions with \`${trumeCommand()} overlay show skill ${skill}\`. Use the skill's directory for relative references.`;
 }
 
@@ -417,14 +423,21 @@ async function runUserCli(
 					return 0;
 				}
 			}
-			const target = command === "approve" && approvalTarget(args, state);
-			if (prompt && target && !hasDocumentReview(root, state, target))
-				throw new Error(
-					"Run the independent reviewer on " +
-						target +
-						" and get VERDICT: pass for the current version first.",
-				);
-			const action = userCommand(root, command, args, sessionId, prompt);
+			const action = userCommand(
+				root,
+				command,
+				args,
+				sessionId,
+				prompt,
+				(target, version) => {
+					if (
+						readState(stateFilePath(root)).documentReviews?.[target] !== version
+					)
+						throw new Error(
+							`Run the independent reviewer on ${target} and get VERDICT: pass for the current version first.`,
+						);
+				},
+			);
 			if (!action) {
 				console.error(
 					["next", "done", "revise"].includes(command)
@@ -655,7 +668,7 @@ async function main(source: HookCli, projectHook: boolean): Promise<void> {
 		if (event.kind === "stop") {
 			const state = readState(stateFilePath(projectRoot));
 			const { skill } = skillSignalContext(state, event.sessionId);
-			if (!event.agentId && skill) {
+			if (!event.agentId && skill && skill !== "review") {
 				try {
 					recordSkillSession(projectRoot, skill, event.sessionId);
 				} catch (error) {
@@ -726,7 +739,7 @@ async function main(source: HookCli, projectHook: boolean): Promise<void> {
 				const hint = projectSkillHint(
 					projectRoot,
 					skill,
-					role === "reviewer" || role === "debugger",
+					role === "reviewer" || role === "debugger" ? source : undefined,
 				);
 				decision = {
 					type: "context",
@@ -736,21 +749,23 @@ async function main(source: HookCli, projectHook: boolean): Promise<void> {
 				};
 			}
 		} else if (event.kind === "subagent-stop") {
-			// The review skill runs only in reviewer subagents: count their runs
-			// as its sessions, as Stop does for the main thread's skills.
-			const { skill } = skillSignalContext(
-				readState(stateFilePath(projectRoot)),
-			);
 			if (
-				skill === "review" &&
 				resolveAgentRole(event.agentType, projectRoot, source, config) ===
-					"reviewer"
-			)
-				recordSkillSession(
-					projectRoot,
-					skill,
-					event.agentId ?? event.sessionId,
-				);
+				"reviewer"
+			) {
+				try {
+					recordSkillSession(projectRoot, "review", event.sessionId);
+				} catch (error) {
+					logHookError(
+						projectRoot,
+						source,
+						"SubagentStop",
+						new Error(`Could not record skill activity: ${error}`, {
+							cause: error,
+						}),
+					);
+				}
+			}
 			decision = handleSubagentStop(event, projectRoot);
 		} else if (event.kind === "session-start" || event.kind === "prompt") {
 			const startup = event.kind === "session-start";
@@ -844,6 +859,14 @@ async function main(source: HookCli, projectHook: boolean): Promise<void> {
 					}
 				: { type: "allow" };
 		} else {
+			if (
+				event.kind === "tool-post" &&
+				event.tool.kind === "question" &&
+				event.result.ok !== false &&
+				!event.agentId &&
+				!event.agentType
+			)
+				recordQuestionAnswer(projectRoot, event.sessionId, event.result.output);
 			if (event.kind === "tool-post" && event.result.ok === false) {
 				handleSubagentToolFailure(event, projectRoot);
 			}

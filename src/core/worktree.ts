@@ -13,6 +13,7 @@ import {
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { z } from "zod";
 import { syncAgents } from "./agents.ts";
+import { carryCharacterizationProofs } from "./characterize.ts";
 import {
 	installPathspecs,
 	isInstallAsset,
@@ -505,6 +506,7 @@ export function mergeTaskWorktree(
 				}
 				if (plan !== undefined) writeAtomic(parentPlan, plan);
 				markTaskMerged(
+					projectRoot,
 					parent,
 					feature,
 					task,
@@ -534,7 +536,7 @@ export function mergeTaskWorktree(
 	try {
 		// One merge at a time: a parallel task's failure must not abort ours.
 		return withWorkspaceWorktrees(parent.root, () =>
-			mergeIntoParent(parent, feature, task, branch),
+			mergeIntoParent(projectRoot, parent, feature, task, branch),
 		);
 	} catch (error) {
 		return error instanceof Error ? error.message : String(error);
@@ -542,6 +544,7 @@ export function mergeTaskWorktree(
 }
 
 function mergeIntoParent(
+	projectRoot: string,
 	parent: NonNullable<RuntimeState["parent"]>,
 	feature: Feature,
 	task: PlanTask,
@@ -573,7 +576,7 @@ function mergeIntoParent(
 		if (git(parent.root, mergeHead).ok) git(parent.root, ["merge", "--abort"]);
 		return failure;
 	}
-	markTaskMerged(parent, feature, task, branch, parent.branch);
+	markTaskMerged(projectRoot, parent, feature, task, branch, parent.branch);
 	return undefined;
 }
 
@@ -685,6 +688,7 @@ function mergeWorkspaceRepos(
 }
 
 function markTaskMerged(
+	projectRoot: string,
 	parent: NonNullable<RuntimeState["parent"]>,
 	feature: Feature,
 	task: PlanTask,
@@ -700,8 +704,10 @@ function markTaskMerged(
 				return head.ok ? [[repo.key, head.out] as const] : [];
 			})
 		: [];
+	const proofs = readState(stateFilePath(projectRoot)).characterized;
 	updateState(stateFilePath(parent.root), (main) => {
 		if (!main.feature?.tasks) return;
+		carryCharacterizationProofs(parent.root, main, proofs);
 		for (const [key, head] of heads) {
 			const recorded = main.feature.repos?.[key];
 			if (recorded && main.feature.repos)

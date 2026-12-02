@@ -13,7 +13,12 @@ import {
 	takeNextInvocation,
 } from "../src/core/hygiene.ts";
 import { readProjectConfig } from "../src/core/project.ts";
-import { readState, stateFilePath, writeAtomic } from "../src/core/state.ts";
+import {
+	readState,
+	stateFilePath,
+	updateState,
+	writeAtomic,
+} from "../src/core/state.ts";
 
 let root: string;
 
@@ -32,6 +37,19 @@ afterEach(() => {
 });
 
 const config = () => readProjectConfig(root);
+
+test("prompts for handoff when a long session leaves its task", () => {
+	seedTask("T01", "code");
+	recordSessionTokens(root, "main", 2100);
+	promptHygiene(root, "main", config());
+	updateState(stateFilePath(root), (state) => {
+		delete state.task;
+	});
+	expect(promptHygiene(root, "main", config()).lines.join("\n")).toContain(
+		"moved from task T01 to other work",
+	);
+	expect(promptHygiene(root, "main", config()).lines).toEqual([]);
+});
 
 function seedTask(id: string, phase: "code" | "done") {
 	writeAtomic(

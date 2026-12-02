@@ -20,10 +20,13 @@ import {
 	savedOverlay,
 } from "../src/core/overlay-store.ts";
 import { applyUserCommands } from "../src/core/prompt-commands.ts";
-import { appendLog } from "../src/core/raw-log.ts";
+import { appendLog, appendTaskAudit } from "../src/core/raw-log.ts";
 import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
 import { nameSkills } from "../src/core/skill-names.ts";
-import { compareOverlay } from "../src/core/skill-signals.ts";
+import {
+	compareOverlay,
+	recordSkillSession,
+} from "../src/core/skill-signals.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import claudeStop from "./fixtures/claude-code/Stop.json";
 import codexStop from "./fixtures/codex/Stop.json";
@@ -303,9 +306,56 @@ test("rejects drafts in chat and approves template proposals in a terminal", asy
 	expect(effectiveOverlay(root, asset)).toBe(asset.base);
 	writeFileSync(draft, replacement);
 	expect(propose().code).toBe(0);
-	expect((await cli(["approve", "overlay", "template", asset.id])).code).toBe(
-		0,
+	const approval = ["approve", "overlay", "template", asset.id];
+	const beforeReview = await cli(approval);
+	expect(beforeReview.code).toBe(2);
+	expect(beforeReview.stderr).toContain("independent reviewer");
+	const reviewer = {
+		kind: "subagent-start",
+		cli: "codex",
+		cwd: root,
+		sessionId: "main",
+		agentId: "document-review",
+		agentType: "reviewer",
+	} as const;
+	updateState(stateFilePath(root), (state) => {
+		state.task = {
+			id: "T01",
+			phase: "review",
+			reqs: [],
+			baseTestSnapshots: {},
+			lockedTests: {},
+		};
+	});
+	handleSubagentStart({ ...reviewer, agentId: "code-review" }, root);
+	handleSubagentStart(reviewer, root);
+	handleSubagentStop(
+		{
+			...reviewer,
+			kind: "subagent-stop",
+			model: "gpt-6.2-sol",
+			lastMessage: "VERDICT: pass",
+			stopHookActive: false,
+		},
+		root,
 	);
+	expect(readState(stateFilePath(root)).task).toMatchObject({
+		phase: "review",
+		activeSubagent: { agentId: "code-review" },
+	});
+	expect((await cli(approval)).code).toBe(2);
+	handleSubagentStop(
+		{
+			...reviewer,
+			kind: "subagent-stop",
+			model: "gpt-6.2-sol",
+			lastMessage:
+				"Reviewed: trume/overlay-drafts/template--feature_research.md\nVERDICT: pass",
+			stopHookActive: true,
+		},
+		root,
+	);
+	expect((await cli(approval)).code).toBe(0);
 	expect(effectiveOverlay(root, asset)).toBe(replacement);
 	expect(statusReport(root)).not.toContain("Overlay template");
 });
@@ -357,6 +407,23 @@ test("keeps pending drafts separate across task worktrees", () => {
 		applyUserCommands(root, "!trume approve overlay skill tdd")[0],
 	).toContain("approved");
 	expect(effectiveOverlay(checkout, asset)).toBe(first);
+	recordSkillSession(checkout, "review", "main");
+	appendTaskAudit(checkout, {
+		action: "review-fail",
+		taskId: "T01",
+		reason: "Review needs changes",
+		targets: [],
+		skill: "review",
+		sessionId: "main",
+	});
+	expect(compareOverlay(root, "review", boundary, 1).after).toEqual({
+		signals: 1,
+		sessions: 1,
+	});
+	expect(compareOverlay(checkout, "review", boundary, 1).after).toEqual({
+		signals: 1,
+		sessions: 1,
+	});
 });
 
 test("records activity once per skill and session only on main-thread Stop", async () => {
@@ -392,6 +459,21 @@ test("records activity once per skill and session only on main-thread Stop", asy
 	expect(readFileSync(join(root, ".trume", "errors.jsonl"), "utf8")).toContain(
 		"skill activity",
 	);
+});
+
+test("counts reviewer activity once per session, even outside task REVIEW", async () => {
+	const hook = (id: string) =>
+		cli(["hook", "codex"], {
+			...codexSubagentStop,
+			session_id: "main",
+			agent_id: id,
+			agent_type: "reviewer",
+		});
+	expect((await hook("first")).code).toBe(0);
+	expect((await hook("second")).code).toBe(0);
+	expect(readState(stateFilePath(root)).skillSessionsSeen).toEqual([
+		"main:review",
+	]);
 });
 
 test("a link install's unchanged `overlay show` copy is not blocked and saves trume: names", () => {
@@ -469,4 +551,19 @@ test("an overlay draft reviewed while a task waits in REVIEW does not review the
 		root,
 	);
 	expect(readState(stateFilePath(root)).task?.phase).toBe("review");
+
+	const document = { ...reviewer, agentId: "document-first" };
+	const code = { ...reviewer, agentId: "code-second" };
+	handleSubagentStart({ ...document, kind: "subagent-start" }, root);
+	handleSubagentStart({ ...code, kind: "subagent-start" }, root);
+	handleSubagentStop(
+		{
+			...code,
+			kind: "subagent-stop",
+			stopHookActive: false,
+			lastMessage: "Reviewed: task F001-T01\nVERDICT: pass",
+		},
+		root,
+	);
+	expect(readState(stateFilePath(root)).task?.phase).toBe("done");
 });

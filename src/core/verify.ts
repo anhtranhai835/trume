@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
+import { refreshCharacterizationProofs } from "./characterize.ts";
 import { designReference } from "./design.ts";
 import type { HookDecision, HookEvent } from "./event.ts";
 import { installPathspecs } from "./install-paths.ts";
@@ -954,7 +955,21 @@ export async function verifyStop(
 				);
 			});
 		}
-		if (!stable) return changedWhileTesting;
+		if (!stable)
+			return updateState(statePath, (state) => {
+				if (state.task?.phase !== "code" || state.task.id !== activeTask.id)
+					return allow;
+				return recordFailure(
+					state,
+					escalationPath,
+					event.sessionId,
+					`# trume — Task ${activeTask.id} stuck in CODE after 3 attempts`,
+					test,
+					changedWhileTesting.reason,
+					(count) =>
+						`${changedWhileTesting.reason} (attempt ${count}/${maxAttempts})`,
+				);
+			});
 		const outside = result.passed
 			? filesOutsideScope(projectRoot, activeTask, config.paths)
 			: [];
@@ -979,6 +994,8 @@ export async function verifyStop(
 			if (state.task?.phase !== "code" || state.task.id !== activeTask.id)
 				return allow;
 			if (result.passed) {
+				if (config.mode === "inherit")
+					refreshCharacterizationProofs(projectRoot, state, state.task);
 				if (simplify.length) {
 					state.task = withTask(state.task, {
 						phase: "simplify",
@@ -1007,7 +1024,7 @@ export async function verifyStop(
 				}
 				return {
 					type: "continue",
-					reason: `trume: every test passes. Next: call ${subagentCall(event.cli, "reviewer", config.models)} to review the code of task ${activeTask.id} and return VERDICT: pass or VERDICT: fail.${uiReference}${scopeWarning}`,
+					reason: `trume: every test passes. Next: call ${subagentCall(event.cli, "reviewer", config.models)} to review the code and return Reviewed: task ${activeTask.id} followed by VERDICT: pass or VERDICT: fail.${uiReference}${scopeWarning}`,
 				};
 			}
 			if (state.task?.phase === "code") {
@@ -1057,6 +1074,11 @@ export async function verifyStop(
 					: allow,
 			);
 		};
+		const unstableSuite = () =>
+			failSimplify(
+				"files changed while the suite was running.",
+				"Let writes finish and ignore generated test artifacts where appropriate.",
+			);
 		if (test === undefined)
 			return failSimplify(
 				"SIMPLIFY requires the full suite.",
@@ -1067,6 +1089,16 @@ export async function verifyStop(
 			return failSimplify(
 				"the simplification backup is missing.",
 				"Resolve it before review.",
+			);
+		const checkLockedTests = () =>
+			verifyLockedTestHashes(projectRoot, activeTask.lockedTests);
+		const lockedTestGuidance =
+			"Ask the user to restore the locked versions or authorize reopening TEST.";
+		const tamperedBefore = checkLockedTests();
+		if (tamperedBefore.length)
+			return failSimplify(
+				`locked test files were changed without permission: ${tamperedBefore.join(", ")}.`,
+				lockedTestGuidance,
 			);
 		if (
 			config.simplify &&
@@ -1104,17 +1136,14 @@ export async function verifyStop(
 		if (!config.simplify) restore();
 		const check = () => fullSuiteCheck(projectRoot, config, false);
 		let checked = await testedRun(check);
-		if (!checked.stable) return changedWhileTesting;
+		if (!checked.stable) return unstableSuite();
 		const reverted = !config.simplify || !checked.result.passed;
 		if (config.simplify && !checked.result.passed) {
 			restore();
 			checked = await testedRun(check);
-			if (!checked.stable) return changedWhileTesting;
+			if (!checked.stable) return unstableSuite();
 		}
-		const tampered = verifyLockedTestHashes(
-			projectRoot,
-			activeTask.lockedTests,
-		);
+		const tampered = checkLockedTests();
 		let finished = false;
 		const decision = updateState(statePath, (state): VerifyDecision => {
 			if (
@@ -1126,7 +1155,7 @@ export async function verifyStop(
 				return simplifyFailure(
 					state,
 					`locked test files were changed without permission: ${tampered.join(", ")}.`,
-					"Restore the locked versions before review.",
+					lockedTestGuidance,
 				);
 			if (!checked.result.passed)
 				return simplifyFailure(
@@ -1179,7 +1208,7 @@ export async function verifyStop(
 				test ?? "(review)",
 				details,
 				(count) =>
-					`trume: REVIEW step is not complete (attempt ${count}/${maxAttempts}): ${details}.\nNext: Call ${reviewer} for a VERDICT: pass or VERDICT: fail.`,
+					`trume: REVIEW step is not complete (attempt ${count}/${maxAttempts}): ${details}.\nNext: Call ${reviewer} for Reviewed: task ${activeTask.id} and a VERDICT: pass or VERDICT: fail.`,
 			);
 		});
 	}

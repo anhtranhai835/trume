@@ -7,6 +7,7 @@ import {
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import type { SignalContext } from "./skill-signals.ts";
+import { readState, stateFilePath } from "./state.ts";
 import type { HookCli } from "./types.ts";
 
 export function findProjectRoot(cwd: string): string | undefined {
@@ -82,7 +83,23 @@ export function appendGuardAudit(
 		targets: string[];
 	},
 ): void {
-	appendLog(rootDir, "audit.jsonl", { ts: new Date().toISOString(), ...entry });
+	appendAuditRow(rootDir, entry);
+}
+
+function appendAuditRow(root: string, entry: { skill?: string }): void {
+	const owner = entry.skill
+		? readState(stateFilePath(root)).parent?.root
+		: undefined;
+	const row = { ts: new Date().toISOString(), ...entry };
+	appendLog(root, "audit.jsonl", row);
+	if (owner && owner !== root) {
+		try {
+			appendLog(owner, "audit.jsonl", row);
+		} catch {
+			// The worktree's audit was written. A mirror failure must not
+			// interrupt a review or verification state update.
+		}
+	}
 }
 
 export function appendTaskAudit(
@@ -107,6 +124,7 @@ export function appendTaskAudit(
 					| "resume"
 					| "feature-start"
 					| "feature-close"
+					| "feature-pause"
 					| "approve"
 					| "characterize";
 				taskId: string;
@@ -119,5 +137,5 @@ export function appendTaskAudit(
 				reason: string;
 		  },
 ): void {
-	appendLog(rootDir, "audit.jsonl", { ts: new Date().toISOString(), ...entry });
+	appendAuditRow(rootDir, entry);
 }

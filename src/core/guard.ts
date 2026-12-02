@@ -1,5 +1,6 @@
 import { tmpdir } from "node:os";
 import { posix, win32 } from "node:path";
+import { appliedVersionFile } from "./changelog.ts";
 import type { HookDecision, HookEvent } from "./event.ts";
 import { explainRisk, type RiskSummary } from "./explain.ts";
 import { feedbackFile } from "./feedback.ts";
@@ -142,6 +143,7 @@ export type GuardDecision =
 const protectedPaths = [
 	".trume",
 	"trume/project.yaml",
+	appliedVersionFile,
 	workflowFile,
 	vendorDir,
 ];

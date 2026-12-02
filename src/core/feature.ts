@@ -109,6 +109,10 @@ import { type FeatureDoc, featureDocs, renderFeatureDoc } from "./templates.ts";
 import { stableFullRun, testLabel } from "./verify.ts";
 import { documentOrder as docOrder } from "./workflow.ts";
 import {
+	type CheckDocumentReview,
+	specReviewVersion,
+} from "./workflow-commands.ts";
+import {
 	dropFeatureLocks,
 	mergeTaskWorktree,
 	multiTaskLine,
@@ -510,7 +514,7 @@ export function closeWork(projectRoot: string): string {
 		);
 	if (current.route === "feature") dropFeatureLocks(projectRoot, current.id);
 	appendTaskAudit(projectRoot, {
-		action: "feature-close",
+		action: current.route === "feature" ? "feature-pause" : "feature-close",
 		taskId: current.id,
 		reason: `the user closed ${current.route} ${current.id}`,
 		targets:
@@ -518,7 +522,7 @@ export function closeWork(projectRoot: string): string {
 	});
 	return current.route === "fix"
 		? `trume: closed fix "${current.name}".`
-		: `trume: closed feature ${current.id} (${current.name}).\n${backlogCloseLine(projectRoot, current.id)}`;
+		: `trume: paused feature ${current.id} (${current.name}).\n${backlogCloseLine(projectRoot)}`;
 }
 
 export function reviseFeature(projectRoot: string): string {
@@ -571,6 +575,7 @@ export function approveDoc(
 	projectRoot: string,
 	featureId: string | undefined,
 	doc: FeatureDoc,
+	checkReview?: CheckDocumentReview,
 ): string {
 	const feature = openFeature(projectRoot);
 	if (feature?.route !== "feature") {
@@ -603,6 +608,10 @@ export function approveDoc(
 				}),
 			},
 			feature,
+			() => {
+				if (doc === "spec")
+					checkReview?.(file, specReviewVersion(projectRoot, feature, content));
+			},
 		)
 	)
 		throw new Error(
@@ -621,15 +630,16 @@ export function approveFeature(
 	projectRoot: string,
 	args: readonly string[],
 	sessionId?: string,
+	checkReview?: CheckDocumentReview,
 ): string {
 	const [first, ...rest] = args;
 	const featureId = first && /^F\d+$/i.test(first) ? first : undefined;
 	const [doc, option, ...extra] = featureId ? rest : args;
 	if (!featureId && doc?.toLowerCase() === "baseline" && !option) {
-		return approveBaseline(projectRoot);
+		return approveBaseline(projectRoot, checkReview);
 	}
 	if (doc?.toLowerCase() === "spec" && !option) {
-		return approveDoc(projectRoot, featureId, "spec");
+		return approveDoc(projectRoot, featureId, "spec", checkReview);
 	}
 	if (doc?.toLowerCase() === "cutover" && !option) {
 		const feature = openFeature(projectRoot);

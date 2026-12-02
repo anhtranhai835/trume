@@ -28,6 +28,7 @@ import {
 	verifyStop,
 	writeReviewDiff,
 } from "../src/core/verify.ts";
+import { commitAll } from "./fixtures/git.ts";
 
 describe("trimFailureLog", () => {
 	const lines = Array.from({ length: 60 }, (_, index) => `line ${index}`);
@@ -705,49 +706,58 @@ describe("verifyStop", () => {
 		},
 	);
 
-	test("a SIMPLIFY problem that persists blocks the task after three Stops", async () => {
-		writeFileSync(
-			config,
-			"execution: single\nsimplify: true\ncommands:\n  test: node test/calc.test.cjs\n",
-		);
-		mkdirSync(join(root, "src"));
-		mkdirSync(join(root, "test"));
-		const source = join(root, "src/calc.cjs");
-		const testFile = join(root, "test/calc.test.cjs");
-		writeFileSync(source, "module.exports = () => -1;\n");
-		startTask(root, { id: "T01", reqs: ["REQ-1"], files: ["src/calc.cjs"] });
-		writeFileSync(
-			testFile,
-			"// REQ-1\nif (require('../src/calc.cjs')() !== 1) process.exit(1);\n",
-		);
-		await verifyStop(event, root);
-		writeFileSync(source, "module.exports = () => 1;\n");
-		await verifyStop(event, root);
-		expect(readState(state).task?.phase).toBe("simplify");
-		// A locked test changed and nobody restores it.
-		writeFileSync(testFile, `${readFileSync(testFile, "utf8")}// edited\n`);
-		for (const attempt of [1, 2])
-			expect(await verifyStop(event, root)).toMatchObject({
-				type: "continue",
-				reason: expect.stringContaining(`attempt ${attempt}/3`),
+	test.each(["locked test", "changing artifact"] as const)(
+		"a persistent SIMPLIFY %s problem blocks the task after three Stops",
+		async (problem) => {
+			writeFileSync(
+				config,
+				"execution: single\nsimplify: true\ncommands:\n  test: node test/calc.test.cjs\n",
+			);
+			mkdirSync(join(root, "src"));
+			mkdirSync(join(root, "test"));
+			const source = join(root, "src/calc.cjs");
+			const testFile = join(root, "test/calc.test.cjs");
+			const suite =
+				"// REQ-1\nif (require('../src/calc.cjs')() !== 1) process.exit(1);\n" +
+				"const fs = require('node:fs');\n" +
+				"if (fs.existsSync('generate-report')) fs.appendFileSync('report.json', 'x');\n";
+			commitAll(root);
+			writeFileSync(source, "module.exports = () => -1;\n");
+			startTask(root, { id: "T01", reqs: ["REQ-1"], files: ["src/calc.cjs"] });
+			writeFileSync(testFile, suite);
+			await verifyStop(event, root);
+			writeFileSync(source, "module.exports = () => 1;\n");
+			await verifyStop(event, root);
+			expect(readState(state).task?.phase).toBe("simplify");
+			const flag = join(root, "generate-report");
+			if (problem === "locked test")
+				writeFileSync(testFile, `${suite}// edited\n`);
+			else writeFileSync(flag, "");
+			for (const attempt of [1, 2])
+				expect(
+					await verifyStop({ ...event, stopHookActive: attempt > 1 }, root),
+				).toMatchObject({
+					type: "continue",
+					reason: expect.stringContaining(`attempt ${attempt}/3`),
+				});
+			expect(
+				await verifyStop({ ...event, stopHookActive: true }, root),
+			).toEqual({ type: "allow" });
+			expect(readState(state).task).toMatchObject({
+				phase: "blocked",
+				blockedFrom: "simplify",
 			});
-		expect(await verifyStop(event, root)).toEqual({ type: "allow" });
-		expect(readState(state).task).toMatchObject({
-			phase: "blocked",
-			blockedFrom: "simplify",
-		});
-		const escalation = join(root, taskEscalation(undefined, "T01"));
-		expect(readFileSync(escalation, "utf8")).toContain("stuck in SIMPLIFY");
-		expect(await verifyStop(event, root)).toEqual({ type: "allow" });
-		// The user restores the test and deletes escalation.md: SIMPLIFY resumes.
-		writeFileSync(
-			testFile,
-			"// REQ-1\nif (require('../src/calc.cjs')() !== 1) process.exit(1);\n",
-		);
-		rmSync(escalation);
-		await verifyStop(event, root);
-		expect(readState(state).task?.phase).toBe("review");
-	});
+			const escalation = join(root, taskEscalation(undefined, "T01"));
+			expect(readFileSync(escalation, "utf8")).toContain("stuck in SIMPLIFY");
+			expect(await verifyStop(event, root)).toEqual({ type: "allow" });
+			// The user restores the test and deletes escalation.md: SIMPLIFY resumes.
+			writeFileSync(testFile, suite);
+			if (problem === "changing artifact") rmSync(flag);
+			rmSync(escalation);
+			await verifyStop(event, root);
+			expect(readState(state).task?.phase).toBe("review");
+		},
+	);
 
 	test("a task that failed one review resumes CODE when its escalation is deleted", async () => {
 		writeFileSync(config, 'commands:\n  test: node -e "process.exit(1)"\n');

@@ -189,8 +189,7 @@ export function promptHygiene(
 		// interrupt work in progress.
 		const over = next.tokens >= config.context.handoff;
 		const previous = session?.task;
-		const switchedTo =
-			previous !== undefined && task?.id !== previous ? task?.id : undefined;
+		const switched = previous !== undefined && task?.id !== previous;
 		const finished =
 			previous !== undefined &&
 			task?.id === previous &&
@@ -199,13 +198,16 @@ export function promptHygiene(
 		if (task) {
 			next.task = task.id;
 			next.taskDone = task.phase === "done";
+		} else {
+			delete next.task;
+			delete next.taskDone;
 		}
 
 		let line: string | undefined;
-		if (over && (switchedTo || finished) && !next.switchWarned) {
+		if (over && (switched || finished) && !next.switchWarned) {
 			const change = finished
 				? `just finished task ${previous}`
-				: `moved from task ${previous} to ${switchedTo ?? "other work"}`;
+				: `moved from task ${previous} to ${task?.id ?? "other work"}`;
 			line = `trume: this session has used ~${next.tokens} tokens and ${change}. ${handoffAction(config)}`;
 			next.switchWarned = true;
 			next.warned = true;

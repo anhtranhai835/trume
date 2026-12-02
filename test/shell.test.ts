@@ -31,6 +31,34 @@ const cases: [string, HookCli, [string, string][]][] = [
 	["echo x > $OUT", "claude", [["$OUT", "redirect"]]],
 	["Set-Content $env:F x", "codex", [["$env:F", "set-content"]]],
 	[
+		'Set-Content -Value "C:\\folder\\" -Path "output\\report.json"',
+		"codex",
+		[["output\\report.json", "set-content"]],
+	],
+	[
+		'Copy-Item "C:\\folder\\" "output\\report.json"',
+		"codex",
+		[["output\\report.json", "copy-item"]],
+	],
+	[
+		"git -C test restore -- calc.test.ts",
+		"claude",
+		[["test/calc.test.ts", "git"]],
+	],
+	[
+		"git -C test checkout -- calc.test.ts",
+		"claude",
+		[["test/calc.test.ts", "git"]],
+	],
+	[
+		"git mv test/calc.test.ts test/moved.test.ts",
+		"claude",
+		[
+			["test/calc.test.ts", "git"],
+			["test/moved.test.ts", "git"],
+		],
+	],
+	[
 		'echo {"x":1} > .trume/evidence.json',
 		"claude",
 		[[".trume/evidence.json", "redirect"]],
@@ -219,6 +247,25 @@ const cases: [string, HookCli, [string, string][]][] = [
 	['bash test.sh -c "echo x > .trume/a"', "claude", []],
 	['node --eval="console.log(1)"', "claude", [["console.log(1)", "node"]]],
 ];
+
+test("finds inline write paths after interpreter options with values", () => {
+	const commands = [
+		[
+			`node --input-type module -e "writeFileSync('summary.txt', 'ok')"`,
+			"node",
+		],
+		[`python3 -W ignore -c "open('summary.txt', 'w')"`, "python3"],
+		[`python3 -W ignore <<'EOF'\nopen('summary.txt', 'w')\nEOF`, "python3"],
+	] as const;
+	for (const [command, via] of commands) {
+		expect(shellWriteTargets(command, true)).toEqual([
+			{ target: "summary.txt", via },
+		]);
+	}
+	expect(
+		inlineWritePaths("import os; os.replace('temp.txt', 'summary.txt')"),
+	).toEqual(["summary.txt", "temp.txt"]);
+});
 
 test.each(cases)(
 	"%s (%s) extracts write targets",

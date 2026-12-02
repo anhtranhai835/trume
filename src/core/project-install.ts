@@ -162,6 +162,7 @@ function readSettings<T>(
 	root: string,
 	path: string,
 	operation: string,
+	keepInvalid = false,
 ): [T, string | undefined] {
 	const text = readText(localProjectFile(root, path));
 	if (text === undefined) return [{} as T, text];
@@ -171,6 +172,7 @@ function readSettings<T>(
 			throw new Error("expected a JSON object");
 		return [value, text];
 	} catch {
+		if (keepInvalid) return [{} as T, undefined];
 		throw new Error(
 			`${path} is not valid JSON; fix it, then run trume ${operation} again`,
 		);
@@ -436,7 +438,7 @@ export function planProjectInstall(
 		const { settings, guide } = nativeFiles[cli];
 		const [value, current] = readSettings<
 			HookSettings & { permissions?: Permissions }
-		>(root, settings, operation);
+		>(root, settings, operation, true);
 		if (current !== undefined) {
 			const hooks = projectHooks(value, cli);
 			const next = { ...value };

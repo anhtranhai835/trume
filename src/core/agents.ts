@@ -132,7 +132,7 @@ const agents: Record<AgentRole, AgentSpec> = {
 			"",
 			"## Evidence and verdict",
 			"- For a document review, read the assigned document and evidence (spec: the paired research and grill; baseline: inventory and sources; overlay: current asset, draft and score). Include Reviewed: <document path> before the verdict.",
-			"- For a code review, read the diff in `.trume/review-diff.patch` (trume writes it when the task enters REVIEW, with the new files listed at the end; read those in full), the locked test files and the product code; check them against the task's REQs.",
+			"- For a code review, read the diff in `.trume/review-diff.patch` (trume writes it when the task enters REVIEW, with the new files listed at the end; read those in full), the locked test files and the product code. Check them against the task's REQs and include Reviewed: task <task ID> before the verdict.",
 			"- Fail hard on: hardcoding to pass tests, skipped edge cases, changes outside the scope, or wrong/unsafe logic.",
 			`- Check against \`${catalog}\` if it exists: code that rewrites something already in the catalog is a failure (give \`file:line\` and the catalog entry to use).`,
 			"- Your final answer MUST have a `## Summary` section and an `## Issues` section (on fail: give `file:line` and how to fix), and end with exactly one standalone line: `VERDICT: pass` or `VERDICT: fail`.",

@@ -440,7 +440,7 @@ describe("handleSubagentStop", () => {
 			agentTranscriptPath: writeClaudeTranscript("rev-late", [
 				"claude-sonnet-5-5",
 			]),
-			lastMessage: "## Summary\nGood.\n\nVERDICT: pass",
+			lastMessage: "## Summary\nGood.\n\nReviewed: task T01\nVERDICT: pass",
 		});
 		handleSubagentStop(late, root);
 		expect(readState(statePath).task?.phase).toBe("review");
@@ -687,7 +687,7 @@ describe("handleSubagentStop", () => {
 					agentId: "agent-rev",
 					agentType: "reviewer",
 					agentTranscriptPath: revTranscript,
-					lastMessage: "All good.\n\nVERDICT: pass",
+					lastMessage: "All good.\n\nReviewed: task T01\nVERDICT: pass",
 					stopHookActive: true,
 				}),
 				root,

@@ -835,7 +835,11 @@ describe("trume init", () => {
 			const claudeSettings = JSON.parse(read(".claude/settings.json"));
 			claudeSettings.permissions.ask.push("Bash(my-command)");
 			write(".claude/settings.json", JSON.stringify(claudeSettings));
-			expect(runUpgradeCli(["--cli=claude"], root)).toBe(0);
+			write(
+				"trume/project.yaml",
+				read("trume/project.yaml").replace(/^clis:.*$/m, "clis: [claude]"),
+			);
+			expect(runUpgradeCli([], root)).toBe(0);
 			expect(readProjectConfig(root).clis).toEqual(["claude"]);
 			expect(read(".claude/settings.json")).not.toContain("Edit(.codex/**)");
 			for (const file of [
@@ -1258,7 +1262,7 @@ describe("project install with the Node bundle", () => {
 		);
 		write("trume/03-specs/F019-my-feature.md", "keep my spec\n");
 		write("trume/WORKFLOW.md", "Old manual\n");
-		write(".trume/version", "0.0.1\n");
+		write("trume/version", "0.0.1\n");
 		const before = files(root)
 			.sort()
 			.map((path) => [path, read(path)]);

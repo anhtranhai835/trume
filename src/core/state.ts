@@ -56,8 +56,10 @@ const taskSchema = z.strictObject({
 	simplifyBackup: z.uuid().optional(),
 	simplifierFinished: z.boolean().optional(),
 	baseTestSnapshots: z.record(z.string(), fingerprintSchema),
+	characterizationSnapshots: z.record(z.string(), fingerprintSchema).optional(),
 	lockedTests: z.record(z.string(), fingerprintSchema),
 	reviewStatus: z.enum(["pending", "approved", "failed"]).optional(),
+	reviewerRuns: sessionMap(z.literal(true)).optional(),
 	reviewAttempts: z.number().int().nonnegative().optional(),
 	lastReviewFile: z.string().min(1).optional(),
 	codeVerifiedBy: z
@@ -278,6 +280,10 @@ export function withTask(task: TaskState, changes: TaskChanges): TaskState {
 	const next: Record<string, unknown> = {
 		...task,
 		activeSubagent: undefined,
+		reviewerRuns:
+			changes.phase === undefined || changes.phase === task.phase
+				? task.reviewerRuns
+				: undefined,
 		...changes,
 	};
 	for (const key of Object.keys(next)) {

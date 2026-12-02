@@ -48,6 +48,35 @@ export function endUserTurn(root: string, sessionId: string): void {
 	});
 }
 
+// A completed host tool answer supplies user context for this turn.
+export function recordQuestionAnswer(
+	root: string,
+	sessionId: string,
+	output: unknown,
+): void {
+	if (!sessionId) return;
+	if (typeof output === "string") {
+		try {
+			output = JSON.parse(output);
+		} catch {
+			return;
+		}
+	}
+	const answers = (output as { answers?: unknown } | null)?.answers;
+	if (!answers || typeof answers !== "object" || Array.isArray(answers)) return;
+	const text = Object.values(answers)
+		.flatMap((answer: unknown): unknown[] => {
+			if (typeof answer === "string") return [answer];
+			const selected = (answer as { answers?: unknown } | null)?.answers;
+			return Array.isArray(selected) ? selected : [];
+		})
+		.filter((answer): answer is string => typeof answer === "string")
+		.map((answer) => answer.trim())
+		.filter(Boolean)
+		.join("\n");
+	if (text) recordUserPrompt(root, sessionId, text);
+}
+
 const commandKey = (args: readonly string[]) => JSON.stringify(args);
 
 export function allowPromptCommands(
@@ -123,23 +152,8 @@ export function documentReviewVersions(
 ): Record<string, string> {
 	const versions = pendingOverlayReviews(root);
 	const feature = state.feature;
-	if (feature?.phase === "spec") {
-		const spec = stagePath(feature, "spec");
-		const hash = createHash("sha256");
-		for (const doc of ["spec", "research", "grill"] as const) {
-			try {
-				hash.update(
-					JSON.stringify(
-						readFileSync(join(root, stagePath(feature, doc)), "utf8"),
-					),
-				);
-			} catch (error) {
-				if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-				hash.update("null");
-			}
-		}
-		versions[spec] = hash.digest("hex");
-	}
+	if (feature?.phase === "spec")
+		versions[stagePath(feature, "spec")] = specReviewVersion(root, feature);
 	if (!feature || feature.phase === "closed") {
 		const mode = readProjectConfig(root).mode;
 		if (mode === "inherit" || mode === "migration") {
@@ -149,6 +163,31 @@ export function documentReviewVersions(
 	}
 	return versions;
 }
+
+export function specReviewVersion(
+	root: string,
+	feature: NonNullable<RuntimeState["feature"]>,
+	content?: string,
+): string {
+	const hash = createHash("sha256");
+	for (const doc of ["spec", "research", "grill"] as const) {
+		try {
+			hash.update(
+				JSON.stringify(
+					doc === "spec" && content !== undefined
+						? content
+						: readFileSync(join(root, stagePath(feature, doc)), "utf8"),
+				),
+			);
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+			hash.update("null");
+		}
+	}
+	return hash.digest("hex");
+}
+
+export type CheckDocumentReview = (target: string, version: string) => void;
 
 export function approvalArgs(args: readonly string[]) {
 	const [first = "", ...rest] = args;

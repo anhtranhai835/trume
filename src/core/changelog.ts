@@ -10,13 +10,17 @@ import type { HookCli } from "./types.ts";
 // Where init and upgrade record the trume version they applied. Session
 // start refreshes linked skills (and their version markers) on its own, so
 // the markers cannot tell what the user has already been told about.
-export const appliedVersionFile = ".trume/version";
+export const appliedVersionFile = "trume/version";
+const legacyAppliedVersionFile = ".trume/version";
 
 // Semver order: numeric parts compare as numbers and a prerelease
 // (0.5.0-beta.3) sorts before its release (0.5.0).
 export function compareVersions(a: string, b: string): number {
 	const parse = (version: string) => {
-		const [core = "", pre] = version.trim().replace(/^v/, "").split("-", 2);
+		const [clean = ""] = version.trim().replace(/^v/, "").split("+", 1);
+		const dash = clean.indexOf("-");
+		const core = dash === -1 ? clean : clean.slice(0, dash);
+		const pre = dash === -1 ? undefined : clean.slice(dash + 1);
 		return { core: core.split(".").map(Number), pre };
 	};
 	const left = parse(a);
@@ -35,11 +39,14 @@ export function compareVersions(a: string, b: string): number {
 		const r = rightParts[i];
 		if (l === undefined) return -1;
 		if (r === undefined) return 1;
-		const diff =
-			/^\d+$/.test(l) && /^\d+$/.test(r)
-				? Number(l) - Number(r)
-				: l.localeCompare(r);
-		if (diff) return Math.sign(diff);
+		if (l === r) continue;
+		const leftNumeric = /^\d+$/.test(l);
+		const rightNumeric = /^\d+$/.test(r);
+		if (leftNumeric !== rightNumeric) return leftNumeric ? -1 : 1;
+		if (leftNumeric) {
+			if (l.length !== r.length) return l.length < r.length ? -1 : 1;
+		}
+		return l < r ? -1 : 1;
 	}
 	return 0;
 }
@@ -75,11 +82,13 @@ export function installedVersion(
 	root: string,
 	clis: readonly HookCli[],
 ): string | undefined {
-	try {
-		const applied = readFileSync(join(root, appliedVersionFile), "utf8").trim();
-		if (applied) return applied;
-	} catch {
-		// Projects set up before the record existed fall back to the markers.
+	for (const file of [appliedVersionFile, legacyAppliedVersionFile]) {
+		try {
+			const applied = readFileSync(join(root, file), "utf8").trim();
+			if (applied) return applied;
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+		}
 	}
 	const versions: string[] = [];
 	for (const cli of clis)
@@ -90,7 +99,8 @@ export function installedVersion(
 			)
 				?.toString()
 				.trim();
-			if (marker) versions.push(marker);
+			if (marker && compareVersions(marker, trumeVersion) < 0)
+				versions.push(marker);
 		}
 	try {
 		const vendored = readAsset(root, `${vendorDir}/package.json`);
@@ -109,7 +119,10 @@ export function recordAppliedVersion(root: string): void {
 }
 
 export function whatsNew(from: string | undefined): string | undefined {
-	if (!from || compareVersions(from, trumeVersion) >= 0) return undefined;
-	const changes = changesSince(from);
-	return changes ? `What's new since ${from}:\n\n${changes}` : undefined;
+	if (from && compareVersions(from, trumeVersion) >= 0) return undefined;
+	const changes = changesSince(from ?? "0.0.0");
+	const heading = from
+		? `What's new since ${from}:`
+		: "Change history (the project's previously applied version is unknown):";
+	return changes ? `${heading}\n\n${changes}` : undefined;
 }
