@@ -17,11 +17,6 @@ import { appliedVersionFile, recordAppliedVersion } from "./changelog.ts";
 import { inventoryFile, renderInheritInventory } from "./characterize.ts";
 import { ensureFeedbackFile, feedbackFile } from "./feedback.ts";
 import { removeInstallFiles } from "./install-assets.ts";
-import {
-	type LayoutMove,
-	planLayoutMigration,
-	stageScaffold,
-} from "./layout-migration.ts";
 import { migrationTemplates } from "./migration-baseline.ts";
 import {
 	defaultClis,
@@ -38,6 +33,7 @@ import {
 } from "./project-install.ts";
 import { ensureRuntimeDir } from "./raw-log.ts";
 import { projectRepos } from "./repos.ts";
+import { stageScaffold } from "./stage-scaffold.ts";
 import { gitOutput } from "./task.ts";
 import { projectTemplate } from "./template-assets.ts";
 import type { HookCli } from "./types.ts";
@@ -56,7 +52,6 @@ export type InitPlan = {
 	write: string[];
 	keep: string[];
 	remove: string[];
-	moves?: LayoutMove[];
 	clone?: { path: string; remote: string }[];
 	workspace?: string;
 };
@@ -282,12 +277,6 @@ export function initProject(
 	const lines: string[] = [];
 	const plan: InitPlan = { write: [], keep: [], remove: [] };
 	const actions: (() => void)[] = [];
-	const layout = planLayoutMigration(root);
-	if (layout.moves.length) plan.moves = layout.moves;
-	if (layout.updatePath) plan.write.push(layout.updatePath);
-	actions.push(layout.apply);
-	for (const { from, to } of layout.moves)
-		lines.push(`✓ moved ${from} → ${to}`);
 	const schedule = (path: string, content: string | Buffer) => {
 		plan.write.push(path);
 		actions.push(() => writeProjectFile(root, path, content));

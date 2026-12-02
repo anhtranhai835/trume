@@ -76,8 +76,6 @@ export function printFilePlan(
 	print: (line: string) => void,
 ): void {
 	print("\nProject files");
-	for (const { from, to } of plan.moves ?? [])
-		print(`  Move   ${from} → ${to}`);
 	for (const { path, remote } of plan.clone ?? [])
 		print(`  Clone  ${path} ← ${remote}`);
 	for (const path of plan.write) print(`  Write  ${path}`);
@@ -95,9 +93,6 @@ export function summarizeFilePlan(plan: InitPlan): string {
 	const parts = [...groups].map(([top, count]) =>
 		top.endsWith("/") ? `${top} ${count}` : top,
 	);
-	const moves = plan.moves?.length
-		? `, move ${plan.moves.length} old files`
-		: "";
 	const removes = plan.remove.length
 		? `, remove ${plan.remove.length} old files`
 		: "";
@@ -106,10 +101,10 @@ export function summarizeFilePlan(plan: InitPlan): string {
 		: "";
 	const summary =
 		plan.write.length || removes
-			? `\ntrume will write ${plan.write.length} files${parts.length ? ` (${parts.join(", ")})` : ""}${moves}${removes}.${clones}`
+			? `\ntrume will write ${plan.write.length} files${parts.length ? ` (${parts.join(", ")})` : ""}${removes}.${clones}`
 			: clones
 				? `\n${clones.trim()}`
-				: `\nEverything is already set up${moves}.`;
+				: "\nEverything is already set up.";
 	return plan.workspace ? `${summary} ${plan.workspace}` : summary;
 }
 

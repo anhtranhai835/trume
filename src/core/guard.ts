@@ -17,8 +17,6 @@ import {
 	designFiles,
 	inputIndex,
 	inputsDirectory,
-	isLegacyFeature,
-	legacyDocuments,
 	stagePath,
 	workspaceDirectory,
 } from "./layout.ts";
@@ -87,7 +85,6 @@ export type GuardOptions = {
 	needsCharacterization?: (path: string) => boolean;
 };
 
-const featureDocFiles = new Set<string>(Object.values(legacyDocuments));
 const designDocFiles = new Set(designFiles);
 const featureDocSteps = new Set([
 	"research",
@@ -118,15 +115,6 @@ function featureWriteReason(
 			[...designDocFiles].some((name) => fold(name) === fold(file))
 			? undefined
 			: "stray";
-	}
-	if (isLegacyFeature(feature) && feature.dir && under(feature.dir)) {
-		const name = fold(path.slice(feature.dir.length + 1));
-		if (
-			![...featureDocFiles].some((doc) => fold(doc) === name) &&
-			!name.startsWith("tasks/")
-		) {
-			return "stray";
-		}
 	}
 	return undefined;
 }
@@ -1296,9 +1284,7 @@ export function guard(
 			targets,
 			featureReasons.has("outside")
 				? `Feature ${id} is at step ${phase.toUpperCase()}, before Implement, so only ${workspaceDirectory}/ may be written (${targets.join(", ")}).`
-				: isLegacyFeature(options.feature)
-					? `Only the workflow files in ${options.feature.dir} (${[...featureDocFiles].join(", ")}), tasks/, and assigned DESIGN mockups may be written.`
-					: `Only the assigned design documents and mockups in ${stagePath(options.feature, "design")} may be written during DESIGN.`,
+				: `Only the assigned design documents and mockups in ${stagePath(options.feature, "design")} may be written during DESIGN.`,
 			"Finish the current step using its stage files in trume/WORKFLOW.md.",
 		);
 	}

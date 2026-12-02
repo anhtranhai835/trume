@@ -22,18 +22,9 @@ export const baselineSources = posix.join(
 	stageDirectory("baseline"),
 	"sources",
 );
-export const legacyFeatures = posix.join(workspaceDirectory, "features");
 export const runtimeReviews = ".trume/reviews";
 export const runtimeEscalation = ".trume/escalation.md";
 export const runtimeState = ".trume/state.json";
-
-export const legacyDocuments = {
-	research: "01-research.md",
-	grill: "02-grill.md",
-	spec: "03-spec.md",
-	plan: "05-plan.md",
-	evaluation: "06-evaluation.md",
-} as const;
 
 export type FeatureLocation = { id: string; dir?: string };
 
@@ -44,19 +35,11 @@ export const stagedFeature = (id: string, name: string) => ({
 
 export const featureKey = (feature: FeatureLocation) =>
 	feature.dir ? posix.basename(feature.dir) : feature.id;
-export const isLegacyFeature = (feature: FeatureLocation) =>
-	feature.dir === `${legacyFeatures}/${featureKey(feature)}`;
 
 export function stagePath(
 	feature: FeatureLocation,
 	stage: Exclude<Stage, "inputs" | "baseline">,
 ): string {
-	const legacy = isLegacyFeature(feature) ? feature.dir : undefined;
-	if (legacy) {
-		if (stage === "design") return posix.join(legacy, stages.design);
-		if (stage === "implement") return legacy;
-		return posix.join(legacy, legacyDocuments[stage]);
-	}
 	const name = featureKey(feature);
 	const separateFolder = stage === "design" || stage === "implement";
 	return posix.join(
@@ -89,7 +72,7 @@ export function taskReview(
 	attempt: number,
 ): string {
 	const name = feature && featureTaskName(feature, taskId);
-	if (feature?.dir && name && !isLegacyFeature(feature)) {
+	if (feature?.dir && name) {
 		const suffix = attempt === 1 ? "" : `-${attempt}`;
 		return posix.join(
 			stagePath(feature, "implement"),
@@ -104,7 +87,7 @@ export function taskEscalation(
 	taskId?: string,
 ): string {
 	const name = feature && taskId && featureTaskName(feature, taskId);
-	return feature?.dir && name && !isLegacyFeature(feature)
+	return feature?.dir && name
 		? posix.join(
 				stagePath(feature, "implement"),
 				`${safeId(name)}-escalation.md`,
@@ -113,38 +96,7 @@ export function taskEscalation(
 }
 
 export const parityDirectory = (feature: FeatureLocation) =>
-	isLegacyFeature(feature)
-		? posix.join(stagePath(feature, "implement"), "tasks")
-		: stagePath(feature, "implement");
+	stagePath(feature, "implement");
 
 export const parityDocument = (feature: FeatureLocation, unit: string) =>
-	posix.join(
-		parityDirectory(feature),
-		isLegacyFeature(feature)
-			? `${unit}/parity-evidence.md`
-			: `${unit}-parity-evidence.md`,
-	);
-
-export function migratedFeaturePath(
-	feature: FeatureLocation,
-	name: string,
-): string {
-	for (const stage of Object.keys(
-		legacyDocuments,
-	) as (keyof typeof legacyDocuments)[]) {
-		if (name === legacyDocuments[stage]) return stagePath(feature, stage);
-	}
-	if (name.startsWith(`${stages.design}/`))
-		return designPath(feature, name.slice(stages.design.length + 1));
-	const unit = /^tasks\/(unit-[^/]+)\/parity-evidence\.md$/.exec(name)?.[1];
-	if (unit) return parityDocument(feature, unit);
-	const task =
-		/^tasks\/(T\d+)(?:-[^/]+)?\/(review(?:-(\d+))?|escalation)\.md$/.exec(name);
-	if (task?.[1]) {
-		const id = `${feature.id}-${task[1]}`;
-		return task[2] === "escalation"
-			? taskEscalation(feature, id)
-			: taskReview(feature, id, Number(task[3] ?? 1));
-	}
-	return posix.join(stagePath(feature, "implement"), name);
-}
+	posix.join(parityDirectory(feature), `${unit}-parity-evidence.md`);

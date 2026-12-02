@@ -13,7 +13,6 @@ import {
 	trumeVersion,
 	vendorManifest,
 } from "./install-assets.ts";
-import { planLayoutMigration, stageScaffold } from "./layout-migration.ts";
 import {
 	cliSelection,
 	parseProjectConfig,
@@ -26,6 +25,7 @@ import {
 	writeProjectFile,
 } from "./project-install.ts";
 import { findProjectRoot } from "./raw-log.ts";
+import { stageScaffold } from "./stage-scaffold.ts";
 import type { HookCli } from "./types.ts";
 
 const usage =
@@ -102,7 +102,6 @@ export function runUpgradeCli(
 		const dropped = (["claude", "codex"] as const).filter(
 			(cli) => !next.clis.includes(cli),
 		);
-		const layout = planLayoutMigration(root);
 		const plan = planProjectInstall(
 			root,
 			next,
@@ -135,12 +134,7 @@ export function runUpgradeCli(
 			const drifted = new Set(agents.drifted);
 			printFilePlan(
 				{
-					write: [
-						...plan.write.keys(),
-						...agents.drifted,
-						...(layout.updatePath ? [layout.updatePath] : []),
-					],
-					moves: layout.moves,
+					write: [...plan.write.keys(), ...agents.drifted],
 					keep: [
 						...plan.keep,
 						...agents.files
@@ -154,9 +148,6 @@ export function runUpgradeCli(
 			);
 			return 0;
 		}
-		layout.apply();
-		for (const { from, to } of layout.moves)
-			console.log(`✓ moved ${from} → ${to}`);
 		const write = (path: string, content: string | Buffer) => {
 			writeProjectFile(root, path, content);
 			console.log(`✓ wrote ${path}`);
@@ -189,8 +180,6 @@ export function runUpgradeCli(
 		if (
 			!plan.write.size &&
 			!plan.remove.size &&
-			!layout.moves.length &&
-			!layout.updatePath &&
 			!agents.drifted.length &&
 			!legacy.length &&
 			!agents.clashes.length

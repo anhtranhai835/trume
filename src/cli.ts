@@ -24,7 +24,6 @@ import {
 	type HookDecision,
 	type HookEvent,
 } from "./core/event.ts";
-import { recordEvidence } from "./core/evidence.ts";
 import {
 	featureContextLine,
 	featureStop,
@@ -870,7 +869,6 @@ async function main(source: HookCli, projectHook: boolean): Promise<void> {
 			if (event.kind === "tool-post" && event.result.ok === false) {
 				handleSubagentToolFailure(event, projectRoot);
 			}
-			recordEvidence(event, projectRoot, config);
 			const state = readState(stateFilePath(projectRoot));
 			const guardDecision = guard(event, projectRoot, {
 				clis: config.clis,

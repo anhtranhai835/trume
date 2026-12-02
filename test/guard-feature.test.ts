@@ -202,37 +202,6 @@ test("the user can open the gate, and quick fixes or Implement are not blocked",
 	).toEqual({ type: "allow" });
 });
 
-test("stray files in a legacy feature folder are blocked at every step", () => {
-	const dir = "trume/features/F001-login";
-	for (const phase of ["research", "implement"] as const) {
-		expect(
-			guard(
-				claudeWrite(`${dir}/ghi-chu.md`),
-				root,
-				opts({ ...feature(phase), dir }),
-			),
-		).toMatchObject({
-			type: "block",
-			category: "task-guard",
-			reason: expect.stringContaining("01-research.md"),
-		});
-	}
-	expect(
-		guard(
-			claudeBash(`echo x > ${dir}/ghi-chu.md`),
-			root,
-			opts({ ...feature("plan"), dir }),
-		),
-	).toMatchObject({ type: "block" });
-	expect(
-		guard(
-			claudeWrite(`${dir}/tasks/T01/notes.md`),
-			root,
-			opts({ ...feature("implement"), dir }),
-		),
-	).toEqual({ type: "allow" });
-});
-
 test("only the input index can be edited by the agent", () => {
 	const research = opts(feature("research"));
 	for (const event of [

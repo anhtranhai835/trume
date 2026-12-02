@@ -52,8 +52,6 @@ import {
 	designGrill,
 	designOptionFile,
 	designPath,
-	isLegacyFeature,
-	legacyFeatures,
 	parityDirectory,
 	runtimeEscalation,
 	stageDirectory,
@@ -179,22 +177,16 @@ function docProblems(
 	// Grill starts from this hand-off; "None." is fine when nothing is open.
 	if (
 		doc === "research" &&
-		!isLegacyFeature(feature) &&
 		!/^### Questions for GRILL[ \t]*\r?$/m.test(content)
 	)
 		return [
 			'end Research with "### Questions for GRILL" (write "None." when no questions remain)',
 		];
-	if (
-		doc === "grill" &&
-		!isLegacyFeature(feature) &&
-		!feature.legacySpec &&
-		!decisionRows(content).length
-	)
+	if (doc === "grill" && !feature.legacySpec && !decisionRows(content).length)
 		return ["Decisions needs at least one row with a valid source"];
 	if (doc === "spec") {
 		const problems = specProblems(content, {
-			legacy: feature.legacySpec || isLegacyFeature(feature),
+			legacy: feature.legacySpec === true,
 			previous:
 				feature.specRevision ??
 				(feature.approvals?.spec
@@ -225,7 +217,7 @@ function missingDocSections(
 	content: string,
 ) {
 	const required =
-		doc === "spec" && (feature.legacySpec || isLegacyFeature(feature))
+		doc === "spec" && feature.legacySpec
 			? ["Goal", "Requirements", "Out of Scope"]
 			: featureDocs[doc].sections;
 	// The final research subsection is separate from the approach in Options.
@@ -263,12 +255,9 @@ function readDoc(projectRoot: string, feature: Feature, doc: FeatureDoc) {
 // F-numbers that already have a feature document.
 function usedFeatureNumbers(projectRoot: string): Set<number> {
 	const used = new Set<number>();
-	for (const folder of [
-		legacyFeatures,
-		...([...docOrder, "design", "implement", "evaluation"] as const).map(
-			stageDirectory,
-		),
-	]) {
+	for (const folder of (
+		[...docOrder, "design", "implement", "evaluation"] as const
+	).map(stageDirectory)) {
 		try {
 			for (const entry of readdirSync(join(projectRoot, folder))) {
 				const match = /^F(\d+)(?:[.-]|$)/i.exec(entry);
@@ -862,7 +851,7 @@ function stopDesign(
 			const spec = readDoc(projectRoot, feature, "spec");
 			if (hash(spec) !== feature.approvals?.spec) return false;
 			if (!recordDesignChoice(root, evidence.document, choice)) return false;
-			if (!feature.legacySpec && !isLegacyFeature(feature)) {
+			if (!feature.legacySpec) {
 				const selected = recordSpecDesign(
 					spec,
 					feature,

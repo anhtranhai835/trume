@@ -115,8 +115,6 @@ Commit `trume/version` with the project so clean checkouts know which version wa
 
 Use `trume upgrade --cli claude|codex|both` to change the saved selection. Upgrade also applies CLI selections edited directly in `trume/project.yaml`. Add `--dry-run` to see the files trume will write or remove. Dropping a CLI removes trume's generated files and leaves user-owned files in place.
 
-Upgrade and init move documents from the old `trume/features/` tree into the stage folders and update local workflow state. Upgrade previews the moves with `--dry-run`. For tracked documents, trume uses `git mv` and leaves the renames staged. Commit or stash tracked edits under `trume/` before migrating.
-
 ### Install the marketplace plugin manually
 
 Choose `trume init --install plugin` to use the marketplace plugin. Existing projects without an `install` field use this mode. In an interactive init, trume offers to install the plugin for the CLIs you choose. GitHub Actions publishes the built plugin to the `release` branch.
