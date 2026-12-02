@@ -90,6 +90,13 @@ const repoSchema = z.object({
 			!/^(?:[A-Za-z]:)?[\\/]/.test(path) && !path.split(/[\\/]/).includes(".."),
 		{ message: "inside the workspace" },
 	),
+	// Where a teammate's init clones the repo from. A value that starts with
+	// "-" would reach git as an option, so it is rejected.
+	remote: nonBlankString
+		.refine((remote) => !remote.startsWith("-"), {
+			message: "a Git remote URL",
+		})
+		.optional(),
 	commands: z
 		.object({
 			test: testCommand,
@@ -629,7 +636,7 @@ export function parseProjectConfig(
 		}
 		if (issue?.path[0] === "repos") {
 			throw new Error(
-				`${configPath}: repos must map a name (letters, digits, . _ -) to { path, commands }, with each path a folder inside the workspace (${field})`,
+				`${configPath}: repos must map a name (letters, digits, . _ -) to { path, remote, commands }, with each path a folder inside the workspace (${field})`,
 			);
 		}
 		if (issue?.path[0] === "packages")

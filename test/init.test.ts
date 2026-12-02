@@ -445,6 +445,37 @@ describe("trume init", () => {
 		expect(yes.output()).toContain(summary);
 	}, 30_000);
 
+	test("records each repo's remote and clones the missing ones for a teammate", async () => {
+		const remotes = mkdtempSync(join(tmpdir(), "trume-remote-"));
+		try {
+			const remote = join(remotes, "api.git");
+			git(remotes, "init", "--bare", "api.git");
+			git(root, "clone", remote, "api");
+			expect(await runInitCli(["--yes"], terminal())).toBe(0);
+			expect(readProjectConfig(root).repos?.api?.remote).toBe(remote);
+			expect(read(".gitignore")).toContain("/api/\n");
+
+			// A teammate cloned the workspace root without its child repos.
+			rmSync(join(root, "api"), { recursive: true, force: true });
+			const teammate = terminal();
+			expect(await runInitCli(["--yes"], teammate)).toBe(0);
+			expect(teammate.output()).toContain("✓ cloned api into api");
+			expect(existsSync(join(root, "api", ".git"))).toBe(true);
+			expect(read(".gitignore").match(/\/api\//g)).toHaveLength(1);
+
+			rmSync(join(root, "api"), { recursive: true, force: true });
+			writeFileSync(
+				join(root, "trume/project.yaml"),
+				read("trume/project.yaml").replace("api.git", "gone.git"),
+			);
+			const failed = terminal();
+			expect(await runInitCli(["--yes"], failed)).toBe(1);
+			expect(failed.output()).toContain("✗ could not clone api from");
+		} finally {
+			rmSync(remotes, { recursive: true, force: true });
+		}
+	}, 60_000);
+
 	test("does not show a workspace summary for a single git checkout", async () => {
 		git(root, "init");
 		const tty = terminal();
@@ -1151,7 +1182,10 @@ describe("project install with the Node bundle", () => {
 				.sort()
 				.map((path) => [path, read(path)]),
 		).toEqual(before);
-		expect(cli("upgrade")).toContain(`✓ wrote ${skill}`);
+		const upgraded = cli("upgrade");
+		expect(upgraded).toContain(`✓ wrote ${skill}`);
+		expect(upgraded).toContain("What's new since old:");
+		expect(cli("upgrade")).not.toContain("What's new");
 		expect(read("trume/WORKFLOW.md")).toContain("## single execution");
 		expect(read(marker).trim()).toBe(version);
 		expect(read(skill)).toContain("trume-debug");

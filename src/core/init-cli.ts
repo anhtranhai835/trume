@@ -78,6 +78,8 @@ export function printFilePlan(
 	print("\nProject files");
 	for (const { from, to } of plan.moves ?? [])
 		print(`  Move   ${from} → ${to}`);
+	for (const { path, remote } of plan.clone ?? [])
+		print(`  Clone  ${path} ← ${remote}`);
 	for (const path of plan.write) print(`  Write  ${path}`);
 	for (const path of plan.keep) print(`  Keep   ${path}`);
 	for (const path of plan.remove) print(`  Remove ${path}`);
@@ -545,7 +547,13 @@ export async function runInitCli(
 					print,
 				);
 		}
-		print(initProject(root, options()).join("\n"));
+		const done = initProject(root, options());
+		print(done.join("\n"));
+		// A repo that could not be cloned fails init; a re-run retries it.
+		const missingRepo = done.some(
+			(line) =>
+				line.startsWith("✗ could not clone") || line.startsWith("✗ repo "),
+		);
 		try {
 			await finishPlugins?.();
 		} catch (error) {
@@ -579,7 +587,7 @@ export async function runInitCli(
 				" or ",
 			)} here and say what you want to build, for example "Start a feature: outpatient reception".`;
 		print(color ? `\x1b[1m${next}\x1b[0m` : next);
-		return 0;
+		return missingRepo ? 1 : 0;
 	} catch (error) {
 		if (error instanceof PromptCancelled) {
 			print("Init cancelled.");

@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readdirSync } from "node:fs";
 import { basename, join, relative, sep } from "node:path";
@@ -54,6 +55,7 @@ export type InitPlan = {
 	keep: string[];
 	remove: string[];
 	moves?: LayoutMove[];
+	clone?: { path: string; remote: string }[];
 	workspace?: string;
 };
 
@@ -153,6 +155,8 @@ function reposBlock(root: string): string {
 			reserved.add(name);
 		}
 		lines.push(`  ${name}:`, `    path: ${yamlString(path)}`);
+		const remote = originUrl(join(root, path));
+		if (remote) lines.push(`    remote: ${yamlString(remote)}`);
 		// Only the test runs per repo (Stop and Evaluate).
 		const commands = detectCommands(join(root, path)).filter((line) =>
 			line.trimStart().startsWith("test:"),
@@ -161,6 +165,42 @@ function reposBlock(root: string): string {
 			lines.push("    commands:", ...commands.map((line) => `    ${line}`));
 	}
 	return `${lines.join("\n")}\n`;
+}
+
+function originUrl(dir: string): string | undefined {
+	const url = gitOutput(dir, ["remote", "get-url", "origin"])
+		?.toString()
+		.trim();
+	return url && !url.startsWith("-") ? url : undefined;
+}
+
+// Clones a workspace repo a teammate does not have yet. "--" ends the options
+// and the ext transport is off, so a remote in project.yaml cannot run a
+// command.
+function cloneRepo(remote: string, target: string): string | undefined {
+	const result = spawnSync(
+		"git",
+		["-c", "protocol.ext.allow=never", "clone", "--", remote, target],
+		{ encoding: "utf8", windowsHide: true, timeout: 600_000 },
+	);
+	if (!result.error && result.status === 0) return undefined;
+	return (
+		result.error?.message ??
+		result.stderr.trim().split(/\r?\n/).at(-1) ??
+		`git exited with ${result.status}`
+	);
+}
+
+// The workspace root can be its own Git repo that holds trume/; it ignores
+// the child repos, which keep their own history.
+function ignoreRepoLines(current: string, paths: string[]): string | undefined {
+	const listed = new Set(current.split(/\r?\n/).map((line) => line.trim()));
+	const missing = paths
+		.map((path) => `/${path.replace(/\/+$/, "")}/`)
+		.filter((line) => !listed.has(line));
+	if (!missing.length) return undefined;
+	const eol = current.includes("\r\n") ? "\r\n" : "\n";
+	return `${current}${current && !current.endsWith("\n") ? eol : ""}${missing.join(eol)}${eol}`;
 }
 
 export function detectInit(root: string) {
@@ -300,6 +340,12 @@ export function initProject(
 		for (const [key, value, saved] of settings)
 			if (value !== undefined && value !== saved)
 				text = withProjectSetting(text, [key], value);
+		// Record where each repo comes from, so a teammate's init can clone it.
+		for (const [key, repo] of Object.entries(previous.repos ?? {})) {
+			const remote = !repo.remote && originUrl(join(root, repo.path));
+			if (remote)
+				text = withProjectSetting(text, ["repos", key, "remote"], remote);
+		}
 		selectedConfig = text;
 	}
 	const config = parseProjectConfig(
@@ -337,6 +383,31 @@ export function initProject(
 	const names = Object.keys(config.repos ?? {});
 	if (names.length)
 		plan.workspace = `Workspace: ${names.length} ${names.length === 1 ? "repo" : "repos"} (${names.join(", ")}).`;
+	// A teammate who cloned the workspace root gets the missing repos. A failed
+	// clone does not stop init; running init again retries the missing ones.
+	const repoPaths: string[] = [];
+	for (const [key, repo] of Object.entries(config.repos ?? {})) {
+		const path = repo.path.replaceAll("\\", "/").replace(/\/+$/, "");
+		if (path !== ".") repoPaths.push(path);
+		if (existsSync(join(root, path, ".git"))) continue;
+		const { remote } = repo;
+		if (!remote) {
+			lines.push(
+				`✗ repo ${key} is missing at ${path} and has no remote to clone it from`,
+			);
+			continue;
+		}
+		plan.clone = [...(plan.clone ?? []), { path, remote }];
+		actions.push(() => {
+			const problem = cloneRepo(remote, join(root, path));
+			lines.push(
+				problem
+					? `✗ could not clone ${key} from ${remote}: ${problem}`
+					: `✓ cloned ${key} into ${path}`,
+			);
+		});
+	}
+
 	const dropped =
 		previous?.clis.filter((cli) => !config.clis.includes(cli)) ?? [];
 	const installation = planProjectInstall(
@@ -392,6 +463,15 @@ export function initProject(
 	if (config.clis.includes("codex"))
 		generate(".codex/rules/trume.rules", codexRules);
 
+	// The install may rewrite .gitignore too: add the repo lines to its text.
+	const installIgnore = installation.write.get(".gitignore");
+	const ignore = repoPaths.length
+		? ignoreRepoLines(
+				installIgnore?.toString() ?? readText(join(root, ".gitignore")) ?? "",
+				repoPaths,
+			)
+		: undefined;
+	if (ignore !== undefined) installation.write.set(".gitignore", ignore);
 	for (const [path, content] of installation.write) {
 		schedule(path, content);
 		lines.push(`✓ wrote ${path}`);

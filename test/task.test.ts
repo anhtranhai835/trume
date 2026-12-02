@@ -93,6 +93,19 @@ describe("task lifecycle and test locking", () => {
 		]);
 	});
 
+	test("snapshots the child repos a workspace root repo ignores", () => {
+		mkdirSync(join(root, "api", "test"), { recursive: true });
+		writeFileSync(join(root, "api", "test", "a.test.ts"), "a\n");
+		commitAll(join(root, "api"));
+		writeFileSync(join(root, ".gitignore"), "/api/\n");
+		commitAll(root);
+		expect(
+			Object.keys(
+				snapshotTestFiles(root, defaultTestGlobs, defaultIgnoreGlobs),
+			),
+		).toEqual(["api/test/a.test.ts"]);
+	});
+
 	test("detects newly added and modified test files against base snapshots", () => {
 		mkdirSync(join(root, "test"), { recursive: true });
 		writeFileSync(join(root, "test", "existing.test.ts"), "v1\n");

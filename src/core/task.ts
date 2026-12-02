@@ -59,6 +59,28 @@ export function snapshotTestFiles(
 	);
 }
 
+// Folders one or two levels below `root` that hold a Git repo.
+function childRepos(root: string): string[] {
+	const folders = (dir: string) => {
+		try {
+			return readdirSync(join(root, dir), { withFileTypes: true })
+				.filter(
+					(entry) =>
+						entry.isDirectory() &&
+						!entry.name.startsWith(".") &&
+						!skippedDirs.has(entry.name),
+				)
+				.map((entry) => (dir ? `${dir}/${entry.name}` : entry.name));
+		} catch {
+			return [];
+		}
+	};
+	const isRepo = (dir: string) => existsSync(join(root, dir, ".git"));
+	return folders("").flatMap((dir) =>
+		isRepo(dir) ? [dir] : folders(dir).filter(isRepo),
+	);
+}
+
 export function snapshotFiles(
 	projectRoot: string,
 	include: (path: string) => boolean,
@@ -67,7 +89,9 @@ export function snapshotFiles(
 	const results: [string, string][] = [];
 	const join2 = (prefix: string, name: string) =>
 		prefix ? `${prefix}/${name}` : name;
+	const walked = new Set<string>();
 	const walk = (absoluteDir: string, relativePrefix: string) => {
+		walked.add(relativePrefix);
 		// In a Git checkout, files Git ignores (dist/, .venv/, build output)
 		// are not the project's: list what Git tracks or would add.
 		const listed =
@@ -106,6 +130,12 @@ export function snapshotFiles(
 				if (!lstatSync(absolute, { throwIfNoEntry: false })?.isFile()) continue;
 				results.push([relativePath, hashFile(absolute)]);
 			}
+			// A workspace root that is its own repo ignores its child repos
+			// (one or two levels down, as init finds them); they are still the
+			// project's.
+			if (relativePrefix === "")
+				for (const dir of childRepos(absoluteDir))
+					if (!walked.has(dir)) walk(join(absoluteDir, dir), dir);
 			return;
 		}
 		const entries = readdirSync(absoluteDir, { withFileTypes: true });
