@@ -1284,12 +1284,16 @@ test("Git Bash drive paths resolve to the Windows project", () => {
 			"C:/proj",
 		),
 	).toMatchObject({ category: "trume-system" });
-	expect(
-		guard(
-			mainToolEvent("claude", "Bash", { command: "echo x > /tmp/scratch.txt" }),
-			"C:/proj",
-		),
-	).toEqual({ type: "allow" });
+	// Git Bash maps /tmp to the Windows temp folder; only Windows has one.
+	if (process.platform === "win32")
+		expect(
+			guard(
+				mainToolEvent("claude", "Bash", {
+					command: "echo x > /tmp/scratch.txt",
+				}),
+				"C:/proj",
+			),
+		).toEqual({ type: "allow" });
 });
 
 test("blocks trume task commands while a reviewed task waits to close", () => {
