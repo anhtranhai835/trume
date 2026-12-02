@@ -18,7 +18,7 @@ Review in a fresh, separate read-only context in both modes. Check `trume/03-spe
    - for tasks that touch auth, user input, files, shell, network or secrets: a CRITICAL or HIGH finding from the `trume:security` skill.
 3. **Standards axis.** Breaches of documented repo standards (cite the rule) are hard failures. Code smells from `references/smells.md` are judgement calls: report them, but a documented repo standard always wins and tooling-enforced rules are skipped. For UI tasks with an approved `trume/04-design/<Fxxx-slug>/design.md`, flag differences from the chosen preview as warnings unless they break a requirement, and check the changed screens with `../design/references/ui-review.md` (an open blocker fails).
 4. Keep the axes separate: code can follow every standard and still build the wrong thing, or the reverse.
-5. **Answer** with this template; the last line MUST be exactly `VERDICT: pass` or `VERDICT: fail`:
+5. **Answer** with this template. Use `Reviewed: task <task ID>` for a code task or `Reviewed: <project-relative path>` for a document. For a baseline, name `trume/00-baseline/baseline.md` and check all its evidence. The last line MUST be exactly `VERDICT: pass` or `VERDICT: fail`:
 
 ```markdown
 ## Summary
@@ -30,6 +30,7 @@ Review in a fresh, separate read-only context in both modes. Check `trume/03-spe
 ### Standards
 - <file:line — rule or smell, and fix> | None.
 
+Reviewed: <project-relative path or task ID prefixed by "task ">
 VERDICT: pass
 ```
 
