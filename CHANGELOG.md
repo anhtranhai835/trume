@@ -4,6 +4,12 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 
 ## 0.5.0-beta.4
 
+### New
+
+- The Grill asks in rounds: every open decision whose prerequisites are settled goes out together, numbered, each with a recommended answer. A CLI with a question tool shows them as choices; others get numbered questions in chat.
+- The Grill keeps a project glossary in `trume/glossary.md` and records hard-to-reverse decisions as ADRs in `trume/adr/`. Research, Spec, Plan, TDD and Review use the glossary terms, and Review flags names that conflict with it.
+- New bundled skills: `codebase-design` (deep modules, seams, testable interfaces; Spec and Plan point to it), `writing-for-agents` (how to write skills, overlays and agent docs; `trume improve` uses it) and `to-questionnaire` (turns a question only someone else can answer into a document saved under `trume/questionnaires/`).
+
 ### Fixed
 
 - Install scripts fail clearly when no `trume` command was installed, find the right binary on PowerShell for macOS and Linux, and compare folders without case or trailing-slash mistakes. `TRUME_REF` must be the `release` branch or a commit on it.

@@ -1,0 +1,35 @@
+---
+name: codebase-design
+description: "Shared vocabulary for designing deep modules. Use when designing or improving a module's interface, deciding where a seam goes, writing Interface Contracts or a plan's file map, making code more testable, or when another skill needs the deep-module vocabulary."
+---
+
+# Codebase design (trume)
+
+Design **deep modules**: a lot of behaviour behind a small interface, placed at a clean seam, testable through that interface. The aim is leverage for callers, locality for maintainers and testability for everyone. Use these terms exactly; consistent language is the point. Use the project's own domain terms from `trume/glossary.md` for what the modules are about.
+
+## Terms
+
+- **Module**: anything with an interface and an implementation, at any scale: a function, class, package or slice across tiers. _Avoid_: unit, component, service.
+- **Interface**: everything a caller must know to use the module correctly: the type signature, plus invariants, ordering constraints, error modes, required configuration and performance characteristics. _Avoid_: API, signature.
+- **Implementation**: the body of code inside a module.
+- **Depth**: leverage at the interface: how much behaviour a caller or test can exercise per unit of interface it must learn. **Deep** = much behaviour behind a small interface; **shallow** = an interface nearly as complex as the implementation.
+- **Seam**: a place where behaviour can change without editing that place; where a module's interface lives. Where to put it is its own decision. _Avoid_: boundary.
+- **Adapter**: a concrete thing that satisfies an interface at a seam. It names a role, not a size.
+- **Leverage**: what callers get from depth: one implementation pays back across many call sites and tests.
+- **Locality**: what maintainers get from depth: change, bugs, knowledge and verification concentrate in one place.
+
+## Principles
+
+- **Depth belongs to the interface.** A deep module may be built from small swappable parts; they are just not part of its interface. It can keep **internal seams** for its own tests besides the **external seam** at its interface.
+- **The deletion test.** Imagine deleting the module. If complexity vanishes, it was a pass-through. If it reappears across many callers, it earned its keep.
+- **The interface is the test surface.** Callers and tests cross the same seam. Wanting to test past the interface means the module has the wrong shape.
+- **One adapter is a hypothetical seam; two adapters make a real one.** Add a seam only where something actually varies across it.
+- When designing an interface, ask: can it have fewer methods, simpler parameters, more complexity hidden inside?
+
+## Going deeper
+
+- Testable interfaces, deep vs shallow pictures and rejected framings: `references/testability.md`.
+- Deepening a cluster of shallow modules given its dependencies: `references/deepening.md`.
+- Exploring several radically different interfaces with parallel subagents: `references/design-it-twice.md`.
+
+<!-- Adapted from mattpocock/skills (MIT, Copyright (c) 2026 Matt Pocock); see NOTICE. -->

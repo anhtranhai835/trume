@@ -5,7 +5,7 @@ description: "Turn research and grill decisions into trume/03-specs/<Fxxx-slug>.
 
 # Spec (trume)
 
-Synthesize the decisions in `trume/02-grill/<Fxxx-slug>.md`. Use the project's own vocabulary.
+Synthesize the decisions in `trume/02-grill/<Fxxx-slug>.md`. Use the project's own vocabulary: the terms of `trume/glossary.md` if it exists.
 
 1. **Read** the matching Markdown under `trume/01-research/` and `trume/02-grill/` and the code and input digests they cite. Use the decided backlog and source map.
 2. **Seams.** Decide where the feature will be tested: the highest public boundary possible, preferring existing seams, ideally one. When unsure, read `references/seams.md`.
@@ -22,6 +22,6 @@ Synthesize the decisions in `trume/02-grill/<Fxxx-slug>.md`. Use the project's o
    - `## Sources` cites the SRC-n rows from the source map covered by the feature, or says None.
    - `## Open Questions` must be empty (or `None.`). Resolve every `[NEEDS CLARIFICATION]` marker.
 4. Every REQ must be testable: a test will later name its id. Scan `../tdd/references/edge-cases.md` for the cases the feature must handle (empty input, wrong role, timeouts…) and give each behavior the user decided its own REQ; unsettled ones go to `## Open Questions`.
-5. Describe public interfaces and data shapes. Keep the design link in Screens.
+5. Describe public interfaces and data shapes. Design them as deep modules at clear seams with `trume:codebase-design`. Keep the design link in Screens.
 6. In multi mode delegate drafting to a fresh researcher. In either mode use a separate read-only reviewer with `trume:review`. Fix and re-review failures. After a pass for the current version, run `trume approve spec`, relay its notice and run `trume next`. Use `trume:design` for specs with Screens and `trume:plan` otherwise.
 7. If the user overrules a closed feature decision in a plain prompt, run `trume revise` in that turn. Edit the spec first with a new Changelog row, get it reviewed again, then update the tests and code through TDD.

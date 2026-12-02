@@ -322,6 +322,8 @@ CI typechecks, lints, runs the Bun test suite with two workers, and builds the p
 
 trume's workflow discipline is heavily inspired by **[Superpowers](https://github.com/obra/superpowers)** by Jesse Vincent: planning before code, test-driven development, systematic debugging, and gating implementation behind an approved design. Parts of trume's bundled `plan`, `tdd` and `debug` skills are adapted from Superpowers under the MIT License; the notice is in [NOTICE](./NOTICE). Many thanks.
 
+The Grill's question rounds, the project glossary and ADRs, and the bundled `codebase-design`, `writing-for-agents` and `to-questionnaire` skills are adapted from **[mattpocock/skills](https://github.com/mattpocock/skills)** by Matt Pocock under the MIT License; the notice is in [NOTICE](./NOTICE).
+
 The coding rules in trume's agent guidance (think before coding, keep it simple, make surgical changes, define verifiable goals) follow **[Andrej Karpathy](https://x.com/karpathy)**'s observations on common LLM coding mistakes, restated in trume's own words.
 
 ---

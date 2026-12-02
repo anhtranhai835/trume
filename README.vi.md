@@ -198,6 +198,8 @@ Push nhánh làm việc để CI chạy typecheck, lint, test và build trên Ub
 
 Kỷ luật quy trình của trume chịu ảnh hưởng lớn từ **[Superpowers](https://github.com/obra/superpowers)** của Jesse Vincent: lập kế hoạch trước khi code, phát triển hướng test, debug có hệ thống, và chỉ cho code sau khi thiết kế đã được duyệt. Một phần các skill `plan`, `tdd` và `debug` đi kèm trume được chuyển thể từ Superpowers theo giấy phép MIT; thông báo giấy phép nằm trong [NOTICE](./NOTICE). Xin cảm ơn.
 
+Các vòng hỏi của Grill, glossary và ADR của dự án, cùng các skill `codebase-design`, `writing-for-agents` và `to-questionnaire` đi kèm được chuyển thể từ **[mattpocock/skills](https://github.com/mattpocock/skills)** của Matt Pocock theo giấy phép MIT; thông báo giấy phép nằm trong [NOTICE](./NOTICE).
+
 Các nguyên tắc viết code trong hướng dẫn agent (suy nghĩ trước khi code, giữ đơn giản, sửa đúng chỗ, đặt mục tiêu kiểm chứng được) theo quan sát của **[Andrej Karpathy](https://x.com/karpathy)** về những lỗi LLM hay mắc khi viết code, được trume diễn đạt lại bằng lời của mình.
 
 ## Giấy phép

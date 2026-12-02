@@ -2,6 +2,7 @@ import type { InstallMode } from "./project.ts";
 
 export const skillIds = new Set([
 	"catalog",
+	"codebase-design",
 	"debug",
 	"design",
 	"grill",
@@ -16,7 +17,9 @@ export const skillIds = new Set([
 	"ship",
 	"spec",
 	"tdd",
+	"to-questionnaire",
 	"ui-craft",
+	"writing-for-agents",
 ]);
 
 export function skillName(

@@ -7,7 +7,7 @@ description: "trume's TDD discipline: the TEST step writes red tests that name t
 
 Tests verify behavior through public interfaces, never implementation details: the code may change entirely, the tests should not. Before writing or changing a test, read `references/good-tests.md`; before adding a mock, read `references/mocking.md`.
 
-Read the REQs in `trume/03-specs/<Fxxx-slug>.md` and the task in `trume/05-plans/<Fxxx-slug>.md`. In single mode the main agent runs TEST, CODE and SIMPLIFY. In multi mode delegate TEST to the tester, CODE to the implementer and SIMPLIFY to the simplifier in the task workspace. Use `trume:review` for a separate reviewer in both modes.
+Read the REQs in `trume/03-specs/<Fxxx-slug>.md` and the task in `trume/05-plans/<Fxxx-slug>.md`. Name tests and code with the terms of `trume/glossary.md` if it exists. In single mode the main agent runs TEST, CODE and SIMPLIFY. In multi mode delegate TEST to the tester, CODE to the implementer and SIMPLIFY to the simplifier in the task workspace. Use `trume:review` for a separate reviewer in both modes.
 
 ## TEST step
 1. Read the assigned REQs and test only at the seams the spec or plan agreed on.

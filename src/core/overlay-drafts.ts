@@ -48,7 +48,7 @@ export function improveOverlayInstructions(
 			? `skill ${skillName(id, readProjectConfig(root).install)}`
 			: `template ${id}`;
 	const trume = trumeCommand();
-	return `trume: the user asked for a draft improvement to ${subject}. Run \`${trume} overlay evidence ${kind} ${id}\` and read what it prints. Write the full proposed Markdown to \`${draftFile(asset)}\`. If the signals come from the model, the environment, or a tool, write \`NO CHANGE: <reason>\` as the first line instead. Run \`${trume} overlay propose ${kind} ${id}\`, then have the independent reviewer check it. Fix and re-review any issues. On a pass, run approve overlay and relay its notice.`;
+	return `trume: the user asked for a draft improvement to ${subject}. Run \`${trume} overlay evidence ${kind} ${id}\` and read what it prints. Write the full proposed Markdown to \`${draftFile(asset)}\`, following \`${skillName("writing-for-agents", readProjectConfig(root).install)}\`. If the signals come from the model, the environment, or a tool, write \`NO CHANGE: <reason>\` as the first line instead. Run \`${trume} overlay propose ${kind} ${id}\`, then have the independent reviewer check it. Fix and re-review any issues. On a pass, run approve overlay and relay its notice.`;
 }
 
 export function overlayEvidence(
