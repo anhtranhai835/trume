@@ -105,7 +105,7 @@ function rejectRun(
 		role === "implementer"
 			? { implementerRejectedReason: reason, codeVerifiedBy: undefined }
 			: role === "simplifier"
-				? { simplifierFinished: undefined }
+				? { simplifierFinished: undefined, simplifierRejectedReason: reason }
 				: { reviewRejectedReason: reason },
 		false,
 		taskId,
@@ -305,6 +305,10 @@ function finishDocumentReview(
 				"trume: REVIEW — the document or verdict is missing.\nNext: Identify the document with Reviewed: <project-relative path> and finish with VERDICT: pass or VERDICT: fail.",
 		};
 	updateState(path, (state) => {
+		// This run was tracked as the task's reviewer at SubagentStart; it
+		// reviewed a document, so the task waits for its own reviewer again.
+		if (state.task?.activeSubagent?.agentId === agent)
+			state.task = withTask(state.task, {});
 		const version =
 			target &&
 			Object.hasOwn(state.documentReviewRuns?.[agent] ?? {}, target) &&
@@ -347,13 +351,12 @@ export function handleSubagentStop(
 	const agent = event.agentId ?? event.sessionId;
 	const documentRun =
 		role === "reviewer" ? current.documentReviewRuns?.[agent] : undefined;
-	if (documentRun) {
-		// During a task's REVIEW only a run that names one of its documents
-		// is a document review; anything else is the task's code review.
-		if (
-			current.task?.phase !== "review" ||
-			Object.hasOwn(documentRun, reviewedDocument(event.lastMessage) ?? "")
-		)
+	// A code review names no document: any run with a Reviewed: line is a
+	// document review, even when that document is not one trume tracks.
+	const named =
+		role === "reviewer" ? reviewedDocument(event.lastMessage) : undefined;
+	if (documentRun || named !== undefined) {
+		if (current.task?.phase !== "review" || named !== undefined)
 			return finishDocumentReview(event, projectRoot);
 		updateState(stateFilePath(projectRoot), (state) => {
 			delete state.documentReviewRuns?.[agent];
@@ -412,7 +415,7 @@ export function handleSubagentStop(
 		patchTask(
 			projectRoot,
 			"simplify",
-			{ simplifierFinished: true },
+			{ simplifierFinished: true, simplifierRejectedReason: undefined },
 			false,
 			taskId,
 		);

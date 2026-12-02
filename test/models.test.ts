@@ -138,3 +138,19 @@ describe("models & subagent role resolution", () => {
 		});
 	});
 });
+
+test("matches Claude models named by Bedrock, Vertex and the 1M suffix", () => {
+	for (const actual of [
+		"us.anthropic.claude-sonnet-5-5-v1:0",
+		"anthropic.claude-sonnet-5-5-20260101-v1:0",
+		"claude-sonnet-5-5@20260101",
+		"claude-sonnet-5-5[1m]",
+	])
+		expect(matchesExpectedModel("claude", "sonnet", actual)).toBe(true);
+	expect(
+		matchesExpectedModel("claude", "claude-opus-5-5", "claude-opus-5-5[1m]"),
+	).toBe(true);
+	expect(
+		matchesExpectedModel("claude", "opus", "us.anthropic.claude-haiku-5-5"),
+	).toBe(false);
+});

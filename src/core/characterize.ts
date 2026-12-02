@@ -70,6 +70,8 @@ export function renderInheritInventory(
 		const diff = gitOutput(repo.dir, [
 			"diff",
 			"HEAD",
+			// ls-files above lists paths relative to this folder; so must diff.
+			"--relative",
 			"--name-only",
 			"--no-renames",
 			"-z",
@@ -137,12 +139,33 @@ function readInventory(root: string): Map<string, string> | undefined {
 	return files;
 }
 
-function proofStillValid(root: string, proofs: Proofs, file: string): boolean {
+const markerPattern =
+	/^\s*(?:\/\/|#|--|;)\s*trume-characterizes:\s*(.+?)\s*$/gm;
+
+function characterizedFiles(content: string): Set<string> {
+	return new Set(
+		[...content.matchAll(markerPattern)].flatMap(([, file]) =>
+			file ? [file] : [],
+		),
+	);
+}
+
+// A proof holds while each linked test is the verified version, or the
+// version the current task locked: a requirement test added to the same file
+// in TEST must not undo the characterization (it fails until CODE, so the
+// file could never be verified again).
+function proofStillValid(
+	root: string,
+	proofs: Proofs,
+	file: string,
+	locked: Readonly<Record<string, string>> = {},
+): boolean {
 	return (
 		Object.hasOwn(proofs, file) &&
-		Object.entries(proofs[file] ?? {}).every(
-			([test, hash]) => fingerprint(root, test) === hash,
-		)
+		Object.entries(proofs[file] ?? {}).every(([test, hash]) => {
+			const now = fingerprint(root, test);
+			return now === hash || (now !== undefined && locked[test] === now);
+		})
 	);
 }
 
@@ -172,13 +195,13 @@ export function characterizationGuard(
 		if (exact)
 			return (
 				isInheritedSource(exact, config) &&
-				!proofStillValid(root, proofs, exact)
+				!proofStillValid(root, proofs, exact, state.task?.lockedTests)
 			);
 		for (const [legacy, path] of paths) {
 			if (
 				legacy.startsWith(`${target}/`) &&
 				isInheritedSource(path, config) &&
-				!proofStillValid(root, proofs, path)
+				!proofStillValid(root, proofs, path, state.task?.lockedTests)
 			)
 				return true;
 		}
@@ -214,7 +237,8 @@ export async function characterizationStop(
 	const uncovered = new Map(
 		[...files].filter(
 			([file]) =>
-				isInheritedSource(file, config) && !proofStillValid(root, proofs, file),
+				isInheritedSource(file, config) &&
+				!proofStillValid(root, proofs, file, state.task?.lockedTests),
 		),
 	);
 	if (!uncovered.size) return undefined;
@@ -238,6 +262,7 @@ export async function characterizationStop(
 			"--literal-pathspecs",
 			"diff",
 			"HEAD",
+			"--relative",
 			"--name-only",
 			"--no-renames",
 			"-z",
@@ -260,23 +285,20 @@ export async function characterizationStop(
 		state.task?.phase === "test"
 			? [...uncovered.keys()].filter((file) => plannedFile(file, taskFiles))
 			: [];
+	// A file first touched in CODE can still be characterized there.
 	const canRun =
-		!state.task || state.task.phase === "test" || state.task.phase === "done";
+		!state.task ||
+		state.task.phase === "test" ||
+		state.task.phase === "code" ||
+		state.task.phase === "done";
 	const tests = canRun
 		? snapshotTestFiles(root, config.paths.tests, config.paths.ignore)
 		: {};
 	const candidates = new Map<string, Record<string, string>>();
 	for (const [test, hash] of Object.entries(tests)) {
 		const content = readFileSync(join(root, test), "utf8");
-		for (const marker of content.matchAll(
-			/^\s*(?:\/\/|#|--|;)\s*trume-characterizes:\s*(.+?)\s*$/gm,
-		)) {
-			const file = marker[1];
-			if (
-				!file ||
-				!uncovered.has(file) ||
-				current.get(file) !== uncovered.get(file)
-			)
+		for (const file of characterizedFiles(content)) {
+			if (!uncovered.has(file) || current.get(file) !== uncovered.get(file))
 				continue;
 			const linked = candidates.get(file) ?? {};
 			Object.defineProperty(linked, test, {

@@ -41,6 +41,8 @@ import {
 	type DangerousAction,
 	inlineWritePaths,
 	isInlineInterpreter,
+	isPlainCommandList,
+	isSoleCommand,
 	shellArguments,
 	shellDangerousActions,
 	shellGhPrActions,
@@ -96,31 +98,32 @@ const featureDocSteps = new Set([
 
 // Why the feature flow refuses a write: before Implement only trume/ may
 // change; inside the feature folder only the flow's own files may exist.
+// `fold` matches the filesystem's case rule: on Windows `Trume/` is `trume/`.
 function featureWriteReason(
-	rel: string,
+	path: string,
 	feature: RuntimeState["feature"],
+	fold: (value: string) => string = (value) => value,
 ): "outside" | "stray" | undefined {
 	if (feature?.route !== "feature") return undefined;
-	if (
-		featureDocSteps.has(feature.phase) &&
-		!rel.startsWith(`${workspaceDirectory}/`)
-	) {
+	const rel = fold(path);
+	const under = (folder: string) => rel.startsWith(`${fold(folder)}/`);
+	if (featureDocSteps.has(feature.phase) && !under(workspaceDirectory)) {
 		return "outside";
 	}
 	const designFolder = stagePath(feature, "design");
-	if (rel.startsWith(`${designFolder}/`)) {
-		const file = rel.slice(designFolder.length + 1);
-		return feature.phase === "design" && designDocFiles.has(file)
+	if (under(designFolder)) {
+		const file = path.slice(designFolder.length + 1);
+		return feature.phase === "design" &&
+			[...designDocFiles].some((name) => fold(name) === fold(file))
 			? undefined
 			: "stray";
 	}
-	if (
-		isLegacyFeature(feature) &&
-		feature.dir &&
-		rel.startsWith(`${feature.dir}/`)
-	) {
-		const name = rel.slice(feature.dir.length + 1);
-		if (!featureDocFiles.has(name) && !name.startsWith("tasks/")) {
+	if (isLegacyFeature(feature) && feature.dir && under(feature.dir)) {
+		const name = fold(path.slice(feature.dir.length + 1));
+		if (
+			![...featureDocFiles].some((doc) => fold(doc) === name) &&
+			!name.startsWith("tasks/")
+		) {
 			return "stray";
 		}
 	}
@@ -290,7 +293,6 @@ export function guard(
 
 	const { cli, cwd, tool } = event;
 	const fallbackDeny = cli === "codex";
-	const isNativePrompted = options?.isNativePrompted;
 	const models = options?.models ?? defaultModels;
 	const agentRole = resolveAgentRole(
 		event.agentType,
@@ -302,6 +304,11 @@ export function guard(
 	// apply_patch through, so the hook enforces it.
 	const readOnlyRole = agentRole === "reviewer" || agentRole === "debugger";
 	const command = tool.kind === "shell" ? shellCommand(tool.input) : undefined;
+	// Codex prompt rules match only plain command lists.
+	const isNativePrompted =
+		command !== undefined && isPlainCommandList(command)
+			? options?.isNativePrompted
+			: undefined;
 	const dangerousActions =
 		command !== undefined ? shellDangerousActions(command) : [];
 	const ghPrActions = command !== undefined ? shellGhPrActions(command) : [];
@@ -386,6 +393,22 @@ export function guard(
 				  }
 				| undefined => {
 				const [verb = ""] = args;
+				// Reviewer and debugger may only look: any other trume command
+				// changes state or files.
+				const readOnlyTrume =
+					verb === "status" ||
+					verb === "doctor" ||
+					verb === "--version" ||
+					verb === "--help" ||
+					verb === "-h" ||
+					(verb === "task" && args[1] === "status") ||
+					(verb === "overlay" && args[1] === "show");
+				if (readOnlyRole && !readOnlyTrume)
+					return {
+						verb,
+						reason: "Reviewer and debugger runs are read-only.",
+						next: "Report what should change in your final answer; the main agent runs the command.",
+					};
 				if (
 					needsPrompt(args, state, options?.testConfig) &&
 					(!userPrompt || subagent)
@@ -399,7 +422,11 @@ export function guard(
 					};
 				if (
 					verb === "upgrade" ||
-					(verb === "task" && activeTask && args[1] !== "status")
+					// A task that passed review but is not closed yet still holds
+					// its test locks: `task reopen-test` would drop them.
+					(verb === "task" &&
+						(activeTask || isClosingTask(options?.task, state.feature)) &&
+						args[1] !== "status")
 				)
 					return {
 						verb,
@@ -417,6 +444,15 @@ export function guard(
 					// CLI report its usage error.
 					const malformed =
 						!target && approvalArgs(args.slice(1))[0] === "overlay";
+					// The review is checked now, before the shell line runs: any
+					// other command on the line could change the document first.
+					if (command !== undefined && !isSoleCommand(command))
+						return {
+							verb,
+							requiresAuthorization: true,
+							reason: "Approval must run as its own command.",
+							next: "Run the trume approve command alone, with nothing before or after it on the line.",
+						};
 					if (
 						subagent ||
 						(!target && !malformed) ||
@@ -517,12 +553,23 @@ export function guard(
 			? win32
 			: posix;
 	const root = slashes(path.resolve(projectRoot));
+	// Git Bash on Windows writes C:\proj as /c/proj and its temp folder as
+	// /tmp; resolved as Windows paths they would land in C:\c\proj.
+	const hostPath = (target: string) => {
+		const value = slashes(target);
+		if (path !== win32) return value;
+		const drive = /^\/([a-z])(?=\/|$)/i.exec(value)?.[1];
+		if (drive) return `${drive.toUpperCase()}:${value.slice(2) || "/"}`;
+		return /^\/tmp(?=\/|$)/.test(value)
+			? `${slashes(tmpdir())}${value.slice(4)}`
+			: value;
+	};
 	// Case folding follows the filesystem the hook runs on, not the path style.
 	const compare = (value: string) => (windows ? value.toLowerCase() : value);
 	const rootKey = compare(root);
 	const originalInput = (target: string, includeFolder: boolean) => {
 		const relative = compare(
-			slashes(path.relative(root, path.resolve(cwd, slashes(target)))),
+			slashes(path.relative(root, path.resolve(cwd, hostPath(target)))),
 		);
 		const directory = compare(inputsDirectory);
 		return (
@@ -562,7 +609,7 @@ export function guard(
 				const relative = slashes(
 					path.relative(
 						path.resolve(root, inputsDirectory),
-						path.resolve(cwd, slashes(target)),
+						path.resolve(cwd, hostPath(target)),
 					),
 				);
 				return !initialInputs.some(
@@ -584,7 +631,7 @@ export function guard(
 			isInlineInterpreter(via) ? inlineWritePaths(target) : [target],
 		),
 	].filter((target) => {
-		const absolute = slashes(path.resolve(cwd, slashes(target)));
+		const absolute = slashes(path.resolve(cwd, hostPath(target)));
 		if (!contains(rootKey, compare(absolute))) return false;
 		const relative = compare(slashes(path.relative(root, absolute)));
 		return (
@@ -610,7 +657,7 @@ export function guard(
 		const targets = new Set<string>();
 		for (const target of repositoryWrites) {
 			if (ignoredTargets.has(target.toLowerCase())) continue;
-			const absolute = slashes(path.resolve(cwd, slashes(target)));
+			const absolute = slashes(path.resolve(cwd, hostPath(target)));
 			const key = compare(absolute);
 			if (
 				repositories.some((repo) => contains(repo, key) || contains(key, repo))
@@ -635,7 +682,7 @@ export function guard(
 			isInlineInterpreter(via) ? inlineWritePaths(target) : [target],
 		),
 	].some((target) => {
-		const key = compare(slashes(path.resolve(cwd, slashes(target))));
+		const key = compare(slashes(path.resolve(cwd, hostPath(target))));
 		return (
 			key !== rootKey && contains(rootKey, key) && contains(key, feedbackKey)
 		);
@@ -716,7 +763,7 @@ export function guard(
 	const dynamicTarget = /\$(?:[\w{(])|%[^%]+%|\x60/;
 	const checkScope = (target: string, via?: string) => {
 		if (ignoredTargets.has(target.toLowerCase())) return;
-		const absolute = slashes(path.resolve(cwd, slashes(target)));
+		const absolute = slashes(path.resolve(cwd, hostPath(target)));
 		const key = compare(absolute);
 		const rel = slashes(path.relative(root, absolute)) || ".";
 		if (isSimplifyPhase) {
@@ -793,7 +840,9 @@ export function guard(
 				rel,
 			);
 		const reason =
-			rel && !foundationFile && featureWriteReason(rel, options?.feature);
+			rel &&
+			!foundationFile &&
+			featureWriteReason(rel, options?.feature, compare);
 		if (!reason) return;
 		featureTargets.set(compare(rel), rel);
 		featureReasons.add(reason);
@@ -819,7 +868,7 @@ export function guard(
 				projectSkillDirs,
 			)) {
 				const display = slashes(
-					path.relative(root, path.resolve(cwd, mention)),
+					path.relative(root, path.resolve(cwd, hostPath(mention))),
 				);
 				if (
 					// Inline code mentions match case-insensitively on every OS.
@@ -838,14 +887,14 @@ export function guard(
 					outsideMethods.add(via);
 					continue;
 				}
-				const absolute = slashes(path.resolve(cwd, literal));
+				const absolute = slashes(path.resolve(cwd, hostPath(literal)));
 				if (insideAllowed(compare(absolute))) continue;
 				outsideTargets.set(compare(absolute), absolute);
 				outsideMethods.add(via);
 			}
 			if (lockedNames.length && inlineWriteCall.test(target)) {
 				for (const mention of inlineTargets(target, root, lockedNames)) {
-					const absolute = slashes(path.resolve(cwd, mention));
+					const absolute = slashes(path.resolve(cwd, hostPath(mention)));
 					const key = compare(absolute);
 					for (const entry of lockedEntries) {
 						if (contains(entry.key, key) || contains(key, entry.key)) {
@@ -864,7 +913,7 @@ export function guard(
 			) {
 				for (const literal of inlineWriteLiterals(target)) {
 					if (literal.startsWith("~")) continue;
-					const absolute = slashes(path.resolve(cwd, literal));
+					const absolute = slashes(path.resolve(cwd, hostPath(literal)));
 					const key = compare(absolute);
 					if (!contains(rootKey, key)) continue;
 					const rel = slashes(path.relative(root, absolute));
@@ -916,7 +965,7 @@ export function guard(
 		}
 
 		const normalized = slashes(target);
-		const absolute = slashes(path.resolve(cwd, normalized));
+		const absolute = slashes(path.resolve(cwd, hostPath(normalized)));
 		const key = compare(absolute);
 		const rel = compare(slashes(path.relative(root, absolute)));
 		const matchesProtected =
@@ -995,14 +1044,16 @@ export function guard(
 		for (const action of dangerousActions) {
 			if (action.category !== "delete") continue;
 			for (const target of action.targets) {
-				const absolute = slashes(path.resolve(cwd, slashes(target)));
+				const absolute = slashes(path.resolve(cwd, hostPath(target)));
 				if (contains(rootKey, compare(absolute))) {
 					checkFeature(slashes(path.relative(root, absolute)));
 				}
 			}
 		}
 		for (const target of patchDeletes) {
-			checkFeature(slashes(path.relative(root, path.resolve(cwd, target))));
+			checkFeature(
+				slashes(path.relative(root, path.resolve(cwd, hostPath(target)))),
+			);
 		}
 	}
 
@@ -1010,7 +1061,7 @@ export function guard(
 		for (const action of dangerousActions) {
 			if (action.category === "delete") {
 				for (const target of action.targets) {
-					const absolute = slashes(path.resolve(cwd, slashes(target)));
+					const absolute = slashes(path.resolve(cwd, hostPath(target)));
 					const key = compare(absolute);
 					if (!contains(rootKey, key)) continue;
 					const rel = slashes(path.relative(root, absolute)) || ".";
@@ -1030,7 +1081,7 @@ export function guard(
 		for (const action of dangerousActions) {
 			if (action.category === "delete" && action.via === "find") {
 				for (const target of action.targets) {
-					const absolute = slashes(path.resolve(cwd, slashes(target)));
+					const absolute = slashes(path.resolve(cwd, hostPath(target)));
 					const key = compare(absolute);
 					for (const entry of lockedEntries) {
 						if (contains(entry.key, key) || contains(key, entry.key)) {
@@ -1052,7 +1103,7 @@ export function guard(
 		for (const action of dangerousActions) {
 			if (action.category !== "delete" || action.via !== "find") continue;
 			for (const target of action.targets) {
-				const absolute = slashes(path.resolve(cwd, slashes(target)));
+				const absolute = slashes(path.resolve(cwd, hostPath(target)));
 				const key = compare(absolute);
 				if (!contains(rootKey, key)) continue;
 				const rel = slashes(path.relative(root, absolute));
@@ -1380,7 +1431,7 @@ export function guard(
 	}
 	for (const deleted of patchDeletes) {
 		const normalized = slashes(deleted);
-		const absolute = slashes(path.resolve(cwd, normalized));
+		const absolute = slashes(path.resolve(cwd, hostPath(normalized)));
 		const display = slashes(path.relative(root, absolute)) || normalized;
 		deleteList.set(compare(display), display);
 		deleteMethods.add("apply_patch");

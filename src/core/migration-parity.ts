@@ -63,7 +63,7 @@ function document(root: string, path: string): string {
 function filled(value = ""): boolean {
 	return (
 		/[\p{L}\p{N}]/u.test(value) &&
-		!/^(?:[-*]\s+|\d+\.\s+)?(?:todo\b.*|tbd\b.*|pending|unknown|unassigned|none|n\/a|\{[^}]*\})[.!]?$/i.test(
+		!/^(?:[-*]\s+|\d+\.\s+)?(?:todo\b.*|tbd\b.*|pending|unknown|unassigned|\{[^}]*\})[.!]?$/i.test(
 			value.trim(),
 		)
 	);

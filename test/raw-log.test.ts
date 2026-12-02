@@ -187,9 +187,13 @@ test("codex yields prefix-rule command when .codex/rules/trume.rules has prompt 
 		join(cwd, ".codex", "rules", "trume.rules"),
 		'prefix_rule(pattern = ["rm"], decision = "prompt", justification = "warn")\n',
 	);
-	const fixture = await Bun.file(
-		join(import.meta.dir, "fixtures", "codex", "PreToolUse-subagent.json"),
-	).json();
+	const fixture = {
+		...(await Bun.file(
+			join(import.meta.dir, "fixtures", "codex", "PreToolUse-subagent.json"),
+		).json()),
+		// Codex asks only outside bypass mode.
+		permission_mode: "default",
+	};
 
 	const direct = await runCli(
 		["hook", "codex"],

@@ -39,7 +39,7 @@ curl -fsSL https://raw.githubusercontent.com/anhtranhai835/trume/main/install.sh
 irm https://raw.githubusercontent.com/anhtranhai835/trume/main/install.ps1 | iex
 ```
 
-Set `TRUME_REF` to a branch, tag or commit to pin a version. Or install with npm directly:
+Set `TRUME_REF` to the `release` branch (default) or a commit on it to pin a version. Or install with npm directly:
 
 ```bash
 npm install -g github:anhtranhai835/trume#release

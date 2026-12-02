@@ -55,8 +55,18 @@ export function applyUserCommands(
 	const promptRecord = sessionId
 		? recordUserPrompt(projectRoot, sessionId, prompt)
 		: undefined;
+	// A command quoted inside a fenced code block is text, not a command.
+	let fence: string | undefined;
 	for (const raw of prompt.split(/\r?\n/)) {
-		if (!/^\s*!trume\b/i.test(raw)) continue;
+		const marker = /^\s*(`{3,}|~{3,})/.exec(raw)?.[1];
+		if (
+			marker &&
+			(!fence || (marker[0] === fence[0] && marker.length >= fence.length))
+		) {
+			fence = fence ? undefined : marker;
+			continue;
+		}
+		if (fence || !/^\s*!trume\b/i.test(raw)) continue;
 		if (isGateCommand(raw)) {
 			lines.push(...applyPromptCommands(projectRoot, raw));
 			continue;

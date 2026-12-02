@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { changesSince } from "../src/core/changelog.ts";
+import { changesSince, compareVersions } from "../src/core/changelog.ts";
 
 const changelog = [
 	"# Changelog",
@@ -10,6 +10,10 @@ const changelog = [
 	"",
 	"- three",
 	"",
+	"```md",
+	"## 9.9.9",
+	"```",
+	"",
 	"## 0.5.1",
 	"",
 	"- two",
@@ -19,10 +23,20 @@ const changelog = [
 	"- one",
 ].join("\n");
 
-test("lists the sections newer than the installed version, newest first", () => {
-	expect(changesSince("0.5.0", changelog)).toBe(
-		"## 0.6.0\n\n- three\n\n## 0.5.1\n\n- two",
+test("lists the sections after the installed version up to the running one", () => {
+	expect(changesSince("0.5.0", changelog, "0.6.0")).toBe(
+		"## 0.6.0\n\n- three\n\n```md\n## 9.9.9\n```\n\n## 0.5.1\n\n- two",
 	);
-	expect(changesSince("0.6.0", changelog)).toBe("");
-	expect(changesSince("0.4.0", changelog)).toContain("- one");
+	expect(changesSince("0.5.0", changelog, "0.5.1")).toBe("## 0.5.1\n\n- two");
+	expect(changesSince("0.6.0", changelog, "0.6.0")).toBe("");
+	// A project newer than the running CLI gets nothing, not the old history.
+	expect(changesSince("0.7.0", changelog, "0.6.0")).toBe("");
+	expect(changesSince("0.4.0", changelog, "0.6.0")).toContain("- one");
+});
+
+test("orders versions by semver, prereleases first", () => {
+	expect(compareVersions("0.5.0-beta.10", "0.5.0-beta.3")).toBe(1);
+	expect(compareVersions("0.5.0-beta.3", "0.5.0")).toBe(-1);
+	expect(compareVersions("0.10.0", "0.9.9")).toBe(1);
+	expect(compareVersions("1.0.0", "1.0.0")).toBe(0);
 });

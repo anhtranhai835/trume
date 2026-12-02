@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readdirSync } from "node:fs";
-import { basename, join, relative, sep } from "node:path";
+import { basename, join, posix, relative, sep } from "node:path";
 import codexRules from "../templates/native/trume.rules" with { type: "text" };
 import projectConfigTemplate from "../templates/project.yaml" with {
 	type: "text",
@@ -13,6 +13,7 @@ import {
 	syncAgents,
 } from "./agents.ts";
 import { baselineFile, renderInheritBaseline } from "./baseline.ts";
+import { appliedVersionFile, recordAppliedVersion } from "./changelog.ts";
 import { inventoryFile, renderInheritInventory } from "./characterize.ts";
 import { ensureFeedbackFile, feedbackFile } from "./feedback.ts";
 import { removeInstallFiles } from "./install-assets.ts";
@@ -30,6 +31,7 @@ import {
 	withProjectSetting,
 } from "./project.ts";
 import {
+	installedMode,
 	planProjectInstall,
 	readText,
 	writeProjectFile,
@@ -167,11 +169,25 @@ function reposBlock(root: string): string {
 	return `${lines.join("\n")}\n`;
 }
 
-function originUrl(dir: string): string | undefined {
+// project.yaml is committed and shared, so a user name, token or password
+// in the origin URL (https://user:token@host/...) is left out.
+export function originUrl(dir: string): string | undefined {
 	const url = gitOutput(dir, ["remote", "get-url", "origin"])
 		?.toString()
 		.trim();
-	return url && !url.startsWith("-") ? url : undefined;
+	if (!url || url.startsWith("-")) return undefined;
+	if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(url)) return url;
+	try {
+		const parsed = new URL(url);
+		if (/^https?:$/.test(parsed.protocol)) {
+			parsed.username = "";
+			parsed.password = "";
+			return parsed.toString();
+		}
+		return parsed.password ? undefined : url;
+	} catch {
+		return undefined;
+	}
 }
 
 // Clones a workspace repo a teammate does not have yet. "--" ends the options
@@ -387,7 +403,9 @@ export function initProject(
 	// clone does not stop init; running init again retries the missing ones.
 	const repoPaths: string[] = [];
 	for (const [key, repo] of Object.entries(config.repos ?? {})) {
-		const path = repo.path.replaceAll("\\", "/").replace(/\/+$/, "");
+		const path = posix
+			.normalize(repo.path.replaceAll("\\", "/"))
+			.replace(/\/+$/, "");
 		if (path !== ".") repoPaths.push(path);
 		if (existsSync(join(root, path, ".git"))) continue;
 		const { remote } = repo;
@@ -410,10 +428,13 @@ export function initProject(
 
 	const dropped =
 		previous?.clis.filter((cli) => !config.clis.includes(cli)) ?? [];
+	const previousInstall = previous
+		? installedMode(root, previous.install)
+		: "plugin";
 	const installation = planProjectInstall(
 		root,
 		config,
-		previous?.install ?? "plugin",
+		previousInstall,
 		reuseConfig ? (config.language ?? "English") : language,
 		"init",
 		dropped,
@@ -428,13 +449,44 @@ export function initProject(
 		actions.push(() => {
 			ensureRuntimeDir(root);
 		});
+		// The inventory records which files were inherited: a re-run keeps it,
+		// and only switching to inherit writes it.
 		if (
 			reuseConfig &&
-			options.mode !== "inherit" &&
+			previous?.mode === "inherit" &&
 			existsSync(join(root, inventoryFile))
 		)
 			plan.keep.push(inventoryFile);
-		else schedule(inventoryFile, renderInheritInventory(root, config));
+		else if (
+			// Deferred only while init still has a repo to clone.
+			!projectRepos(root, config).some(
+				(repo) =>
+					!existsSync(join(repo.dir, ".git")) &&
+					config.repos?.[repo.key]?.remote !== undefined,
+			)
+		)
+			// Rendered now: an untracked checkout fails before anything is written.
+			schedule(inventoryFile, renderInheritInventory(root, config));
+		else {
+			// Rendered on apply, after missing workspace repos are cloned.
+			plan.write.push(inventoryFile);
+			actions.push(() => {
+				const missing = projectRepos(root, config).find(
+					(repo) => !existsSync(join(repo.dir, ".git")),
+				);
+				if (missing) {
+					lines.push(
+						`– skipped ${inventoryFile}: repo ${missing.key} is missing; run trume init again once it is cloned`,
+					);
+					return;
+				}
+				writeProjectFile(
+					root,
+					inventoryFile,
+					renderInheritInventory(root, config),
+				);
+			});
+		}
 		generate(baselineFile, () =>
 			renderInheritBaseline(root, name, today, readTemplate),
 		);
@@ -484,9 +536,15 @@ export function initProject(
 				lines.push(`✓ removed ${path}`);
 		});
 	const agents = agentChanges(root, config);
+	// A re-run keeps agent files the user may have edited, unless --force or a
+	// new install mode changes the skill names they point to.
 	const drifted = new Set(
 		agents.drifted.filter(
-			(path) => !reuseConfig || !existsSync(join(root, path)),
+			(path) =>
+				!reuseConfig ||
+				options.force ||
+				config.install !== previousInstall ||
+				!existsSync(join(root, path)),
 		),
 	);
 	const files = agents.files.filter(([path]) => drifted.has(path));
@@ -517,8 +575,10 @@ export function initProject(
 		(manifestText !== undefined || Object.keys(manifest).length)
 	)
 		schedule(manifestPath, nextManifest);
+	plan.write.push(appliedVersionFile);
 	if (options.dryRun) return plan;
 	for (const apply of actions) apply();
+	recordAppliedVersion(root);
 	if (plan.workspace) lines.push(plan.workspace);
 	return lines;
 }

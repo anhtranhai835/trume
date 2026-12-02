@@ -302,9 +302,12 @@ function runOverlay(
 	return 0;
 }
 
+// `inline` gives the overlay text itself: reviewer and debugger runs cannot
+// run shell commands to read it.
 function projectSkillHint(
 	root: string,
 	skill: string | undefined,
+	inline = false,
 ): string | undefined {
 	if (!skill) return undefined;
 	try {
@@ -313,7 +316,10 @@ function projectSkillHint(
 		if (!(error instanceof OverlayConflict)) throw error;
 		return `trume: ${error.message} Ask the user to resolve the conflict before continuing this step.`;
 	}
-	return `trume: this project has an overlay for ${skillName(skill, readProjectConfig(root).install)}. Read the effective instructions with \`${trumeCommand()} overlay show skill ${skill}\`. Use the skill's directory for relative references.`;
+	const name = skillName(skill, readProjectConfig(root).install);
+	if (inline)
+		return `trume: this project has an overlay for ${name}. Follow these instructions instead of the skill's own SKILL.md:\n\n${effectiveOverlay(root, overlayAsset("skill", skill))}`;
+	return `trume: this project has an overlay for ${name}. Read the effective instructions with \`${trumeCommand()} overlay show skill ${skill}\`. Use the skill's directory for relative references.`;
 }
 
 // status / doctor / resume / override: commands the user types in a terminal.
@@ -420,7 +426,11 @@ async function runUserCli(
 				);
 			const action = userCommand(root, command, args, sessionId, prompt);
 			if (!action) {
-				console.error(`trume ${command} needs an argument.`);
+				console.error(
+					["next", "done", "revise"].includes(command)
+						? `trume ${command} takes no argument.`
+						: `trume ${command} needs an argument.`,
+				);
 				return 2;
 			}
 			const result = action();
@@ -475,6 +485,7 @@ async function runUserCli(
 const workflowUsage: Record<string, string> = {
 	feature: "Usage: trume feature <name>   Start a feature with the given name",
 	fix: "Usage: trume fix <description>   Start a bug fix",
+	feedback: "Usage: trume feedback <text>   Add a note to trume/FEEDBACK.md",
 };
 
 async function runCommand(
@@ -712,7 +723,11 @@ async function main(source: HookCli, projectHook: boolean): Promise<void> {
 			const phase = readState(stateFilePath(projectRoot)).feature?.phase;
 			const skill = role && agentSkill(role, phase);
 			if (decision.type === "allow" && skill) {
-				const hint = projectSkillHint(projectRoot, skill);
+				const hint = projectSkillHint(
+					projectRoot,
+					skill,
+					role === "reviewer" || role === "debugger",
+				);
 				decision = {
 					type: "context",
 					text:
@@ -721,6 +736,21 @@ async function main(source: HookCli, projectHook: boolean): Promise<void> {
 				};
 			}
 		} else if (event.kind === "subagent-stop") {
+			// The review skill runs only in reviewer subagents: count their runs
+			// as its sessions, as Stop does for the main thread's skills.
+			const { skill } = skillSignalContext(
+				readState(stateFilePath(projectRoot)),
+			);
+			if (
+				skill === "review" &&
+				resolveAgentRole(event.agentType, projectRoot, source, config) ===
+					"reviewer"
+			)
+				recordSkillSession(
+					projectRoot,
+					skill,
+					event.agentId ?? event.sessionId,
+				);
 			decision = handleSubagentStop(event, projectRoot);
 		} else if (event.kind === "session-start" || event.kind === "prompt") {
 			const startup = event.kind === "session-start";
@@ -821,8 +851,12 @@ async function main(source: HookCli, projectHook: boolean): Promise<void> {
 			const state = readState(stateFilePath(projectRoot));
 			const guardDecision = guard(event, projectRoot, {
 				clis: config.clis,
+				// Codex skips its own prompt rules when it runs with approvals
+				// off, so trume must not count on them then.
 				...(source === "codex" &&
-					hasCodexSafetyRules(projectRoot) && {
+					hasCodexSafetyRules(projectRoot) &&
+					(payload as { permission_mode?: unknown }).permission_mode !==
+						"bypassPermissions" && {
 						isNativePrompted: isCodexNativePrompted,
 					}),
 				state,
@@ -951,7 +985,12 @@ async function main(source: HookCli, projectHook: boolean): Promise<void> {
 }
 
 const [, , command, ...commandArgs] = process.argv;
-if (command === undefined || command === "--help" || command === "help") {
+if (
+	command === undefined ||
+	command === "--help" ||
+	command === "-h" ||
+	command === "help"
+) {
 	const tty = process.stdout.isTTY;
 	if (tty) console.log(`${renderBanner(useColor(tty))}\n`);
 	console.log(
@@ -967,7 +1006,7 @@ if (command === undefined || command === "--help" || command === "help") {
 			`  ${testCommandUsage.slice("trume ".length)}`,
 			"  status, doctor, resume        Inspect or resume a project",
 			"  override, feedback, overlay   Manage gates, feedback, and overlays",
-			"  help, --help, --version       Show help or the version",
+			"  help, -h, --help, --version   Show help or the version",
 		].join("\n"),
 	);
 } else if (command === "--version") {

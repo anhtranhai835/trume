@@ -35,6 +35,7 @@ import { foundationProblems } from "./foundation.ts";
 import { effectiveLevels } from "./gates.ts";
 import { handoffReminder } from "./hygiene.ts";
 import {
+	backlogItems,
 	digestedFiles,
 	initialDigestGuide,
 	inputBacklog,
@@ -89,6 +90,7 @@ import { projectRepos } from "./repos.ts";
 import { skillName } from "./skill-names.ts";
 import { skillSignalContext } from "./skill-signals.ts";
 import {
+	isReviewBlocked,
 	maxAttempts,
 	type RuntimeState,
 	readState,
@@ -254,8 +256,9 @@ function readDoc(projectRoot: string, feature: Feature, doc: FeatureDoc) {
 	}
 }
 
-function nextFeatureId(projectRoot: string): string {
-	let max = 0;
+// F-numbers that already have a feature document.
+function usedFeatureNumbers(projectRoot: string): Set<number> {
+	const used = new Set<number>();
 	for (const folder of [
 		legacyFeatures,
 		...([...docOrder, "design", "implement", "evaluation"] as const).map(
@@ -265,12 +268,34 @@ function nextFeatureId(projectRoot: string): string {
 		try {
 			for (const entry of readdirSync(join(projectRoot, folder))) {
 				const match = /^F(\d+)(?:[.-]|$)/i.exec(entry);
-				if (match) max = Math.max(max, Number(match[1]));
+				if (match) used.add(Number(match[1]));
 			}
 		} catch (error) {
 			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
 		}
 	}
+	return used;
+}
+
+// A named feature takes its unused backlog number, or one the backlog does
+// not reserve. Migration features always map to backlog units, so they keep
+// the next free number.
+function nextFeatureId(
+	projectRoot: string,
+	used: Set<number>,
+	name: string,
+	mode: ProjectConfig["mode"],
+) {
+	const items = mode === "migration" ? [] : backlogItems(projectRoot);
+	const listed = items.find(
+		(item) => item.name.trim().toLowerCase() === name.trim().toLowerCase(),
+	);
+	if (listed && !used.has(Number(listed.id.slice(1)))) return listed.id;
+	const max = Math.max(
+		0,
+		...used,
+		...items.map((item) => Number(item.id.slice(1))),
+	);
 	return `F${String(max + 1).padStart(3, "0")}`;
 }
 
@@ -379,17 +404,17 @@ function openNewFeature(
 			)
 				return undefined;
 			assertCanOpenFeature(projectRoot, state);
-			const nextId = nextFeatureId(projectRoot);
+			const used = usedFeatureNumbers(projectRoot);
+			const config = readProjectConfig(projectRoot);
 			const item = backlog
 				? nextBacklogFeature(projectRoot, state.feature?.id)
-				: { id: nextId, name };
+				: { id: nextFeatureId(projectRoot, used, name, config.mode), name };
 			if (!item?.name) return undefined;
 			const { id } = item;
 			requireBaseline(projectRoot, id);
-			const config = readProjectConfig(projectRoot);
 			const phase = docOrder[0];
 			const initialInputFiles =
-				nextId === "F001" && !digestedFiles(projectRoot).size
+				!used.size && !digestedFiles(projectRoot).size
 					? pendingInputs(projectRoot).map(({ file }) => file)
 					: [];
 			const units =
@@ -507,6 +532,7 @@ export function reviseFeature(projectRoot: string): string {
 			feature.specRevision ??
 			approvedSpecRevision(readDoc(projectRoot, feature, "spec")),
 		revisionRequired: true,
+		reminded: undefined,
 		approvalAsked: undefined,
 		approvals: undefined,
 		design: undefined,
@@ -1228,10 +1254,7 @@ export function startNextTask(
 	if (feature?.route !== "feature" || feature.phase !== "implement") {
 		return undefined;
 	}
-	const blocked =
-		state.task?.phase === "blocked" && state.task.reviewStatus === "failed"
-			? state.task
-			: undefined;
+	const blocked = isReviewBlocked(state.task) ? state.task : undefined;
 	if (state.task && state.task.phase !== "done" && !blocked) return undefined;
 	// A task worktree runs only its own task; the main checkout in multi mode
 	// opens one worktree per task instead of running tasks in place.
@@ -1331,10 +1354,7 @@ export async function featureTaskStop(
 			? state.task.id.slice(prefix.length)
 			: undefined;
 		const planTask = feature.tasks?.find((task) => task.id === taskId);
-		if (
-			state.task?.phase === "blocked" &&
-			state.task.reviewStatus === "failed"
-		) {
+		if (state.task && isReviewBlocked(state.task)) {
 			const path = taskEscalation(feature, state.task.id);
 			return remindOnce(
 				projectRoot,

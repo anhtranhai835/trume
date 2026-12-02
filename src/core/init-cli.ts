@@ -101,10 +101,15 @@ export function summarizeFilePlan(plan: InitPlan): string {
 	const removes = plan.remove.length
 		? `, remove ${plan.remove.length} old files`
 		: "";
+	const clones = plan.clone?.length
+		? ` It clones ${plan.clone.map(({ path, remote }) => `${path} from ${remote}`).join(", ")}.`
+		: "";
 	const summary =
 		plan.write.length || removes
-			? `\ntrume will write ${plan.write.length} files${parts.length ? ` (${parts.join(", ")})` : ""}${moves}${removes}.`
-			: `\nEverything is already set up${moves}.`;
+			? `\ntrume will write ${plan.write.length} files${parts.length ? ` (${parts.join(", ")})` : ""}${moves}${removes}.${clones}`
+			: clones
+				? `\n${clones.trim()}`
+				: `\nEverything is already set up${moves}.`;
 	return plan.workspace ? `${summary} ${plan.workspace}` : summary;
 }
 

@@ -5,6 +5,7 @@ import {
 	lstatSync,
 	mkdirSync,
 	readFileSync,
+	readlinkSync,
 	rmSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
@@ -36,6 +37,7 @@ import { skillSignalContext } from "./skill-signals.ts";
 import {
 	adviceFilePath,
 	isClosingTask,
+	isReviewBlocked,
 	maxAttempts,
 	type RuntimeState,
 	readState,
@@ -428,8 +430,12 @@ function fingerprint(cwd: string, command: string): string | undefined {
 		for (const filename of filenames.split("\0")) {
 			if (!filename) continue;
 			const path = join(cwd, filename);
-			if (!lstatSync(path).isFile()) return undefined;
-			add(readFileSync(path));
+			const entry = lstatSync(path);
+			// A symlink counts by where it points, as Git records it.
+			if (entry.isSymbolicLink())
+				add(Buffer.from(`link:${readlinkSync(path)}`));
+			else if (entry.isFile()) add(readFileSync(path));
+			else return undefined;
 		}
 		return hash.digest("hex");
 	} catch {
@@ -655,6 +661,7 @@ function recordVerifyFailure(
 			state.task &&
 			(state.task.phase === "test" ||
 				state.task.phase === "code" ||
+				state.task.phase === "simplify" ||
 				state.task.phase === "review")
 		) {
 			state.task = withTask(state.task, {
@@ -709,7 +716,7 @@ export async function verifyStop(
 		// escalation.md is gone: the user handled it, so resume where the task
 		// stopped with fresh retry counters. Tasks blocked before blockedFrom
 		// existed stay blocked until `trume task start` or `reopen-test`.
-		if (!current.task.blockedFrom || current.task.reviewStatus === "failed")
+		if (!current.task.blockedFrom || isReviewBlocked(current.task))
 			return allow;
 		current = updateState(statePath, (state) => {
 			resumeBlocked(state);
@@ -1023,26 +1030,50 @@ export async function verifyStop(
 	}
 
 	if (activeTask?.phase === "simplify") {
-		if (test === undefined) {
-			return {
-				type: "continue",
-				reason:
-					"trume: SIMPLIFY requires the full suite. Set commands.test before review.",
-			};
-		}
+		// Every SIMPLIFY problem counts as an attempt: after three the task
+		// blocks with escalation.md instead of repeating the same Stop forever.
+		const simplifyFailure = (
+			state: RuntimeState,
+			details: string,
+			next: string,
+		): VerifyDecision => {
+			if (existsSync(escalationPath)) return allow;
+			return recordFailure(
+				state,
+				escalationPath,
+				event.sessionId,
+				`# trume — Task ${activeTask.id} stuck in SIMPLIFY after 3 attempts`,
+				test ?? "(not set)",
+				details,
+				(count) =>
+					`trume: SIMPLIFY is not complete (attempt ${count}/${maxAttempts}): ${details}\nNext: ${next}`,
+			);
+		};
+		const failSimplify = (details: string, next: string) => {
+			ensureRuntimeDir(projectRoot);
+			return updateState(statePath, (state) =>
+				state.task?.phase === "simplify" && state.task.id === activeTask.id
+					? simplifyFailure(state, details, next)
+					: allow,
+			);
+		};
+		if (test === undefined)
+			return failSimplify(
+				"SIMPLIFY requires the full suite.",
+				"Set commands.test before review.",
+			);
 		const { simplifyBackup, simplifySnapshot } = activeTask;
-		if (!simplifyBackup || !simplifySnapshot) {
-			return {
-				type: "continue",
-				reason:
-					"trume: the simplification backup is missing. Resolve it before review.",
-			};
-		}
+		if (!simplifyBackup || !simplifySnapshot)
+			return failSimplify(
+				"the simplification backup is missing.",
+				"Resolve it before review.",
+			);
 		if (
 			config.simplify &&
 			config.execution === "multi" &&
 			!activeTask.simplifierFinished
 		) {
+			ensureRuntimeDir(projectRoot);
 			return updateState(statePath, (state): VerifyDecision => {
 				if (
 					state.task?.simplifyBackup !== simplifyBackup ||
@@ -1050,15 +1081,18 @@ export async function verifyStop(
 				)
 					return allow;
 				if (waitOnceForSubagent(state, "simplifier")) return allow;
-				return {
-					type: "continue",
-					reason:
-						taskContextLine(state.task, {
-							cli: event.cli,
-							models: config.models,
-							execution: config.execution,
-						}) ?? "Finish the simplifier pass before review.",
-				};
+				const next =
+					taskContextLine(state.task, {
+						cli: event.cli,
+						models: config.models,
+						execution: config.execution,
+					}) ?? "Finish the simplifier pass before review.";
+				return simplifyFailure(
+					state,
+					state.task.simplifierRejectedReason ??
+						"the simplifier pass has not finished.",
+					next,
+				);
 			});
 		}
 		const restore = () => {
@@ -1089,15 +1123,17 @@ export async function verifyStop(
 			)
 				return allow;
 			if (tampered.length)
-				return {
-					type: "continue",
-					reason: `trume: SIMPLIFY found changes to locked tests (${tampered.join(", ")}). Restore the locked versions before review.`,
-				};
+				return simplifyFailure(
+					state,
+					`locked test files were changed without permission: ${tampered.join(", ")}.`,
+					"Restore the locked versions before review.",
+				);
 			if (!checked.result.passed)
-				return {
-					type: "continue",
-					reason: `trume: restored the green CODE files, but the suite still fails. Check the failure before review.\n${trimFailureLog(checked.result.output)}`,
-				};
+				return simplifyFailure(
+					state,
+					`restored the green CODE files, but the suite still fails.\n${trimFailureLog(checked.result.output)}`,
+					"Check the failure before review.",
+				);
 			writeReviewDiff(projectRoot, state.task);
 			state.task = withTask(state.task, {
 				phase: "review",
@@ -1106,6 +1142,7 @@ export async function verifyStop(
 				simplifyBackup: undefined,
 				simplifySnapshot: undefined,
 				simplifierFinished: undefined,
+				simplifierRejectedReason: undefined,
 			});
 			if (checked.after === undefined) delete state.lastPassFingerprint;
 			else state.lastPassFingerprint = checked.after;

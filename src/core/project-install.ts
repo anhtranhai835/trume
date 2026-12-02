@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import claudeHooks from "../../plugin/hooks/hooks-claude.json" with {
 	type: "json",
@@ -23,6 +23,7 @@ import {
 	isProjectSkillPath,
 	skillIgnore,
 	skillIgnores,
+	vendorDir,
 } from "./install-paths.ts";
 import type { InstallMode, ProjectConfig } from "./project.ts";
 import { writeAtomic } from "./state.ts";
@@ -291,8 +292,9 @@ function gitignore(
 	dropped: readonly HookCli[],
 ): string | undefined {
 	let next = current;
+	// Only link keeps git-ignored skill copies.
 	const retire =
-		previous === "link" && install === "vendor"
+		previous === "link" && install !== "link"
 			? skillIgnores
 			: dropped.map(skillIgnore);
 	if (retire.length && next)
@@ -309,6 +311,25 @@ function gitignore(
 	];
 	if (!add.length) return next;
 	return `${next ? `${next.trimEnd()}\n` : ""}${add.join("\n")}\n`;
+}
+
+// The install mode the files on disk come from. project.yaml can be edited by
+// hand before an upgrade, so its value is only the fallback.
+export function installedMode(root: string, saved: InstallMode): InstallMode {
+	if (existsSync(join(root, vendorDir, "package.json"))) return "vendor";
+	const linked = skillIgnores.some((pattern) => {
+		const dir = join(root, pattern.split("/trume-*")[0] ?? "");
+		try {
+			return readdirSync(dir).some(
+				(name) =>
+					name.startsWith("trume-") &&
+					existsSync(join(dir, name, ".trume-version")),
+			);
+		} catch {
+			return false;
+		}
+	});
+	return linked ? "link" : saved;
 }
 
 export function planProjectInstall(

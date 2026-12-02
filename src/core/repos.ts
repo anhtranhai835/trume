@@ -206,9 +206,12 @@ export function syncRepoBranches(root: string): string | undefined {
 				);
 				continue;
 			}
+			const head = text(gitOutput(repo.dir, ["rev-parse", "HEAD"])) ?? "";
+			// base lets Delivery skip a repo whose changes were never committed.
 			recorded[repo.key] = {
 				branch,
-				lastCommit: text(gitOutput(repo.dir, ["rev-parse", "HEAD"])) ?? "",
+				lastCommit: head,
+				...(head && { base: head }),
 			};
 			continue;
 		}

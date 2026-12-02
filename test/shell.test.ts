@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
 	type DangerousAction,
+	inlineWritePaths,
 	isTrumeCommand,
 	shellDangerousActions,
 	shellGhPrActions,
@@ -503,4 +504,50 @@ test.each([
 	for (const [index, partial] of expected.entries()) {
 		expect(actions[index]).toMatchObject(partial);
 	}
+});
+
+test("inline writes keep the r+ mode and collapse escaped backslashes", () => {
+	expect(inlineWritePaths("open('test/calc.test.ts', 'r+')")).toEqual([
+		"test/calc.test.ts",
+	]);
+	expect(inlineWritePaths("Path('test/calc.test.ts').open('r+')")).toEqual([
+		"test/calc.test.ts",
+	]);
+	expect(
+		inlineWritePaths(String.raw`writeFileSync("C:\\proj\\a.ts", "x")`),
+	).toEqual([String.raw`C:\proj\a.ts`]);
+});
+
+test.each([
+	["bash <<'EOF'\nrm -rf src\nEOF", "src"],
+	["bash <<< 'rm -rf src'", "src"],
+	["python3 <<'EOF'\nopen('.trume/x', 'w')\nEOF", ".trume/x"],
+	["cat <<A; bash <<B\nkeep\nA\nrm -rf src\nB", "src"],
+	["bash -o pipefail -c 'rm -rf src'", "src"],
+	["powershell -ExecutionPolicy Bypass -Command 'Remove-Item src'", "src"],
+	["zsh -c 'rm -rf src'", "src"],
+	["dash -c 'rm -rf src'", "src"],
+	["sudo -u root rm -rf src", "src"],
+	["deno eval \"Deno.writeTextFileSync('src', 'x')\"", "src"],
+	['Set-Content "C:\\dir\\" x; rm -rf src', "src"],
+	["echo $'it\\'s' ; rm -rf src", "src"],
+	["git checkout test/a.test.ts", "test/a.test.ts"],
+	["git checkout HEAD test/a.test.ts", "test/a.test.ts"],
+	["git -c core.x=1 checkout test/a.test.ts", "test/a.test.ts"],
+])("%s writes %s", (command, target) => {
+	expect(
+		shellWriteTargets(command, true).map((write) => write.target),
+	).toContain(target);
+});
+
+test("PowerShell here-strings keep their body and trume.ps1 counts as trume", () => {
+	expect(
+		shellWriteTargets("powershell -Command @'\nRemove-Item src\n'@", true).map(
+			(write) => write.target,
+		),
+	).toContain("src");
+	expect(isTrumeCommand("trume.ps1 task reopen-test", "task")).toBe(true);
+	expect(shellWriteTargets("git checkout -b feature", true)).toEqual([
+		{ target: ".git", via: "git" },
+	]);
 });

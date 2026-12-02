@@ -43,7 +43,7 @@ const taskSchema = z.strictObject({
 	id: z.string().min(1),
 	phase: z.enum(["test", "code", "simplify", "review", "done", "blocked"]),
 	// Phase a blocked task returns to once the user deletes escalation.md.
-	blockedFrom: z.enum(["test", "code", "review"]).optional(),
+	blockedFrom: z.enum(["test", "code", "simplify", "review"]).optional(),
 	reqs: z.array(z.string().min(1)),
 	// Files the plan gives this task, and the files already changed (path ->
 	// hash, or "deleted") when it started: writes outside them get a warning.
@@ -69,6 +69,7 @@ const taskSchema = z.strictObject({
 		})
 		.optional(),
 	implementerRejectedReason: z.string().min(1).optional(),
+	simplifierRejectedReason: z.string().min(1).optional(),
 	reviewRejectedReason: z.string().min(1).optional(),
 	activeSubagent: z
 		.strictObject({
@@ -288,6 +289,17 @@ export function withTask(task: TaskState, changes: TaskChanges): TaskState {
 // Latest read-only debugger report, read by the next fix attempt.
 export function adviceFilePath(projectRoot: string): string {
 	return join(projectRoot, ".trume", "advice.md");
+}
+
+// Blocked by failed reviews: it waits for `trume resume`. reviewStatus alone
+// is not enough: a task that failed one review keeps "failed" through CODE,
+// where a failing suite can block it too.
+export function isReviewBlocked(task: TaskState | undefined): boolean {
+	return (
+		task?.phase === "blocked" &&
+		task.reviewStatus === "failed" &&
+		(task.reviewAttempts ?? 0) >= maxReviewFailures
+	);
 }
 
 // Put a blocked task back in the phase it stopped in, with fresh retry

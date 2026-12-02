@@ -352,3 +352,14 @@ test.each([
 	writeFileSync(config, yaml);
 	expect(() => readProjectConfig(root)).toThrow(message);
 });
+
+test("a map key left empty falls back to its defaults and mode must be known", () => {
+	writeFileSync(config, "commands:\ngates:\nui:\nmode: idea\n");
+	expect(readProjectConfig(root)).toMatchObject({
+		commands: { timeout: 300 },
+		gates: { verify: "hard" },
+		ui: { mockups: "browser" },
+	});
+	writeFileSync(config, "mode: Inherit\n");
+	expect(() => readProjectConfig(root)).toThrow("mode");
+});

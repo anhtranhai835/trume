@@ -176,6 +176,24 @@ test.each([
 	},
 );
 
+test("gives a reviewer the review overlay text instead of a command", async () => {
+	const args = ["skill", "review"];
+	const base = await cli(root, "overlay", "show", ...args);
+	const copy = join(root, "approved.md");
+	writeFileSync(copy, `${base.stdout}\nCheck the locked tests first.\n`);
+	expect((await cli(root, "overlay", "apply", ...args, copy)).code).toBe(0);
+	const fixture = await Bun.file(
+		join(import.meta.dir, "fixtures", "claude-code", "SubagentStart.json"),
+	).json();
+	const { stdout } = await invoke(
+		root,
+		["hook", "claude"],
+		JSON.stringify({ ...fixture, cwd: root, agent_type: "reviewer" }),
+	);
+	expect(stdout).toContain("Check the locked tests first.");
+	expect(stdout).not.toContain("overlay show skill review");
+});
+
 test.each([
 	["claude", "claude-code"],
 	["codex", "codex"],

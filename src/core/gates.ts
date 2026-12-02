@@ -11,6 +11,7 @@ import {
 	stateFilePath,
 	updateState,
 } from "./state.ts";
+import { relockTests } from "./task.ts";
 
 export const gates = [
 	"verify",
@@ -91,6 +92,8 @@ export function effectiveLevels(
 		return override !== undefined && isExpired(override, current, now);
 	});
 	if (expired.length) {
+		// Test edits made while the lock was open become the locked version.
+		if (expired.includes("lock")) relockTests(projectRoot);
 		updateState(stateFilePath(projectRoot), (state) => {
 			const overrides = { ...state.overrides };
 			for (const gate of expired) delete overrides[gate];
@@ -155,6 +158,8 @@ export function clearOverride(
 	by: Override["by"],
 ): boolean {
 	ensureRuntimeDir(projectRoot);
+	if (gate === "lock" && readState(stateFilePath(projectRoot)).overrides?.lock)
+		relockTests(projectRoot);
 	const removed = updateState(stateFilePath(projectRoot), (state) => {
 		if (!state.overrides?.[gate]) return false;
 		const overrides = { ...state.overrides };

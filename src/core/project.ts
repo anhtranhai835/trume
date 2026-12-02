@@ -189,7 +189,8 @@ function validatePackageOverlap(paths: string[]): void {
 }
 
 const projectSchema = z.looseObject({
-	mode: nonBlankString.optional(),
+	// The modes trume init writes; a typo would silently pick no mode rules.
+	mode: z.enum(["idea", "docs", "inherit", "migration"]).optional(),
 	// Earlier trume versions generated "reference" for the machine plugin.
 	install: z
 		.enum([...installModes, "reference"])
@@ -496,6 +497,7 @@ function parseProjectYaml(input: string): Record<string, unknown> {
 	let index = 0;
 	function map(indent: number, packageNames = false): Record<string, unknown> {
 		const entries = new Map<string, unknown>();
+		const seen = new Set<string>();
 		while (index < lines.length) {
 			const line = lines[index];
 			if (!line || line.indent < indent) break;
@@ -504,11 +506,14 @@ function parseProjectYaml(input: string): Record<string, unknown> {
 			if (!label || (!packageNames && label.startsWith('"')))
 				return yamlError(line.number, "expected key: value");
 			const key = yamlKey(label);
-			if (entries.has(key)) yamlError(line.number, `duplicate key ${key}`);
+			if (seen.has(key)) yamlError(line.number, `duplicate key ${key}`);
+			seen.add(key);
 			index++;
 			const next = lines[index];
 			if (value || !next || next.indent <= indent) {
-				entries.set(key, parseValue(value, line.number));
+				// `commands:` left with no lines under it means the same as no
+				// `commands:` at all, so its defaults apply.
+				if (value) entries.set(key, parseValue(value, line.number));
 				continue;
 			}
 			if (next.indent !== indent + 2) yamlError(next.number, "invalid indent");

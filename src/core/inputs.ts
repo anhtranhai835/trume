@@ -124,6 +124,11 @@ function readdirSafe(path: string): string[] {
 	}
 }
 
+// Every feature the backlog reserves an F-number for.
+export function backlogItems(root: string) {
+	return backlogEntries(backlogText(root));
+}
+
 // Digested inputs list features in backlog.md; every mode's baseline keeps
 // them under ## Feature Backlog.
 function backlogText(root: string): string {

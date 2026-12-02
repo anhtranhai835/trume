@@ -148,7 +148,7 @@ export function codexToEvent(raw: unknown): HookEvent {
 			};
 		case "Stop":
 		case "SubagentStop": {
-			const lastMessage = payload.last_assistant_message;
+			const lastMessage = payload.last_assistant_message ?? undefined;
 			const stop = {
 				...metadata,
 				stopHookActive: payload.stop_hook_active,
@@ -160,7 +160,7 @@ export function codexToEvent(raw: unknown): HookEvent {
 						...stop,
 						kind: "subagent-stop",
 						agentType: payload.agent_type,
-						agentTranscriptPath: payload.agent_transcript_path,
+						agentTranscriptPath: payload.agent_transcript_path ?? undefined,
 					};
 		}
 		case "SubagentStart":
@@ -175,6 +175,8 @@ export function codexToEvent(raw: unknown): HookEvent {
 			return { ...metadata, kind: "compact-post", trigger: payload.trigger };
 		case "PostModelRequest": {
 			const usage = payload.token_usage;
+			if (!usage)
+				return { ...metadata, kind: "ignored", event: "PostModelRequest" };
 			return {
 				...metadata,
 				kind: "model-usage",

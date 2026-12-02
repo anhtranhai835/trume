@@ -8,6 +8,16 @@ import {
 } from "../core/event.ts";
 import { parseHookPayload, parseToolInput } from "../core/types.ts";
 
+// A failed call may carry input the tool rejected: it records as "other"
+// instead of failing the hook.
+function failedTool(name: string, raw: unknown): HookTool {
+	try {
+		return claudeTool(name, raw);
+	} catch {
+		return { name, kind: "other", input: raw, writes: [] };
+	}
+}
+
 function claudeTool(name: string, raw: unknown): HookTool {
 	const field = (key: string) =>
 		typeof raw === "object" && raw !== null
@@ -82,7 +92,7 @@ export function claudeToEvent(raw: unknown): HookEvent {
 			return {
 				...metadata,
 				kind: "tool-post",
-				tool: claudeTool(payload.tool_name, payload.tool_input),
+				tool: failedTool(payload.tool_name, payload.tool_input),
 				result: { ok: false, error: payload.error },
 			};
 		case "PermissionRequest":
@@ -93,7 +103,7 @@ export function claudeToEvent(raw: unknown): HookEvent {
 			};
 		case "Stop":
 		case "SubagentStop": {
-			const lastMessage = payload.last_assistant_message;
+			const lastMessage = payload.last_assistant_message ?? undefined;
 			const stop = {
 				...metadata,
 				stopHookActive: payload.stop_hook_active,
@@ -105,7 +115,7 @@ export function claudeToEvent(raw: unknown): HookEvent {
 						...stop,
 						kind: "subagent-stop",
 						agentType: payload.agent_type,
-						agentTranscriptPath: payload.agent_transcript_path,
+						agentTranscriptPath: payload.agent_transcript_path ?? undefined,
 					};
 		}
 		case "SubagentStart":

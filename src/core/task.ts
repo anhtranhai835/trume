@@ -13,11 +13,12 @@ import { stripVTControlCharacters } from "node:util";
 import { installPathspecs, isInstallAsset } from "./install-paths.ts";
 import { taskEscalation } from "./layout.ts";
 import { subagentCall } from "./models.ts";
-import type { InstallMode, ProjectConfig } from "./project.ts";
 import {
 	defaultModels,
+	type InstallMode,
 	type ModelsConfig,
 	matchesAnyGlob,
+	type ProjectConfig,
 	plannedFile,
 	readProjectConfig,
 } from "./project.ts";
@@ -29,7 +30,6 @@ import { skillSignalContext } from "./skill-signals.ts";
 import {
 	adviceFilePath,
 	type RuntimeState,
-	readState,
 	stateFilePath,
 	type TaskState,
 	updateState,
@@ -37,8 +37,10 @@ import {
 import type { HookCli } from "./types.ts";
 
 const skippedDirs = new Set([".git", "node_modules", ".trume"]);
+// Only an error line counts: a test named "rejects SyntaxError" or an
+// assertion message quoting one is a normal failure.
 const syntaxErrorPattern =
-	/\b(?:SyntaxError|IndentationError|TabError|ParseError)\b|Expected ["'`][^"'`]+["'`] but found|Unterminated string|Unexpected token/i;
+	/^\s*(?:error:\s*)?(?:(?:SyntaxError|IndentationError|TabError|ParseError)\b|Unterminated string|Unexpected token)|^\s*error:\s*Expected ["'`][^"'`]+["'`] but found/im;
 
 const escapeRegExp = (text: string) =>
 	text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -59,26 +61,15 @@ export function snapshotTestFiles(
 	);
 }
 
-// Folders one or two levels below `root` that hold a Git repo.
-function childRepos(root: string): string[] {
-	const folders = (dir: string) => {
-		try {
-			return readdirSync(join(root, dir), { withFileTypes: true })
-				.filter(
-					(entry) =>
-						entry.isDirectory() &&
-						!entry.name.startsWith(".") &&
-						!skippedDirs.has(entry.name),
-				)
-				.map((entry) => (dir ? `${dir}/${entry.name}` : entry.name));
-		} catch {
-			return [];
-		}
-	};
-	const isRepo = (dir: string) => existsSync(join(root, dir, ".git"));
-	return folders("").flatMap((dir) =>
-		isRepo(dir) ? [dir] : folders(dir).filter(isRepo),
-	);
+// The workspace repos project.yaml declares, as root-relative folders.
+function declaredRepos(root: string): string[] {
+	try {
+		return projectRepos(root, readProjectConfig(root))
+			.map((repo) => repo.prefix.replace(/\/$/, ""))
+			.filter(Boolean);
+	} catch {
+		return [];
+	}
 }
 
 export function snapshotFiles(
@@ -130,12 +121,12 @@ export function snapshotFiles(
 				if (!lstatSync(absolute, { throwIfNoEntry: false })?.isFile()) continue;
 				results.push([relativePath, hashFile(absolute)]);
 			}
-			// A workspace root that is its own repo ignores its child repos
-			// (one or two levels down, as init finds them); they are still the
-			// project's.
+			// A workspace root that is its own repo ignores its child repos;
+			// the repos project.yaml declares are still the project's.
 			if (relativePrefix === "")
-				for (const dir of childRepos(absoluteDir))
-					if (!walked.has(dir)) walk(join(absoluteDir, dir), dir);
+				for (const dir of declaredRepos(absoluteDir))
+					if (!walked.has(dir) && existsSync(join(absoluteDir, dir)))
+						walk(join(absoluteDir, dir), dir);
 			return;
 		}
 		const entries = readdirSync(absoluteDir, { withFileTypes: true });
@@ -450,25 +441,33 @@ export function verifyLockedTestHashes(
 // While the user has the test lock open, edits to locked tests are accepted:
 // the lock follows the current files (deleted ones drop out). Returns the
 // paths whose lock changed.
+// Parked blocked tasks keep their locks too, so they follow the files as well.
 export function relockTests(projectRoot: string): string[] {
 	const statePath = stateFilePath(projectRoot);
-	const locked = readState(statePath).task?.lockedTests ?? {};
-	const changed = verifyLockedTestHashes(projectRoot, locked);
-	if (!changed.length) return [];
+	if (!existsSync(statePath)) return [];
+	const all = new Set<string>();
 	updateState(statePath, (state) => {
-		if (!state.task) return;
-		const lockedTests = { ...state.task.lockedTests };
-		for (const relativePath of changed) {
-			const absolutePath = join(projectRoot, relativePath);
-			if (existsSync(absolutePath)) {
-				lockedTests[relativePath] = hashFile(absolutePath);
-			} else {
-				delete lockedTests[relativePath];
+		const relock = <T extends TaskState>(task: T): T => {
+			const changed = verifyLockedTestHashes(projectRoot, task.lockedTests);
+			if (!changed.length) return task;
+			const lockedTests = { ...task.lockedTests };
+			for (const relativePath of changed) {
+				all.add(relativePath);
+				const absolutePath = join(projectRoot, relativePath);
+				if (existsSync(absolutePath)) {
+					lockedTests[relativePath] = hashFile(absolutePath);
+				} else {
+					delete lockedTests[relativePath];
+				}
 			}
-		}
-		state.task = { ...state.task, lockedTests };
+			return { ...task, lockedTests };
+		};
+		if (state.task) state.task = relock(state.task);
+		for (const planTask of state.feature?.tasks ?? [])
+			if (planTask.blockedTask)
+				planTask.blockedTask = relock(planTask.blockedTask);
 	});
-	return changed;
+	return [...all].sort((a, b) => a.localeCompare(b));
 }
 
 export function startTask(

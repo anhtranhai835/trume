@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { clearOverride, setOverride } from "../src/core/gates.ts";
 import { defaultIgnoreGlobs, defaultTestGlobs } from "../src/core/project.ts";
 import { readState, stateFilePath } from "../src/core/state.ts";
 import {
@@ -93,17 +94,23 @@ describe("task lifecycle and test locking", () => {
 		]);
 	});
 
-	test("snapshots the child repos a workspace root repo ignores", () => {
-		mkdirSync(join(root, "api", "test"), { recursive: true });
-		writeFileSync(join(root, "api", "test", "a.test.ts"), "a\n");
-		commitAll(join(root, "api"));
-		writeFileSync(join(root, ".gitignore"), "/api/\n");
+	test("snapshots the declared repos a workspace root repo ignores", () => {
+		writeFileSync(
+			join(root, "trume", "project.yaml"),
+			"repos:\n  api:\n    path: services/core/api\n",
+		);
+		for (const repo of ["services/core/api", "legacy"]) {
+			mkdirSync(join(root, repo, "test"), { recursive: true });
+			writeFileSync(join(root, repo, "test", "a.test.ts"), "a\n");
+			commitAll(join(root, repo));
+		}
+		writeFileSync(join(root, ".gitignore"), "/services/\n/legacy/\n");
 		commitAll(root);
 		expect(
 			Object.keys(
 				snapshotTestFiles(root, defaultTestGlobs, defaultIgnoreGlobs),
 			),
-		).toEqual(["api/test/a.test.ts"]);
+		).toEqual(["services/core/api/test/a.test.ts"]);
 	});
 
 	test("detects newly added and modified test files against base snapshots", () => {
@@ -214,6 +221,13 @@ describe("task lifecycle and test locking", () => {
 			ok: false,
 			reason: expect.stringContaining("syntax error"),
 		});
+		// Assertion text and test names that mention a syntax error are red.
+		for (const output of [
+			'expect(received).toBe(expected)\nExpected "a" but found "b"',
+			"(fail) REQ-2 rejects SyntaxError input",
+			"(fail) REQ-3 reports Unexpected token in config",
+		])
+			expect(classifyRedRun({ output, passed: false })).toEqual({ ok: true });
 	});
 
 	test("detects tampered or deleted locked test files", () => {
@@ -268,6 +282,52 @@ describe("task lifecycle and test locking", () => {
 		expect(task?.lockedTests).toEqual({ "test/a.test.ts": hashFile(fileA) });
 		expect(verifyLockedTestHashes(root, task?.lockedTests ?? {})).toEqual([]);
 		expect(relockTests(root)).toEqual([]);
+	});
+
+	test("closing the lock gate relocks the active and parked tasks' tests", () => {
+		mkdirSync(join(root, "test"), { recursive: true });
+		mkdirSync(join(root, ".trume"), { recursive: true });
+		const file = join(root, "test", "a.test.ts");
+		writeFileSync(file, "original\n");
+		const task = {
+			id: "F001-T01",
+			phase: "code",
+			reqs: [],
+			baseTestSnapshots: {},
+			lockedTests: { "test/a.test.ts": hashFile(file) },
+		};
+		writeFileSync(
+			stateFilePath(root),
+			`${JSON.stringify({
+				attempts: {},
+				task,
+				feature: {
+					id: "F001",
+					name: "Locks",
+					route: "feature",
+					phase: "implement",
+					tasks: [
+						{
+							id: "T02",
+							title: "parked",
+							reqs: [],
+							files: [],
+							depends: [],
+							done: false,
+							blockedTask: { ...task, id: "F001-T02", phase: "blocked" },
+						},
+					],
+				},
+			})}\n`,
+		);
+		setOverride(root, "lock", { ms: 60_000 }, "cli");
+		writeFileSync(file, "edited while open\n");
+		expect(clearOverride(root, "lock", "cli")).toBe(true);
+		const state = readState(stateFilePath(root));
+		expect(state.task?.lockedTests["test/a.test.ts"]).toBe(hashFile(file));
+		expect(
+			state.feature?.tasks?.[0]?.blockedTask?.lockedTests["test/a.test.ts"],
+		).toBe(hashFile(file));
 	});
 
 	test("starts a task in test phase and reopens locked tests with audit log", () => {

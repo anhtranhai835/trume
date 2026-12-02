@@ -25,12 +25,13 @@ const toolUseFields = {
 };
 const stopFields = {
 	stop_hook_active: z.boolean(),
-	last_assistant_message: z.string().optional(),
+	// Codex sends null where Claude leaves a field out.
+	last_assistant_message: z.string().nullish(),
 };
 const subagentStopFields = {
 	...agentFields,
 	...stopFields,
-	agent_transcript_path: z.string(),
+	agent_transcript_path: z.string().nullish(),
 };
 
 const claudeBase = z.looseObject({
@@ -57,7 +58,10 @@ const claudePayloadSchema = z.discriminatedUnion("hook_event_name", [
 	}),
 	claudeBase.extend({
 		hook_event_name: z.literal("PostToolUseFailure"),
-		...toolUseFields,
+		// A failed call may carry input the tool itself rejected.
+		tool_name: z.string(),
+		tool_input: z.unknown(),
+		tool_use_id: z.string(),
 		error: z.string(),
 		is_interrupt: z.boolean().optional(),
 	}),
@@ -110,7 +114,7 @@ const codexPayloadSchema = z.discriminatedUnion("hook_event_name", [
 	codexBase.extend({
 		hook_event_name: z.literal("PostToolUse"),
 		...toolUseFields,
-		tool_response: z.string(),
+		tool_response: z.unknown(),
 	}),
 	codexBase.extend({
 		hook_event_name: z.literal("PermissionRequest"),
@@ -137,13 +141,15 @@ const codexPayloadSchema = z.discriminatedUnion("hook_event_name", [
 		hook_event_name: z.literal("PostModelRequest"),
 		model: z.string(),
 		status: z.string(),
-		token_usage: z.looseObject({
-			input_tokens: z.number(),
-			cached_input_tokens: z.number(),
-			output_tokens: z.number(),
-			reasoning_output_tokens: z.number(),
-			total_tokens: z.number(),
-		}),
+		token_usage: z
+			.looseObject({
+				input_tokens: z.number(),
+				cached_input_tokens: z.number(),
+				output_tokens: z.number(),
+				reasoning_output_tokens: z.number(),
+				total_tokens: z.number(),
+			})
+			.nullish(),
 	}),
 	codexBase.extend({
 		hook_event_name: z.literal("SessionEnd"),

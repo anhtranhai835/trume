@@ -169,9 +169,14 @@ async function readDocument(cwd: string, args: readonly string[]) {
 			return { code: 0, lines: [converted.markdown, ...converted.warnings] };
 		const target = flag === "--page" ? `Page ${selection}` : selection;
 		const headings = [...converted.markdown.matchAll(/^(#{1,6}) +(.+?)\s*$/gm)];
-		// Word headings may come out bold (**Requirements**): compare plain text.
+		// Word headings may come out bold (**Requirements**) or escaped
+		// (1\. Scope): compare plain text.
 		const plain = (text = "") =>
-			text.replace(/[*_`]/g, "").trim().toLowerCase();
+			text
+				.replace(/\\([\\`*_{}[\]()#+\-.!>~|])/g, "$1")
+				.replace(/[*_`]/g, "")
+				.trim()
+				.toLowerCase();
 		const index = headings.findIndex(
 			(heading) => plain(heading[2]) === plain(target),
 		);

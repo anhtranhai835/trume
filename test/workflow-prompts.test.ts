@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import {
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
@@ -24,7 +25,7 @@ import {
 } from "../src/core/inputs.ts";
 import { stagePath } from "../src/core/layout.ts";
 import { readProjectConfig } from "../src/core/project.ts";
-import { userCommand } from "../src/core/prompt-commands.ts";
+import { applyUserCommands, userCommand } from "../src/core/prompt-commands.ts";
 import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import {
@@ -180,7 +181,19 @@ test("a document verdict approves only the version reviewed by the independent r
 	handleSubagentStart({ ...reviewer, kind: "subagent-start" }, root);
 	handleSubagentStop(stop, root);
 	expect(check("trume approve spec")).toEqual({ type: "allow" });
+	expect(check("trume approve spec 2>&1")).toEqual({ type: "allow" });
 	expect(check("trume approve spec", "child").type).toBe("block");
+	// Another command on the line would change the spec after this check.
+	for (const line of [
+		`printf 'x' >> ${path} && trume approve spec`,
+		"trume approve spec; echo done",
+		`trume approve spec > ${path}`,
+		"echo $(trume approve spec)",
+	])
+		expect(check(line)).toMatchObject({
+			type: "block",
+			reason: expect.stringContaining("its own command"),
+		});
 	write(stagePath(feature, "grill"), "# Evidence changed");
 	expect(check("trume approve spec").type).toBe("block");
 });
@@ -242,6 +255,30 @@ test("feature --help prints usage and opens nothing", () => {
 	);
 	expect(result.status).toBe(0);
 	expect(result.stdout).toContain("Usage: trume feature <name>");
+	expect(readState(stateFilePath(root)).feature).toBeUndefined();
+});
+
+test("help flags and stray arguments give the right message", () => {
+	const run = (...args: string[]) =>
+		spawnSync(
+			process.execPath,
+			[join(import.meta.dir, "../src/cli.ts"), ...args],
+			{ cwd: root, encoding: "utf8" },
+		);
+	expect(run("-h")).toMatchObject({ status: 0 });
+	expect(run("-h").stdout).toContain("Usage: trume <command>");
+	expect(run("feedback", "--help").stdout).toContain("Usage: trume feedback");
+	expect(existsSync(join(root, "trume", "FEEDBACK.md"))).toBe(false);
+	for (const verb of ["next", "done"])
+		expect(run(verb, "foo").stderr).toContain(
+			`trume ${verb} takes no argument.`,
+		);
+});
+
+test("a !trume line inside a fenced code block does not run", () => {
+	expect(
+		applyUserCommands(root, "Example:\n```\n!trume feature Quoted\n```\n"),
+	).toEqual([]);
 	expect(readState(stateFilePath(root)).feature).toBeUndefined();
 });
 
@@ -377,6 +414,13 @@ test("closing reports the next backlog item and continue opens its exact ID", ()
 		phase: "research",
 	});
 	expect(closeWork(root)).toEndWith("Say what to build next.");
+});
+
+test("a named feature outside the backlog skips the reserved numbers", () => {
+	write("trume/00-baseline/backlog.md", "- F001: Intake\n- F002: Export\n");
+	expect(startFeature(root, "Unplanned").id).toBe("F003");
+	closeWork(root);
+	expect(startFeature(root, "export").id).toBe("F002");
 });
 
 test("workflow checks name a next action without a command for the user", () => {

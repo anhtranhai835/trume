@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Installs the trume CLI from GitHub.
 # Usage: curl -fsSL https://raw.githubusercontent.com/anhtranhai835/trume/main/install.sh | bash
-# Pin a branch, tag or commit with TRUME_REF (default: release).
+# Pin a version with TRUME_REF: the release branch (default) or a commit on
+# it. Only that branch holds the built CLI; main does not install a command.
 set -euo pipefail
 
 ref="${TRUME_REF:-release}"
@@ -27,7 +28,10 @@ npm install -g "github:anhtranhai835/trume#$ref"
 bin="$(npm prefix -g)/bin"
 [ -e "$bin/trume" ] || bin="$(npm prefix -g)"
 installed="$bin/trume"
-found="$(command -v trume || true)"
+[ -e "$installed" ] ||
+	fail "npm installed github:anhtranhai835/trume#$ref, but it has no trume command. Set TRUME_REF to the release branch or a commit on it."
+# type -P ignores aliases and functions: it finds the file the shell would run.
+found="$(type -P trume || true)"
 if [ -z "$found" ]; then
 	echo "trume is installed at $installed, but its folder is not on PATH."
 	echo "Add this line to your shell profile: export PATH=\"$bin:\$PATH\""

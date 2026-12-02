@@ -178,7 +178,9 @@ export function specProblems(
 		)
 			problems.push("Changelog needs a Date | Change | Reason table");
 		const stories = sections.get("User Stories") ?? "";
-		const blocks = stories.split(/^\s*(?:[-*]\s+|###\s+)?As an?\s+/im).slice(1);
+		const blocks = stories
+			.split(/^\s*(?:[-*]\s+|###\s+)?As an?\s+(?=[^\n]*,\s*I want)/im)
+			.slice(1);
 		if (
 			!blocks.length ||
 			blocks.some(
@@ -255,8 +257,13 @@ type TaskBlock = PlanTask & {
 
 const field = (lines: string[], name: string) =>
 	lines
-		.find((line) => new RegExp(`^\\s*-\\s*${name}\\s*:`, "i").test(line))
-		?.replace(/^[^:]*:/, "");
+		.find((line) =>
+			new RegExp(
+				`^\\s*[-*]\\s*(?:\\*\\*|__)?${name}\\s*(?::\\s*(?:\\*\\*|__)|(?:\\*\\*|__)?\\s*:)`,
+				"i",
+			).test(line),
+		)
+		?.replace(/^[^:]*:\s*(?:\*\*|__)?/, "");
 
 function taskBlocks(content: string): TaskBlock[] {
 	const tasks = sectionBodies(content).get("Tasks") ?? "";

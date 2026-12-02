@@ -2,6 +2,33 @@
 
 Each section lists what changed in one release, newest first. `trume upgrade` prints the sections between the project's old version and the new one.
 
+## 0.5.0-beta.4
+
+### Fixed
+
+- Install scripts fail clearly when no `trume` command was installed, find the right binary on PowerShell for macOS and Linux, and compare folders without case or trailing-slash mistakes. `TRUME_REF` must be the `release` branch or a commit on it.
+- `init` in an inherit workspace writes the inventory after cloning missing repos, strips credentials from recorded remotes, and keeps link or vendor installs it finds. `upgrade` prints only the versions between the old and new one.
+- `trume approve` must run as its own command, so a document cannot change between review and approval in one shell line.
+- A failing SIMPLIFY step counts as a retry and blocks after three Stops instead of looping. A rejected multi-mode simplification shows its reason.
+- A closing task's tests cannot be unlocked with `trume task`. Reviewer and debugger runs may only use read-only trume commands.
+- The shell parser reads heredoc and here-string bodies, `$'...'` strings, PowerShell paths ending in `\`, shell options that take a value, `sudo`, `doas`, `zsh`, `dash`, `deno eval` and `.ps1` wrappers. `git checkout` and `git restore` report the files they change.
+- A document review never closes a code task, and it frees the task's subagent slot.
+- An empty map in `project.yaml` (such as `commands:` with no lines) is treated as missing. `mode` must be idea, docs, inherit or migration.
+- A task that went back to CODE after a failed review no longer resumes as review-blocked.
+- Closing or expiring the `lock` gate relocks the tests first, including tests of parked tasks.
+- Inherit: adding a red test to a characterization test file keeps its proof, a new inherited file can be characterized during CODE, and projects in a monorepo subfolder see their changed files.
+- Codex events with `null` fields and Claude failure events with any tool input are accepted. Bedrock, Vertex and `[1m]` Claude model names match their configured model.
+- Commands that Codex will not ask about (bypass mode, redirects, quoted names, subshells) are checked by the guard. Git Bash paths such as `/c/project` and `/tmp` resolve on Windows, and feature folder checks ignore case there.
+- Reviewer and debugger subagents get the project's review overlay text instead of a command they cannot run. Review sessions count for skill signals.
+- Repos record their base commit, merged tasks update `lastCommit`, and an untracked symlink no longer looks unstable.
+- A red run whose assertion mentions `SyntaxError` or `Unexpected token` is not read as a syntax error.
+- `trume revise` asks again about problems it already reminded the agent of. Outside migration mode, a named feature takes its own backlog number or skips the numbers the backlog reserves.
+- The plan parser reads `- **Depends**: T01` and `* Depends:`. A story line such as `- As a result` stays inside its story. Parity records accept `None` and `N/A`.
+- `trume docs read --heading "1. Scope"` finds escaped headings. An overlay of the ship skill no longer differs from its base in plugin installs.
+- `status` and `doctor` show the escalation of a parked task. `trume resume` rejects a task ID from another feature.
+- A `!trume` line inside a fenced code block in chat does not run.
+- `trume -h` prints help. `trume feedback --help` prints usage instead of writing a note. `trume next foo` and `trume done foo` say they take no argument.
+
 ## 0.5.0-beta.3
 
 ### New

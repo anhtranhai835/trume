@@ -1,6 +1,7 @@
 # Installs the trume CLI from GitHub.
 # Usage: irm https://raw.githubusercontent.com/anhtranhai835/trume/main/install.ps1 | iex
-# Pin a branch, tag or commit with $env:TRUME_REF (default: release).
+# Pin a version with $env:TRUME_REF: the release branch (default) or a commit
+# on it. Only that branch holds the built CLI; main does not install a command.
 # The script block returns instead of calling exit, so a failure does not
 # close the PowerShell window that ran it with iex.
 & {
@@ -28,13 +29,27 @@
 	}
 
 	$prefix = (npm prefix -g).Trim()
-	$installed = Join-Path $prefix 'trume.cmd'
-	$found = Get-Command trume -ErrorAction SilentlyContinue | Select-Object -First 1
-	if (-not $found) {
-		Write-Host "trume is installed at $installed, but $prefix is not on PATH. Add it to your user PATH, then open a new terminal." -ForegroundColor Yellow
+	# pwsh on macOS/Linux installs into <prefix>/bin like npm on any Unix.
+	$onWindows = ($PSVersionTable.PSVersion.Major -lt 6) -or $IsWindows
+	$binDir = if ($onWindows) { $prefix } else { Join-Path $prefix 'bin' }
+	$installed = if ($onWindows) { Join-Path $binDir 'trume.cmd' } else { Join-Path $binDir 'trume' }
+	if (-not (Test-Path $installed)) {
+		Write-Host "npm installed github:anhtranhai835/trume#$ref, but it has no trume command. Set TRUME_REF to the release branch or a commit on it." -ForegroundColor Red
+		return
 	}
-	elseif ([IO.Path]::GetDirectoryName($found.Source) -ne $prefix) {
-		Write-Host "Warning: 'trume' on PATH is $($found.Source), not the copy just installed in $prefix. Remove the other copy or put $prefix first on PATH." -ForegroundColor Yellow
+	# Only files count: an alias or function named trume has no Source path.
+	$found = Get-Command trume -CommandType Application, ExternalScript -ErrorAction SilentlyContinue | Select-Object -First 1
+	$sameDir = {
+		param($a, $b)
+		$a = (Get-Item -LiteralPath $a).FullName.TrimEnd('\', '/')
+		$b = (Get-Item -LiteralPath $b).FullName.TrimEnd('\', '/')
+		if ($onWindows) { $a -ieq $b } else { $a -ceq $b }
+	}
+	if (-not $found) {
+		Write-Host "trume is installed at $installed, but $binDir is not on PATH. Add it to your user PATH, then open a new terminal." -ForegroundColor Yellow
+	}
+	elseif (-not (& $sameDir ([IO.Path]::GetDirectoryName($found.Source)) $binDir)) {
+		Write-Host "Warning: 'trume' on PATH is $($found.Source), not the copy just installed in $binDir. Remove the other copy or put $binDir first on PATH." -ForegroundColor Yellow
 	}
 
 	Write-Host "Installed trume $(& $installed --version)."

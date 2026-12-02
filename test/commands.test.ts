@@ -13,6 +13,7 @@ import { syncAgents } from "../src/core/agents.ts";
 import { doctor, resume, statusReport } from "../src/core/commands.ts";
 import { setOverride } from "../src/core/gates.ts";
 import { recordSessionTokens } from "../src/core/hygiene.ts";
+import { taskEscalation } from "../src/core/layout.ts";
 import { appendLog } from "../src/core/raw-log.ts";
 import { readState, stateFilePath, writeAtomic } from "../src/core/state.ts";
 
@@ -101,12 +102,53 @@ describe("resume", () => {
 				task: blocked("F001-T02"),
 			})}\n`,
 		);
+		expect(() => resume(root, "F999-T01")).toThrow("No blocked task F999-T01");
 		expect(resume(root, "T01")).toContain("task F001-T01 is back");
 		const state = readState(stateFilePath(root));
 		expect(state.task?.id).toBe("F001-T01");
 		expect(state.task?.phase).toBe("code");
 		expect(state.feature?.tasks?.[1]?.blockedTask?.id).toBe("F001-T02");
 		expect(state.feature?.tasks?.[0]?.blockedTask).toBeUndefined();
+	});
+
+	test("status and doctor report the escalation of a parked task", () => {
+		const feature = {
+			id: "F001",
+			name: "Demo",
+			route: "feature",
+			phase: "implement",
+			dir: "F001-demo",
+			tasks: [
+				{
+					id: "T01",
+					title: "T01",
+					reqs: ["REQ-1"],
+					files: [],
+					depends: [],
+					done: false,
+					blockedTask: {
+						id: "F001-T01",
+						phase: "blocked",
+						blockedFrom: "code",
+						reqs: ["REQ-1"],
+						baseTestSnapshots: {},
+						lockedTests: {},
+					},
+				},
+			],
+		};
+		writeAtomic(
+			stateFilePath(root),
+			`${JSON.stringify({ attempts: {}, feature })}\n`,
+		);
+		const file = taskEscalation(
+			readState(stateFilePath(root)).feature,
+			"F001-T01",
+		);
+		mkdirSync(join(root, file, ".."), { recursive: true });
+		writeFileSync(join(root, file), "# stuck\n");
+		expect(statusReport(root)).toContain(`Stuck: read ${file}`);
+		expect(doctor(root).lines.join("\n")).toContain(`${file} exists`);
 	});
 
 	test("resume names the full id, and never touches an open or closing task", () => {

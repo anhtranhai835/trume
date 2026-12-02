@@ -450,7 +450,23 @@ test("an overlay draft reviewed while a task waits in REVIEW does not review the
 		phase: "review",
 		reviewStatus: "pending",
 	});
+	// The document run no longer stands in for the task's own reviewer.
+	expect(state.task?.activeSubagent).toBeUndefined();
 	expect(state.documentReviews?.["trume/overlay-drafts/skill--tdd.md"]).toEqual(
 		expect.any(String),
 	);
+	// A Reviewed: line naming a document trume does not track is still not
+	// the task's code review.
+	const other = { ...reviewer, agentId: "review-2" };
+	handleSubagentStart({ ...other, kind: "subagent-start" }, root);
+	handleSubagentStop(
+		{
+			...other,
+			kind: "subagent-stop",
+			stopHookActive: true,
+			lastMessage: "Reviewed: notes/draft.md\nVERDICT: pass",
+		},
+		root,
+	);
+	expect(readState(stateFilePath(root)).task?.phase).toBe("review");
 });

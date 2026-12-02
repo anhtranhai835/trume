@@ -25,6 +25,14 @@ describe("spec validator", () => {
 		expect(specProblems(spec("- REQ-1: x", "- None"))).toEqual([]);
 	});
 
+	test("keeps an acceptance line that starts with As a inside its story", () => {
+		const text = spec("- REQ-1: x").replace(
+			"  - Acceptance criteria: the workflow completes (REQ-1).",
+			"  - As a result, the workflow completes.\n  - Acceptance criteria: done (REQ-1).",
+		);
+		expect(specProblems(text)).toEqual([]);
+	});
+
 	test("reports missing REQ ids, duplicates and open questions", () => {
 		expect(specProblems(spec("- Users can log in."))).toEqual([
 			"Requirements has no line with a REQ-n id",
@@ -105,6 +113,18 @@ describe("plan parser", () => {
 				checkItems: ["return clear errors"],
 			},
 		]);
+	});
+
+	test("reads bold and star-bullet task fields", () => {
+		const styled = plan
+			.replace("- Depends: T01", "- **Depends**: T01")
+			.replace("- REQ: REQ-2", "* REQ: REQ-2")
+			.replace("- Files: `src/errors.ts`", "- **Files:** `src/errors.ts`");
+		expect(parsePlan(styled, ["REQ-1", "REQ-2"]).tasks[1]).toMatchObject({
+			reqs: ["REQ-2"],
+			files: ["src/errors.ts"],
+			depends: ["T01"],
+		});
 	});
 
 	test("flags shared files only between tasks that may run in parallel", () => {

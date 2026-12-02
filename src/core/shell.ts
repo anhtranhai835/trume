@@ -1,12 +1,15 @@
 type WriteTarget = { target: string; via: string };
 type Word = { value: string; raw: string };
 // `substitutions` holds the bodies of $(...) and `...`: they run as commands
-// of their own. `depth` counts the subshell parentheses around the command.
+// of their own. `stdin` holds heredoc and `<<<` bodies: a shell or
+// interpreter with no script argument runs them. `depth` counts the subshell
+// parentheses around the command.
 type Command = {
 	words: Word[];
 	redirects: string[];
 	inputs: string[];
 	substitutions: string[];
+	stdin: string[];
 	depth: number;
 };
 
@@ -41,16 +44,29 @@ type Heredoc = { delimiter: string; tabs: boolean };
 // Index after the heredoc bodies that start at the line after `start`.
 function skipHeredocs(command: string, start: number, heredocs: Heredoc[]) {
 	let i = start;
-	for (const { delimiter, tabs } of heredocs.splice(0)) {
-		while (i < command.length) {
-			const newline = command.indexOf("\n", i);
-			const end = newline === -1 ? command.length : newline;
-			const line = command.slice(i, end).replace(/\r$/, "");
-			i = newline === -1 ? end : end + 1;
-			if ((tabs ? line.replace(/^\t+/, "") : line) === delimiter) break;
-		}
-	}
+	for (const heredoc of heredocs.splice(0))
+		i = heredocBody(command, i, heredoc).end;
 	return i;
+}
+
+// The heredoc body that starts at `start`, and the index after its delimiter.
+function heredocBody(
+	command: string,
+	start: number,
+	{ delimiter, tabs }: Heredoc,
+): { body: string; end: number } {
+	const lines: string[] = [];
+	let i = start;
+	while (i < command.length) {
+		const newline = command.indexOf("\n", i);
+		const end = newline === -1 ? command.length : newline;
+		const line = command.slice(i, end).replace(/\r$/, "");
+		i = newline === -1 ? end : end + 1;
+		const text = tabs ? line.replace(/^\t+/, "") : line;
+		if (text === delimiter) break;
+		lines.push(text);
+	}
+	return { body: lines.join("\n"), end: i };
 }
 
 // End of the `...` substitution opened at `start`, or -1 without a closing one.
@@ -64,16 +80,19 @@ function backtickEnd(command: string, start: number): number {
 
 // End of the double-quoted string opened at `start` (-1 when it never
 // closes). The $(...) and `...` inside it still run: their bodies go to subs.
+// With `backslash` false the string ends at the first `"`, as in PowerShell,
+// where `"C:\dir\"` is a complete string.
 function doubleQuotedEnd(
 	command: string,
 	start: number,
 	subs: string[],
+	backslash = true,
 ): number {
 	for (let i = start + 1; i < command.length; i++) {
 		const char = command[i];
 		const next = command[i + 1];
 		if (char === '"') return i + 1;
-		if (char === "\\") i++;
+		if (char === "\\" && backslash) i++;
 		else if (char === "\x60") {
 			// PowerShell escapes `" and ``; elsewhere a backtick substitutes.
 			if (next === '"' || next === "\x60") i++;
@@ -137,12 +156,15 @@ function* commands(command: string): Generator<Command> {
 		redirects: [],
 		inputs: [],
 		substitutions: [],
+		stdin: [],
 		depth,
 	});
 	let result = fresh();
-	let redirect: "input" | "output" | undefined;
+	let redirect: "input" | "output" | "string" | undefined;
 	let word: Word | undefined;
-	const heredocs: Heredoc[] = [];
+	// Heredoc bodies start on the next line, one after another; each is read
+	// when its opener is seen, so it belongs to the command that opened it.
+	let bodyStart: number | undefined;
 	const append = (value: string, raw: string) => {
 		word ??= { value: "", raw: "" };
 		word.value += value;
@@ -152,6 +174,7 @@ function* commands(command: string): Generator<Command> {
 		if (!word) return;
 		if (redirect === "output" && word.value) result.redirects.push(word.value);
 		if (redirect === "input" && word.value) result.inputs.push(word.value);
+		if (redirect === "string") result.stdin.push(word.value);
 		if (!redirect) result.words.push(word);
 		word = redirect = undefined;
 	};
@@ -165,8 +188,12 @@ function* commands(command: string): Generator<Command> {
 				const body = i + 2 + opening[0].length;
 				const close = new RegExp(`^${next}@`, "m").exec(command.slice(body));
 				if (!close) break;
-				append("", "");
-				i = body + close.index + 2;
+				const end = body + close.index + 2;
+				append(
+					command.slice(body, body + close.index).replace(/\r?\n$/, ""),
+					command.slice(i, end),
+				);
+				i = end;
 				continue;
 			}
 		}
@@ -179,13 +206,35 @@ function* commands(command: string): Generator<Command> {
 			const opener = heredocOpener.exec(command.slice(i));
 			if (opener?.[3]) {
 				finishWord();
-				heredocs.push({
+				if (bodyStart === undefined) {
+					const newline = command.indexOf("\n", i);
+					bodyStart = newline === -1 ? command.length : newline + 1;
+				}
+				const { body, end } = heredocBody(command, bodyStart, {
 					delimiter: opener[3].replace(/^\\/, ""),
 					tabs: Boolean(opener[1]),
 				});
+				result.stdin.push(body);
+				bodyStart = end;
 				i += opener[0].length;
 				continue;
 			}
+		}
+		if (char === "<" && next === "<" && command[i + 2] === "<") {
+			finishWord();
+			redirect = "string";
+			i += 3;
+			continue;
+		}
+		if (char === "$" && next === "'") {
+			// Bash ANSI-C quoting: a backslash escapes the next character.
+			let end = i + 2;
+			while (end < command.length && command[end] !== "'")
+				end += command[end] === "\\" ? 2 : 1;
+			if (end >= command.length) return;
+			append(command.slice(i + 2, end), command.slice(i, end + 1));
+			i = end + 1;
+			continue;
 		}
 		if (char === "'") {
 			singleQuoted.lastIndex = i;
@@ -197,8 +246,14 @@ function* commands(command: string): Generator<Command> {
 			continue;
 		}
 		if (char === '"') {
-			const end = doubleQuotedEnd(command, i, result.substitutions);
+			let subs: string[] = [];
+			let end = doubleQuotedEnd(command, i, subs);
+			if (end === -1) {
+				subs = [];
+				end = doubleQuotedEnd(command, i, subs, false);
+			}
 			if (end === -1) return;
+			result.substitutions.push(...subs);
 			const literal = command.slice(i, end);
 			append(literal.slice(1, -1).replace(/[\\\x60]"/g, '"'), literal);
 			i = end;
@@ -246,7 +301,10 @@ function* commands(command: string): Generator<Command> {
 				else if (char === ")") depth = Math.max(0, depth - 1);
 				result = fresh();
 				redirect = undefined;
-				if (char === "\n") i = skipHeredocs(command, i, heredocs);
+				if (char === "\n" && bodyStart !== undefined) {
+					i = Math.max(i, bodyStart);
+					bodyStart = undefined;
+				}
 			} else if (!/&(?:\d+|-)$/.test(match[0])) {
 				// `2>&1` duplicates a stream: no file follows it.
 				redirect = match.groups?.output ? "output" : "input";
@@ -364,12 +422,20 @@ function commandTargets(name: string, args: string[]): string[] {
 	if (name === "sed") return sedTargets(args);
 	if (name === "truncate")
 		return operands(args, /^(?:-[co]*[sr]|--size|--reference)$/);
-	if (name === "git" && args[0] === "checkout") {
-		const separator = args.indexOf("--");
-		return separator === -1 ? [] : args.slice(separator + 1);
+	const git = name === "git" ? gitSubcommand(args) : null;
+	if (git?.sub === "checkout") {
+		const separator = git.rest.indexOf("--");
+		if (separator !== -1) return git.rest.slice(separator + 1);
+		// `-b`/`-B`/`--orphan` start a branch. Otherwise every operand may be
+		// a path: `git checkout HEAD file` restores file, and a lone operand
+		// can be a branch or a file.
+		if (git.rest.some((arg) => /^(?:-[bB]|--orphan)$/.test(arg))) return [];
+		const files = operands(git.rest);
+		if (files.length > 1) return files.slice(1);
+		return files.filter((file) => /[\\/.]/.test(file));
 	}
-	if (name === "git" && args[0] === "restore") {
-		const paths = args.slice(1);
+	if (git?.sub === "restore") {
+		const paths = git.rest;
 		const separator = paths.indexOf("--");
 		const flags = separator === -1 ? paths : paths.slice(0, separator);
 		if (
@@ -382,18 +448,47 @@ function commandTargets(name: string, args: string[]): string[] {
 	return [];
 }
 
-function scriptFlag(args: Word[], flags: RegExp, prefix = "-"): number {
-	for (const [index, { value }] of args.entries()) {
+// Index of the option that takes the script, or -1. Options in `values`
+// take the next word as their value (`bash -o pipefail -c ...`).
+function scriptFlag(
+	args: Word[],
+	flags: RegExp,
+	prefix = "-",
+	values?: RegExp,
+): number {
+	for (let index = 0; index < args.length; index++) {
+		const value = args[index]?.value ?? "";
 		if (flags.test(value)) return index;
+		if (values?.test(value)) {
+			index++;
+			continue;
+		}
 		if (!value.startsWith(prefix) || /^(?:--|-f|-file)$/i.test(value)) break;
 	}
 	return -1;
 }
 
-function shellScript(name: string, args: Word[]): string | undefined {
-	if (name === "sh" || name === "bash") {
-		const flag = scriptFlag(args, /^-[a-zA-Z]*c$/);
-		return flag === -1 ? undefined : args[flag + 1]?.value;
+const posixShells = /^(?:sh|bash|zsh|dash|ksh)$/;
+const shellValueOptions = /^[-+][oO]$/;
+const powerShellValueOptions =
+	/^-(?:executionpolicy|ep|windowstyle|w|version|v|inputformat|outputformat|configurationname|workingdirectory|wd|settingsfile|custompipename)$/i;
+
+// The script a shell runs: its -c argument, or the heredoc/`<<<` body when
+// it gets no script file.
+function shellScript(
+	name: string,
+	args: Word[],
+	stdin: readonly string[] = [],
+): string | undefined {
+	if (posixShells.test(name)) {
+		const flag = scriptFlag(args, /^-[a-zA-Z]*c$/, "-", shellValueOptions);
+		if (flag !== -1) return args[flag + 1]?.value;
+		const reads = scriptFlag(args, /^(?!-)/, "-", shellValueOptions);
+		const stdinScript =
+			reads === -1 ||
+			args[reads]?.value === "-" ||
+			args[reads - 1]?.value === "-s";
+		return stdinScript && stdin.length ? stdin.join("\n") : undefined;
 	}
 	const cmd = name === "cmd";
 	if (!cmd && name !== "powershell" && name !== "pwsh") return;
@@ -401,6 +496,7 @@ function shellScript(name: string, args: Word[]): string | undefined {
 		args,
 		cmd ? /^\/c$/i : /^-(?:c|command)$/i,
 		cmd ? "/" : "-",
+		cmd ? undefined : powerShellValueOptions,
 	);
 	if (flag === -1) return;
 	const body = args.slice(flag + 1);
@@ -409,11 +505,20 @@ function shellScript(name: string, args: Word[]): string | undefined {
 		: body.map(({ raw }) => raw).join(" ");
 }
 
-function inlineScript(name: string, args: Word[]): string | undefined {
+function inlineScript(
+	name: string,
+	args: Word[],
+	stdin: readonly string[] = [],
+): string | undefined {
 	const js = jsInterpreter.test(name);
 	if (!js && !pythonInterpreter.test(name)) return;
+	if (name === "deno" && args[0]?.value === "eval") return args[1]?.value;
 	const flag = scriptFlag(args, js ? /^(?:-e|-p|--eval(?:=.*)?)$/s : /^-c$/);
-	if (flag === -1) return;
+	if (flag === -1) {
+		// `python3 <<'EOF'` or `node - <<EOF` runs the body as the script.
+		const file = args.find(({ value }) => !value.startsWith("-"));
+		return !file && stdin.length ? stdin.join("\n") : undefined;
+	}
 	const option = args[flag]?.value ?? "";
 	return option.startsWith("--eval=") ? option.slice(7) : args[flag + 1]?.value;
 }
@@ -557,7 +662,7 @@ const sqlDestructive =
 const wrapperName = (word: Word | undefined) =>
 	(word?.value.split(/[\\/]/).pop() ?? "")
 		.toLowerCase()
-		.replace(/\.(?:exe|cmd|bat)$/, "");
+		.replace(/\.(?:exe|cmd|bat|ps1)$/, "");
 // Wrapper options that take the next word as their value.
 const wrapperValues: Record<string, RegExp> = {
 	env: /^-(?:u|-unset|C|-chdir|S|-split-string)$/,
@@ -567,6 +672,8 @@ const wrapperValues: Record<string, RegExp> = {
 	npx: /^-(?:p|-package)$/,
 	bunx: /^-(?:p|-package)$/,
 	pnpx: /^-(?:p|-package)$/,
+	sudo: /^-[ugCDhpRrTt]$/,
+	doas: /^-[uC]$/,
 };
 
 // Index of the program a command really runs: past VAR=value prefixes, a
@@ -585,7 +692,7 @@ function commandStart(words: readonly Word[]): number {
 		const next = wrapperName(words[i + 1]);
 		let skip: number;
 		if (
-			/^(?:env|command|builtin|exec|nohup|nice|time|timeout|npx|bunx|pnpx)$/.test(
+			/^(?:env|command|builtin|exec|nohup|nice|time|timeout|npx|bunx|pnpx|sudo|doas)$/.test(
 				name,
 			)
 		)
@@ -899,23 +1006,22 @@ export function shellDangerousActions(
 	nested = false,
 ): DangerousAction[] {
 	const actions: DangerousAction[] = [];
-	for (const { words, substitutions, dir } of located(command)) {
+	for (const { words, substitutions, stdin, dir } of located(command)) {
 		for (const body of substitutions)
 			for (const action of shellDangerousActions(body, true))
 				actions.push(relocate(action, dir));
 		const start = commandStart(words);
-		const program = words[start]?.value.split(/[\\/]/).pop();
-		if (!program) continue;
-		const name = program.toLowerCase().replace(/\.exe$/, "");
+		const name = wrapperName(words[start]);
+		if (!name) continue;
 		const args = words.slice(start + 1);
-		const script = shellScript(name, args);
+		const script = shellScript(name, args, stdin);
 		if (script) {
 			for (const action of shellDangerousActions(script, true))
 				actions.push(relocate(action, dir));
 			continue;
 		}
 		const before = actions.length;
-		pushActions(name, args, words, nested, actions);
+		pushActions(name, args, words, nested, actions, stdin);
 		for (let i = before; i < actions.length; i++) {
 			const action = actions[i];
 			if (action) actions[i] = relocate(action, dir);
@@ -930,8 +1036,9 @@ function pushActions(
 	words: Word[],
 	nested: boolean,
 	actions: DangerousAction[],
+	stdin: readonly string[],
 ): void {
-	const code = inlineScript(name, args);
+	const code = inlineScript(name, args, stdin);
 	if (code) {
 		const inlineAction = inlineDeleteAction(name, code);
 		if (inlineAction) actions.push(inlineAction);
@@ -1028,7 +1135,8 @@ const pathlibCall =
 
 export function inlineWritePaths(code: string): string[] {
 	const paths: string[] = [];
-	const source = code.replace(/\+/g, "\\");
+	// Collapse escaped backslashes ("C:\\\\src") to one; "+" is a real mode.
+	const source = code.replace(/\\+/g, "\\");
 	for (const match of source.matchAll(pathlibCall)) {
 		const [, , path = "", method = "", , arg] = match;
 		if (method === "open" && !/[wax+]/i.test(arg ?? "")) continue;
@@ -1098,25 +1206,24 @@ export function shellWriteTargets(
 		}
 	};
 	for (const entry of located(command)) {
-		const { words, redirects, substitutions } = entry;
+		const { words, redirects, substitutions, stdin } = entry;
 		dir = entry.dir;
 		for (const body of substitutions) pushNested(body);
 		for (const target of redirects) push(target, "redirect");
 
 		const start = commandStart(words);
-		const program = words[start]?.value.split(/[\\/]/).pop();
-		if (!program) continue;
-		const name = program.toLowerCase().replace(/\.exe$/, "");
+		const name = wrapperName(words[start]);
+		if (!name) continue;
 		const args = words.slice(start + 1);
 		if (cdCommands.test(name)) continue;
-		const script = shellScript(name, args);
+		const script = shellScript(name, args, stdin);
 		if (script) {
 			pushNested(script);
 			continue;
 		}
 
 		// Only Guard knows which paths are protected, including mentions in code.
-		const code = inlineScript(name, args);
+		const code = inlineScript(name, args, stdin);
 		if (code && repositoryPaths) {
 			for (const literal of inlineWritePaths(code)) push(literal, name);
 		} else if (code) targets.push({ target: code, via: name });
@@ -1143,38 +1250,39 @@ const runtimeInterpreters = /^(?:node|bun|deno)$/;
 const trumeScript = /(?:^|[\\/])(?:trume\.js|cli\.ts)$/i;
 
 export function shellArguments(command: string): string[] {
-	return [...commands(command)].flatMap(({ words, inputs, substitutions }) => {
-		const executable = commandStart(words);
-		const name =
-			words[executable]?.value
-				.split(/[\\/]/)
-				.pop()
-				?.toLowerCase()
-				.replace(/\.exe$/, "") ?? "";
-		const script = shellScript(name, words.slice(executable + 1));
-		return [
-			...inputs,
-			...substitutions.flatMap(shellArguments),
-			...(script
-				? shellArguments(script)
-				: words.map(({ value }) =>
-						value.replace(/^-(?:literalpath|path):/i, ""),
-					)),
-		];
-	});
+	return [...commands(command)].flatMap(
+		({ words, inputs, substitutions, stdin }) => {
+			const executable = commandStart(words);
+			const name =
+				words[executable]?.value
+					.split(/[\\/]/)
+					.pop()
+					?.toLowerCase()
+					.replace(/\.exe$/, "") ?? "";
+			const script = shellScript(name, words.slice(executable + 1), stdin);
+			return [
+				...inputs,
+				...substitutions.flatMap(shellArguments),
+				...(script
+					? shellArguments(script)
+					: words.map(({ value }) =>
+							value.replace(/^-(?:literalpath|path):/i, ""),
+						)),
+			];
+		},
+	);
 }
 
 export function trumeInvocations(command: string): string[][] {
 	const invocations: string[][] = [];
-	for (const { words, substitutions } of commands(command)) {
+	for (const { words, substitutions, stdin } of commands(command)) {
 		for (const body of substitutions)
 			invocations.push(...trumeInvocations(body));
 		const start = commandStart(words);
-		const program = words[start]?.value.split(/[\\/]/).pop();
-		if (!program) continue;
-		const name = program.toLowerCase().replace(/\.(?:exe|cmd|bat)$/, "");
+		const name = wrapperName(words[start]);
+		if (!name) continue;
 		const args = words.slice(start + 1);
-		const script = shellScript(name, args);
+		const script = shellScript(name, args, stdin);
 		if (script) {
 			invocations.push(...trumeInvocations(script));
 			continue;
@@ -1187,6 +1295,35 @@ export function trumeInvocations(command: string): string[][] {
 		}
 	}
 	return invocations;
+}
+
+// True when the shell line runs one program with no redirects or nested
+// commands, so nothing else can run between a check and that program.
+export function isSoleCommand(command: string): boolean {
+	const all = [...commands(command)].filter(({ words }) => words.length);
+	return (
+		all.length === 1 &&
+		all[0]?.depth === 0 &&
+		!all[0]?.redirects.length &&
+		!all[0]?.inputs.length &&
+		!all[0]?.substitutions.length
+	);
+}
+
+// Plain commands joined by &&, ||, ; or |: the form Codex splits and checks
+// against its prompt rules. Subshells, redirects, substitutions and a quoted
+// program name are not matched by those rules.
+export function isPlainCommandList(command: string): boolean {
+	return [...commands(command)].every(
+		({ words, redirects, inputs, substitutions, stdin, depth }) =>
+			!words.length ||
+			(depth === 0 &&
+				!redirects.length &&
+				!inputs.length &&
+				!substitutions.length &&
+				!stdin.length &&
+				words[0]?.raw === words[0]?.value),
+	);
 }
 
 export function isTrumeCommand(
@@ -1227,14 +1364,13 @@ function positionalAfterFlags(
 
 export function shellGhPrActions(command: string): GhPrAction[] {
 	const actions: GhPrAction[] = [];
-	for (const { words, substitutions } of commands(command)) {
+	for (const { words, substitutions, stdin } of commands(command)) {
 		for (const body of substitutions) actions.push(...shellGhPrActions(body));
 		const start = commandStart(words);
-		const program = words[start]?.value.split(/[\\/]/).pop();
-		if (!program) continue;
-		const name = program.toLowerCase().replace(/\.(?:exe|cmd|bat)$/, "");
+		const name = wrapperName(words[start]);
+		if (!name) continue;
 		const args = words.slice(start + 1);
-		const script = shellScript(name, args);
+		const script = shellScript(name, args, stdin);
 		if (script) {
 			actions.push(...shellGhPrActions(script));
 			continue;

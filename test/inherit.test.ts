@@ -25,7 +25,7 @@ import { guard } from "../src/core/guard.ts";
 import { initProject } from "../src/core/init.ts";
 import { readProjectConfig } from "../src/core/project.ts";
 import { readState, stateFilePath } from "../src/core/state.ts";
-import { startTask } from "../src/core/task.ts";
+import { hashFile, startTask } from "../src/core/task.ts";
 import { runTest, verifyStop } from "../src/core/verify.ts";
 
 let root: string;
@@ -345,3 +345,45 @@ test("a changed characterization test can use the committed version of previousl
 	});
 	expect(editTarget(source).type).toBe("allow");
 });
+
+test("a requirement test locked by the task keeps the characterization", () => {
+	const hash = (text: string) =>
+		new Bun.CryptoHasher("sha256").update(text).digest("hex");
+	mkdirSync(join(root, ".trume"), { recursive: true });
+	mkdirSync(join(root, "lib"), { recursive: true });
+	mkdirSync(join(root, "test"), { recursive: true });
+	writeFileSync(join(root, source), legacy);
+	writeFileSync(join(root, testFile), originalTest);
+	writeFileSync(
+		join(root, ".trume/inherited-files.json"),
+		`${JSON.stringify({ [source]: hash(legacy) })}\n`,
+	);
+	const config = readProjectConfig(root);
+	const proved = hashFileOf(testFile);
+	const withRequirement = `${originalTest}// REQ-1 red test\n`;
+	writeFileSync(join(root, testFile), withRequirement);
+	const state = (locked: Record<string, string>) =>
+		({
+			attempts: {},
+			characterized: { [source]: { [testFile]: proved } },
+			task: {
+				id: "T01",
+				phase: "code",
+				reqs: ["REQ-1"],
+				baseTestSnapshots: {},
+				lockedTests: locked,
+			},
+		}) as Parameters<typeof characterizationGuard>[2];
+	expect(characterizationGuard(root, config, state({}))(source)).toBe(true);
+	expect(
+		characterizationGuard(
+			root,
+			config,
+			state({ [testFile]: hashFileOf(testFile) }),
+		)(source),
+	).toBe(false);
+});
+
+function hashFileOf(file: string): string {
+	return hashFile(join(root, file));
+}

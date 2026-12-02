@@ -98,10 +98,23 @@ export function matchesExpectedModel(
 	expected: string,
 	actual: string,
 ): boolean {
-	const exp = expected.trim().toLowerCase();
-	const act = actual.trim().toLowerCase();
+	// Bedrock (`us.anthropic.claude-…-v1:0`), Vertex (`claude-…@20250929`)
+	// and the 1M-context suffix (`[1m]`) name the same Claude model.
+	const claudeName = (model: string) =>
+		model
+			.trim()
+			.toLowerCase()
+			.replace(/\[1m\]$/, "")
+			.replace(/^(?:[a-z]{2,4}\.)?anthropic\./, "")
+			.replace(/@[\w.-]+$/, "")
+			.replace(/-v\d+(?::\d+)?$/, "");
+	if (cli === "codex") {
+		const exp = expected.trim().toLowerCase();
+		return exp !== "" && actual.trim().toLowerCase() === exp;
+	}
+	const exp = claudeName(expected);
+	const act = claudeName(actual);
 	if (!exp || !act) return false;
-	if (cli === "codex") return act === exp;
 
 	if (claudeAliases.has(exp)) {
 		return (

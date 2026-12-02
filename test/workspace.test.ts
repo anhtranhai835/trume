@@ -213,9 +213,11 @@ test("a repo gets the feature branch when it first changes, and drift is reporte
 	expect(git("frontend", "branch", "--show-current")).toBe("feat/F001-login");
 	expect(git("backend", "branch", "--show-current")).toBe("main");
 	const recorded = readState(stateFilePath(root)).feature?.repos?.frontend;
+	// base: an uncommitted change that is later dropped ships nothing.
 	expect(recorded).toEqual({
 		branch: "feat/F001-login",
 		lastCommit: git("frontend", "rev-parse", "HEAD"),
+		base: git("frontend", "rev-parse", "HEAD"),
 	});
 	expect(readFileSync(join(root, "frontend/src/app.js"), "utf8")).toContain(
 		"login",

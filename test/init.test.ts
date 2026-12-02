@@ -25,9 +25,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough, Writable } from "node:stream";
 import { stripVTControlCharacters } from "node:util";
+import { doctor } from "../src/core/commands.ts";
 import { appendFeedback } from "../src/core/feedback.ts";
 import { detectInit, initModes, initProject } from "../src/core/init.ts";
-import { runAddCli, runInitCli } from "../src/core/init-cli.ts";
+import {
+	runAddCli,
+	runInitCli,
+	summarizeFilePlan,
+} from "../src/core/init-cli.ts";
 import { parseProjectConfig, readProjectConfig } from "../src/core/project.ts";
 import {
 	refreshLinkSkills,
@@ -475,6 +480,88 @@ describe("trume init", () => {
 			rmSync(remotes, { recursive: true, force: true });
 		}
 	}, 60_000);
+
+	test("an inherit teammate clones missing repos before writing the inventory", async () => {
+		const remotes = mkdtempSync(join(tmpdir(), "trume-remote-"));
+		try {
+			const remote = join(remotes, "api.git");
+			git(remotes, "init", "--bare", "api.git");
+			git(root, "clone", remote, "api");
+			writeFileSync(join(root, "api", "a.ts"), "export {};\n");
+			git(join(root, "api"), "add", ".");
+			git(
+				join(root, "api"),
+				"-c",
+				"user.name=t",
+				"-c",
+				"user.email=t@example.test",
+				"commit",
+				"-m",
+				"seed",
+			);
+			git(join(root, "api"), "push", "origin", "HEAD");
+			expect(await runInitCli(["--yes", "--mode", "inherit"], terminal())).toBe(
+				0,
+			);
+			const inventory = ".trume/inherited-files.json";
+			expect(existsSync(join(root, inventory))).toBe(true);
+			rmSync(join(root, "api"), { recursive: true, force: true });
+			rmSync(join(root, ".trume"), { recursive: true, force: true });
+			const teammate = terminal();
+			expect(await runInitCli(["--yes"], teammate)).toBe(0);
+			expect(teammate.output()).toContain("✓ cloned api into api");
+			expect(read(inventory)).toContain("api/a.ts");
+		} finally {
+			rmSync(remotes, { recursive: true, force: true });
+		}
+	}, 60_000);
+
+	test("leaves credentials out of a recorded remote", async () => {
+		mkdirSync(join(root, "api"));
+		git(join(root, "api"), "init");
+		git(
+			join(root, "api"),
+			"remote",
+			"add",
+			"origin",
+			"https://oauth2:ghp_SECRET@github.com/acme/api.git",
+		);
+		expect(await runInitCli(["--yes"], terminal())).toBe(0);
+		expect(read("trume/project.yaml")).not.toContain("ghp_SECRET");
+		expect(readProjectConfig(root).repos?.api?.remote).toBe(
+			"https://github.com/acme/api.git",
+		);
+	}, 30_000);
+
+	test("switching a link project to the plugin rewrites agents and drops skill ignores", async () => {
+		git(root, "init");
+		expect(
+			await runInitCli(
+				["--yes", "--install", "link", "--cli", "claude"],
+				terminal(),
+			),
+		).toBe(0);
+		expect(read(".gitignore")).toContain(".claude/skills/trume-*/");
+		expect(await runInitCli(["--yes", "--install", "plugin"], terminal())).toBe(
+			0,
+		);
+		expect(read(".gitignore")).not.toContain("skills/trume-*/");
+		expect(read(".claude/agents/reviewer.md")).toContain("trume:review");
+		expect(doctor(root).lines.join("\n")).not.toContain(
+			"Agent files differ or are missing",
+		);
+	}, 60_000);
+
+	test("the confirmation summary names the repos init will clone", () => {
+		expect(
+			summarizeFilePlan({
+				write: [],
+				keep: [],
+				remove: [],
+				clone: [{ path: "api", remote: "https://example.test/api.git" }],
+			}),
+		).toContain("It clones api from https://example.test/api.git.");
+	});
 
 	test("does not show a workspace summary for a single git checkout", async () => {
 		git(root, "init");
@@ -1171,6 +1258,7 @@ describe("project install with the Node bundle", () => {
 		);
 		write("trume/03-specs/F019-my-feature.md", "keep my spec\n");
 		write("trume/WORKFLOW.md", "Old manual\n");
+		write(".trume/version", "0.0.1\n");
 		const before = files(root)
 			.sort()
 			.map((path) => [path, read(path)]);
@@ -1184,7 +1272,7 @@ describe("project install with the Node bundle", () => {
 		).toEqual(before);
 		const upgraded = cli("upgrade");
 		expect(upgraded).toContain(`✓ wrote ${skill}`);
-		expect(upgraded).toContain("What's new since old:");
+		expect(upgraded).toContain("What's new since 0.0.1:");
 		expect(cli("upgrade")).not.toContain("What's new");
 		expect(read("trume/WORKFLOW.md")).toContain("## single execution");
 		expect(read(marker).trim()).toBe(version);

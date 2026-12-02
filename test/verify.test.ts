@@ -13,13 +13,14 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HookEvent } from "../src/core/event.ts";
+import { taskEscalation } from "../src/core/layout.ts";
 import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
 import {
 	removeSimplification,
 	revertSimplification,
 	saveSimplification,
 } from "../src/core/simplify.ts";
-import { readState } from "../src/core/state.ts";
+import { readState, updateState, withTask } from "../src/core/state.ts";
 import { hashFile, startTask } from "../src/core/task.ts";
 import {
 	recordSessionBaseline,
@@ -703,6 +704,66 @@ describe("verifyStop", () => {
 			expect(hashFile(testFile)).toBe(locked);
 		},
 	);
+
+	test("a SIMPLIFY problem that persists blocks the task after three Stops", async () => {
+		writeFileSync(
+			config,
+			"execution: single\nsimplify: true\ncommands:\n  test: node test/calc.test.cjs\n",
+		);
+		mkdirSync(join(root, "src"));
+		mkdirSync(join(root, "test"));
+		const source = join(root, "src/calc.cjs");
+		const testFile = join(root, "test/calc.test.cjs");
+		writeFileSync(source, "module.exports = () => -1;\n");
+		startTask(root, { id: "T01", reqs: ["REQ-1"], files: ["src/calc.cjs"] });
+		writeFileSync(
+			testFile,
+			"// REQ-1\nif (require('../src/calc.cjs')() !== 1) process.exit(1);\n",
+		);
+		await verifyStop(event, root);
+		writeFileSync(source, "module.exports = () => 1;\n");
+		await verifyStop(event, root);
+		expect(readState(state).task?.phase).toBe("simplify");
+		// A locked test changed and nobody restores it.
+		writeFileSync(testFile, `${readFileSync(testFile, "utf8")}// edited\n`);
+		for (const attempt of [1, 2])
+			expect(await verifyStop(event, root)).toMatchObject({
+				type: "continue",
+				reason: expect.stringContaining(`attempt ${attempt}/3`),
+			});
+		expect(await verifyStop(event, root)).toEqual({ type: "allow" });
+		expect(readState(state).task).toMatchObject({
+			phase: "blocked",
+			blockedFrom: "simplify",
+		});
+		const escalation = join(root, taskEscalation(undefined, "T01"));
+		expect(readFileSync(escalation, "utf8")).toContain("stuck in SIMPLIFY");
+		expect(await verifyStop(event, root)).toEqual({ type: "allow" });
+		// The user restores the test and deletes escalation.md: SIMPLIFY resumes.
+		writeFileSync(
+			testFile,
+			"// REQ-1\nif (require('../src/calc.cjs')() !== 1) process.exit(1);\n",
+		);
+		rmSync(escalation);
+		await verifyStop(event, root);
+		expect(readState(state).task?.phase).toBe("review");
+	});
+
+	test("a task that failed one review resumes CODE when its escalation is deleted", async () => {
+		writeFileSync(config, 'commands:\n  test: node -e "process.exit(1)"\n');
+		startTask(root, { id: "T01", reqs: ["REQ-1"] });
+		updateState(state, (current) => {
+			if (current.task)
+				current.task = withTask(current.task, {
+					phase: "blocked",
+					blockedFrom: "code",
+					reviewStatus: "failed",
+					reviewAttempts: 1,
+				});
+		});
+		await verifyStop(event, root);
+		expect(readState(state).task?.phase).toBe("code");
+	});
 
 	test("restores only the saved green product bytes", () => {
 		mkdirSync(join(root, ".trume"));

@@ -719,6 +719,10 @@ const codexHookMustCatchCases: [string, Expected][] = [
 		"rm a.txt && node -e \"require('node:fs').rmSync('b.txt')\"",
 		{ category: "delete", targets: ["b.txt"] },
 	],
+	// Forms Codex prompt rules do not match.
+	["(rm seed-f.txt)", { category: "delete", targets: ["seed-f.txt"] }],
+	['"rm" seed-g.txt', { category: "delete", targets: ["seed-g.txt"] }],
+	["rm seed-h.txt > log.txt", { category: "delete", targets: ["seed-h.txt"] }],
 ];
 
 test.each(codexHookMustCatchCases)(
@@ -1269,6 +1273,71 @@ test("hard-blocks AI from running trume task commands via shell during an active
 			opts,
 		),
 	).toEqual({ type: "allow" });
+});
+
+test("Git Bash drive paths resolve to the Windows project", () => {
+	expect(
+		guard(
+			mainToolEvent("claude", "Bash", {
+				command: "echo x > /c/proj/.trume/state.json",
+			}),
+			"C:/proj",
+		),
+	).toMatchObject({ category: "trume-system" });
+	expect(
+		guard(
+			mainToolEvent("claude", "Bash", { command: "echo x > /tmp/scratch.txt" }),
+			"C:/proj",
+		),
+	).toEqual({ type: "allow" });
+});
+
+test("blocks trume task commands while a reviewed task waits to close", () => {
+	const feature = {
+		id: "F001",
+		route: "feature" as const,
+		phase: "implement" as const,
+		tasks: [{ id: "T01", title: "x", done: false, reqs: ["REQ-1"] }],
+	};
+	const task = { ...codePhaseTask, id: "F001-T01", phase: "done" as const };
+	const run = (planDone: boolean) =>
+		guard(
+			mainToolEvent("claude", "Bash", { command: "trume task reopen-test" }),
+			"C:/proj",
+			{
+				task,
+				state: {
+					attempts: {},
+					task,
+					feature: {
+						...feature,
+						tasks: [{ ...feature.tasks[0], done: planDone }],
+					} as never,
+				},
+				paths: defaultPaths,
+			},
+		);
+	expect(run(false)).toMatchObject({ category: "trume-command" });
+	expect(run(true)).toEqual({ type: "allow" });
+});
+
+test("reviewer and debugger may run only read-only trume commands", () => {
+	for (const role of ["reviewer", "debugger"])
+		for (const [command, allowed] of [
+			["trume status", true],
+			["trume overlay show skill review", true],
+			["trume feedback this is wrong", false],
+			["trume task start F001-T02", false],
+			["trume docs convert --force", false],
+		] as const) {
+			const decision = guard(
+				subagentToolEvent("claude", role, "Bash", { command }),
+				"C:/proj",
+				{ paths: defaultPaths },
+			);
+			if (allowed) expect(decision).toEqual({ type: "allow" });
+			else expect(decision).toMatchObject({ category: "trume-command" });
+		}
 });
 
 test("hard-blocks rm -rf ., git reset --hard, and git clean -fd as locked-test in code phase even with native rules", () => {

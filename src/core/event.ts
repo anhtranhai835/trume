@@ -38,7 +38,7 @@ export type HookEvent = HookMetadata &
 				result:
 					| { ok: true; output: unknown }
 					| { ok: false; error: string }
-					| { ok: "unknown"; output: string };
+					| { ok: "unknown"; output: unknown };
 		  }
 		| { kind: "permission"; tool: HookTool }
 		| { kind: "stop"; stopHookActive: boolean; lastMessage?: string }

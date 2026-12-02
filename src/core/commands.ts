@@ -19,6 +19,7 @@ import { compareOverlay, skillSignalReport } from "./skill-signals.ts";
 import {
 	isClosingTask,
 	maxAttempts,
+	type RuntimeState,
 	readState,
 	resumeBlocked,
 	stateFilePath,
@@ -31,6 +32,9 @@ export function resume(projectRoot: string, givenId?: string): string {
 	const before = readState(stateFilePath(projectRoot));
 	// Escalations name the full id (F001-T01); plan tasks and locks use T01.
 	const taskId = givenId?.replace(/^F\d+-/, "");
+	const featureId = /^(F\d+)-/i.exec(givenId ?? "")?.[1]?.toUpperCase();
+	if (featureId && featureId !== before.feature?.id)
+		throw new Error(`No blocked task ${givenId}`);
 	if (!before.parent && readProjectConfig(projectRoot).execution === "multi") {
 		const candidates = blockedWorktrees(projectRoot).filter(
 			(task) => !taskId || task.taskId === taskId,
@@ -146,11 +150,22 @@ export function resume(projectRoot: string, givenId?: string): string {
 	return `trume: unstuck, ${taskPart}.`;
 }
 
+// Escalations of the active task and of tasks parked while blocked.
+function stuckFiles(
+	projectRoot: string,
+	state: Pick<RuntimeState, "feature" | "task">,
+): string[] {
+	const files = new Set([taskEscalation(state.feature, state.task?.id)]);
+	for (const task of state.feature?.tasks ?? [])
+		if (task.blockedTask)
+			files.add(taskEscalation(state.feature, task.blockedTask.id));
+	return [...files].filter((file) => existsSync(join(projectRoot, file)));
+}
+
 export function statusReport(projectRoot: string): string {
 	const config = readProjectConfig(projectRoot);
 	const levels = effectiveLevels(projectRoot, config);
 	const state = readState(stateFilePath(projectRoot));
-	const escalationFile = taskEscalation(state.feature, state.task?.id);
 	const lines = [formatTaskStatus(state.task)];
 	const feature = featureContextLine(
 		state.feature,
@@ -192,10 +207,10 @@ export function statusReport(projectRoot: string): string {
 			: "";
 		lines.push(`  ${gate}: ${levels[gate]}${until}`);
 	}
-	if (existsSync(join(projectRoot, escalationFile))) {
+	for (const file of stuckFiles(projectRoot, state)) {
 		lines.push(
 			"",
-			`Stuck: read ${escalationFile}, ask for direction in plain words, then run trume resume in the turn the user answers.`,
+			`Stuck: read ${file}, ask for direction in plain words, then run trume resume in the turn the user answers.`,
 		);
 	}
 	const retries = Object.entries(state.attempts);
@@ -250,10 +265,10 @@ export function doctor(projectRoot: string): { ok: boolean; lines: string[] } {
 	}
 	if (config) lines.push("✓ trume/project.yaml is valid");
 
-	let escalationFile = taskEscalation();
+	let stuck = stuckFiles(projectRoot, {});
 	try {
 		const state = readState(stateFilePath(projectRoot));
-		escalationFile = taskEscalation(state.feature, state.task?.id);
+		stuck = stuckFiles(projectRoot, state);
 		lines.push("✓ .trume/state.json is valid");
 	} catch {
 		ok = false;
@@ -287,9 +302,9 @@ export function doctor(projectRoot: string): { ok: boolean; lines: string[] } {
 		) && ok;
 	ok =
 		check(
-			!existsSync(join(projectRoot, escalationFile)),
+			stuck.length === 0,
 			"No stuck task",
-			`${escalationFile} exists; fix what it says, then run trume resume.`,
+			`${stuck.join(", ")} exists; fix what it says, then run trume resume.`,
 		) && ok;
 	if (config)
 		lines.push(...skillSignalReport(projectRoot, config.skillSignals));
