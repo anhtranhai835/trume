@@ -27,7 +27,19 @@ trume runs on **Node.js 22 or newer** and activates in projects with `trume/proj
 
 You need **Node.js 22+**, **Git**, and **Claude Code** or **Codex**.
 
-**1. Install trume.** The package is not on npm yet, so install it from the `release` branch.
+**1. Install trume.** The package is not on npm yet, so the install script installs it from the `release` branch. It stops with a message when Node.js 22+ or Git is missing, and warns when another `trume` comes first on `PATH`.
+
+```bash
+# macOS / Linux
+curl -fsSL https://raw.githubusercontent.com/anhtranhai835/trume/main/install.sh | bash
+```
+
+```powershell
+# Windows PowerShell
+irm https://raw.githubusercontent.com/anhtranhai835/trume/main/install.ps1 | iex
+```
+
+Set `TRUME_REF` to a branch, tag or commit to pin a version. Or install with npm directly:
 
 ```bash
 npm install -g github:anhtranhai835/trume#release
@@ -97,7 +109,7 @@ trume upgrade --install link
 trume upgrade --cli both
 ```
 
-Run upgrade with the trume version you want the project to use. It refreshes trume's workflow manual, hooks, skills and agents, and updates the bundled runtime in vendor mode. When switching from vendor to link, stage the deleted runtime and skill files before opening a new session. The next session start or `trume init` recreates the now-ignored skill copies. After a global CLI update, link projects refresh their local skills on the next session start.
+Run upgrade with the trume version you want the project to use. It refreshes trume's workflow manual, hooks, skills and agents, and updates the bundled runtime in vendor mode. When switching from vendor to link, stage the deleted runtime and skill files before opening a new session. The next session start or `trume init` recreates the now-ignored skill copies. After a global CLI update, link projects refresh their local skills on the next session start. Upgrade then prints the `CHANGELOG.md` sections for the versions the project skipped.
 
 Use `trume upgrade --cli claude|codex|both` to change the saved selection. Add `--dry-run` to see the files trume will write or remove. Dropping a CLI removes trume's generated files and leaves user-owned files in place.
 
@@ -163,13 +175,17 @@ Init shows the detected repo names in its preview and final output, including wi
 repos:
   api:
     path: api
+    remote: https://github.com/acme/api.git
     commands:
       test: npm run test
   web:
     path: web
+    remote: https://github.com/acme/web.git
     commands:
       test: npm run test
 ```
+
+Init records each repo's `origin` URL as `remote` and lists the repo folders in the workspace root's `.gitignore`. To share the workspace, run `git init` in `workspace` after the first init and push it. A teammate clones it and runs `trume init` there: init clones each missing repo from its `remote`. If a clone fails, init reports it, continues and exits with code 1. Running `trume init` again retries only the missing repos.
 
 **3. Check the first two stops.** Start Claude Code or Codex in `workspace` and ask it to finish a turn. The first Stop runs both configured test commands. After they pass, change only a tracked file in `api` and finish another turn. Only the API tests should run. At feature evaluation, trume checks both repos again.
 

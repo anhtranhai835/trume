@@ -39,7 +39,19 @@ Mọi tài liệu của từng bước nằm trong `trume/`. Hook của trume ch
 
 Cần **Node.js 22** trở lên, **Git**, và **Claude Code** hoặc **Codex**.
 
-**1. Cài trume.** Gói chưa có trên npm, nên cài từ nhánh `release` trên GitHub.
+**1. Cài trume.** Gói chưa có trên npm, nên script cài lấy từ nhánh `release` trên GitHub. Script dừng và báo khi thiếu Node.js 22+ hoặc Git, và cảnh báo khi có một `trume` khác đứng trước trên `PATH`.
+
+```sh
+# macOS / Linux
+curl -fsSL https://raw.githubusercontent.com/anhtranhai835/trume/main/install.sh | bash
+```
+
+```powershell
+# Windows PowerShell
+irm https://raw.githubusercontent.com/anhtranhai835/trume/main/install.ps1 | iex
+```
+
+Đặt `TRUME_REF` là một nhánh, tag hoặc commit để cố định phiên bản. Hoặc cài thẳng bằng npm:
 
 ```sh
 npm install -g github:anhtranhai835/trume#release
@@ -116,6 +128,8 @@ workspace/            # cấp này không có .git
 └── trume/
 ```
 
+Init ghi URL `origin` của từng repo vào `remote` và thêm các thư mục repo vào `.gitignore` ở thư mục cha. Để chia sẻ workspace, sau lần init đầu chạy `git init` ở thư mục cha rồi push lên. Thành viên khác clone về và chạy `trume init`: init tự clone các repo còn thiếu từ `remote`. Repo nào clone lỗi thì init báo, làm tiếp phần còn lại và thoát với mã 1; chạy lại `trume init` chỉ thử lại các repo còn thiếu.
+
 Mỗi repo chạy test riêng trong thư mục của nó. Khi Stop, chỉ chạy test của repo vừa đổi. Mỗi feature có nhánh `feat/<feature>` trong từng repo nó sửa, và lúc ship thì mỗi repo một PR.
 
 **Monorepo:** chạy init trong repo như bình thường. Trong bước grill, agent khai báo các package bằng `trume config test --package <path> "<lệnh>"`. Khi Stop, nếu chỉ sửa trong một package thì chỉ chạy test của package đó; sửa file dùng chung thì chạy toàn bộ test.
@@ -139,7 +153,7 @@ trume upgrade
 trume upgrade --cli both
 ```
 
-Upgrade làm mới hướng dẫn, hook, skill và agent theo phiên bản trume đang cài. Nó chỉ thay file của trume, không đụng file bạn tự viết.
+Upgrade làm mới hướng dẫn, hook, skill và agent theo phiên bản trume đang cài. Nó chỉ thay file của trume, không đụng file bạn tự viết. Sau đó nó in các mục trong `CHANGELOG.md` của những phiên bản project đã bỏ qua.
 
 ---
 
