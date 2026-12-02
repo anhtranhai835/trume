@@ -88,7 +88,12 @@ function* signalRows(root: string) {
 }
 
 function skillOwner(root: string): string {
-	return readState(stateFilePath(root)).parent?.root ?? root;
+	try {
+		return readState(stateFilePath(root)).parent?.root ?? root;
+	} catch {
+		// Keep local signals available to doctor when runtime state is broken.
+		return root;
+	}
 }
 
 export function skillSignalReport(
