@@ -188,7 +188,7 @@ test("gives a reviewer the review overlay text instead of a command", async () =
 	).json();
 	const { stdout } = await invoke(
 		root,
-		["hook", "claude"],
+		["hook", "claude", "--from", "project"],
 		JSON.stringify({ ...fixture, cwd: root, agent_type: "reviewer" }),
 	);
 	expect(stdout).toContain("Check the locked tests first.");
