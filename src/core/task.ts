@@ -24,7 +24,6 @@ import {
 } from "./project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
 import { projectRepos } from "./repos.ts";
-import { removeSimplification } from "./simplify.ts";
 import { skillName } from "./skill-names.ts";
 import { skillSignalContext } from "./skill-signals.ts";
 import {
@@ -205,25 +204,6 @@ function taskChanges(
 		changedFiles(root) ??
 		snapshotFiles(root, (path) => isProductFile(path, files, paths), true)
 	);
-}
-
-export function simplifiableFiles(
-	root: string,
-	task: TaskState,
-	paths: ProjectConfig["paths"],
-): string[] {
-	// An older in-progress task without a baseline can still finish CODE.
-	if (!task.baseChanges) return [];
-	const now = taskChanges(root, task.files ?? [], paths);
-	return [...new Set([...Object.keys(now), ...Object.keys(task.baseChanges)])]
-		.filter(
-			(path) =>
-				now[path] !== task.baseChanges?.[path] &&
-				!Object.hasOwn(task.lockedTests, path) &&
-				isProductFile(path, task.files ?? [], paths) &&
-				lstatSync(join(root, path), { throwIfNoEntry: false })?.isFile(),
-		)
-		.sort();
 }
 
 function repoChangedFiles(
@@ -479,10 +459,9 @@ export function startTask(
 	const reqs = (options.reqs ?? []).map((req) => req.trim()).filter(Boolean);
 	const files = options.files?.filter(Boolean) ?? [];
 	const config = readProjectConfig(projectRoot);
-	const baseChanges =
-		config.simplify || files.length
-			? taskChanges(projectRoot, files, config.paths)
-			: undefined;
+	const baseChanges = files.length
+		? taskChanges(projectRoot, files, config.paths)
+		: undefined;
 	const baseTestSnapshots = snapshotTestFiles(
 		projectRoot,
 		config.paths.tests,
@@ -500,8 +479,6 @@ export function startTask(
 	rmSync(adviceFilePath(projectRoot), { force: true });
 	const statePath = stateFilePath(projectRoot);
 	return updateState(statePath, (state) => {
-		if (state.task?.simplifyBackup)
-			removeSimplification(projectRoot, state.task.simplifyBackup);
 		rmSync(join(projectRoot, taskEscalation(state.feature, state.task?.id)), {
 			force: true,
 		});
@@ -531,12 +508,10 @@ export function startTask(
 	});
 }
 
-// Drops the open task with its runtime leftovers (simplify backup, escalation,
-// debugger advice, retry counters): a leftover escalation.md would let every
-// later Stop pass without running the tests.
+// Drops the open task with its runtime leftovers (escalation, debugger advice,
+// retry counters): a leftover escalation.md would let every later Stop pass
+// without running the tests.
 export function discardTask(projectRoot: string, state: RuntimeState): void {
-	if (state.task?.simplifyBackup)
-		removeSimplification(projectRoot, state.task.simplifyBackup);
 	rmSync(join(projectRoot, taskEscalation(state.feature, state.task?.id)), {
 		force: true,
 	});
@@ -563,8 +538,6 @@ export function reopenTest(projectRoot: string, reason: string): TaskState {
 				`Task ${state.task.id} is at the Test step (its tests are not locked yet).`,
 			);
 		}
-		if (state.task.simplifyBackup)
-			removeSimplification(projectRoot, state.task.simplifyBackup);
 		unlockedTests = Object.keys(state.task.lockedTests);
 		signal = skillSignalContext(state);
 		const reopenLog = [
@@ -639,13 +612,6 @@ export function taskContextLine(
 			? "change product code until every test passes"
 			: `hand it to ${subagentCall(cli, "implementer", models)} to change product code until every test passes`;
 		return `trume: task ${task.id} is at step CODE — tests are locked${lockedPart}.${reviewHint} ${work}.`;
-	}
-	if (task.phase === "simplify") {
-		const owner =
-			options?.execution === "multi"
-				? `call ${subagentCall(cli, "simplifier", models)} to `
-				: "";
-		return `trume: task ${task.id} is at step SIMPLIFY — ${owner}simplify only these product files while preserving behavior: ${task.simplifySnapshot?.join(", ")}. Stop reruns the full suite and restores the green CODE version if it fails.`;
 	}
 	if (task.phase === "review") {
 		return `trume: task ${task.id} is at step REVIEW — files are frozen. Call ${subagentCall(cli, "reviewer", models)} to review the code and return Reviewed: task ${task.id} and a VERDICT.`;

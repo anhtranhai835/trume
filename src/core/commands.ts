@@ -220,13 +220,6 @@ export function statusReport(projectRoot: string): string {
 			`Retry counters: ${retries.map(([id, times]) => `${id.slice(0, 8)}=${times.length}`).join(", ")}`,
 		);
 	}
-	const sessions = Object.entries(state.sessions ?? {}).slice(-3);
-	if (sessions.length) {
-		lines.push("", "Recent session tokens:");
-		for (const [id, session] of sessions) {
-			lines.push(`  ${id.slice(0, 8)}: ${session.tokens}`);
-		}
-	}
 	const signals = skillSignalReport(projectRoot, config.skillSignals);
 	if (signals.length) lines.push("", ...signals);
 	for (const id of skillIds) {

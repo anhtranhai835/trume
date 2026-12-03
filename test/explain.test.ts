@@ -3,63 +3,14 @@ import { explainRisk, type RiskSummary } from "../src/core/explain.ts";
 
 const sampleRisks: [string, RiskSummary, RegExp][] = [
 	[
-		"delete",
-		{ kind: "delete", targets: ["src/old.ts"], via: "rm" },
-		/src\/old\.ts/,
-	],
-	[
-		"git reset --hard",
-		{ kind: "git-destructive", detail: "git reset --hard HEAD~1", via: "git" },
-		/uncommitted|unsaved/i,
-	],
-	[
-		"git push --force",
-		{
-			kind: "git-destructive",
-			detail: "git push --force origin main",
-			via: "git",
-		},
-		/overwrite the commit history/i,
-	],
-	[
-		"git clean",
-		{ kind: "git-destructive", detail: "git clean -fd", via: "git" },
-		/does not track|untracked/i,
-	],
-	[
-		"git branch -D",
-		{ kind: "git-destructive", detail: "git branch -D feat/x", via: "git" },
-		/force-delete.*branch/i,
-	],
-	[
-		"git checkout -- .",
-		{ kind: "git-destructive", detail: "git checkout -- .", via: "git" },
-		/throw away.*edits|changes/i,
-	],
-	[
-		"git restore .",
-		{ kind: "git-destructive", detail: "git restore .", via: "git" },
-		/throw away.*edits|changes/i,
-	],
-	[
 		"outside-workspace",
 		{ kind: "outside-workspace", targets: ["../outside.txt"], via: "redirect" },
 		/OUTSIDE the project folder/,
 	],
 	[
-		"db-destructive",
-		{ kind: "db-destructive", detail: "prisma migrate reset", via: "prisma" },
-		/database/i,
-	],
-	[
 		"trume-system",
 		{ kind: "trume-system", targets: [".trume/state.json"], via: "Edit" },
 		/\.trume\/state\.json/,
-	],
-	[
-		"gh-pr-merge",
-		{ kind: "gh-pr-merge", detail: "gh pr merge 42", via: "gh" },
-		/GH PR MERGE|merge the PR/i,
 	],
 ];
 
@@ -83,7 +34,11 @@ test.each(sampleRisks)(
 
 test("adds fallbackDeny guidance for CLIs without hook ask support", () => {
 	const message = explainRisk(
-		{ kind: "delete", targets: ["seed.txt"], via: "apply_patch" },
+		{
+			kind: "trume-system",
+			targets: [".trume/state.json"],
+			via: "apply_patch",
+		},
 		true,
 	);
 	expect(message.startsWith("\n\n━━━ ⚠️ TRUME: ")).toBe(true);
@@ -97,9 +52,9 @@ test("adds fallbackDeny guidance for CLIs without hook ask support", () => {
 
 test("truncates target lists longer than 3 items", () => {
 	const message = explainRisk({
-		kind: "delete",
+		kind: "outside-workspace",
 		targets: ["a.ts", "b.ts", "c.ts", "d.ts", "e.ts"],
-		via: "rm",
+		via: "redirect",
 	});
 	expect(message).toContain("a.ts, b.ts, c.ts and 2 more");
 	expect(message).not.toContain("d.ts");

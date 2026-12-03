@@ -33,11 +33,10 @@ type SubagentStopDecision = Extract<
 	{ type: "allow" | "continue" }
 >;
 
-type PhaseRole = Extract<AgentRole, "implementer" | "simplifier" | "reviewer">;
+type PhaseRole = Extract<AgentRole, "implementer" | "reviewer">;
 
 const phaseForRole: Record<PhaseRole, TaskPhase> = {
 	implementer: "code",
-	simplifier: "simplify",
 	reviewer: "review",
 };
 
@@ -103,9 +102,7 @@ function rejectRun(
 		phaseForRole[role],
 		role === "implementer"
 			? { implementerRejectedReason: reason, codeVerifiedBy: undefined }
-			: role === "simplifier"
-				? { simplifierFinished: undefined, simplifierRejectedReason: reason }
-				: { reviewRejectedReason: reason },
+			: { reviewRejectedReason: reason },
 		taskId,
 	);
 }
@@ -148,8 +145,7 @@ export function handleSubagentStart(
 	projectRoot: string,
 ): Extract<HookDecision, { type: "allow" }> {
 	const role = resolveAgentRole(event.agentType, projectRoot, event.cli);
-	if (role !== "implementer" && role !== "simplifier" && role !== "reviewer")
-		return { type: "allow" };
+	if (role !== "implementer" && role !== "reviewer") return { type: "allow" };
 	const phase = phaseForRole[role];
 	ensureRuntimeDir(projectRoot);
 	updateState(stateFilePath(projectRoot), (state) => {
@@ -194,8 +190,7 @@ export function handleSubagentToolFailure(
 		.subagent_type;
 	if (typeof subagentType !== "string") return;
 	const role = resolveAgentRole(subagentType, projectRoot, event.cli);
-	if (role !== "implementer" && role !== "simplifier" && role !== "reviewer")
-		return;
+	if (role !== "implementer" && role !== "reviewer") return;
 	if (
 		readState(stateFilePath(projectRoot)).task?.phase !== phaseForRole[role]
 	) {
@@ -352,8 +347,7 @@ export function handleSubagentStop(
 		saveDiagnosis(event, projectRoot);
 		return { type: "allow" };
 	}
-	if (role !== "implementer" && role !== "simplifier" && role !== "reviewer")
-		return { type: "allow" };
+	if (role !== "implementer" && role !== "reviewer") return { type: "allow" };
 
 	const current = readState(stateFilePath(projectRoot));
 	const agent = event.agentId ?? event.sessionId;
@@ -420,15 +414,6 @@ export function handleSubagentStop(
 				},
 				implementerRejectedReason: undefined,
 			},
-			taskId,
-		);
-		return { type: "allow" };
-	}
-	if (role === "simplifier") {
-		patchTask(
-			projectRoot,
-			"simplify",
-			{ simplifierFinished: true, simplifierRejectedReason: undefined },
 			taskId,
 		);
 		return { type: "allow" };

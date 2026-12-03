@@ -124,10 +124,6 @@ export function claudeToEvent(raw: unknown): HookEvent {
 				kind: "subagent-start",
 				agentType: payload.agent_type,
 			};
-		case "PreCompact":
-			return { ...metadata, kind: "compact-pre", trigger: payload.trigger };
-		case "PostCompact":
-			return { ...metadata, kind: "compact-post", trigger: payload.trigger };
 		case "SessionEnd":
 			return { ...metadata, kind: "session-end", reason: payload.reason };
 	}

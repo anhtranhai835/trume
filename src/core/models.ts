@@ -11,7 +11,6 @@ export const agentRoles = [
 	"researcher",
 	"planner",
 	"tester",
-	"simplifier",
 ] as const;
 
 export type AgentRole = (typeof agentRoles)[number];
@@ -24,7 +23,6 @@ const roleTier = {
 	researcher: "strong",
 	planner: "strong",
 	tester: "strong",
-	simplifier: "small",
 } as const;
 
 const claudeAliases = new Set(["sonnet", "haiku", "opus"]);

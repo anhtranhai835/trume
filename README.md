@@ -16,7 +16,7 @@ hook-enforced spec + TDD for Claude Code and Codex
 
 ```text
 research → grill → spec → design → plan → implement → evaluate → close
-                                          test → code → simplify → review
+                                          test → code → review
 ```
 
 trume runs your project's checks when **Claude Code** or **Codex** tries to finish. If a test fails, the agent gets the failing output. For a feature, the agent gets an independent spec review, writes failing tests, and lets trume lock those tests while the implementation changes.
@@ -233,7 +233,7 @@ Run `trume init --mode migration` in the target project. In `trume/project.yaml`
 
 ## Choose a UI design
 
-An approved spec with `## Screens` enters Design before Plan. The workflow records the UI questions and creates three HTML previews in `trume/04-design/<Fxxx-slug>/`. Set `ui.mockups` in `trume/project.yaml` to `browser` (default), `ascii`, `artifact`, or `ask`. Each mode keeps the same three HTML files. Artifact previews use local HTML links when the host lacks artifact support.
+An approved spec with `## Screens` enters Design before Plan. The workflow records the UI questions and uses the taste-skill plugin to create three HTML previews in `trume/04-design/<Fxxx-slug>/`. Set `ui.mockups` in `trume/project.yaml` to `browser` (default), `ascii`, `artifact`, or `ask`. Each mode keeps the same three HTML files. Artifact previews use local HTML links when the host lacks artifact support. Name another UI skill in your prompt if you want the agent to use it.
 
 The agent shows the three options and asks you to choose in plain words. Reply with your choice, for example “I pick B,” or say that you reject all three. The agent records the choice in your answer turn and relays the notice. The selected HTML is the reference for UI tasks. If the reviewed spec or previews change before Plan finishes, the agent asks you to choose again.
 
@@ -286,7 +286,7 @@ trume task reopen-test --reason "fix the boundary condition"
 
 - With no task open, `trume` stays in its lightweight mode for quick fixes.
 - In the **TEST** step, the AI may only create or edit test files (per `paths.tests` in `trume/project.yaml`). When it stops with new tests that are validly red and name enough `REQ` ids, `trume` takes SHA-256 fingerprints, locks the test files and pushes the AI on to the **CODE** step.
-- In **CODE**, locked test edits and deletions are blocked at `PreToolUse` and checked again by hash at `Stop`. Once the suite is green, **SIMPLIFY** can refine the changed product files. Stop runs the full suite again and restores the green CODE version if it fails. Set `simplify: false` to skip the pass. The task finishes after independent **REVIEW** passes.
+- In **CODE**, locked test edits and deletions are blocked at `PreToolUse` and checked again by hash at `Stop`. Once the suite is green, the task moves to independent **REVIEW** and finishes when it passes.
 
 ## Parallel tasks (`execution: multi`)
 
@@ -296,7 +296,7 @@ With `execution: multi` in `trume/project.yaml`, plan tasks run in parallel, eac
 trume task worktree T02
 ```
 
-The orchestrator starts a session in the printed folder for each independent ready task, up to `maxParallel` (default 3). The tester, implementer, simplifier and reviewer take their assigned steps in that workspace. Writing a file another running task owns is blocked (`.trume/locks.json` in the main checkout). When the independent reviewer passes the task, trume commits it and merges its `trume/<feature>-<task>` branch into the feature branch. If there is a conflict, trume aborts the merge and reports the files. The main checkout removes merged worktrees and evaluates the feature once every task is merged.
+The orchestrator starts a session in the printed folder for each independent ready task, up to `maxParallel` (default 3). The tester, implementer and reviewer take their assigned steps in that workspace. Writing a file another running task owns is blocked (`.trume/locks.json` in the main checkout). When the independent reviewer passes the task, trume commits it and merges its `trume/<feature>-<task>` branch into the feature branch. If there is a conflict, trume aborts the merge and reports the files. The main checkout removes merged worktrees and evaluates the feature once every task is merged.
 
 ## Feature close report
 
@@ -304,7 +304,7 @@ Trume writes the feature report under `trume/07-evaluation/`. It includes what w
 
 Use `trume done` to pause unfinished feature work. Its backlog entry stays open and “continue” can pick it up again.
 
-In single execution, once a session passes `context.handoff` (150,000 tokens by default), trume waits until the current task or document step is finished, never interrupting work in progress. The agent then saves `trume/handoff.md` and asks you to open a new chat and say “continue”. Grill flows straight into Spec. In multi execution, each step has a fresh role agent and the orchestrator carries the plan, verdicts and handoff.
+Near 150,000 context tokens, the agent gives a one-line suggestion to open a new chat. Say “continue” in the new chat to resume open work. In multi execution, each step has a fresh role agent and the orchestrator carries the plan and verdicts.
 
 ## Development and CI
 

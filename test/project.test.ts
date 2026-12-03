@@ -54,11 +54,9 @@ test("reads the project file trume init writes from the template", () => {
 		maxParallel: 3,
 		ui: { mockups: "browser" },
 		clis: ["claude", "codex"],
-		simplify: true,
 		debugger: true,
 		skillSignals: { minSignals: 3, minSessions: 2 },
-		context: { warn: 100000, handoff: 150000, stepHandoff: 60000 },
-		gates: { verify: "hard", tdd: "hard", guard: "hard", context: "soft" },
+		gates: { verify: "hard", tdd: "hard", guard: "hard" },
 	});
 });
 
@@ -87,11 +85,9 @@ test("defaults timeout, paths, and leaves verification disabled without a test c
 		maxParallel: 3,
 		ui: { mockups: "browser" },
 		clis: ["claude", "codex"],
-		simplify: true,
 		debugger: true,
 		skillSignals: { minSignals: 3, minSessions: 2 },
-		context: { warn: 100000, handoff: 150000, stepHandoff: 60000 },
-		gates: { verify: "hard", tdd: "hard", guard: "hard", context: "soft" },
+		gates: { verify: "hard", tdd: "hard", guard: "hard" },
 	});
 	writeFileSync(
 		config,
@@ -111,11 +107,9 @@ test("defaults timeout, paths, and leaves verification disabled without a test c
 		maxParallel: 3,
 		ui: { mockups: "browser" },
 		clis: ["claude", "codex"],
-		simplify: true,
 		debugger: true,
 		skillSignals: { minSignals: 3, minSessions: 2 },
-		context: { warn: 100000, handoff: 150000, stepHandoff: 60000 },
-		gates: { verify: "hard", tdd: "hard", guard: "hard", context: "soft" },
+		gates: { verify: "hard", tdd: "hard", guard: "hard" },
 	});
 });
 
@@ -154,11 +148,9 @@ test("parses quotes, comments, nested maps, and inline string lists", () => {
 		maxParallel: 3,
 		ui: { mockups: "browser" },
 		clis: ["claude", "codex"],
-		simplify: true,
 		debugger: true,
 		skillSignals: { minSignals: 3, minSessions: 2 },
-		context: { warn: 100000, handoff: 150000, stepHandoff: 60000 },
-		gates: { verify: "hard", tdd: "hard", guard: "hard", context: "soft" },
+		gates: { verify: "hard", tdd: "hard", guard: "hard" },
 	});
 	writeFileSync(
 		config,

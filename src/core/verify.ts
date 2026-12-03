@@ -28,11 +28,6 @@ import {
 } from "./project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
 import { projectRepos } from "./repos.ts";
-import {
-	removeSimplification,
-	revertSimplification,
-	saveSimplification,
-} from "./simplify.ts";
 import { skillName } from "./skill-names.ts";
 import { skillSignalContext } from "./skill-signals.ts";
 import {
@@ -57,7 +52,6 @@ import {
 	findMissingReqs,
 	gitOutput,
 	hashFile,
-	simplifiableFiles,
 	snapshotFiles,
 	taskContextLine,
 	verifyLockedTestHashes,
@@ -662,7 +656,6 @@ function recordVerifyFailure(
 			state.task &&
 			(state.task.phase === "test" ||
 				state.task.phase === "code" ||
-				state.task.phase === "simplify" ||
 				state.task.phase === "review")
 		) {
 			state.task = withTask(state.task, {
@@ -985,10 +978,6 @@ export async function verifyStop(
 		const scopeWarning = outside.length
 			? ` Warning: files outside the Files of task ${activeTask.id} were changed: ${outside.join(", ")}. Give this list to the reviewer; add any required file to the task's Files in ${current.feature?.route === "feature" ? stagePath(current.feature, "plan") : "the plan"}.`
 			: "";
-		const simplify =
-			result.passed && config.simplify
-				? simplifiableFiles(projectRoot, activeTask, config.paths)
-				: [];
 		return updateState(statePath, (state): VerifyDecision => {
 			if (existsSync(escalationPath)) return allow;
 			if (state.task?.phase !== "code" || state.task.id !== activeTask.id)
@@ -996,20 +985,6 @@ export async function verifyStop(
 			if (result.passed) {
 				if (config.mode === "inherit")
 					refreshCharacterizationProofs(projectRoot, state, state.task);
-				if (simplify.length) {
-					state.task = withTask(state.task, {
-						phase: "simplify",
-						simplifySnapshot: simplify,
-						simplifyBackup: saveSimplification(projectRoot, simplify),
-					});
-					delete state.attempts[event.sessionId];
-					delete state.lastPassFingerprint;
-					rmSync(adviceFilePath(projectRoot), { force: true });
-					return {
-						type: "continue",
-						reason: `trume: every test passes. ${taskContextLine(state.task, { cli: event.cli, models: config.models, execution: config.execution })}${uiReference}${scopeWarning}`,
-					};
-				}
 				writeReviewDiff(projectRoot, state.task);
 				if (after === undefined) delete state.lastPassFingerprint;
 				else state.lastPassFingerprint = after;
@@ -1044,146 +1019,6 @@ export async function verifyStop(
 				debuggerHint(event.cli, config, !single),
 			);
 		});
-	}
-
-	if (activeTask?.phase === "simplify") {
-		// Every SIMPLIFY problem counts as an attempt: after three the task
-		// blocks with escalation.md instead of repeating the same Stop forever.
-		const simplifyFailure = (
-			state: RuntimeState,
-			details: string,
-			next: string,
-		): VerifyDecision => {
-			if (existsSync(escalationPath)) return allow;
-			return recordFailure(
-				state,
-				escalationPath,
-				event.sessionId,
-				`# trume — Task ${activeTask.id} stuck in SIMPLIFY after 3 attempts`,
-				test ?? "(not set)",
-				details,
-				(count) =>
-					`trume: SIMPLIFY is not complete (attempt ${count}/${maxAttempts}): ${details}\nNext: ${next}`,
-			);
-		};
-		const failSimplify = (details: string, next: string) => {
-			ensureRuntimeDir(projectRoot);
-			return updateState(statePath, (state) =>
-				state.task?.phase === "simplify" && state.task.id === activeTask.id
-					? simplifyFailure(state, details, next)
-					: allow,
-			);
-		};
-		const unstableSuite = () =>
-			failSimplify(
-				"files changed while the suite was running.",
-				"Let writes finish and ignore generated test artifacts where appropriate.",
-			);
-		if (test === undefined)
-			return failSimplify(
-				"SIMPLIFY requires the full suite.",
-				"Set commands.test before review.",
-			);
-		const { simplifyBackup, simplifySnapshot } = activeTask;
-		if (!simplifyBackup || !simplifySnapshot)
-			return failSimplify(
-				"the simplification backup is missing.",
-				"Resolve it before review.",
-			);
-		const checkLockedTests = () =>
-			verifyLockedTestHashes(projectRoot, activeTask.lockedTests);
-		const lockedTestGuidance =
-			"Ask the user to restore the locked versions or authorize reopening TEST.";
-		const tamperedBefore = checkLockedTests();
-		if (tamperedBefore.length)
-			return failSimplify(
-				`locked test files were changed without permission: ${tamperedBefore.join(", ")}.`,
-				lockedTestGuidance,
-			);
-		if (
-			config.simplify &&
-			config.execution === "multi" &&
-			!activeTask.simplifierFinished
-		) {
-			ensureRuntimeDir(projectRoot);
-			return updateState(statePath, (state): VerifyDecision => {
-				if (
-					state.task?.simplifyBackup !== simplifyBackup ||
-					state.task.simplifierFinished
-				)
-					return allow;
-				if (waitOnceForSubagent(state, "simplifier")) return allow;
-				const next =
-					taskContextLine(state.task, {
-						cli: event.cli,
-						models: config.models,
-						execution: config.execution,
-					}) ?? "Finish the simplifier pass before review.";
-				return simplifyFailure(
-					state,
-					state.task.simplifierRejectedReason ??
-						"the simplifier pass has not finished.",
-					next,
-				);
-			});
-		}
-		const restore = () => {
-			updateState(statePath, (state) => {
-				if (state.task?.simplifyBackup === simplifyBackup)
-					revertSimplification(projectRoot, simplifyBackup, simplifySnapshot);
-			});
-		};
-		if (!config.simplify) restore();
-		const check = () => fullSuiteCheck(projectRoot, config, false);
-		let checked = await testedRun(check);
-		if (!checked.stable) return unstableSuite();
-		const reverted = !config.simplify || !checked.result.passed;
-		if (config.simplify && !checked.result.passed) {
-			restore();
-			checked = await testedRun(check);
-			if (!checked.stable) return unstableSuite();
-		}
-		const tampered = checkLockedTests();
-		let finished = false;
-		const decision = updateState(statePath, (state): VerifyDecision => {
-			if (
-				state.task?.phase !== "simplify" ||
-				state.task.simplifyBackup !== simplifyBackup
-			)
-				return allow;
-			if (tampered.length)
-				return simplifyFailure(
-					state,
-					`locked test files were changed without permission: ${tampered.join(", ")}.`,
-					lockedTestGuidance,
-				);
-			if (!checked.result.passed)
-				return simplifyFailure(
-					state,
-					`restored the green CODE files, but the suite still fails.\n${trimFailureLog(checked.result.output)}`,
-					"Check the failure before review.",
-				);
-			writeReviewDiff(projectRoot, state.task);
-			state.task = withTask(state.task, {
-				phase: "review",
-				reviewStatus: "pending",
-				reviewRejectedReason: undefined,
-				simplifyBackup: undefined,
-				simplifySnapshot: undefined,
-				simplifierFinished: undefined,
-				simplifierRejectedReason: undefined,
-			});
-			if (checked.after === undefined) delete state.lastPassFingerprint;
-			else state.lastPassFingerprint = checked.after;
-			delete state.attempts[event.sessionId];
-			finished = true;
-			return {
-				type: "continue",
-				reason: `trume: ${reverted ? "restored the green CODE files and verified the full suite" : "the full suite passes after SIMPLIFY"}. Next: ${taskContextLine(state.task, { cli: event.cli, models: config.models })}${uiReference}`,
-			};
-		});
-		if (finished) removeSimplification(projectRoot, simplifyBackup);
-		return decision;
 	}
 
 	if (activeTask?.phase === "review") {

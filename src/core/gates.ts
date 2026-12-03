@@ -13,14 +13,7 @@ import {
 } from "./state.ts";
 import { relockTests } from "./task.ts";
 
-export const gates = [
-	"verify",
-	"tdd",
-	"guard",
-	"context",
-	"lock",
-	"system",
-] as const;
+export const gates = ["verify", "tdd", "guard", "lock", "system"] as const;
 export type Gate = (typeof gates)[number];
 type Override = NonNullable<NonNullable<RuntimeState["overrides"]>[Gate]>;
 export type Duration = { ms: number } | "task";

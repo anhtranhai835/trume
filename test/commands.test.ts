@@ -12,7 +12,6 @@ import { join } from "node:path";
 import { syncAgents } from "../src/core/agents.ts";
 import { doctor, resume, statusReport } from "../src/core/commands.ts";
 import { setOverride } from "../src/core/gates.ts";
-import { recordSessionTokens } from "../src/core/hygiene.ts";
 import { taskEscalation } from "../src/core/layout.ts";
 import { appendLog } from "../src/core/raw-log.ts";
 import { readState, stateFilePath, writeAtomic } from "../src/core/state.ts";
@@ -311,16 +310,14 @@ describe("statusReport", () => {
 		expect(statusReport(root)).not.toContain("should be reviewed");
 	});
 
-	test("shows task, gate levels, overrides, escalation and session tokens", () => {
+	test("shows task, gate levels, overrides and escalation", () => {
 		seedBlocked();
 		setOverride(root, "lock", { ms: 3_600_000 }, "cli");
-		recordSessionTokens(root, "session-abc", 4242);
 		const report = statusReport(root);
 		expect(report).toContain("T01");
 		expect(report).toContain("lock: shadow");
 		expect(report).toContain("verify: hard");
 		expect(report).toContain("escalation.md");
-		expect(report).toContain("4242");
 	});
 
 	test("works on a fresh project", () => {

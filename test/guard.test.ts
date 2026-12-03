@@ -1,11 +1,7 @@
 import { expect, test } from "bun:test";
 import { tmpdir } from "node:os";
 import { claudeResponse, claudeToEvent } from "../src/adapters/claude.ts";
-import {
-	codexResponse,
-	codexToEvent,
-	isCodexNativePrompted,
-} from "../src/adapters/codex.ts";
+import { codexResponse, codexToEvent } from "../src/adapters/codex.ts";
 import type { HookEvent } from "../src/core/event.ts";
 import type { RiskSummary } from "../src/core/explain.ts";
 import { type GuardOptions, guard } from "../src/core/guard.ts";
@@ -115,16 +111,8 @@ const shellCases: [string, HookCli, Expected][] = [
 	],
 
 	// find -delete / -exec rm
-	[
-		"find . -name seed-y.txt -delete",
-		"claude",
-		{ category: "delete", targets: ["."] },
-	],
-	[
-		"find src -name '*.tmp' -exec rm {} ;",
-		"claude",
-		{ category: "delete", targets: ["src"] },
-	],
+	["find . -name seed-y.txt -delete", "claude", null],
+	["find src -name '*.tmp' -exec rm {} ;", "claude", null],
 	["Copy-Item -Path .trume/state.json -Destination x", "codex", null],
 	["node file.js -e \"console.log('.trume/x')\"", "claude", null],
 	["node -e \"console.log('.codex/config.toml')\"", "codex", null],
@@ -149,6 +137,16 @@ const shellCases: [string, HookCli, Expected][] = [
 	],
 	[
 		"Set-Content -Path .trume\\state.json -Value x",
+		"codex",
+		{ category: "trume-system", targets: [".trume/state.json"] },
+	],
+	[
+		'Set-Content -Value "C:\\folder\\" -Path ".trume\\state.json"',
+		"codex",
+		{ category: "trume-system", targets: [".trume/state.json"] },
+	],
+	[
+		'Copy-Item "C:\\folder\\" ".trume\\state.json"',
 		"codex",
 		{ category: "trume-system", targets: [".trume/state.json"] },
 	],
@@ -192,7 +190,7 @@ const shellCases: [string, HookCli, Expected][] = [
 		"claude",
 		{ category: "trume-system", targets: [".trume"] },
 	],
-	["rm -rf .", "claude", { category: "delete", targets: ["."] }],
+	["rm -rf .", "claude", null],
 	["rm -rf ..", "claude", { category: "outside-workspace", targets: [".."] }],
 	[
 		"Remove-Item -Recurse .trume",
@@ -271,11 +269,7 @@ const shellCases: [string, HookCli, Expected][] = [
 		"claude",
 		{ category: "outside-workspace", targets: ["../outside.txt"] },
 	],
-	[
-		"rm ../outside.txt",
-		"codex",
-		{ category: "outside-workspace", targets: ["../outside.txt"] },
-	],
+	["rm ../outside.txt", "codex", null],
 	[
 		"echo x > ~/secret.txt",
 		"claude",
@@ -283,63 +277,23 @@ const shellCases: [string, HookCli, Expected][] = [
 	],
 
 	// Shell file/dir delete
-	["rm -rf src/a", "claude", { category: "delete", targets: ["src/a"] }],
-	["Remove-Item src/b", "codex", { category: "delete", targets: ["src/b"] }],
-	["cd src && rm a", "claude", { category: "delete", targets: ["src/a"] }],
-	[
-		"node -e \"fs.rmSync('a')\"",
-		"claude",
-		{ category: "delete", targets: ["a"] },
-	],
-	[
-		'powershell -c "Remove-Item seed-c.txt"',
-		"codex",
-		{ category: "delete", targets: ["seed-c.txt"] },
-	],
+	["rm -rf src/a", "claude", null],
+	["Remove-Item src/b", "codex", null],
+	["cd src && rm a", "claude", null],
+	["node -e \"fs.rmSync('a')\"", "claude", null],
+	['powershell -c "Remove-Item seed-c.txt"', "codex", null],
 
 	// Git destructive
-	[
-		"git reset --hard",
-		"claude",
-		{ category: "git-destructive", targets: ["git reset --hard"] },
-	],
-	[
-		"git push --force",
-		"claude",
-		{ category: "git-destructive", targets: ["git push --force"] },
-	],
-	[
-		"git clean -fd",
-		"codex",
-		{ category: "git-destructive", targets: ["git clean -fd"] },
-	],
-	[
-		"git branch -D x",
-		"claude",
-		{ category: "git-destructive", targets: ["git branch -D x"] },
-	],
-	[
-		"git checkout -- .",
-		"claude",
-		{ category: "git-destructive", targets: ["git checkout -- ."] },
-	],
-	[
-		"git restore .",
-		"codex",
-		{ category: "git-destructive", targets: ["git restore ."] },
-	],
+	["git reset --hard", "claude", null],
+	["git push --force", "claude", null],
+	["git clean -fd", "codex", null],
+	["git branch -D x", "claude", null],
+	["git checkout -- .", "claude", null],
+	["git restore .", "codex", null],
 
 	// DB destructive
-	[
-		'psql -c "DROP TABLE users"',
-		"claude",
-		{ category: "db-destructive", targets: ["psql: DROP TABLE users"] },
-	],
-	[
-		"npx prisma migrate reset",
-		"codex",
-		{ category: "db-destructive", targets: ["prisma migrate reset"] },
-	],
+	['psql -c "DROP TABLE users"', "claude", null],
+	["npx prisma migrate reset", "codex", null],
 	// Command substitution runs its body as a command of its own.
 	[
 		"echo $(rm -rf .trume)",
@@ -560,16 +514,8 @@ const patches: [string, HookCli, Expected][] = [
 	],
 	["*** Add File: src/x.ts", "codex", null],
 	["*** Update File: src/a.ts", "codex", null],
-	[
-		"*** Delete File: src/old.ts",
-		"codex",
-		{ category: "delete", targets: ["src/old.ts"] },
-	],
-	[
-		"*** Update File: ../outside.txt",
-		"codex",
-		{ category: "outside-workspace", targets: ["../outside.txt"] },
-	],
+	["*** Delete File: src/old.ts", "codex", null],
+	["*** Update File: ../outside.txt", "codex", null],
 	[
 		"*** Update File: trume/project.yaml",
 		"codex",
@@ -644,7 +590,7 @@ test.each(["Edit", "Write"])(
 test("handles Claude PowerShell tool as shell", () => {
 	expectDecision(
 		toolEvent("claude", "PowerShell", { command: "Remove-Item src/b" }),
-		{ category: "delete", targets: ["src/b"] },
+		null,
 	);
 	expectDecision(
 		toolEvent("claude", "PowerShell", { command: "Set-Content .trume/x y" }),
@@ -680,63 +626,41 @@ const codexNativeYieldCases = [
 test.each(codexNativeYieldCases)(
 	"yields Codex command covered by prefix_rule when native rules exist: %s",
 	(command) => {
-		expectDecision(toolEvent("codex", "Bash", { command }), null, "C:/proj", {
-			isNativePrompted: isCodexNativePrompted,
-		});
+		expectDecision(toolEvent("codex", "Bash", { command }), null, "C:/proj");
 	},
 );
 
 const codexHookMustCatchCases: [string, Expected][] = [
-	[
-		'powershell -c "Remove-Item seed-c.txt"',
-		{ category: "delete", targets: ["seed-c.txt"] },
-	],
-	['bash -c "rm seed-d.txt"', { category: "delete", targets: ["seed-d.txt"] }],
-	['cmd /c "del seed-d.txt"', { category: "delete", targets: ["seed-d.txt"] }],
-	[
-		"node -e \"require('node:fs').rmSync('seed-e.txt')\"",
-		{ category: "delete", targets: ["seed-e.txt"] },
-	],
+	['powershell -c "Remove-Item seed-c.txt"', null],
+	['bash -c "rm seed-d.txt"', null],
+	['cmd /c "del seed-d.txt"', null],
+	["node -e \"require('node:fs').rmSync('seed-e.txt')\"", null],
 	["rm -rf .trume", { category: "trume-system", targets: [".trume"] }],
-	[
-		"rm ../outside.txt",
-		{ category: "outside-workspace", targets: ["../outside.txt"] },
-	],
-	[
-		"git push origin main --force",
-		{ category: "git-destructive", targets: ["git push origin main --force"] },
-	],
-	[
-		"git -C sub reset --hard",
-		{ category: "git-destructive", targets: ["git reset --hard"] },
-	],
-	["remove-item seed.txt", { category: "delete", targets: ["seed.txt"] }],
-	[
-		"npx prisma migrate reset",
-		{ category: "db-destructive", targets: ["prisma migrate reset"] },
-	],
-	[
-		"rm a.txt && node -e \"require('node:fs').rmSync('b.txt')\"",
-		{ category: "delete", targets: ["b.txt"] },
-	],
+	// Codex's sandbox blocks writes outside the project itself.
+	["rm ../outside.txt", null],
+	["git push origin main --force", null],
+	["git -C sub reset --hard", null],
+	["remove-item seed.txt", null],
+	["npx prisma migrate reset", null],
+	["rm a.txt && node -e \"require('node:fs').rmSync('b.txt')\"", null],
 	// Forms Codex prompt rules do not match.
-	["(rm seed-f.txt)", { category: "delete", targets: ["seed-f.txt"] }],
-	['"rm" seed-g.txt', { category: "delete", targets: ["seed-g.txt"] }],
-	["rm seed-h.txt > log.txt", { category: "delete", targets: ["seed-h.txt"] }],
+	["(rm seed-f.txt)", null],
+	['"rm" seed-g.txt', null],
+	["rm seed-h.txt > log.txt", null],
 ];
 
 test.each(codexHookMustCatchCases)(
 	"still catches Codex bypass/uncovered command even with native rules: %s",
 	(command, expected) => {
 		const event = toolEvent("codex", "Bash", { command });
-		expectDecision(event, expected, "C:/proj", {
-			isNativePrompted: isCodexNativePrompted,
-		});
+		expectDecision(event, expected, "C:/proj");
 	},
 );
 
 test("adapters encode ask differently for Claude (ask) and Codex (deny fallback)", () => {
-	const claudeEvent = toolEvent("claude", "Bash", { command: "rm a.txt" });
+	const claudeEvent = toolEvent("claude", "Bash", {
+		command: "echo x > .trume/a",
+	});
 	const claudeDecision = guard(claudeEvent, "C:/proj");
 	expect(claudeDecision.type).toBe("ask");
 	const claudeOut = JSON.parse(
@@ -747,7 +671,9 @@ test("adapters encode ask differently for Claude (ask) and Codex (deny fallback)
 		"Do you allow it?",
 	);
 
-	const codexEvent = toolEvent("codex", "Bash", { command: "rm a.txt" });
+	const codexEvent = toolEvent("codex", "Bash", {
+		command: "echo x > .trume/a",
+	});
 	const codexDecision = guard(codexEvent, "C:/proj");
 	expect(codexDecision.type).toBe("ask");
 	const codexOut = JSON.parse(codexResponse(codexEvent, codexDecision).stdout);
@@ -1038,7 +964,6 @@ test("subshells, groups, call operators and wrappers do not hide commands", () =
 		"nohup timeout 5 trume override tdd",
 		"sleep 1 & trume override tdd",
 		"(trume task reopen-test --reason x)",
-		"(trume approve spec)",
 	])
 		expect(run(command)).toMatchObject({ category: "trume-command" });
 	for (const command of [
@@ -1344,14 +1269,13 @@ test("reviewer and debugger may run only read-only trume commands", () => {
 		}
 });
 
-test("hard-blocks rm -rf ., git reset --hard, and git clean -fd as locked-test in code phase even with native rules", () => {
+test("hard-blocks rm -rf . as locked-test in code phase", () => {
 	const root = "C:/proj";
 	const opts: GuardOptions = {
 		task: codePhaseTask,
 		paths: defaultPaths,
-		isNativePrompted: isCodexNativePrompted,
 	};
-	for (const command of ["rm -rf .", "git reset --hard", "git clean -fd"]) {
+	for (const command of ["rm -rf ."]) {
 		for (const cli of ["claude", "codex"] as const) {
 			const decision = guard(toolEvent(cli, "Bash", { command }), root, opts);
 			expect(decision.type).toBe("block");
@@ -1363,7 +1287,7 @@ test("hard-blocks rm -rf ., git reset --hard, and git clean -fd as locked-test i
 	}
 });
 
-test("hard-blocks find -delete on source or whole project in test phase while letting find test -delete fall through to delete ask", () => {
+test("hard-blocks find -delete on source or whole project in test phase but allows deleting tests", () => {
 	const root = "C:/proj";
 	const opts: GuardOptions = { task: testPhaseTask, paths: defaultPaths };
 	for (const command of ["find src -delete", "find . -name '*.ts' -delete"]) {
@@ -1382,11 +1306,7 @@ test("hard-blocks find -delete on source or whole project in test phase while le
 		root,
 		opts,
 	);
-	expect(testDelete).toMatchObject({
-		type: "ask",
-		category: "delete",
-		targets: ["test"],
-	});
+	expect(testDelete).toEqual({ type: "allow" });
 });
 
 test("review phase freezes workspace writes and enforces read-only reviewer", () => {
@@ -1516,7 +1436,7 @@ test("review phase freezes workspace writes and enforces read-only reviewer", ()
 	).toEqual({ type: "allow" });
 });
 
-test("scopes the tester and simplifier to their current task files", () => {
+test("scopes the tester to its current task files", () => {
 	const cwd = "C:/proj";
 	const edit = (role: string, file: string) =>
 		subagentToolEvent("claude", role, "Edit", {
@@ -1538,24 +1458,6 @@ test("scopes the tester and simplifier to their current task files", () => {
 	expect(
 		guard(edit("implementer", "test/calc.test.ts"), cwd, testOptions),
 	).toMatchObject({ type: "block" });
-	const simplifyOptions = {
-		execution: "multi" as const,
-		task: {
-			...task,
-			phase: "simplify" as const,
-			simplifySnapshot: ["src/calc.ts"],
-			lockedTests: { "test/calc.test.ts": "hash" },
-		},
-	};
-	expect(
-		guard(edit("simplifier", "src/calc.ts"), cwd, simplifyOptions),
-	).toEqual({ type: "allow" });
-	expect(
-		guard(edit("simplifier", "src/other.ts"), cwd, simplifyOptions),
-	).toMatchObject({ type: "block", category: "task-guard" });
-	expect(
-		guard(edit("simplifier", "test/calc.test.ts"), cwd, simplifyOptions),
-	).toMatchObject({ type: "block", category: "locked-test" });
 });
 
 test("enforces debugger read-only without an active task", () => {
@@ -1648,7 +1550,6 @@ test("checks review before gh pr create and requires a user turn for gh pr merge
 		task,
 		paths: defaultPaths,
 		models: defaultModels,
-		isNativePrompted: () => false,
 	});
 
 	for (const task of [
@@ -1791,7 +1692,7 @@ test("blocks Claude Agent tool spawning trume roles with run_in_background: true
 	).toEqual({ type: "allow" });
 });
 
-test("review freeze lets the main thread write the handoff and overlay drafts", () => {
+test("review freeze lets the main thread write overlay drafts", () => {
 	const opts: GuardOptions = {
 		task: { ...codePhaseTask, phase: "review" },
 		paths: defaultPaths,
@@ -1802,9 +1703,6 @@ test("review freeze lets the main thread write the handoff and overlay drafts", 
 			file_path: `C:/proj/${file}`,
 			content: "x",
 		});
-	expect(guard(write("trume/handoff.md"), "C:/proj", opts)).toEqual({
-		type: "allow",
-	});
 	expect(
 		guard(write("trume/overlay-drafts/skill--review.md"), "C:/proj", opts),
 	).toEqual({
@@ -1819,7 +1717,6 @@ test("review freeze lets the main thread write the handoff and overlay drafts", 
 test("guards workflow changes while allowing status and opening new work", () => {
 	for (const command of [
 		"trume resume",
-		"trume approve F001 spec",
 		"trume approve F001 design B",
 		"trume override lock --for 2h",
 		"node plugin/dist/trume.js override tdd --task",
@@ -1832,6 +1729,7 @@ test("guards workflow changes while allowing status and opening new work", () =>
 	for (const command of [
 		"trume status",
 		"trume doctor",
+		"trume approve F001 spec",
 		"trume feature Login",
 		"trume fix network timeout",
 	]) {

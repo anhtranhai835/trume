@@ -13,13 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { HookEvent } from "../src/core/event.ts";
-import { taskEscalation } from "../src/core/layout.ts";
-import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
-import {
-	removeSimplification,
-	revertSimplification,
-	saveSimplification,
-} from "../src/core/simplify.ts";
+import { handleSubagentStop } from "../src/core/review.ts";
 import { readState, updateState, withTask } from "../src/core/state.ts";
 import { hashFile, startTask } from "../src/core/task.ts";
 import {
@@ -28,7 +22,6 @@ import {
 	verifyStop,
 	writeReviewDiff,
 } from "../src/core/verify.ts";
-import { commitAll } from "./fixtures/git.ts";
 
 describe("trimFailureLog", () => {
 	const lines = Array.from({ length: 60 }, (_, index) => `line ${index}`);
@@ -424,7 +417,7 @@ describe("verifyStop", () => {
 		mkdirSync(join(root, "test"), { recursive: true });
 		writeFileSync(
 			config,
-			"execution: multi\nsimplify: false\ncommands:\n  test: node test/new.test.cjs\n",
+			"execution: multi\ncommands:\n  test: node test/new.test.cjs\n",
 		);
 		const oldTest = join(root, "test", "old.test.cjs");
 		writeFileSync(oldTest, "// REQ-0\nprocess.exit(0);\n");
@@ -452,7 +445,7 @@ describe("verifyStop", () => {
 		// Test runner executes test/calc.test.cjs with node.
 		writeFileSync(
 			config,
-			"execution: multi\nsimplify: false\ncommands:\n  test: node test/calc.test.cjs\n",
+			"execution: multi\ncommands:\n  test: node test/calc.test.cjs\n",
 		);
 		startTask(root, { id: "T01", reqs: ["REQ-1"] });
 
@@ -624,17 +617,12 @@ describe("verifyStop", () => {
 		expect(await verifyStop(event, root)).toEqual({ type: "allow" });
 	});
 
-	test.each([
-		["single", true, false],
-		["single", true, true],
-		["multi", true, true],
-		["single", false, false],
-	] as const)(
-		"handles simplification with execution=%s, simplify=%s, failing suite=%s",
-		async (execution, simplify, fails) => {
+	test.each(["single", "multi"] as const)(
+		"a green CODE goes straight to REVIEW with execution=%s",
+		async (execution) => {
 			writeFileSync(
 				config,
-				`execution: ${execution}\nsimplify: ${simplify}\ncommands:\n  test: node test/calc.test.cjs\n`,
+				`execution: ${execution}\ncommands:\n  test: node test/calc.test.cjs\n`,
 			);
 			mkdirSync(join(root, "src"));
 			mkdirSync(join(root, "test"));
@@ -642,7 +630,6 @@ describe("verifyStop", () => {
 			const unrelated = join(root, "src/unrelated.cjs");
 			const testFile = join(root, "test/calc.test.cjs");
 			const green = "module.exports = () => 1;\n";
-			const refined = `module.exports = () => ${fails ? 0 : 1}; // refined\n`;
 			writeFileSync(source, "module.exports = () => -1;\n");
 			writeFileSync(unrelated, "// preexisting\n");
 			startTask(root, { id: "T01", reqs: ["REQ-1"], files: ["src/calc.cjs"] });
@@ -658,106 +645,48 @@ describe("verifyStop", () => {
 			writeFileSync(source, green);
 			writeFileSync(unrelated, "// unrelated work\n");
 			const codexStop = { ...event, cli: "codex" as const };
-			const stopAgent = (agentType: string, model: string) => ({
-				...codexStop,
-				kind: "subagent-stop" as const,
-				agentId: agentType,
-				agentType,
-				model,
-			});
 			if (execution === "multi")
-				handleSubagentStop(stopAgent("implementer", "gpt-6-luna"), root);
+				handleSubagentStop(
+					{
+						...codexStop,
+						kind: "subagent-stop" as const,
+						agentId: "implementer",
+						agentType: "implementer",
+						model: "gpt-6-luna",
+					},
+					root,
+				);
 			expect(await verifyStop(codexStop, root)).toMatchObject({
 				type: "continue",
-				reason: expect.stringContaining(simplify ? "SIMPLIFY" : "reviewer"),
+				reason: expect.stringContaining("reviewer"),
 			});
-			if (simplify) {
-				const task = readState(state).task;
-				expect(task?.phase).toBe("simplify");
-				expect(task?.simplifySnapshot).toEqual(["src/calc.cjs"]);
-				writeFileSync(source, refined);
-				if (execution === "multi") {
-					const simplifier = stopAgent("simplifier", "gpt-6-luna");
-					expect(await verifyStop(codexStop, root)).toMatchObject({
-						type: "continue",
-						reason: expect.stringContaining("subagent simplifier"),
-					});
-					handleSubagentStart({ ...simplifier, kind: "subagent-start" }, root);
-					handleSubagentStop(simplifier, root);
-				}
-				expect(await verifyStop(codexStop, root)).toMatchObject({
-					type: "continue",
-					reason: expect.stringContaining(
-						fails ? "restored the green CODE files" : "passes after SIMPLIFY",
-					),
-				});
-				expect(
-					existsSync(
-						join(root, `.trume/simplify-${task?.simplifyBackup}.json`),
-					),
-				).toBe(false);
-			}
 			expect(readState(state).task?.phase).toBe("review");
-			expect(readFileSync(source, "utf8")).toBe(
-				simplify && !fails ? refined : green,
-			);
+			expect(readFileSync(source, "utf8")).toBe(green);
 			expect(readFileSync(unrelated, "utf8")).toBe("// unrelated work\n");
 			expect(hashFile(testFile)).toBe(locked);
 		},
 	);
 
-	test.each(["locked test", "changing artifact"] as const)(
-		"a persistent SIMPLIFY %s problem blocks the task after three Stops",
-		async (problem) => {
-			writeFileSync(
-				config,
-				"execution: single\nsimplify: true\ncommands:\n  test: node test/calc.test.cjs\n",
-			);
-			mkdirSync(join(root, "src"));
-			mkdirSync(join(root, "test"));
-			const source = join(root, "src/calc.cjs");
-			const testFile = join(root, "test/calc.test.cjs");
-			const suite =
-				"// REQ-1\nif (require('../src/calc.cjs')() !== 1) process.exit(1);\n" +
-				"const fs = require('node:fs');\n" +
-				"if (fs.existsSync('generate-report')) fs.appendFileSync('report.json', 'x');\n";
-			commitAll(root);
-			writeFileSync(source, "module.exports = () => -1;\n");
-			startTask(root, { id: "T01", reqs: ["REQ-1"], files: ["src/calc.cjs"] });
-			writeFileSync(testFile, suite);
-			await verifyStop(event, root);
-			writeFileSync(source, "module.exports = () => 1;\n");
-			await verifyStop(event, root);
-			expect(readState(state).task?.phase).toBe("simplify");
-			const flag = join(root, "generate-report");
-			if (problem === "locked test")
-				writeFileSync(testFile, `${suite}// edited\n`);
-			else writeFileSync(flag, "");
-			for (const attempt of [1, 2])
-				expect(
-					await verifyStop({ ...event, stopHookActive: attempt > 1 }, root),
-				).toMatchObject({
-					type: "continue",
-					reason: expect.stringContaining(`attempt ${attempt}/3`),
-				});
-			expect(
-				await verifyStop({ ...event, stopHookActive: true }, root),
-			).toEqual({ type: "allow" });
-			expect(readState(state).task).toMatchObject({
-				phase: "blocked",
-				blockedFrom: "simplify",
-			});
-			const escalation = join(root, taskEscalation(undefined, "T01"));
-			expect(readFileSync(escalation, "utf8")).toContain("stuck in SIMPLIFY");
-			expect(await verifyStop(event, root)).toEqual({ type: "allow" });
-			// The user restores the test and deletes escalation.md: SIMPLIFY resumes.
-			writeFileSync(testFile, suite);
-			if (problem === "changing artifact") rmSync(flag);
-			rmSync(escalation);
-			await verifyStop(event, root);
-			expect(readState(state).task?.phase).toBe("review");
-		},
-	);
+	test("a task saved at the removed SIMPLIFY step loads at CODE", () => {
+		mkdirSync(join(root, ".trume"), { recursive: true });
+		writeFileSync(
+			state,
+			JSON.stringify({
+				attempts: {},
+				task: {
+					id: "T01",
+					phase: "simplify",
+					reqs: [],
+					baseTestSnapshots: {},
+					lockedTests: {},
+					simplifySnapshot: ["src/calc.cjs"],
+					simplifierFinished: true,
+				},
+			}),
+		);
+		expect(readState(state).task).toMatchObject({ id: "T01", phase: "code" });
+		expect(readState(state).task).not.toHaveProperty("simplifySnapshot");
+	});
 
 	test("a task that failed one review resumes CODE when its escalation is deleted", async () => {
 		writeFileSync(config, 'commands:\n  test: node -e "process.exit(1)"\n');
@@ -773,22 +702,6 @@ describe("verifyStop", () => {
 		});
 		await verifyStop(event, root);
 		expect(readState(state).task?.phase).toBe("code");
-	});
-
-	test("restores only the saved green product bytes", () => {
-		mkdirSync(join(root, ".trume"));
-		const source = join(root, "calc.cjs");
-		const unrelated = join(root, "other.cjs");
-		writeFileSync(source, "green\r\n");
-		writeFileSync(unrelated, "before\n");
-		const id = saveSimplification(root, ["calc.cjs"]);
-		writeFileSync(source, "red\n");
-		writeFileSync(unrelated, "other change\n");
-		revertSimplification(root, id, ["calc.cjs"]);
-		removeSimplification(root, id);
-		expect(readFileSync(source, "utf8")).toBe("green\r\n");
-		expect(readFileSync(unrelated, "utf8")).toBe("other change\n");
-		expect(readdirSync(join(root, ".trume"))).toEqual([]);
 	});
 
 	test("the review diff keeps changes committed during CODE", () => {
@@ -811,18 +724,6 @@ describe("verifyStop", () => {
 		expect(
 			readFileSync(join(root, ".trume", "review-diff.patch"), "utf8"),
 		).toContain("+export const a = 2;");
-	});
-
-	test("restores a file whose folder SIMPLIFY removed", () => {
-		mkdirSync(join(root, ".trume"));
-		mkdirSync(join(root, "sub"));
-		writeFileSync(join(root, "sub", "helper.cjs"), "green\n");
-		const id = saveSimplification(root, ["sub/helper.cjs"]);
-		rmSync(join(root, "sub"), { recursive: true });
-		revertSimplification(root, id, ["sub/helper.cjs"]);
-		expect(readFileSync(join(root, "sub", "helper.cjs"), "utf8")).toBe(
-			"green\n",
-		);
 	});
 
 	test("marks active task as blocked and writes escalation after 3 failed Stop checks", async () => {
@@ -1066,10 +967,7 @@ describe("verifyStop", () => {
 	});
 
 	test("warns once Code is green about files changed outside the task's Files", async () => {
-		writeFileSync(
-			config,
-			'simplify: false\ncommands:\n  test: node -e "process.exit(0)"\n',
-		);
+		writeFileSync(config, 'commands:\n  test: node -e "process.exit(0)"\n');
 		mkdirSync(join(root, "src"));
 		for (const name of ["a.ts", "b.ts", "c.ts"]) {
 			writeFileSync(join(root, "src", name), "export {};\n");

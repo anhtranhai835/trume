@@ -32,8 +32,6 @@ import {
 } from "./design.ts";
 import type { HookDecision } from "./event.ts";
 import { foundationProblems } from "./foundation.ts";
-import { effectiveLevels } from "./gates.ts";
-import { handoffReminder } from "./hygiene.ts";
 import {
 	backlogItems,
 	digestedFiles,
@@ -804,7 +802,6 @@ function stopDesign(
 	projectRoot: string,
 	feature: Feature,
 	explicit = false,
-	sessionId?: string,
 ): StopDecision {
 	if ((feature.design?.rejections ?? 0) >= maxAttempts)
 		return { type: "allow" };
@@ -876,9 +873,7 @@ function stopDesign(
 		if (!advanced) return { type: "allow" };
 		return {
 			type: "continue",
-			reason:
-				documentAdvance(projectRoot, sessionId, "design", "plan") ??
-				`trume: design ${choice} approved. Next step of ${feature.id}: PLAN — use ${designPath(feature, designOptionFile(choice))} as the reference for UI tasks. Fill in ${guideFor(next, "plan", projectRoot)} and run trume next after checking it.`,
+			reason: `trume: design ${choice} approved. Next step of ${feature.id}: PLAN — use ${designPath(feature, designOptionFile(choice))} as the reference for UI tasks. Fill in ${guideFor(next, "plan", projectRoot)} and run trume next after checking it.`,
 		};
 	}
 	if (feature.approvalAsked === evidence.version && !explicit)
@@ -933,18 +928,6 @@ function guideFor(feature: Feature, doc: FeatureDoc, root?: string): string {
 	);
 }
 
-function documentAdvance(
-	root: string,
-	sessionId: string | undefined,
-	from: FeatureDoc | "design",
-	to: FeatureDoc | "design" | "implement",
-): string | undefined {
-	if (!sessionId) return undefined;
-	const config = readProjectConfig(root);
-	if (effectiveLevels(root, config).context === "shadow") return undefined;
-	return handoffReminder(root, sessionId, config, { from, to });
-}
-
 function planEntryProblem(root: string, feature: Feature): string | undefined {
 	const missing = foundationProblems(root, readProjectConfig(root));
 	const unmapped =
@@ -994,7 +977,7 @@ export function featureStop(
 	const feature = openFeature(projectRoot);
 	if (feature?.route !== "feature") return undefined;
 	if (feature.phase === "design")
-		return stopDesign(projectRoot, feature, explicit, sessionId);
+		return stopDesign(projectRoot, feature, explicit);
 	const doc = docOrder.find((name) => name === feature.phase);
 	if (!doc) return undefined;
 	if (doc === "plan") {
@@ -1097,9 +1080,7 @@ export function featureStop(
 		if (!setFeature(projectRoot, next, feature)) return { type: "allow" };
 		return {
 			type: "continue",
-			reason:
-				documentAdvance(projectRoot, sessionId, doc, "design") ??
-				`trume: next step of ${feature.id}: DESIGN. ${designGuide(next, readProjectConfig(projectRoot).install)}`,
+			reason: `trume: next step of ${feature.id}: DESIGN. ${designGuide(next, readProjectConfig(projectRoot).install)}`,
 		};
 	}
 	if (doc === "plan" && feature.design?.selected) {
@@ -1150,9 +1131,7 @@ export function featureStop(
 		if (!setFeature(projectRoot, next, feature)) return { type: "allow" };
 		return {
 			type: "continue",
-			reason:
-				documentAdvance(projectRoot, sessionId, doc, nextDoc) ??
-				`trume: ${stagePath(feature, doc)} is complete. Next step of ${feature.id}: ${nextDoc.toUpperCase()} — fill in ${guideFor(feature, nextDoc, projectRoot)}. Run trume next when it is checked.`,
+			reason: `trume: ${stagePath(feature, doc)} is complete. Next step of ${feature.id}: ${nextDoc.toUpperCase()} — fill in ${guideFor(feature, nextDoc, projectRoot)}. Run trume next when it is checked.`,
 		};
 	}
 
@@ -1200,9 +1179,7 @@ export function featureStop(
 		: "";
 	return {
 		type: "continue",
-		reason:
-			documentAdvance(projectRoot, sessionId, doc, "implement") ??
-			`trume: the plan of ${feature.id} is valid (${tasks.length} tasks).${overlapWarning} ${advanceTask}`,
+		reason: `trume: the plan of ${feature.id} is valid (${tasks.length} tasks).${overlapWarning} ${advanceTask}`,
 	};
 }
 
@@ -1432,17 +1409,9 @@ export async function featureTaskStop(
 		};
 		setFeature(projectRoot, feature);
 		if (remaining) {
-			// A finished task is where a long session hands off, never mid-task.
-			const handoff =
-				effectiveLevels(projectRoot, config).context === "shadow"
-					? undefined
-					: handoffReminder(projectRoot, sessionId, config, {
-							from: `task ${planTask.id} done`,
-							to: "next task",
-						});
 			return {
 				type: "continue",
-				reason: handoff ?? `trume: task ${planTask.id} is done. ${advanceTask}`,
+				reason: `trume: task ${planTask.id} is done. ${advanceTask}`,
 			};
 		}
 	}

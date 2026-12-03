@@ -23,15 +23,6 @@ test("Codex null fields parse as missing values", () => {
 	expect(
 		codexToEvent({
 			...codexBase,
-			hook_event_name: "PostModelRequest",
-			model: "gpt",
-			status: "ok",
-			token_usage: null,
-		}),
-	).toMatchObject({ kind: "ignored" });
-	expect(
-		codexToEvent({
-			...codexBase,
 			hook_event_name: "PostToolUse",
 			tool_name: "Bash",
 			tool_use_id: "t",

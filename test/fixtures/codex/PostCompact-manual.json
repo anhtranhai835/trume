@@ -1,9 +1,0 @@
-{
-  "session_id": "00000000-0000-0000-0000-000000000000",
-  "turn_id": "01a1fe91-dffc-7630-b6f3-1eeeb936e7e9",
-  "transcript_path": "C:\\Users\\dev\\.claude\\projects\\lab\\session.jsonl",
-  "cwd": "C:\\lab",
-  "hook_event_name": "PostCompact",
-  "model": "gpt-6.2-sol",
-  "trigger": "manual"
-}

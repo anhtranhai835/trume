@@ -27,7 +27,7 @@ During the stack Grill, configure the test runner. Init only discovers test comm
 
 ## What trume blocks
 
-- Locked tests stay fixed during Code, Simplify and Review so the implementation has to satisfy the original checks.
+- Locked tests stay fixed during Code and Review so the implementation has to satisfy the original checks.
 - Protected files are generated or controlled by trume. Use the matching workflow command.
 - Product code waits for Implement so the spec and plan are settled first.
 - Loosening commands require the main agent to act in the user's turn. Record a requested decision in the turn where they answer.
@@ -47,6 +47,6 @@ During the stack Grill, configure the test runner. Init only discovers test comm
 ## Reply and housekeeping
 
 - Keep replies short. Give the result, the evidence (test command and exit code) and the next step. Skip recapping visible work.
-- `trume status` gives the current step. `trume/handoff.md` holds the handoff.
+- `trume status` gives the current step.
 - Write only the files trume asks for. Skip extra plans, reports and baselines.
 - End a close report with `Next in the backlog: F00n <name>. Say "continue" to start it.` when work remains, or `Say what to build next.` when it does not.

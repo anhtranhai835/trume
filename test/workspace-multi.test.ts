@@ -13,7 +13,6 @@ import { dirname, join } from "node:path";
 import { startNextTask } from "../src/core/feature.ts";
 import { roleModel } from "../src/core/models.ts";
 import { readProjectConfig } from "../src/core/project.ts";
-import { handleSubagentStop } from "../src/core/review.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import { changedFiles } from "../src/core/task.ts";
 import { reviewDiffFile, verifyStop } from "../src/core/verify.ts";
@@ -205,22 +204,7 @@ test("changed files, the review diff and Stop use the child repos in the task wo
 		Object.keys(readState(stateFilePath(workspace)).repoPasses ?? {}),
 	).toEqual(["api", "web"]);
 	expect(readState(stateFilePath(workspace)).task).toMatchObject({
-		phase: "simplify",
-		simplifySnapshot: ["api/app.js"],
-	});
-	handleSubagentStop(
-		{
-			...stop,
-			cli: "codex",
-			kind: "subagent-stop",
-			agentType: "simplifier",
-			model: roleModel(config.models, "codex", "simplifier"),
-		},
-		workspace,
-	);
-	expect(await verifyStop(stop, workspace)).toMatchObject({
-		type: "continue",
-		reason: expect.stringContaining("passes after SIMPLIFY"),
+		phase: "review",
 	});
 	expect(readFileSync(join(workspace, reviewDiffFile), "utf8")).toContain(
 		"diff --git a/api/app.js b/api/app.js",

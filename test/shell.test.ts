@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import {
-	type DangerousAction,
+	type DeleteAction,
 	inlineWritePaths,
 	isTrumeCommand,
-	shellDangerousActions,
+	shellDeleteActions,
 	shellGhPrActions,
 	shellWriteTargets,
 } from "../src/core/shell.ts";
@@ -276,231 +276,50 @@ test.each(cases)(
 	},
 );
 
-const dangerousCases: [string, Partial<DangerousAction>[]][] = [
-	// Delete files/directories
-	["rm a.ts", [{ category: "delete", via: "rm", targets: ["a.ts"] }]],
-	["rm -rf src/old", [{ category: "delete", via: "rm", targets: ["src/old"] }]],
-	["rmdir dir", [{ category: "delete", via: "rmdir", targets: ["dir"] }]],
-	["del a.txt", [{ category: "delete", via: "del", targets: ["a.txt"] }]],
-	["del /f /q a.txt", [{ category: "delete", via: "del", targets: ["a.txt"] }]],
+const deleteCases: [string, DeleteAction[]][] = [
+	["rm a.ts", [{ via: "rm", targets: ["a.ts"] }]],
+	["rm -rf src/old", [{ via: "rm", targets: ["src/old"] }]],
+	["rmdir dir", [{ via: "rmdir", targets: ["dir"] }]],
+	["del a.txt", [{ via: "del", targets: ["a.txt"] }]],
+	["del /f /q a.txt", [{ via: "del", targets: ["a.txt"] }]],
 	[
 		"Remove-Item -Recurse -Force build",
-		[{ category: "delete", via: "remove-item", targets: ["build"] }],
+		[{ via: "remove-item", targets: ["build"] }],
 	],
 	[
 		"Remove-Item -LiteralPath 'a b.txt'",
-		[{ category: "delete", via: "remove-item", targets: ["a b.txt"] }],
+		[{ via: "remove-item", targets: ["a b.txt"] }],
 	],
-	["ri a.txt", [{ category: "delete", via: "ri", targets: ["a.txt"] }]],
-	["git rm a.ts", [{ category: "delete", via: "git rm", targets: ["a.ts"] }]],
-	[
-		"cd src && rm a.ts",
-		[{ category: "delete", via: "rm", targets: ["src/a.ts"] }],
-	],
-	[
-		'bash -c "rm -rf a"',
-		[{ category: "delete", via: "rm", targets: ["a"], nested: true }],
-	],
-	[
-		'pwsh -c "Remove-Item a"',
-		[{ category: "delete", via: "remove-item", targets: ["a"], nested: true }],
-	],
-	[
-		'powershell -c "Remove-Item seed-c.txt"',
-		[
-			{
-				category: "delete",
-				via: "remove-item",
-				targets: ["seed-c.txt"],
-				nested: true,
-			},
-		],
-	],
-	[
-		'cmd /c "del seed-d.txt"',
-		[{ category: "delete", via: "del", targets: ["seed-d.txt"], nested: true }],
-	],
-
-	// Git destructive
-	[
-		"git reset --hard",
-		[{ category: "git-destructive", via: "git", detail: "git reset --hard" }],
-	],
-	[
-		"git reset --hard HEAD~1",
-		[
-			{
-				category: "git-destructive",
-				via: "git",
-				detail: "git reset --hard HEAD~1",
-			},
-		],
-	],
-	[
-		"git -C sub reset --hard",
-		[{ category: "git-destructive", via: "git", detail: "git reset --hard" }],
-	],
-	[
-		"git push --force",
-		[{ category: "git-destructive", via: "git", detail: "git push --force" }],
-	],
-	[
-		"git push -f origin main",
-		[
-			{
-				category: "git-destructive",
-				via: "git",
-				detail: "git push -f origin main",
-			},
-		],
-	],
-	[
-		"git push origin main --force",
-		[
-			{
-				category: "git-destructive",
-				via: "git",
-				detail: "git push origin main --force",
-			},
-		],
-	],
-	[
-		"git push --force-with-lease",
-		[
-			{
-				category: "git-destructive",
-				via: "git",
-				detail: "git push --force-with-lease",
-			},
-		],
-	],
-	[
-		"git branch -D feat/x",
-		[
-			{
-				category: "git-destructive",
-				via: "git",
-				detail: "git branch -D feat/x",
-			},
-		],
-	],
-	[
-		"git checkout -- .",
-		[{ category: "git-destructive", via: "git", detail: "git checkout -- ." }],
-	],
-	[
-		"git restore .",
-		[{ category: "git-destructive", via: "git", detail: "git restore ." }],
-	],
-	[
-		"git clean -fd",
-		[{ category: "git-destructive", via: "git", detail: "git clean -fd" }],
-	],
-	[
-		"git clean -fdx",
-		[{ category: "git-destructive", via: "git", detail: "git clean -fdx" }],
-	],
-
-	// DB destructive
-	[
-		'psql -c "DROP TABLE users;"',
-		[{ category: "db-destructive", via: "psql" }],
-	],
-	[
-		'sqlite3 app.db "TRUNCATE TABLE logs"',
-		[{ category: "db-destructive", via: "sqlite3" }],
-	],
-	["npx prisma migrate reset", [{ category: "db-destructive", via: "prisma" }]],
-	[
-		"bunx prisma db push --force-reset",
-		[{ category: "db-destructive", via: "prisma" }],
-	],
-	["npx supabase db reset", [{ category: "db-destructive", via: "supabase" }]],
-	[
-		"bunx drizzle-kit drop",
-		[{ category: "db-destructive", via: "drizzle-kit" }],
-	],
-	[
-		"npx knex migrate:rollback --all",
-		[{ category: "db-destructive", via: "knex" }],
-	],
-	["rails db:drop", [{ category: "db-destructive", via: "rails" }]],
-	[
-		"bundle exec rails db:reset",
-		[{ category: "db-destructive", via: "rails" }],
-	],
-
-	// Inline script delete
-	[
-		"node -e \"require('fs').rmSync('src/a.ts')\"",
-		[{ category: "inline-delete", via: "node" }],
-	],
-	[
-		"node -e \"require('node:fs').rmSync('seed-e.txt')\"",
-		[{ category: "inline-delete", via: "node" }],
-	],
-	[
-		"node -e \"fs.unlinkSync('a')\"",
-		[{ category: "inline-delete", via: "node" }],
-	],
-	["bun -e \"fs.rmdirSync('x')\"", [{ category: "inline-delete", via: "bun" }]],
-	[
-		"python -c \"import os; os.remove('a.py')\"",
-		[{ category: "inline-delete", via: "python" }],
-	],
-	[
-		"python3 -c \"import shutil; shutil.rmtree('dir')\"",
-		[{ category: "inline-delete", via: "python3" }],
-	],
-	[
-		"python3 -c \"from pathlib import Path; Path('a.txt').unlink()\"",
-		[{ category: "inline-delete", via: "python3" }],
-	],
+	["ri a.txt", [{ via: "ri", targets: ["a.txt"] }]],
+	["cd src && rm a.ts", [{ via: "rm", targets: ["src/a.ts"] }]],
+	["find . -name '*.tmp' -delete", [{ via: "find", targets: ["."] }]],
+	['bash -c "rm -rf a"', [{ via: "rm", targets: ["a"] }]],
+	['pwsh -c "Remove-Item a"', [{ via: "remove-item", targets: ["a"] }]],
+	['cmd /c "del seed-d.txt"', [{ via: "del", targets: ["seed-d.txt"] }]],
 ];
 
-test.each(dangerousCases)(
-	"%s detects dangerous actions",
-	(command, expected) => {
-		const actions = shellDangerousActions(command);
-		expect(actions).toHaveLength(expected.length);
-		for (const [index, partial] of expected.entries()) {
-			expect(actions[index]).toMatchObject(partial);
-		}
-	},
-);
+test.each(deleteCases)("%s finds the delete targets", (command, expected) => {
+	expect(shellDeleteActions(command)).toEqual(expected);
+});
 
-const safeCases = [
+// Destructive Git and database commands are left to the CLI's own rules.
+const noDeleteCases = [
 	"git status",
-	"git diff",
-	"git reset --soft HEAD~1",
-	"git reset HEAD file.ts",
-	"git branch -d merged-branch",
-	"git push origin feat/x",
-	"git push -u origin feat/x",
-	"git push --follow-tags",
-	"git restore --staged a.ts",
-	"git restore --staged .",
-	"git checkout main",
-	"git checkout -b feat/new",
-	"git clean -n",
-	"git clean --dry-run -fd",
+	"git reset --hard",
+	"git push --force",
+	"git clean -fd",
+	'psql -c "DROP TABLE users;"',
+	"npx prisma migrate reset",
 	'rg "rm -rf" src',
-	'rg "DROP TABLE" migrations/',
 	'echo "git reset --hard"',
 	"cat src/delete.ts",
-	"node -e \"console.log('rmSync')\"",
-	"node -e \"console.log('fs.rmSync(\\'a\\')')\"",
-	"python -c \"print('shutil.rmtree(x)')\"",
-	"ls && cat package.json",
+	"node -e \"require('fs').rmSync('src/a.ts')\"",
 	"bun test",
-	'psql -c "SELECT * FROM users"',
-	"npx prisma migrate deploy",
-	"npx prisma db push",
 	"rm --help",
 ];
 
-test.each(safeCases)("%s is allowed (no dangerous actions)", (command) => {
-	expect(shellDangerousActions(command)).toEqual([]);
+test.each(noDeleteCases)("%s has no shell delete", (command) => {
+	expect(shellDeleteActions(command)).toEqual([]);
 });
 
 test.each([
