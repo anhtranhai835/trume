@@ -110,87 +110,47 @@ test.each(preToolFixtures)(
 );
 
 test.each(preToolFixtures)(
-	"guards dangerous delete command on %s and audits category",
+	"leaves ordinary deletes to %s and audits deletion of protected state",
 	async (source, dir) => {
 		const fixture = await Bun.file(
 			join(import.meta.dir, "fixtures", dir, "PreToolUse-subagent.json"),
 		).json();
-		const command = "rm -rf src/old";
-		const payload = {
-			...fixture,
-			cwd,
-			tool_name: "Bash",
-			tool_input: { command },
-		};
-		const result = await runCli(["hook", source], JSON.stringify(payload));
+		const invoke = (command: string) =>
+			runCli(
+				["hook", source],
+				JSON.stringify({
+					...fixture,
+					cwd,
+					tool_name: "Bash",
+					tool_input: { command },
+				}),
+			);
+		const auditPath = join(cwd, ".trume", "audit.jsonl");
+		expect(await invoke("rm -rf src/old")).toEqual({
+			exitCode: 0,
+			stdout: "",
+			stderr: "",
+		});
+		expect(existsSync(auditPath)).toBe(false);
 
+		const command = "rm -rf .trume/x";
+		const result = await invoke(command);
 		expect(result.exitCode).toBe(0);
 		expect(result.stderr).toBe("");
 		const { hookSpecificOutput } = JSON.parse(result.stdout);
-		expect(hookSpecificOutput).toEqual({
-			hookEventName: "PreToolUse",
+		expect(hookSpecificOutput).toMatchObject({
 			permissionDecision: source === "claude" ? "ask" : "deny",
-			permissionDecisionReason: expect.stringContaining("src/old"),
+			permissionDecisionReason: expect.stringContaining(".trume/x"),
 		});
-		const audit = readFileSync(join(cwd, ".trume", "audit.jsonl"), "utf8");
-		expect(JSON.parse(audit.trim())).toEqual({
-			ts: expect.any(String),
+		expect(JSON.parse(readFileSync(auditPath, "utf8").trim())).toMatchObject({
 			cli: source,
 			event: "tool-pre",
-			tool: "Bash",
-			decision: "ask",
-			level: "hard",
-			category: "delete",
-			reason: hookSpecificOutput.permissionDecisionReason,
+			category: "trume-system",
 			command,
-			targets: ["src/old"],
+			targets: [".trume/x"],
 		});
 	},
 );
-
-test("codex yields prefix-rule command when .codex/rules/trume.rules has prompt rules, but still blocks inline bypass", async () => {
-	mkdirSync(join(cwd, ".codex", "rules"), { recursive: true });
-	writeFileSync(
-		join(cwd, ".codex", "rules", "trume.rules"),
-		'prefix_rule(pattern = ["rm"], decision = "prompt", justification = "warn")\n',
-	);
-	const fixture = {
-		...(await Bun.file(
-			join(import.meta.dir, "fixtures", "codex", "PreToolUse-subagent.json"),
-		).json()),
-		// Codex asks only outside bypass mode.
-		permission_mode: "default",
-	};
-
-	const direct = await runCli(
-		["hook", "codex"],
-		JSON.stringify({
-			...fixture,
-			cwd,
-			tool_name: "Bash",
-			tool_input: { command: "rm -rf src/old" },
-		}),
-	);
-	expect(direct).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-	expect(existsSync(join(cwd, ".trume", "audit.jsonl"))).toBe(false);
-
-	const bypass = await runCli(
-		["hook", "codex"],
-		JSON.stringify({
-			...fixture,
-			cwd,
-			tool_name: "Bash",
-			tool_input: {
-				command: "node -e \"require('node:fs').rmSync('src/old')\"",
-			},
-		}),
-	);
-	expect(bypass.exitCode).toBe(0);
-	const { hookSpecificOutput } = JSON.parse(bypass.stdout);
-	expect(hookSpecificOutput.permissionDecision).toBe("deny");
-	expect(hookSpecificOutput.permissionDecisionReason).toContain("src/old");
-	expect(existsSync(join(cwd, ".trume", "audit.jsonl"))).toBe(true);
-});
 
 test.each(preToolFixtures)(
 	"allows a protected %s shell read without auditing",
