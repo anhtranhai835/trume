@@ -212,6 +212,68 @@ describe("trume init", () => {
 				`# ${title}\n`,
 			);
 		expect(read(inputIndex)).toBe(emptyInputIndex);
+		write(inputIndex, "# Indexed inputs\n- a.pdf\n");
+		initProject(root, { ...options, force: true });
+		expect(read(inputIndex)).toBe("# Indexed inputs\n- a.pdf\n");
+	});
+
+	test("removes retired link skills on SessionStart refresh and trume upgrade while keeping user files", async () => {
+		expect(
+			await runInitCli(
+				["--yes", "--install", "link", "--cli", "claude"],
+				terminal(),
+			),
+		).toBe(0);
+		const sha256 = (text: string) =>
+			new Bun.CryptoHasher("sha256").update(text).digest("hex");
+		const seedRetired = (folder: string) => {
+			const skillPath = `.claude/skills/${folder}/SKILL.md`;
+			const markerPath = `.claude/skills/${folder}/.trume-version`;
+			const skillBody = `---\nname: ${folder}\n---\n`;
+			const markerBody = "0.1.0\n";
+			write(skillPath, skillBody);
+			write(markerPath, markerBody);
+			const inventory = JSON.parse(read(".trume/skill-install.json"));
+			inventory[skillPath] = sha256(skillBody);
+			inventory[markerPath] = sha256(markerBody);
+			write(
+				".trume/skill-install.json",
+				`${JSON.stringify(inventory, null, 2)}\n`,
+			);
+			return [skillPath, markerPath] as const;
+		};
+
+		const [uiSkill, uiMarker] = seedRetired("trume-ui-craft");
+		const [handoffSkill, handoffMarker] = seedRetired("trume-handoff");
+		write(".claude/skills/trume-ui-craft/my-notes.md", "Keep my notes\n");
+
+		expect(refreshLinkSkills(root, ["claude"])).toBe(
+			"trume: refreshed project skills.",
+		);
+		for (const retired of [uiSkill, uiMarker, handoffSkill, handoffMarker]) {
+			expect(existsSync(join(root, retired))).toBe(false);
+			expect(read(".trume/skill-install.json")).not.toContain(retired);
+		}
+		expect(read(".claude/skills/trume-ui-craft/my-notes.md")).toBe(
+			"Keep my notes\n",
+		);
+		expect(existsSync(join(root, ".claude/skills/trume-tdd/SKILL.md"))).toBe(
+			true,
+		);
+
+		seedRetired("trume-ui-craft");
+		const quiet = spyOn(console, "log").mockImplementation(() => {});
+		try {
+			expect(runUpgradeCli([], root)).toBe(0);
+		} finally {
+			quiet.mockRestore();
+		}
+		expect(existsSync(join(root, uiSkill))).toBe(false);
+		expect(existsSync(join(root, uiMarker))).toBe(false);
+		expect(read(".trume/skill-install.json")).not.toContain("trume-ui-craft");
+		expect(read(".claude/skills/trume-ui-craft/my-notes.md")).toBe(
+			"Keep my notes\n",
+		);
 	});
 
 	test("quotes a scoped package name so project.yaml stays valid", () => {
@@ -246,8 +308,18 @@ describe("trume init", () => {
 		expect(claude).not.toContain("Vietnamese");
 		expect(claude.match(/BEGIN trume/g)).toHaveLength(1);
 		expect(claude).toContain("trume/WORKFLOW.md");
-		expect(claude).toContain("context nears 150k tokens");
-		expect(read("AGENTS.md")).toContain("context nears 150k tokens");
+		expect(claude).not.toContain("150k tokens");
+		expect(read("AGENTS.md")).not.toContain("150k tokens");
+		expect(settings.hooks.PermissionRequest).toBeUndefined();
+		expect(settings.hooks.PostToolUse[0].matcher).toBe("AskUserQuestion");
+		expect(settings.hooks.PostToolUseFailure[0].matcher).toBe("Agent");
+		expect(settings.hooks.PreToolUse[0].matcher).toBe(
+			"Bash|PowerShell|Write|Edit|NotebookEdit|Read|Grep|Agent",
+		);
+		const codexHooks = JSON.parse(read(".codex/hooks.json"));
+		expect(codexHooks.hooks.PermissionRequest).toBeUndefined();
+		expect(codexHooks.hooks.PreToolUse[0].matcher).toBe("Bash|apply_patch");
+		expect(codexHooks.hooks.PostToolUse[0].matcher).toBe("request_user_input");
 		expect(claude).toContain("| Step | Skill | Step | Skill |");
 		for (const skill of [
 			"research",

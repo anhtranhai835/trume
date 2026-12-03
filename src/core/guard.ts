@@ -19,12 +19,7 @@ import {
 	stagePath,
 	workspaceDirectory,
 } from "./layout.ts";
-import {
-	matchesExpectedModel,
-	resolveAgentRole,
-	roleModel,
-	subagentCall,
-} from "./models.ts";
+import { resolveAgentRole, subagentCall } from "./models.ts";
 import {
 	defaultClis,
 	defaultIgnoreGlobs,
@@ -57,7 +52,6 @@ export type GuardCategory =
 	| "readonly-repository"
 	| "task-guard"
 	| "reviewer-readonly"
-	| "model-mismatch"
 	| "pr-review-gate";
 
 export type GuardOptions = {
@@ -142,6 +136,7 @@ const protectedCliPaths = {
 } satisfies Record<HookCli, string[]>;
 
 const promptCommands = new Set([
+	"add",
 	"init",
 	"agents",
 	"resume",
@@ -224,13 +219,6 @@ function inlineTargets(
 const inlineWriteCall =
 	/\b(?:write|append|copy|cp|rename|rm|unlink|truncate|open|create|move|save|touch|replace|chmod)\w*\s*\(|\bBun\.write\s*\(/i;
 const outsidePath = /^(?:[A-Za-z]:\/|\/|~\/|\.\.\/)/;
-
-// Absolute, home or parent-relative write targets in inline code.
-function inlineOutsidePaths(code: string): string[] {
-	return inlineWritePaths(code)
-		.map(slashes)
-		.filter((path) => outsidePath.test(path) && path !== "/dev/null");
-}
 
 function inlineWriteLiterals(code: string): string[] {
 	return inlineWritePaths(code)
@@ -419,18 +407,6 @@ export function guard(
 		)
 		.find((result) => result !== undefined);
 
-	const codexExpectedModel =
-		cli === "codex" && agentRole !== undefined
-			? roleModel(models, "codex", agentRole)
-			: undefined;
-	const codexModelMismatch =
-		codexExpectedModel !== undefined &&
-		(!event.model ||
-			!matchesExpectedModel("codex", codexExpectedModel, event.model));
-
-	let claudeSpawnMismatch:
-		| { expected: string; actual: string; target: string }
-		| undefined;
 	let claudeBackgroundSpawn: string | undefined;
 	if (
 		cli === "claude" &&
@@ -443,8 +419,6 @@ export function guard(
 			typeof rawInput.subagent_type === "string"
 				? rawInput.subagent_type
 				: undefined;
-		const requestedModel =
-			typeof rawInput.model === "string" ? rawInput.model.trim() : "";
 		const targetRole = resolveAgentRole(
 			subagentType,
 			projectRoot,
@@ -453,16 +427,6 @@ export function guard(
 		);
 		if (targetRole !== undefined && rawInput.run_in_background === true) {
 			claudeBackgroundSpawn = subagentType ?? targetRole;
-		}
-		if (targetRole !== undefined && requestedModel.length > 0) {
-			const expected = roleModel(models, "claude", targetRole);
-			if (!matchesExpectedModel("claude", expected, requestedModel)) {
-				claudeSpawnMismatch = {
-					expected,
-					actual: requestedModel,
-					target: subagentType ?? targetRole,
-				};
-			}
 		}
 	}
 
@@ -486,8 +450,6 @@ export function guard(
 		!commandBlock &&
 		!options?.state &&
 		!ghPrActions.length &&
-		!codexModelMismatch &&
-		!claudeSpawnMismatch &&
 		!claudeBackgroundSpawn
 	) {
 		return { type: "allow" };
@@ -658,6 +620,20 @@ export function guard(
 	const protectedAbsolute = names.map((name) =>
 		compare(slashes(path.resolve(root, name))),
 	);
+	const protectsPath = (rel: string, key: string, via: string) =>
+		isProtectedSkill(rel) ||
+		(via !== "git" &&
+			Boolean(rel) &&
+			projectSkillDirs.some((dir) => contains(rel, dir))) ||
+		protectedAbsolute.some(
+			(name) =>
+				contains(name, key) ||
+				// Whole-project operations are checked by the delete and task rules.
+				(via !== "git" &&
+					key !== rootKey &&
+					contains(rootKey, key) &&
+					contains(key, name)),
+		);
 	const lockedNames = [
 		...new Set([
 			// A task that just passed review keeps its locks until Stop closes it.
@@ -699,6 +675,12 @@ export function guard(
 	const outsideTargets = new Map<string, string>();
 	const outsideMethods = new Set<string>();
 	const lockedTargets = new Map<string, string>();
+	const checkLocked = (key: string) => {
+		for (const entry of lockedEntries) {
+			if (contains(entry.key, key) || contains(key, entry.key))
+				lockedTargets.set(entry.key, entry.rel);
+		}
+	};
 	const sourceTargets = new Map<string, string>();
 	const phaseWriteTargets = new Map<string, string>();
 	const reviewerWriteTargets = new Map<string, string>();
@@ -807,55 +789,38 @@ export function guard(
 				trumeTargets.set(compare(display), display);
 				trumeMethods.add(via);
 			}
-			for (const literal of inlineOutsidePaths(target)) {
-				if (literal.startsWith("~")) {
-					outsideTargets.set(compare(literal), literal);
-					outsideMethods.add(via);
-					continue;
-				}
-				const absolute = slashes(path.resolve(cwd, hostPath(literal)));
-				if (insideAllowed(compare(absolute))) continue;
-				outsideTargets.set(compare(absolute), absolute);
-				outsideMethods.add(via);
-			}
 			if (lockedNames.length && inlineWriteCall.test(target)) {
 				for (const mention of inlineTargets(target, root, lockedNames)) {
 					const absolute = slashes(path.resolve(cwd, hostPath(mention)));
-					const key = compare(absolute);
-					for (const entry of lockedEntries) {
-						if (contains(entry.key, key) || contains(key, entry.key)) {
-							lockedTargets.set(entry.key, entry.rel);
-						}
-					}
+					checkLocked(compare(absolute));
 				}
 			}
 			const phaseRules =
 				activeTask?.phase === "test" || isNonImplementerInCode || isReviewPhase;
-			if (
-				phaseRules ||
-				guardsFeature ||
-				owners.length ||
-				options?.needsCharacterization
-			) {
-				for (const literal of inlineWriteLiterals(target)) {
-					if (literal.startsWith("~")) continue;
-					const absolute = slashes(path.resolve(cwd, hostPath(literal)));
-					const key = compare(absolute);
-					if (!contains(rootKey, key)) continue;
-					const rel = slashes(path.relative(root, absolute));
-					checkFeature(rel);
-					if (!phaseRules) continue;
-					if (activeTask?.phase === "test") {
-						if (
-							rel &&
-							!matchesAnyGlob(rel, testGlobs) &&
-							!matchesAnyGlob(rel, ignoreGlobs)
-						) {
-							sourceTargets.set(compare(rel), rel);
-						}
-					} else if (rel && !matchesAnyGlob(rel, ignoreGlobs)) {
-						phaseWriteTargets.set(compare(rel), rel);
-					}
+			for (const literal of inlineWriteLiterals(target)) {
+				const home = literal.startsWith("~");
+				const absolute = home
+					? literal
+					: slashes(path.resolve(cwd, hostPath(literal)));
+				const key = compare(absolute);
+				if (outsidePath.test(literal) && (home || !insideAllowed(key))) {
+					outsideTargets.set(key, absolute);
+					outsideMethods.add(via);
+				}
+				if (home || !contains(rootKey, key)) continue;
+				const rel = slashes(path.relative(root, absolute));
+				if (protectsPath(compare(rel), key, via)) {
+					trumeTargets.set(compare(rel), rel);
+					trumeMethods.add(via);
+				}
+				checkLocked(key);
+				checkFeature(rel);
+				if (!phaseRules || !rel || matchesAnyGlob(rel, ignoreGlobs)) continue;
+				if (activeTask?.phase === "test") {
+					if (!matchesAnyGlob(rel, testGlobs))
+						sourceTargets.set(compare(rel), rel);
+				} else {
+					phaseWriteTargets.set(compare(rel), rel);
 				}
 			}
 			if (readOnlyRole && inlineWriteCall.test(target)) {
@@ -893,25 +858,9 @@ export function guard(
 		const normalized = slashes(target);
 		const absolute = slashes(path.resolve(cwd, hostPath(normalized)));
 		const key = compare(absolute);
-		const rel = compare(slashes(path.relative(root, absolute)));
-		const matchesProtected =
-			isProtectedSkill(rel) ||
-			(via !== "git" &&
-				Boolean(rel) &&
-				projectSkillDirs.some((dir) => contains(rel, dir))) ||
-			protectedAbsolute.some(
-				(name) =>
-					contains(name, key) ||
-					// Whole-project targets (`rm -rf .`, `git checkout -- .`, `git restore .`)
-					// and ancestors (`rm -rf ..`) are checked as deletes or outside writes
-					// (and checked against lockedTests), not as targeted trume-system edits.
-					(via !== "git" &&
-						key !== rootKey &&
-						contains(rootKey, key) &&
-						contains(key, name)),
-			);
-		if (matchesProtected) {
-			const display = slashes(path.relative(root, absolute)) || ".";
+		const relative = slashes(path.relative(root, absolute));
+		if (protectsPath(compare(relative), key, via)) {
+			const display = relative || ".";
 			trumeTargets.set(compare(display), display);
 			trumeMethods.add(via);
 			continue;
@@ -924,15 +873,11 @@ export function guard(
 			outsideMethods.add(via);
 			continue;
 		}
-		if (lockedEntries.length) {
-			for (const entry of lockedEntries) {
-				if (contains(entry.key, key) || contains(key, entry.key)) {
-					lockedTargets.set(entry.key, entry.rel);
-				}
-			}
-		}
+		const wholeGitWorktree = via === "git" && key === rootKey;
+		if (!(wholeGitWorktree && (activeTask?.phase === "test" || isReviewPhase)))
+			checkLocked(key);
 		if (contains(rootKey, key)) {
-			const rel = slashes(path.relative(root, absolute));
+			const rel = wholeGitWorktree ? "." : relative;
 			checkFeature(rel);
 			if (
 				activeTask?.phase === "test" &&
@@ -1005,11 +950,7 @@ export function guard(
 			for (const target of action.targets) {
 				const absolute = slashes(path.resolve(cwd, hostPath(target)));
 				const key = compare(absolute);
-				for (const entry of lockedEntries) {
-					if (contains(entry.key, key) || contains(key, entry.key)) {
-						lockedTargets.set(entry.key, entry.rel);
-					}
-				}
+				checkLocked(key);
 			}
 		}
 	}
@@ -1094,9 +1035,9 @@ export function guard(
 		);
 	}
 
-	// Priority 2: outside-workspace. Codex's workspace-write sandbox already
-	// blocks these writes at the OS level; Claude Code has no sandbox by default.
-	if (outsideTargets.size && cli !== "codex") {
+	// Priority 2: Claude shell writes outside the workspace. Native edit tools
+	// handle permissions themselves, and Codex applies its workspace sandbox.
+	if (outsideTargets.size && cli !== "codex" && tool.kind === "shell") {
 		const targets = [...outsideTargets.values()];
 		return askDecision(
 			{
@@ -1127,22 +1068,6 @@ export function guard(
 		};
 	}
 
-	if (codexModelMismatch && codexExpectedModel !== undefined) {
-		return blockDecision(
-			"model-mismatch",
-			[event.agentType ?? "subagent"],
-			`Subagent ${event.agentType} runs model "${event.model ?? "(unknown)"}", not the model "${codexExpectedModel}" that trume/project.yaml requires (fail-closed, no fallback).`,
-			"Start a fresh subagent with the configured role and model.",
-		);
-	}
-	if (claudeSpawnMismatch) {
-		return blockDecision(
-			"model-mismatch",
-			[claudeSpawnMismatch.target],
-			`Subagent ${claudeSpawnMismatch.target} was called with model "${claudeSpawnMismatch.actual}", not the model "${claudeSpawnMismatch.expected}" that trume/project.yaml requires (fail-closed).`,
-			"Drop the model parameter so the agent's own setting applies.",
-		);
-	}
 	if (claudeBackgroundSpawn) {
 		return blockDecision(
 			"task-guard",

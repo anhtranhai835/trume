@@ -272,7 +272,6 @@ function trumeBlock(language: string, install: InstallMode): string {
 		"- Write the minimum code that meets the REQs, with nothing speculative.",
 		"- Make surgical changes and touch only what the task needs.",
 		"- Define the check first (a red test), then loop until it passes.",
-		"- When this conversation's context nears 150k tokens, tell the user once in one line that a new chat would work better. Otherwise do not bring it up.",
 		`Always reply to the user in ${language}, even when they write in another language. Write every md file in English.`,
 		"<!-- END trume -->",
 	].join("\n");
@@ -512,11 +511,15 @@ export function refreshLinkSkills(
 	root: string,
 	clis: readonly HookCli[],
 ): string | undefined {
-	const { write } = planAssets(root, "link", "link", "refresh", clis);
-	if (!write.size) return undefined;
+	const { write, remove } = planAssets(root, "link", "link", "refresh", clis);
+	if (!write.size && !remove.size) return undefined;
 	for (const [path, content] of write) writeProjectFile(root, path, content);
+	const removed = removeInstallFiles(root, remove);
 	const inventory = taskInstallFiles(root);
-	if (inventory) trackTaskInstall(root, write, inventory);
+	if (inventory) {
+		for (const path of removed) delete inventory[path];
+		trackTaskInstall(root, write, inventory);
+	}
 	return "trume: refreshed project skills.";
 }
 

@@ -3,13 +3,7 @@ import { dirname, join } from "node:path";
 import { baselineEvidence, baselineFile } from "./baseline.ts";
 import type { HookDecision, HookEvent } from "./event.ts";
 import { taskEscalation, taskReview } from "./layout.ts";
-import {
-	type AgentRole,
-	readClaudeTranscriptModels,
-	resolveAgentRole,
-	roleModel,
-	verifySubagentModels,
-} from "./models.ts";
+import { type AgentRole, resolveAgentRole, roleModel } from "./models.ts";
 import { markdownLines } from "./plan.ts";
 import { readProjectConfig } from "./project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
@@ -105,13 +99,6 @@ function rejectRun(
 			: { reviewRejectedReason: reason },
 		taskId,
 	);
-}
-
-function actualSubagentModels(event: SubagentStopEvent): string[] {
-	if (event.cli === "codex") {
-		return event.model?.trim() ? [event.model.trim()] : [];
-	}
-	return readClaudeTranscriptModels(event.agentTranscriptPath);
 }
 
 function formatReviewDocument(options: {
@@ -210,21 +197,8 @@ export function handleSubagentToolFailure(
 function saveDiagnosis(event: SubagentStopEvent, projectRoot: string): void {
 	const taskId = readState(stateFilePath(projectRoot)).task?.id;
 	const config = readProjectConfig(projectRoot);
-	const modelCheck = verifySubagentModels(
-		event.cli,
-		roleModel(config.models, event.cli, "debugger"),
-		actualSubagentModels(event),
-	);
-	if (!modelCheck.ok) {
-		ensureRuntimeDir(projectRoot);
-		appendTaskAudit(projectRoot, {
-			action: "model-mismatch",
-			taskId: taskId ?? "-",
-			reason: modelCheck.reason,
-			targets: [event.agentType],
-		});
-		return;
-	}
+	const model =
+		event.model?.trim() || roleModel(config.models, event.cli, "debugger");
 	const body = event.lastMessage?.trim();
 	if (!body) return;
 	ensureRuntimeDir(projectRoot);
@@ -234,7 +208,7 @@ function saveDiagnosis(event: SubagentStopEvent, projectRoot: string): void {
 			"---",
 			"template: advice",
 			`date: ${new Date().toISOString().slice(0, 10)}`,
-			`model: ${modelCheck.model}`,
+			`model: ${model}`,
 			`agent: ${event.agentType}`,
 			...(taskId ? [`task: ${taskId}`] : []),
 			"---",
@@ -248,7 +222,7 @@ function saveDiagnosis(event: SubagentStopEvent, projectRoot: string): void {
 	appendTaskAudit(projectRoot, {
 		action: "advice",
 		taskId: taskId ?? "-",
-		reason: `Debugger (${modelCheck.model})`,
+		reason: `Debugger (${model})`,
 		targets: [adviceFile],
 	});
 }
@@ -271,11 +245,8 @@ function finishDocumentReview(
 ): SubagentStopDecision {
 	const agent = event.agentId ?? event.sessionId;
 	const config = readProjectConfig(root);
-	const model = verifySubagentModels(
-		event.cli,
-		roleModel(config.models, event.cli, "reviewer"),
-		actualSubagentModels(event),
-	);
+	const model =
+		event.model?.trim() || roleModel(config.models, event.cli, "reviewer");
 	const verdict = parseReviewVerdict(event.lastMessage);
 	const reviewed = reviewedDocument(event.lastMessage);
 	const path = stateFilePath(root);
@@ -295,7 +266,6 @@ function finishDocumentReview(
 					? targets[0]
 					: undefined));
 	if (
-		model.ok &&
 		(!target || !Object.hasOwn(versions, target) || !verdict) &&
 		!event.stopHookActive
 	)
@@ -316,7 +286,6 @@ function finishDocumentReview(
 			state.documentReviewRuns?.[agent]?.[target];
 		delete state.documentReviewRuns?.[agent];
 		if (
-			!model.ok ||
 			!target ||
 			!version ||
 			!verdict ||
@@ -331,7 +300,7 @@ function finishDocumentReview(
 			skill: "review",
 			sessionId: event.sessionId,
 			taskId: state.feature?.id ?? "-",
-			reason: `Independent document review (${model.model}): ${verdict}`,
+			reason: `Independent document review (${model}): ${verdict}`,
 			targets: [target],
 		});
 	});
@@ -383,23 +352,10 @@ export function handleSubagentStop(
 		return { type: "allow" };
 
 	const config = readProjectConfig(projectRoot);
-	const modelCheck = verifySubagentModels(
-		event.cli,
-		roleModel(config.models, event.cli, role),
-		actualSubagentModels(event),
-	);
+	const model =
+		event.model?.trim() || roleModel(config.models, event.cli, role);
 
 	ensureRuntimeDir(projectRoot);
-	if (!modelCheck.ok) {
-		rejectRun(projectRoot, role, modelCheck.reason, taskId);
-		appendTaskAudit(projectRoot, {
-			action: "model-mismatch",
-			taskId: current.task.id,
-			reason: modelCheck.reason,
-			targets: [event.agentType],
-		});
-		return { type: "allow" };
-	}
 
 	if (role === "implementer") {
 		patchTask(
@@ -409,7 +365,7 @@ export function handleSubagentStop(
 				codeVerifiedBy: {
 					agentId: event.agentId ?? event.sessionId,
 					agentType: event.agentType,
-					model: modelCheck.model,
+					model,
 					at: new Date().toISOString(),
 				},
 				implementerRejectedReason: undefined,
@@ -472,7 +428,7 @@ export function handleSubagentStop(
 					taskId: task.id,
 					attempt,
 					verdict,
-					model: modelCheck.model,
+					model,
 					agentType: event.agentType,
 					body: event.lastMessage ?? "",
 				}),
@@ -482,7 +438,7 @@ export function handleSubagentStop(
 				action: verdict === "pass" ? "review-pass" : "review-fail",
 				...(verdict === "fail" && skillSignalContext(latest, event.sessionId)),
 				taskId: task.id,
-				reason: `Review attempt ${attempt} (${modelCheck.model}): ${verdict}`,
+				reason: `Review attempt ${attempt} (${model}): ${verdict}`,
 				targets: [relReviewPath],
 			});
 
@@ -522,7 +478,7 @@ export function handleSubagentStop(
 						`# trume — Task ${task.id} stuck in REVIEW after ${maxReviewFailures} failed reviews`,
 						"",
 						`Latest review: ${relReviewPath}`,
-						`Reviewer model: ${modelCheck.model}`,
+						`Reviewer model: ${model}`,
 						"",
 						`Requirements: ${task.reqs.join(", ")}`,
 						"",

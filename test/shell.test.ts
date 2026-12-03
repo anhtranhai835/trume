@@ -417,3 +417,74 @@ test("PowerShell here-strings keep their body and trume.ps1 counts as trume", ()
 		{ target: ".git", via: "git" },
 	]);
 });
+
+test("Windows trailing-backslash double quotes keep write and delete targets on aliases", () => {
+	expect(
+		shellWriteTargets('copy "C:\\src\\" ".trume\\state.json"').map(
+			(write) => write.target,
+		),
+	).toEqual([".trume\\state.json"]);
+	expect(
+		shellWriteTargets('cp "C:\\src\\" ".trume\\state.json"').map(
+			(write) => write.target,
+		),
+	).toEqual([".trume\\state.json"]);
+	expect(
+		shellWriteTargets('move "C:\\src\\" ".trume\\state.json"').map(
+			(write) => write.target,
+		),
+	).toEqual(["C:\\src\\", ".trume\\state.json"]);
+	expect(shellDeleteActions('ri "C:\\a\\" ".trume\\state.json"')).toEqual([
+		{ via: "ri", targets: ["C:\\a\\", ".trume\\state.json"] },
+	]);
+	expect(shellDeleteActions('del "C:\\a\\" ".trume\\state.json"')).toEqual([
+		{ via: "del", targets: ["C:\\a\\", ".trume\\state.json"] },
+	]);
+	expect(shellDeleteActions('rd "C:\\a\\" ".trume"')).toEqual([
+		{ via: "rd", targets: ["C:\\a\\", ".trume"] },
+	]);
+});
+
+test("trumeInvocations spots inline node and python child-process spawns", () => {
+	for (const [command, sub, action] of [
+		[
+			`node -e "require('child_process').execFileSync('trume', ['override', 'lock', '--task'])"`,
+			"override",
+			"lock",
+		],
+		[
+			`node -e "require('node:child_process').spawnSync('node', ['trume/vendor/dist/trume.js', 'approve', 'F001', 'design', 'A'])"`,
+			"approve",
+			"f001",
+		],
+		[
+			`node -e "require('child_process').execSync('trume task reopen-test --reason x')"`,
+			"task",
+			"reopen-test",
+		],
+		[
+			`python3 -c "import subprocess; subprocess.run(['trume', 'done'])"`,
+			"done",
+			undefined,
+		],
+		[`python3 -c "import os; os.system('trume add taste')"`, "add", "taste"],
+	] as const) {
+		expect(isTrumeCommand(command, sub, action)).toBe(true);
+	}
+});
+
+test("gitWorktreePaths reports explicit git clean targets and worktree-mutating commands", () => {
+	expect(shellWriteTargets("git clean -fdx .trume")).toEqual([
+		{ target: ".trume", via: "git" },
+	]);
+	for (const command of [
+		"git stash pop",
+		"git apply fix.patch",
+		"git revert --no-commit HEAD",
+		"git cherry-pick -n abc1234",
+	]) {
+		expect(shellWriteTargets(command)).toEqual([{ target: ".", via: "git" }]);
+	}
+	expect(shellWriteTargets("git stash list")).toEqual([]);
+	expect(shellWriteTargets("git apply --check fix.patch")).toEqual([]);
+});

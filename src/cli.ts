@@ -113,7 +113,6 @@ import { filesOfOtherTasks, startTaskWorktree } from "./core/worktree.ts";
 
 const blockingKinds = new Map<string, HookEvent["kind"]>([
 	["PreToolUse", "tool-pre"],
-	["PermissionRequest", "permission"],
 	["UserPromptSubmit", "prompt"],
 	["Stop", "stop"],
 	["SubagentStop", "subagent-stop"],
@@ -983,7 +982,14 @@ if (
 } else if (command === "upgrade") {
 	process.exitCode = runUpgradeCli(commandArgs);
 } else if (command === "add") {
-	process.exitCode = await runAddCli(commandArgs);
+	const existing = findProjectRoot(process.cwd());
+	const prompt =
+		existing && takeCommandPrompt(existing, ["add", ...commandArgs]);
+	process.exitCode = await runAddCli(
+		commandArgs,
+		undefined,
+		prompt || undefined,
+	);
 } else {
 	await runCommand(command, commandArgs);
 }

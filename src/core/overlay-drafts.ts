@@ -10,9 +10,11 @@ import { dirname, join } from "node:path";
 import { z } from "zod";
 import { trumeCommand } from "./install-paths.ts";
 import { taskEscalation } from "./layout.ts";
+import { overlayAsset, skillIds } from "./overlay-assets.ts";
 import { scoreOverlay } from "./overlay-score.ts";
 import {
 	type OverlayAsset,
+	type OverlayKind,
 	overlayKey,
 	proposalScoreSchema,
 	withOverlayLock,
@@ -22,6 +24,8 @@ import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
 import { canonicalSkills, skillName } from "./skill-names.ts";
 import { skillSignalEvidence } from "./skill-signals.ts";
 import { readState, stateFilePath, writeAtomic } from "./state.ts";
+import { templateAssets } from "./template-assets.ts";
+import { featureDocs } from "./templates.ts";
 
 const pendingSchema = z.strictObject({
 	draftHash: z.string().regex(/^[a-f0-9]{64}$/),
@@ -37,6 +41,14 @@ const pendingSchema = z.strictObject({
 
 const draftFile = (asset: OverlayAsset) =>
 	`trume/overlay-drafts/${overlayKey(asset)}.md`;
+
+const knownOverlayKeys = new Set([
+	...[...skillIds].map((id) => overlayKey({ kind: "skill", id, base: "" })),
+	...[
+		...Object.keys(templateAssets),
+		...Object.keys(featureDocs).map((doc) => `feature/${doc}`),
+	].map((id) => overlayKey({ kind: "template", id, base: "" })),
+]);
 
 export function improveOverlayInstructions(
 	root: string,
@@ -198,6 +210,7 @@ export function pendingOverlayReviews(root: string): Record<string, string> {
 	for (const file of readdirSync(pending)) {
 		if (!file.endsWith(".json")) continue;
 		const key = file.slice(0, -5);
+		if (!knownOverlayKeys.has(key)) continue;
 		const draft = `trume/overlay-drafts/${key}.md`;
 		const bytes = readRegularFile(join(root, draft));
 		const record = readRegularFile(join(pending, file));
@@ -261,7 +274,15 @@ export function approveOverlay(
 	});
 }
 
-export function rejectOverlay(root: string, asset: OverlayAsset): string {
+export function rejectOverlayTarget(
+	root: string,
+	kind: OverlayKind,
+	id: string,
+): string {
+	const target = { kind, id, base: "" };
+	const asset = knownOverlayKeys.has(overlayKey(target))
+		? overlayAsset(kind, id)
+		: target;
 	return withOverlayLock(root, asset, () => {
 		const draft = checkedDraftPath(root, asset);
 		rmSync(proposalPath(root, asset), { force: true });

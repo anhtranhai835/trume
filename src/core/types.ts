@@ -15,12 +15,9 @@ const commonFields = {
 	agent_id: agentFields.agent_id.optional(),
 	agent_type: agentFields.agent_type.optional(),
 };
-const toolFields = {
+const toolUseFields = {
 	tool_name: z.string(),
 	tool_input: inputRecord,
-};
-const toolUseFields = {
-	...toolFields,
 	tool_use_id: z.string(),
 };
 const stopFields = {
@@ -65,10 +62,6 @@ const claudePayloadSchema = z.discriminatedUnion("hook_event_name", [
 		error: z.string(),
 		is_interrupt: z.boolean().optional(),
 	}),
-	claudeBase.extend({
-		hook_event_name: z.literal("PermissionRequest"),
-		...toolFields,
-	}),
 	claudeBase.extend({ hook_event_name: z.literal("Stop"), ...stopFields }),
 	claudeBase.extend({
 		hook_event_name: z.literal("SubagentStart"),
@@ -108,10 +101,6 @@ const codexPayloadSchema = z.discriminatedUnion("hook_event_name", [
 		...toolUseFields,
 		tool_response: z.unknown(),
 	}),
-	codexBase.extend({
-		hook_event_name: z.literal("PermissionRequest"),
-		...toolFields,
-	}),
 	codexBase.extend({ hook_event_name: z.literal("Stop"), ...stopFields }),
 	codexBase.extend({
 		hook_event_name: z.literal("SubagentStart"),
@@ -144,7 +133,6 @@ export type ClaudeUserPromptSubmit = ClaudeEvent<"UserPromptSubmit">;
 export type ClaudePreToolUse = ClaudeEvent<"PreToolUse">;
 export type ClaudePostToolUse = ClaudeEvent<"PostToolUse">;
 export type ClaudePostToolUseFailure = ClaudeEvent<"PostToolUseFailure">;
-export type ClaudePermissionRequest = ClaudeEvent<"PermissionRequest">;
 export type ClaudeStop = ClaudeEvent<"Stop">;
 export type ClaudeSubagentStart = ClaudeEvent<"SubagentStart">;
 export type ClaudeSubagentStop = ClaudeEvent<"SubagentStop">;
@@ -154,7 +142,6 @@ export type CodexSessionStart = CodexEvent<"SessionStart">;
 export type CodexUserPromptSubmit = CodexEvent<"UserPromptSubmit">;
 export type CodexPreToolUse = CodexEvent<"PreToolUse">;
 export type CodexPostToolUse = CodexEvent<"PostToolUse">;
-export type CodexPermissionRequest = CodexEvent<"PermissionRequest">;
 export type CodexStop = CodexEvent<"Stop">;
 export type CodexSubagentStart = CodexEvent<"SubagentStart">;
 export type CodexSubagentStop = CodexEvent<"SubagentStop">;
