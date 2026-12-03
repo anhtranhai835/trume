@@ -219,10 +219,7 @@ test("a document verdict approves only the version reviewed by the independent r
 		lastMessage: `Reviewed: ${path}\nVERDICT: pass`,
 	};
 	handleSubagentStart({ ...reviewer, kind: "subagent-start" }, root);
-	write(
-		path,
-		spec.replace("Shorter intake", "Fewer intake fields"),
-	);
+	write(path, spec.replace("Shorter intake", "Fewer intake fields"));
 	handleSubagentStop(stop, root);
 	expectReviewRequired();
 	handleSubagentStart({ ...reviewer, kind: "subagent-start" }, root);
