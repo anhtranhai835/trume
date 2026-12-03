@@ -40,7 +40,6 @@ export type HookEvent = HookMetadata &
 					| { ok: false; error: string }
 					| { ok: "unknown"; output: unknown };
 		  }
-		| { kind: "permission"; tool: HookTool }
 		| { kind: "stop"; stopHookActive: boolean; lastMessage?: string }
 		| { kind: "subagent-start"; agentType: string }
 		| {
@@ -119,17 +118,6 @@ export function encodeHookResponse(
 							hookEventName: "PreToolUse",
 							permissionDecision: "deny",
 							permissionDecisionReason: decision.reason,
-						},
-					}),
-				};
-			}
-			if (event.kind === "permission") {
-				return {
-					...response,
-					stdout: JSON.stringify({
-						hookSpecificOutput: {
-							hookEventName: "PermissionRequest",
-							decision: { behavior: "deny", message: decision.reason },
 						},
 					}),
 				};

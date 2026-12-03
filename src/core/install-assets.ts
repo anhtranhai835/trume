@@ -356,9 +356,17 @@ export function planAssets(
 
 	const fillingLink =
 		install === "link" && previous === "link" && operation === "init";
+	const currentSkillFolders = new Set(
+		[...skillIds].map((id) => skillName(id, "link")),
+	);
+	const isRetiredSkill = (path: string) =>
+		isProjectSkillPath(path) &&
+		!currentSkillFolders.has(path.split("/")[2] ?? "");
+	const shouldRetireLinkPath = (path: string) =>
+		operation === "refresh" ? isRetiredSkill(path) : !files.has(path);
 	const linkInventory: Inventory = Object.fromEntries(
-		Object.entries(linkFilesOnDisk ?? {}).filter(([path]) =>
-			belongsTo(path, clis),
+		Object.entries(linkFilesOnDisk ?? {}).filter(
+			([path]) => belongsTo(path, clis) && !shouldRetireLinkPath(path),
 		),
 	);
 	const installed: Inventory = {};
@@ -447,7 +455,11 @@ export function planAssets(
 		);
 	}
 	for (const [path, digest] of Object.entries(linkFilesOnDisk ?? {})) {
-		if (belongsTo(path, dropped) && !plan.remove.has(path))
+		if (
+			(belongsTo(path, dropped) ||
+				(belongsTo(path, clis) && shouldRetireLinkPath(path))) &&
+			!plan.remove.has(path)
+		)
 			remove(path, digest);
 	}
 	const retireInventory = retiringVendor

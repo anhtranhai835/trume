@@ -304,7 +304,7 @@ Trume writes the feature report under `trume/07-evaluation/`. It includes what w
 
 Use `trume done` to pause unfinished feature work. Its backlog entry stays open and “continue” can pick it up again.
 
-Near 150,000 context tokens, the agent gives a one-line suggestion to open a new chat. Say “continue” in the new chat to resume open work. In multi execution, each step has a fresh role agent and the orchestrator carries the plan and verdicts.
+In multi execution, each step has a fresh role agent and the orchestrator carries the plan and verdicts. Say “continue” in a new chat to resume open work.
 
 ## Development and CI
 

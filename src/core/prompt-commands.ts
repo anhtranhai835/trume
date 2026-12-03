@@ -18,7 +18,7 @@ import { overlayAsset } from "./overlay-assets.ts";
 import {
 	approveOverlay,
 	improveOverlayInstructions,
-	rejectOverlay,
+	rejectOverlayTarget,
 } from "./overlay-drafts.ts";
 import { readProjectConfig } from "./project.ts";
 import { dirtyRepos } from "./repos.ts";
@@ -32,10 +32,15 @@ import {
 
 const help = "Describe what you want to do in plain words";
 
-function commandAsset(args: readonly string[], command: string) {
+function overlayTarget(args: readonly string[], command: string) {
 	const [kind, id] = args;
 	if ((kind !== "skill" && kind !== "template") || !id || args.length !== 2)
 		throw new Error(`Usage: ${command} <skill|template> <id>`);
+	return { kind, id } as const;
+}
+
+function commandAsset(args: readonly string[], command: string) {
+	const { kind, id } = overlayTarget(args, command);
 	return overlayAsset(kind, id);
 }
 
@@ -167,11 +172,13 @@ export function userCommand(
 					checkReview,
 				);
 		if (verb === "reject")
-			return () =>
-				rejectOverlay(
-					projectRoot,
-					commandAsset(rest.slice(1), "trume reject overlay"),
+			return () => {
+				const { kind, id } = overlayTarget(
+					rest.slice(1),
+					"trume reject overlay",
 				);
+				return rejectOverlayTarget(projectRoot, kind, id);
+			};
 	}
 	if (verb === "approve")
 		return () => {

@@ -112,7 +112,6 @@ export function appendTaskAudit(
 					| "worktree-start"
 					| "repo-branch"
 					| "worktree-merge"
-					| "model-mismatch"
 					| "review-pass"
 					| "review-fail"
 					| "verify-retry"

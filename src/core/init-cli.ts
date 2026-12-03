@@ -299,6 +299,7 @@ export async function runAddCli(
 		stderr = process.stderr,
 		plugins = localPlugins,
 	}: Partial<Omit<InitTerminal, "stdin">> = {},
+	prompt?: UserPrompt,
 ): Promise<number> {
 	const name = args[0] as keyof typeof companions | undefined;
 	const companion = name && Object.hasOwn(companions, name) && companions[name];
@@ -347,6 +348,15 @@ export async function runAddCli(
 		if (!(await runSteps(host, companion.steps[host], run, print))) ok = false;
 	}
 	if (ok) print("Restart Claude Code or Codex to load the new plugin.");
+	if (ok && project && prompt)
+		print(
+			promptNotice(
+				project,
+				"add",
+				`trume: installed ${companion.about}`,
+				prompt,
+			),
+		);
 	return ok ? 0 : 1;
 }
 

@@ -93,7 +93,6 @@ describe("gate levels", () => {
 		expect(categoryGate("trume-command")).toBe("system");
 		expect(categoryGate("task-guard")).toBe("tdd");
 		expect(categoryGate("reviewer-readonly")).toBe("tdd");
-		expect(categoryGate("model-mismatch")).toBe("tdd");
 		expect(categoryGate("pr-review-gate")).toBe("tdd");
 		expect(categoryGate("outside-workspace")).toBe("guard");
 		expect(categoryGate("gh-pr-merge")).toBe("guard");

@@ -20,19 +20,13 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "*",
-        "hooks": [{ "type": "command", "command": "node -e \"process.exitCode=require('node:child_process').spawnSync(process.execPath,[require('node:path').join(process.env.PLUGIN_ROOT,'dist','trume.js'),'hook','codex'],{stdio:'inherit'}).status??1\"", "timeout": 30 }]
-      }
-    ],
-    "PermissionRequest": [
-      {
-        "matcher": "*",
+        "matcher": "Bash|apply_patch",
         "hooks": [{ "type": "command", "command": "node -e \"process.exitCode=require('node:child_process').spawnSync(process.execPath,[require('node:path').join(process.env.PLUGIN_ROOT,'dist','trume.js'),'hook','codex'],{stdio:'inherit'}).status??1\"", "timeout": 30 }]
       }
     ],
     "PostToolUse": [
       {
-        "matcher": "*",
+        "matcher": "request_user_input",
         "hooks": [{ "type": "command", "command": "node -e \"process.exitCode=require('node:child_process').spawnSync(process.execPath,[require('node:path').join(process.env.PLUGIN_ROOT,'dist','trume.js'),'hook','codex'],{stdio:'inherit'}).status??1\"", "timeout": 30 }]
       }
     ],

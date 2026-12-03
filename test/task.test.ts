@@ -361,6 +361,7 @@ describe("task lifecycle and test locking", () => {
 				task: {
 					...started,
 					phase: "code",
+					baseCommits: { default: "a".repeat(40) },
 					lockedTests: {
 						"test/base.test.ts": hashFile(join(root, "test", "base.test.ts")),
 					},
@@ -373,6 +374,7 @@ describe("task lifecycle and test locking", () => {
 		const reopened = reopenTest(root, "the test has the wrong boundary");
 		expect(existsSync(advice)).toBe(false);
 		expect(reopened.phase).toBe("test");
+		expect(reopened.baseCommits).toEqual({ default: "a".repeat(40) });
 		expect(reopened.lockedTests).toEqual({});
 		expect(reopened.reopenLog).toEqual([
 			{ at: expect.any(String), reason: "the test has the wrong boundary" },

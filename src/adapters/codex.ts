@@ -85,12 +85,6 @@ export function codexToEvent(raw: unknown): HookEvent {
 				tool: codexTool(payload.tool_name, payload.tool_input),
 				result: { ok: "unknown", output: payload.tool_response },
 			};
-		case "PermissionRequest":
-			return {
-				...metadata,
-				kind: "permission",
-				tool: codexTool(payload.tool_name, payload.tool_input),
-			};
 		case "Stop":
 		case "SubagentStop": {
 			const lastMessage = payload.last_assistant_message ?? undefined;

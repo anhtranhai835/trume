@@ -95,12 +95,6 @@ export function claudeToEvent(raw: unknown): HookEvent {
 				tool: failedTool(payload.tool_name, payload.tool_input),
 				result: { ok: false, error: payload.error },
 			};
-		case "PermissionRequest":
-			return {
-				...metadata,
-				kind: "permission",
-				tool: claudeTool(payload.tool_name, payload.tool_input),
-			};
 		case "Stop":
 		case "SubagentStop": {
 			const lastMessage = payload.last_assistant_message ?? undefined;

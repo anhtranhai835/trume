@@ -549,10 +549,17 @@ export function reopenTest(projectRoot: string, reason: string): TaskState {
 			id: state.task.id,
 			phase: "test",
 			reqs: state.task.reqs,
-			files: state.task.files,
-			baseChanges: state.task.baseChanges,
+			...(state.task.files !== undefined && { files: state.task.files }),
+			...(state.task.baseCommits !== undefined && {
+				baseCommits: state.task.baseCommits,
+			}),
+			...(state.task.baseChanges !== undefined && {
+				baseChanges: state.task.baseChanges,
+			}),
 			baseTestSnapshots: state.task.baseTestSnapshots,
-			characterizationSnapshots: state.task.characterizationSnapshots,
+			...(state.task.characterizationSnapshots !== undefined && {
+				characterizationSnapshots: state.task.characterizationSnapshots,
+			}),
 			lockedTests: {},
 			reviewStatus: "pending",
 			reviewAttempts: 0,

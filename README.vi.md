@@ -30,7 +30,7 @@ Mọi tài liệu của từng bước nằm trong `trume/`. Hook của trume ch
 - **Bạn chỉ cần prompt.** Bạn nói muốn làm gì, trả lời các câu grill khó, chọn giao diện, rồi nói "merge đi". Agent tự chạy mọi lệnh trume, tự viết spec, plan, test, code và tự duyệt bằng một reviewer độc lập.
 - **Test là luật.** Agent viết test đỏ trước, trume khóa test lại, rồi mới cho code. Khi agent dừng, test thật được chạy; test đỏ thì agent phải sửa tiếp.
 - **Review độc lập.** Spec, baseline và code đều qua một reviewer chỉ đọc. Review fail 2 lần thì task bị khóa và báo cho bạn.
-- **Ít tốn token.** Tài liệu đầu vào được đọc một lần rồi tóm thành bản digest. Khi ngữ cảnh gần 150.000 token, agent nhắc một lần rằng bạn có thể mở chat mới và nói “tiếp tục”.
+- **Ít tốn token.** Tài liệu đầu vào được đọc một lần rồi tóm thành bản digest. Khi mở chat mới, chỉ cần nói “tiếp tục” để làm tiếp việc đang mở.
 - **Đi theo repo.** Chế độ `vendor` copy cả runtime vào project, nên thành viên khác chỉ cần cài Node.
 
 ---

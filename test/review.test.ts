@@ -141,22 +141,6 @@ describe("handleSubagentStop", () => {
 		};
 	}
 
-	function writeClaudeTranscript(name: string, models: string[]): string {
-		const path = join(root, `${name}.jsonl`);
-		writeFileSync(
-			path,
-			models
-				.map((model) =>
-					JSON.stringify({
-						type: "assistant",
-						message: { role: "assistant", model, content: [] },
-					}),
-				)
-				.join("\n"),
-		);
-		return path;
-	}
-
 	test.each(["code", "review", undefined] as const)(
 		"saves Claude debugger advice without changing task state (phase: %s)",
 		(phase) => {
@@ -194,9 +178,6 @@ describe("handleSubagentStop", () => {
 				handleSubagentStop(
 					{
 						...diagnosticEvent,
-						agentTranscriptPath: writeClaudeTranscript("debugger", [
-							"claude-opus-4-6",
-						]),
 						lastMessage: "## Advice\nCheck the input.",
 					},
 					root,
@@ -205,7 +186,7 @@ describe("handleSubagentStop", () => {
 			const document = readFileSync(advice, "utf8");
 			expect(document).toStartWith("---\ntemplate: advice\n");
 			expect(document).toMatch(/^date: \d{4}-\d{2}-\d{2}$/m);
-			expect(document).toContain("model: claude-opus-4-6\n");
+			expect(document).toContain("model: opus\n");
 			expect(document).toContain("agent: debugger\n");
 			expect(document.includes("task: T01\n")).toBe(phase !== undefined);
 			expect(document).toEndWith(
@@ -217,32 +198,6 @@ describe("handleSubagentStop", () => {
 			expect(JSON.parse(audit)).toMatchObject({
 				action: "advice",
 				taskId: phase ? "T01" : "-",
-			});
-		},
-	);
-
-	test.each([false, true])(
-		"allows a wrong-model Codex debugger and audits it without saving advice (task: %s)",
-		(hasTask) => {
-			if (hasTask) seedTask("review");
-			const before = readState(statePath);
-			expect(
-				handleSubagentStop(
-					subagentStopEvent({
-						cli: "codex",
-						agentType: "debugger",
-						model: "gpt-6-luna",
-						lastMessage: "## Advice\nSkip it.",
-					}),
-					root,
-				),
-			).toEqual({ type: "allow" });
-			expect(existsSync(join(root, ".trume", "advice.md"))).toBe(false);
-			expect(readState(statePath)).toEqual(before);
-			const audit = readFileSync(join(root, ".trume", "audit.jsonl"), "utf8");
-			expect(JSON.parse(audit)).toMatchObject({
-				action: "model-mismatch",
-				taskId: hasTask ? "T01" : "-",
 			});
 		},
 	);
@@ -263,25 +218,8 @@ describe("handleSubagentStop", () => {
 		expect(existsSync(join(root, ".trume", "audit.jsonl"))).toBe(false);
 	});
 
-	test("records codeVerifiedBy for implementer only when actual model matches small tier", () => {
+	test("records codeVerifiedBy for implementer using native role model config", () => {
 		seedTask("code");
-
-		// Codex implementer with wrong model -> fail-closed
-		expect(
-			handleSubagentStop(
-				subagentStopEvent({
-					cli: "codex",
-					agentType: "implementer",
-					model: "gpt-6.2-sol",
-				}),
-				root,
-			),
-		).toEqual({ type: "allow" });
-		let task = readState(statePath).task;
-		expect(task?.codeVerifiedBy).toBeUndefined();
-		expect(task?.implementerRejectedReason).toContain("gpt-6-luna");
-
-		// Codex implementer with matching small model -> records codeVerifiedBy
 		expect(
 			handleSubagentStop(
 				subagentStopEvent({
@@ -292,55 +230,31 @@ describe("handleSubagentStop", () => {
 				root,
 			),
 		).toEqual({ type: "allow" });
-		task = readState(statePath).task;
+		const task = readState(statePath).task;
 		expect(task?.codeVerifiedBy).toMatchObject({
 			agentType: "implementer",
 			model: "gpt-6-luna",
 		});
 		expect(task?.implementerRejectedReason).toBeUndefined();
 
-		// Claude implementer missing transcript or wrong model -> fail-closed
 		seedTask("code");
 		expect(
 			handleSubagentStop(
 				subagentStopEvent({
 					cli: "claude",
 					agentType: "implementer",
-					agentTranscriptPath: writeClaudeTranscript("bad-impl", [
-						"claude-sonnet-5-5",
-					]),
-				}),
-				root,
-			),
-		).toEqual({ type: "allow" });
-		expect(readState(statePath).task?.codeVerifiedBy).toBeUndefined();
-		expect(readState(statePath).task?.implementerRejectedReason).toContain(
-			"haiku",
-		);
-
-		// Claude implementer valid haiku transcript -> records codeVerifiedBy
-		expect(
-			handleSubagentStop(
-				subagentStopEvent({
-					cli: "claude",
-					agentType: "implementer",
-					agentTranscriptPath: writeClaudeTranscript("ok-impl", [
-						"claude-haiku-5-5",
-					]),
 				}),
 				root,
 			),
 		).toEqual({ type: "allow" });
 		expect(readState(statePath).task?.codeVerifiedBy).toMatchObject({
 			agentType: "implementer",
-			model: "claude-haiku-5-5",
+			model: "haiku",
 		});
 	});
 
-	test("ignores unrelated subagent types and rejects wrong-model reviewer fail-closed", () => {
+	test("ignores unrelated subagent types during review", () => {
 		seedTask("review");
-
-		// Unrelated subagent
 		handleSubagentStop(
 			subagentStopEvent({
 				cli: "claude",
@@ -350,52 +264,15 @@ describe("handleSubagentStop", () => {
 			root,
 		);
 		expect(readState(statePath).task?.phase).toBe("review");
-
-		// Claude reviewer running haiku instead of sonnet -> fail-closed
-		handleSubagentStop(
-			subagentStopEvent({
-				cli: "claude",
-				agentType: "reviewer",
-				agentTranscriptPath: writeClaudeTranscript("bad-rev", [
-					"claude-haiku-5-5",
-				]),
-				lastMessage: "VERDICT: pass",
-			}),
-			root,
-		);
-		expect(readState(statePath).task?.phase).toBe("review");
-		expect(readState(statePath).task?.reviewRejectedReason).toContain("sonnet");
-		expect(
-			existsSync(join(root, ".trume", "reviews", "T01", "review-1.md")),
-		).toBe(false);
-
-		// Codex reviewer running gpt-6-luna instead of gpt-6.2-sol -> fail-closed
-		handleSubagentStop(
-			subagentStopEvent({
-				cli: "codex",
-				agentType: "reviewer",
-				model: "gpt-6-luna",
-				lastMessage: "VERDICT: pass",
-			}),
-			root,
-		);
-		expect(readState(statePath).task?.phase).toBe("review");
-		expect(readState(statePath).task?.reviewRejectedReason).toContain(
-			"gpt-6.2-sol",
-		);
 	});
 
 	test("prompts reviewer once when verdict is missing, and fails closed on stopHookActive", () => {
 		seedTask("review");
-		const revTranscript = writeClaudeTranscript("rev-noverdict", [
-			"claude-sonnet-5-5",
-		]);
 		expect(
 			handleSubagentStop(
 				subagentStopEvent({
 					cli: "claude",
 					agentType: "reviewer",
-					agentTranscriptPath: revTranscript,
 					lastMessage: "Looks fine.",
 					stopHookActive: false,
 				}),
@@ -409,7 +286,6 @@ describe("handleSubagentStop", () => {
 				subagentStopEvent({
 					cli: "claude",
 					agentType: "reviewer",
-					agentTranscriptPath: revTranscript,
 					lastMessage: "Still no verdict.",
 					stopHookActive: true,
 				}),
@@ -437,9 +313,6 @@ describe("handleSubagentStop", () => {
 		);
 		const late = subagentStopEvent({
 			agentId: "agent-late",
-			agentTranscriptPath: writeClaudeTranscript("rev-late", [
-				"claude-sonnet-5-5",
-			]),
 			lastMessage: "## Summary\nGood.\n\nReviewed: task T01\nVERDICT: pass",
 		});
 		handleSubagentStop(late, root);
@@ -450,9 +323,6 @@ describe("handleSubagentStop", () => {
 
 	test("writes review-1.md and marks task done+approved on valid pass, and rejects tampered locked tests", () => {
 		seedTask("review");
-		const revTranscript = writeClaudeTranscript("rev-pass", [
-			"claude-sonnet-5-5",
-		]);
 
 		// Tampered locked test blocks pass
 		writeFileSync(lockedTestPath, "// tampered\n");
@@ -460,7 +330,6 @@ describe("handleSubagentStop", () => {
 			subagentStopEvent({
 				cli: "claude",
 				agentType: "reviewer",
-				agentTranscriptPath: revTranscript,
 				lastMessage: "## Summary\nGood.\n\nVERDICT: pass",
 			}),
 			root,
@@ -475,7 +344,6 @@ describe("handleSubagentStop", () => {
 				subagentStopEvent({
 					cli: "claude",
 					agentType: "reviewer",
-					agentTranscriptPath: revTranscript,
 					lastMessage: "## Summary\nClean.\n\nVERDICT: pass",
 				}),
 				root,
@@ -659,16 +527,12 @@ describe("handleSubagentStop", () => {
 			waited: false,
 		});
 
-		const revTranscript = writeClaudeTranscript("rev-active", [
-			"claude-sonnet-5-5",
-		]);
 		expect(
 			handleSubagentStop(
 				subagentStopEvent({
 					cli: "claude",
 					agentId: "agent-rev",
 					agentType: "reviewer",
-					agentTranscriptPath: revTranscript,
 					lastMessage: "Missing verdict.",
 					stopHookActive: false,
 				}),
@@ -686,7 +550,6 @@ describe("handleSubagentStop", () => {
 					cli: "claude",
 					agentId: "agent-rev",
 					agentType: "reviewer",
-					agentTranscriptPath: revTranscript,
 					lastMessage: "All good.\n\nReviewed: task T01\nVERDICT: pass",
 					stopHookActive: true,
 				}),

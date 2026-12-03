@@ -12,7 +12,11 @@ import { join } from "node:path";
 import { statusReport } from "../src/core/commands.ts";
 import { guard } from "../src/core/guard.ts";
 import { overlayAsset } from "../src/core/overlay-assets.ts";
-import { overlayEvidence, proposeOverlay } from "../src/core/overlay-drafts.ts";
+import {
+	overlayEvidence,
+	pendingOverlayReviews,
+	proposeOverlay,
+} from "../src/core/overlay-drafts.ts";
 import {
 	applyOverlay,
 	effectiveOverlay,
@@ -566,4 +570,32 @@ test("an overlay draft reviewed while a task waits in REVIEW does not review the
 		root,
 	);
 	expect(readState(stateFilePath(root)).task?.phase).toBe("done");
+});
+
+test("ignores and rejects stale pending overlay drafts for retired skills", () => {
+	const draft = draftPath("skill--ui-craft");
+	const pending = pendingPath("skill--ui-craft");
+	mkdirSync(join(root, ".trume", "overlays", "pending"), { recursive: true });
+	const content = "# Old ui-craft draft\n";
+	writeFileSync(draft, content);
+	const draftHash = new Bun.CryptoHasher("sha256")
+		.update(content)
+		.digest("hex");
+	writeFileSync(
+		pending,
+		JSON.stringify({
+			draftHash,
+			score: "better",
+			reasons: [],
+			proposedAt: new Date().toISOString(),
+		}),
+	);
+	expect(pendingOverlayReviews(root)).toEqual({});
+	const [reply] = applyUserCommands(
+		root,
+		"!trume reject overlay skill ui-craft",
+	);
+	expect(reply).toContain("rejected the overlay draft for skill ui-craft");
+	expect(existsSync(draft)).toBe(false);
+	expect(existsSync(pending)).toBe(false);
 });

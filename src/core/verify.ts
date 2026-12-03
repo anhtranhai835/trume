@@ -15,12 +15,7 @@ import { designReference } from "./design.ts";
 import type { HookDecision, HookEvent } from "./event.ts";
 import { installPathspecs } from "./install-paths.ts";
 import { stagePath, taskEscalation } from "./layout.ts";
-import {
-	type AgentRole,
-	matchesExpectedModel,
-	roleModel,
-	subagentCall,
-} from "./models.ts";
+import { type AgentRole, subagentCall } from "./models.ts";
 import {
 	type ProjectConfig,
 	packagePathKey,
@@ -872,14 +867,7 @@ export async function verifyStop(
 			});
 		}
 		const implementer = subagentCall(event.cli, "implementer", config.models);
-		const verifiedImpl = activeTask.codeVerifiedBy;
-		const implValid =
-			verifiedImpl !== undefined &&
-			matchesExpectedModel(
-				event.cli,
-				roleModel(config.models, event.cli, "implementer"),
-				verifiedImpl.model,
-			);
+		const implValid = activeTask.codeVerifiedBy !== undefined;
 		if (!single && !implValid) {
 			ensureRuntimeDir(projectRoot);
 			const reasonDetail =

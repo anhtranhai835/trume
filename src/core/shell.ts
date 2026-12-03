@@ -136,7 +136,11 @@ function substitutionEnd(command: string, start: number): number {
 	return command.length;
 }
 
-function* commands(command: string): Generator<Command> {
+function parseCommands(
+	command: string,
+	defaultBackslash: boolean,
+): { commands: Command[]; complete: boolean } {
+	const list: Command[] = [];
 	let depth = 0;
 	const fresh = (): Command => ({
 		words: [],
@@ -174,7 +178,7 @@ function* commands(command: string): Generator<Command> {
 			if (opening) {
 				const body = i + 2 + opening[0].length;
 				const close = new RegExp(`^${next}@`, "m").exec(command.slice(body));
-				if (!close) break;
+				if (!close) return { commands: list, complete: false };
 				const end = body + close.index + 2;
 				append(
 					command.slice(body, body + close.index).replace(/\r?\n$/, ""),
@@ -218,7 +222,7 @@ function* commands(command: string): Generator<Command> {
 			let end = i + 2;
 			while (end < command.length && command[end] !== "'")
 				end += command[end] === "\\" ? 2 : 1;
-			if (end >= command.length) return;
+			if (end >= command.length) return { commands: list, complete: false };
 			append(command.slice(i + 2, end), command.slice(i, end + 1));
 			i = end + 1;
 			continue;
@@ -227,21 +231,23 @@ function* commands(command: string): Generator<Command> {
 			singleQuoted.lastIndex = i;
 			const literal = singleQuoted.exec(command)?.[0];
 			// An unclosed quote is a syntax error: the shell runs nothing.
-			if (!literal) return;
+			if (!literal) return { commands: list, complete: false };
 			append(literal.slice(1, -1).replaceAll("''", "'"), literal);
 			i += literal.length;
 			continue;
 		}
 		if (char === '"') {
-			let subs: string[] = [];
+			const subs: string[] = [];
 			const name = wrapperName(result.words[commandStart(result.words)]) ?? "";
-			const backslash = !(contentCommands.test(name) || /-item$/.test(name));
-			let end = doubleQuotedEnd(command, i, subs, backslash);
-			if (end === -1) {
-				subs = [];
-				end = doubleQuotedEnd(command, i, subs, false);
-			}
-			if (end === -1) return;
+			const backslash =
+				defaultBackslash &&
+				!(
+					contentCommands.test(name) ||
+					windowsPathCommands.test(name) ||
+					/-item$/.test(name)
+				);
+			const end = doubleQuotedEnd(command, i, subs, backslash);
+			if (end === -1) return { commands: list, complete: false };
 			result.substitutions.push(...subs);
 			const literal = command.slice(i, end);
 			append(
@@ -288,7 +294,7 @@ function* commands(command: string): Generator<Command> {
 			finishWord();
 			i += match[0].length;
 			if (match.groups?.separator) {
-				yield result;
+				list.push(result);
 				if (char === "(") depth++;
 				else if (char === ")") depth = Math.max(0, depth - 1);
 				result = fresh();
@@ -308,7 +314,17 @@ function* commands(command: string): Generator<Command> {
 		}
 	}
 	finishWord();
-	yield result;
+	list.push(result);
+	return { commands: list, complete: true };
+}
+
+function commands(command: string): Command[] {
+	const posix = parseCommands(command, true);
+	if (posix.complete) return posix.commands;
+	// Retry the whole command so an escaped Windows path separator cannot
+	// consume the opening quote of the next operand.
+	const windows = parseCommands(command, false);
+	return windows.complete ? windows.commands : posix.commands;
 }
 
 const jsInterpreter = /^(?:node|bun|deno)$/;
@@ -360,6 +376,7 @@ function powerShellArgs(args: string[]) {
 }
 
 const contentCommands = /^(?:set-content|add-content|out-file|sc|ac)$/;
+const windowsPathCommands = /^(?:copy|move|del|erase|rd|ri|md)$/;
 const pathCommands = /^(?:tee|touch|mkdir|md|new-item)$/;
 const transferCommands = /^(?:cp|copy|copy-item|mv|move|move-item)$/;
 
@@ -441,7 +458,30 @@ function gitWorktreePaths(sub: string, args: string[]): string[] {
 			return [];
 		return operands(paths, /^(?:-s|--source|--pathspec-from-file)$/);
 	}
+	if (sub === "clean" && !gitCleanDryRun(args))
+		return operands(args, /^(?:-e|--exclude)$/);
+	if (sub === "stash") {
+		const [action] = operands(args);
+		return !action || /^(?:push|save|pop|apply|branch)$/.test(action)
+			? ["."]
+			: [];
+	}
+	if (sub === "apply") {
+		const separator = args.indexOf("--");
+		const flags = separator === -1 ? args : args.slice(0, separator);
+		const reportOnly =
+			!flags.includes("--apply") &&
+			flags.some((arg) => /^--(?:check|stat|numstat|summary)$/.test(arg));
+		return reportOnly || flags.includes("--cached") ? [] : ["."];
+	}
+	if (/^(?:cherry-pick|revert|merge|rebase|am)$/.test(sub)) return ["."];
 	return [];
+}
+
+function gitCleanDryRun(args: string[]): boolean {
+	const separator = args.indexOf("--");
+	const flags = separator === -1 ? args : args.slice(0, separator);
+	return flags.some((arg) => /^-[a-z]*n/i.test(arg));
 }
 
 // Index of the option that takes the script, or -1. Options in `values`
@@ -782,15 +822,14 @@ function gitWriteTargets(args: string[], repositoryPaths: boolean): string[] {
 	let targets = gitWorktreePaths(sub, rest);
 	if (!repositoryPaths) return targets.map((target) => within(dir, target));
 	if (sub === "rm") targets = operands(rest);
-	if (sub === "clean" && !rest.some((arg) => /^-[a-z]*n/i.test(arg))) {
-		targets = operands(rest, /^(?:-e|--exclude)$/);
-		if (!targets.length) targets = ["."];
-	}
+	if (sub === "clean" && !targets.length && !gitCleanDryRun(rest))
+		targets = ["."];
 	if (sub === "reset" && rest.includes("--hard")) targets = ["."];
 	if (
-		/^(?:add|commit|merge|rebase|apply|cherry-pick|revert|fetch|pull|switch|reset|rm|mv)$/.test(
+		/^(?:add|commit|merge|rebase|apply|cherry-pick|revert|fetch|pull|switch|reset|rm|mv|am)$/.test(
 			sub,
 		) ||
+		(sub === "stash" && !/^(?:list|show)$/.test(operands(rest)[0] ?? "")) ||
 		(sub === "checkout" && !rest.includes("--")) ||
 		(sub === "restore" && rest.includes("--staged"))
 	)
@@ -852,6 +891,55 @@ export function shellWriteTargets(
 const runtimeInterpreters = /^(?:node|bun|deno)$/;
 const trumeScript = /(?:^|[\\/])(?:trume\.js|cli\.ts)$/i;
 
+function trumeArgs(
+	program: Word | undefined,
+	args: string[],
+): string[] | undefined {
+	const name = wrapperName(program);
+	if (name === "trume") return args;
+	if (!runtimeInterpreters.test(name)) return;
+	const index = args.findIndex((arg) => trumeScript.test(arg));
+	if (index !== -1) return args.slice(index + 1);
+}
+
+// Recognize literal child-process arguments without evaluating inline code.
+const scriptString = /(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')/;
+const scriptArray = String.raw`\[\s*(?:${scriptString.source}(?:\s*,\s*${scriptString.source})*\s*,?)?\s*\]`;
+const processCall = new RegExp(
+	String.raw`\b(?:(?:exec|execSync|system|popen)\s*\(\s*(?<shell>${scriptString.source})|(?:execFile|execFileSync|spawn|spawnSync|run|call|check_call|check_output|Popen)\s*\(\s*(?:(?<program>${scriptString.source})\s*,\s*)?(?<argv>${scriptArray}))\s*(?=[,)])`,
+	"g",
+);
+
+function scriptWord(literal: string): Word {
+	return {
+		value: literal.slice(1, -1).replace(/\\([\\'"])/g, "$1"),
+		raw: literal,
+	};
+}
+
+function inlineTrumeInvocations(code: string): string[][] {
+	const invocations: string[][] = [];
+	const strings = new RegExp(scriptString.source, "g");
+	for (const { groups } of code.matchAll(processCall)) {
+		if (groups?.shell) {
+			invocations.push(...trumeInvocations(scriptWord(groups.shell).value));
+		} else if (groups?.argv) {
+			const words = [...groups.argv.matchAll(strings)].map(([literal]) =>
+				scriptWord(literal),
+			);
+			const program = groups.program
+				? scriptWord(groups.program)
+				: words.shift();
+			const args = trumeArgs(
+				program,
+				words.map(({ value }) => value),
+			);
+			if (args) invocations.push(args);
+		}
+	}
+	return invocations;
+}
+
 export function shellArguments(command: string): string[] {
 	return [...commands(command)].flatMap(
 		({ words, inputs, substitutions, stdin }) => {
@@ -890,12 +978,16 @@ export function trumeInvocations(command: string): string[][] {
 			invocations.push(...trumeInvocations(script));
 			continue;
 		}
-		const values = args.map(({ value }) => value);
-		if (name === "trume") invocations.push(values);
-		else if (runtimeInterpreters.test(name)) {
-			const index = values.findIndex((arg) => trumeScript.test(arg));
-			if (index !== -1) invocations.push(values.slice(index + 1));
+		const code = inlineScript(name, args, stdin);
+		if (code) {
+			invocations.push(...inlineTrumeInvocations(code));
+			continue;
 		}
+		const values = trumeArgs(
+			words[start],
+			args.map(({ value }) => value),
+		);
+		if (values) invocations.push(values);
 	}
 	return invocations;
 }

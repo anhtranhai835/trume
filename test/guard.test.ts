@@ -566,6 +566,7 @@ test.each(["Edit", "Write"])(
 			}),
 			{ category: "trume-system", targets: ["trume/project.yaml"] },
 		);
+		// Claude Code already prompts natively on Write/Edit outside the project.
 		expectDecision(
 			toolEvent("claude", tool, {
 				file_path: "C:/other/a.ts",
@@ -573,7 +574,7 @@ test.each(["Edit", "Write"])(
 				old_string: "a",
 				new_string: "x",
 			}),
-			{ category: "outside-workspace", targets: ["C:/other/a.ts"] },
+			null,
 		);
 		expectDecision(
 			toolEvent("claude", tool, {
@@ -992,7 +993,7 @@ test("a scoped subagent writing trume's own files hits the system gate, not tdd"
 	expect(decision).toMatchObject({ type: "block", category: "trume-system" });
 });
 
-test("code phase allows implementer subagent with matching small model to edit production code, and hard-blocks main thread, wrong subagent, and mismatched model", () => {
+test("code phase allows the implementer to edit production code and blocks other roles", () => {
 	const root = "C:/proj";
 	const opts: GuardOptions = {
 		task: codePhaseTask,
@@ -1093,24 +1094,6 @@ test("code phase allows implementer subagent with matching small model to edit p
 			opts,
 		),
 	).toMatchObject({ type: "block", category: "task-guard" });
-
-	// Codex implementer running on wrong model is hard-blocked fail-closed.
-	expect(
-		guard(
-			subagentToolEvent(
-				"codex",
-				"implementer",
-				"apply_patch",
-				{
-					command:
-						"*** Begin Patch\n*** Update File: src/calc.ts\n@@\n-1\n+2\n*** End Patch",
-				},
-				"gpt-6.2-sol",
-			),
-			root,
-			opts,
-		),
-	).toMatchObject({ type: "block", category: "model-mismatch" });
 });
 
 test("hard-blocks editing production code in test phase while allowing test and ignored files", () => {
@@ -1382,7 +1365,7 @@ test("review phase freezes workspace writes and enforces read-only reviewer", ()
 		),
 	).toMatchObject({ type: "block", category: "reviewer-readonly" });
 
-	// Read-only commands stay allowed for reviewer.
+	// Read-only commands stay allowed for reviewer; native agent configs own model choice.
 	expect(
 		guard(
 			subagentToolEvent(
@@ -1396,34 +1379,6 @@ test("review phase freezes workspace writes and enforces read-only reviewer", ()
 			opts,
 		),
 	).toEqual({ type: "allow" });
-
-	// Reviewer running on wrong model is blocked fail-closed.
-	expect(
-		guard(
-			subagentToolEvent(
-				"codex",
-				"reviewer",
-				"Bash",
-				{ command: "git diff" },
-				"gpt-6-luna",
-			),
-			root,
-			opts,
-		),
-	).toMatchObject({ type: "block", category: "model-mismatch" });
-
-	// Claude Agent tool specifying mismatched model is blocked fail-closed.
-	expect(
-		guard(
-			mainToolEvent("claude", "Agent", {
-				subagent_type: "reviewer",
-				model: "haiku",
-				prompt: "review",
-			}),
-			root,
-			opts,
-		),
-	).toMatchObject({ type: "block", category: "model-mismatch" });
 	expect(
 		guard(
 			mainToolEvent("claude", "Agent", {
@@ -1487,41 +1442,6 @@ test("enforces debugger read-only without an active task", () => {
 			reason: expect.stringContaining("subagent debugger"),
 		});
 	}
-});
-
-test("blocks debugger model mismatches on Codex and Claude", () => {
-	const models = {
-		...defaultModels,
-		claude: { ...defaultModels.claude, debugger: "opus" },
-		codex: { ...defaultModels.codex, debugger: "gpt-6.2-astra" },
-	};
-	const codexDebugger = subagentToolEvent(
-		"codex",
-		"debugger",
-		"Bash",
-		{ command: "git diff" },
-		models.codex.strong,
-	);
-	expect(guard(codexDebugger, "C:/proj", { models })).toMatchObject({
-		type: "block",
-		category: "model-mismatch",
-	});
-	expect(
-		guard({ ...codexDebugger, model: models.codex.debugger }, "C:/proj", {
-			models,
-		}),
-	).toEqual({ type: "allow" });
-	expect(
-		guard(
-			mainToolEvent("claude", "Agent", {
-				subagent_type: "debugger",
-				model: models.claude.strong,
-				prompt: "advise",
-			}),
-			"C:/proj",
-			{ models },
-		),
-	).toMatchObject({ type: "block", category: "model-mismatch" });
 });
 
 test("protects .claude/agents and trume agents sync command", () => {
@@ -1754,4 +1674,105 @@ test("NotebookEdit writes are checked like Edit", () => {
 		}),
 		null,
 	);
+});
+
+test("blocks inline directory deletes covering lockedTests and protected CLI folders", () => {
+	expect(
+		guard(
+			mainToolEvent("claude", "Bash", {
+				command: `node -e "require('fs').rmSync('test', {recursive: true})"`,
+			}),
+			"C:/proj",
+			{ execution: "single", task: codePhaseTask, paths: defaultPaths },
+		),
+	).toMatchObject({
+		type: "block",
+		category: "locked-test",
+		targets: ["test/calc.test.ts"],
+	});
+	expect(
+		guard(
+			mainToolEvent("claude", "Bash", {
+				command: `node -e "require('fs').rmSync('.claude', {recursive: true})"`,
+			}),
+			"C:/proj",
+			{ execution: "single", clis: ["claude"] },
+		),
+	).toMatchObject({
+		type: "ask",
+		category: "trume-system",
+	});
+});
+
+test("blocks inline trume spawns and requires a user turn for trume add", () => {
+	for (const command of [
+		"trume add taste",
+		`node -e "require('child_process').execFileSync('trume', ['override', 'lock', '--task'])"`,
+		`node -e "require('child_process').execFileSync('trume', ['approve', 'F001', 'design', 'A'])"`,
+		`node -e "require('child_process').execFileSync('trume', ['task', 'reopen-test', '--reason', 'x'])"`,
+		`python3 -c "import subprocess; subprocess.run(['trume', 'override', 'system'])"`,
+	]) {
+		expect(
+			guard(mainToolEvent("claude", "Bash", { command }), "C:/proj", {
+				execution: "single",
+				task: codePhaseTask,
+				state: { attempts: {}, task: codePhaseTask },
+			}),
+		).toMatchObject({ type: "block", category: "trume-command" });
+	}
+	const add = mainToolEvent("claude", "Bash", { command: "trume add taste" });
+	const promptState = {
+		attempts: {},
+		userPrompts: {
+			[add.sessionId]: {
+				sessionId: add.sessionId,
+				at: new Date().toISOString(),
+				text: "yes install taste-skill",
+			},
+		},
+	};
+	expect(guard(add, "C:/proj", { state: promptState })).toEqual({
+		type: "allow",
+	});
+	expect(
+		guard(
+			subagentToolEvent("claude", "designer", "Bash", {
+				command: "trume add taste",
+			}),
+			"C:/proj",
+			{ state: promptState },
+		),
+	).toMatchObject({ type: "block", category: "trume-command" });
+});
+
+test("blocks worktree-mutating git commands in frozen phases and git clean on .trume", () => {
+	for (const command of [
+		"git stash pop",
+		"git apply fix.patch",
+		"git revert --no-commit HEAD",
+		"git cherry-pick -n abc1234",
+	]) {
+		expect(
+			guard(mainToolEvent("claude", "Bash", { command }), "C:/proj", {
+				execution: "single",
+				task: { ...codePhaseTask, phase: "review" },
+				paths: defaultPaths,
+			}),
+		).toMatchObject({ type: "block", category: "task-guard" });
+		expect(
+			guard(mainToolEvent("claude", "Bash", { command }), "C:/proj", {
+				execution: "single",
+				task: testPhaseTask,
+				paths: defaultPaths,
+			}),
+		).toMatchObject({ type: "block", category: "task-guard" });
+	}
+	expect(
+		guard(
+			mainToolEvent("claude", "Bash", {
+				command: "git clean -fdx .trume/overlays",
+			}),
+			"C:/proj",
+		),
+	).toMatchObject({ type: "block", category: "trume-system" });
 });

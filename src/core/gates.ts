@@ -31,7 +31,6 @@ export function categoryGate(category: GuardCategory): Gate {
 			return "system";
 		case "task-guard":
 		case "reviewer-readonly":
-		case "model-mismatch":
 		case "pr-review-gate":
 			return "tdd";
 		default:

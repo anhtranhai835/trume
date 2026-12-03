@@ -14,25 +14,19 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "*",
-        "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/trume.js\" hook claude" }]
-      }
-    ],
-    "PermissionRequest": [
-      {
-        "matcher": "*",
+        "matcher": "Bash|PowerShell|Write|Edit|NotebookEdit|Read|Grep|Agent",
         "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/trume.js\" hook claude" }]
       }
     ],
     "PostToolUse": [
       {
-        "matcher": "*",
+        "matcher": "AskUserQuestion",
         "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/trume.js\" hook claude" }]
       }
     ],
     "PostToolUseFailure": [
       {
-        "matcher": "*",
+        "matcher": "Agent",
         "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/trume.js\" hook claude" }]
       }
     ],
