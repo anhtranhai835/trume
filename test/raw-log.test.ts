@@ -29,39 +29,6 @@ const preToolFixtures = [
 	["codex", "codex"],
 ] as const;
 
-test("the hooked next command applies the document handoff threshold using Claude's transcript", async () => {
-	expect((await runCli(["feature", "Intake"], "")).exitCode).toBe(0);
-	writeFileSync(
-		join(cwd, "trume/01-research/F001-intake.md"),
-		"## Context\nIntake nurses need fewer fields.\n## Findings\nReuse the current flow.\n## Options\nExtend it.\n### Questions for GRILL\nNone.\n",
-	);
-	const transcript = join(cwd, "transcript.jsonl");
-	writeFileSync(
-		transcript,
-		JSON.stringify({ message: { usage: { input_tokens: 150_001 } } }),
-	);
-	const fixture = await Bun.file(
-		join(import.meta.dir, "fixtures/claude-code/PreToolUse-Write.json"),
-	).json();
-	const pre = await runCli(
-		["hook", "claude"],
-		JSON.stringify({
-			...fixture,
-			cwd,
-			transcript_path: transcript,
-			tool_name: "Bash",
-			tool_input: { command: "trume next" },
-		}),
-	);
-	expect(pre).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-	const next = await runCli(["next"], "");
-	expect(next.exitCode).toBe(0);
-	expect(next.stdout).toContain("GRILL is ready");
-	expect(next.stdout).toContain(
-		'open a new chat and say "continue", then stop',
-	);
-});
-
 test("counts feedback file denies from Claude Code and Codex sessions", async () => {
 	expect(
 		(await runCli(["fix", "Check feedback protection"], "")).exitCode,

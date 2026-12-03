@@ -47,6 +47,6 @@ During the stack Grill, configure the test runner. Init only discovers test comm
 ## Reply and housekeeping
 
 - Keep replies short. Give the result, the evidence (test command and exit code) and the next step. Skip recapping visible work.
-- `trume status` gives the current step. `trume/handoff.md` holds the handoff.
+- `trume status` gives the current step.
 - Write only the files trume asks for. Skip extra plans, reports and baselines.
 - End a close report with `Next in the backlog: F00n <name>. Say "continue" to start it.` when work remains, or `Say what to build next.` when it does not.

@@ -64,12 +64,11 @@ describe("gate levels", () => {
 		startTask(root, { id: "T01", reqs: ["REQ-1"] });
 		expect(levels().lock).toBe("hard");
 	});
-	test("default to hard enforcement with soft context reminders", () => {
+	test("defaults to hard enforcement", () => {
 		expect(levels()).toEqual({
 			verify: "hard",
 			tdd: "hard",
 			guard: "hard",
-			context: "soft",
 			lock: "hard",
 			system: "hard",
 		});
@@ -201,7 +200,6 @@ describe("applyGateLevel", () => {
 		verify: "hard",
 		tdd: "hard",
 		guard: "hard",
-		context: "soft",
 		lock: "hard",
 		system: "hard",
 	} as const;

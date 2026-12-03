@@ -5,7 +5,6 @@ import type { HookDecision, HookEvent } from "./event.ts";
 import { explainRisk, type RiskSummary } from "./explain.ts";
 import { feedbackFile } from "./feedback.ts";
 import { configuredTestCommand, parseTestCommandArgs } from "./foundation.ts";
-import { handoffFile } from "./hygiene.ts";
 import { digestedFiles } from "./inputs.ts";
 import {
 	isInstallAsset,
@@ -39,7 +38,6 @@ import {
 import {
 	inlineWritePaths,
 	isInlineInterpreter,
-	isSoleCommand,
 	shellArguments,
 	shellDeleteActions,
 	shellGhPrActions,
@@ -49,12 +47,7 @@ import {
 import { isClosingTask, type RuntimeState, type TaskState } from "./state.ts";
 import type { HookCli } from "./types.ts";
 import { workflowFile } from "./workflow.ts";
-import {
-	approvalArgs,
-	approvalTarget,
-	hasDocumentReview,
-	needsUserAnswer,
-} from "./workflow-commands.ts";
+import { approvalArgs, needsUserAnswer } from "./workflow-commands.ts";
 
 export type GuardCategory =
 	| RiskSummary["kind"]
@@ -410,37 +403,17 @@ export function guard(
 					};
 				if (
 					verb === "approve" &&
+					subagent &&
 					["baseline", "spec", "overlay"].includes(
 						approvalArgs(args.slice(1))[0] ?? "",
 					)
-				) {
-					const target = approvalTarget(args.slice(1), state);
-					// A malformed overlay approval has nothing to review: let the
-					// CLI report its usage error.
-					const malformed =
-						!target && approvalArgs(args.slice(1))[0] === "overlay";
-					// The review is checked now, before the shell line runs: any
-					// other command on the line could change the document first.
-					if (command !== undefined && !isSoleCommand(command))
-						return {
-							verb,
-							requiresAuthorization: true,
-							reason: "Approval must run as its own command.",
-							next: "Run the trume approve command alone, with nothing before or after it on the line.",
-						};
-					if (
-						subagent ||
-						(!target && !malformed) ||
-						(target && !hasDocumentReview(projectRoot, state, target))
-					)
-						return {
-							verb,
-							requiresAuthorization: true,
-							reason:
-								"Approval requires a passing review of the current version.",
-							next: `The main agent must run the independent reviewer on ${target ?? "the document"} and get VERDICT: pass for the current version first.`,
-						};
-				}
+				)
+					return {
+						verb,
+						requiresAuthorization: true,
+						reason: "Document approval belongs to the main agent.",
+						next: "Report the review findings and let the main agent record the approval.",
+					};
 				return undefined;
 			},
 		)
@@ -971,7 +944,7 @@ export function guard(
 			) {
 				sourceTargets.set(compare(rel), rel);
 			}
-			// The main thread can save a handoff or an improvement draft during review.
+			// The main thread can save an improvement draft during review.
 			const overlayDraft =
 				!event.agentId &&
 				!readOnlyRole &&
@@ -980,7 +953,7 @@ export function guard(
 				) ||
 					(compare(rel) === "trume/overlay-drafts" &&
 						/^(?:mkdir|md|new-item)$/.test(via)));
-			if (isReviewPhase && rel && rel !== handoffFile && !overlayDraft) {
+			if (isReviewPhase && rel && !overlayDraft) {
 				phaseWriteTargets.set(compare(rel), rel);
 			} else if (
 				isNonImplementerInCode &&

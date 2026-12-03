@@ -72,54 +72,6 @@
         ]
       }
     ],
-    "PreCompact": [
-      {
-        "matcher": "*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bun \"<duong-dan-toi-trume>/src/cli.ts\" hook codex",
-            "timeout": 30
-          }
-        ]
-      }
-    ],
-    "PostCompact": [
-      {
-        "matcher": "*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bun \"<duong-dan-toi-trume>/src/cli.ts\" hook codex",
-            "timeout": 30
-          }
-        ]
-      }
-    ],
-    "PreModelRequest": [
-      {
-        "matcher": "*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bun \"<duong-dan-toi-trume>/src/cli.ts\" hook codex",
-            "timeout": 30
-          }
-        ]
-      }
-    ],
-    "PostModelRequest": [
-      {
-        "matcher": "*",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bun \"<duong-dan-toi-trume>/src/cli.ts\" hook codex",
-            "timeout": 30
-          }
-        ]
-      }
-    ],
     "SubagentStart": [
       {
         "matcher": "*",

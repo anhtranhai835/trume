@@ -33,6 +33,13 @@ import {
 	runInitCli,
 	summarizeFilePlan,
 } from "../src/core/init-cli.ts";
+import { emptyInputIndex } from "../src/core/inputs.ts";
+import {
+	inputIndex,
+	type Stage,
+	stageDirectory,
+	stages,
+} from "../src/core/layout.ts";
 import { parseProjectConfig, readProjectConfig } from "../src/core/project.ts";
 import {
 	refreshLinkSkills,
@@ -198,6 +205,15 @@ describe("trume init", () => {
 		expect(read(".gitignore")).toContain(".trume/");
 	});
 
+	test("creates the readme for each stage and an empty input index", () => {
+		initProject(root, options);
+		for (const [stage, title] of Object.entries(stages))
+			expect(read(`${stageDirectory(stage as Stage)}/README.md`)).toStartWith(
+				`# ${title}\n`,
+			);
+		expect(read(inputIndex)).toBe(emptyInputIndex);
+	});
+
 	test("quotes a scoped package name so project.yaml stays valid", () => {
 		write("package.json", JSON.stringify({ name: "@acme/api" }));
 		initProject(root, options);
@@ -230,6 +246,8 @@ describe("trume init", () => {
 		expect(claude).not.toContain("Vietnamese");
 		expect(claude.match(/BEGIN trume/g)).toHaveLength(1);
 		expect(claude).toContain("trume/WORKFLOW.md");
+		expect(claude).toContain("context nears 150k tokens");
+		expect(read("AGENTS.md")).toContain("context nears 150k tokens");
 		expect(claude).toContain("| Step | Skill | Step | Skill |");
 		for (const skill of [
 			"research",
@@ -241,7 +259,6 @@ describe("trume init", () => {
 			"review",
 			"security",
 			"debug",
-			"handoff",
 			"catalog",
 			"predict",
 			"ship",

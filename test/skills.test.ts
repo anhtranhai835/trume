@@ -56,7 +56,6 @@ describe("bundled skills", () => {
 			"tdd",
 			"debug",
 			"review",
-			"handoff",
 			"next",
 		]) {
 			expect(named).toContain(name);

@@ -43,16 +43,6 @@ import {
 	setOverride,
 } from "./core/gates.ts";
 import { guard, needsPrompt } from "./core/guard.ts";
-import {
-	handoffReminder,
-	loadHandoff,
-	promptHygiene,
-	readClaudeContextTokens,
-	recordNextInvocation,
-	recordSessionTokens,
-	takeNextInvocation,
-	workflowAnnouncement,
-} from "./core/hygiene.ts";
 import { runAddCli, runInitCli } from "./core/init-cli.ts";
 import {
 	digestedFiles,
@@ -88,6 +78,11 @@ import {
 	handleSubagentStop,
 	handleSubagentToolFailure,
 } from "./core/review.ts";
+import {
+	recordNextInvocation,
+	takeNextInvocation,
+	workflowAnnouncement,
+} from "./core/sessions.ts";
 import { trumeInvocations } from "./core/shell.ts";
 import { nameSkills, skillName } from "./core/skill-names.ts";
 import {
@@ -108,7 +103,6 @@ import { recordSessionBaseline, runTest, verifyStop } from "./core/verify.ts";
 import { workflowFile } from "./core/workflow.ts";
 import {
 	allowPromptCommands,
-	approvalTarget,
 	endUserTurn,
 	needsUserAnswer,
 	promptNotice,
@@ -633,20 +627,6 @@ async function main(source: HookCli, projectHook: boolean): Promise<void> {
 			config.mode === "inherit" || config.mode === "migration";
 		const levels = effectiveLevels(projectRoot, config);
 		if (levels.lock === "shadow") relockTests(projectRoot);
-		// Track the main thread's context size: Codex reports it per model
-		// request, Claude only in its transcript.
-		if (!event.agentId) {
-			const tokens =
-				event.kind === "model-usage"
-					? event.inputTokens
-					: source === "claude" &&
-							(event.kind === "prompt" || event.kind === "stop")
-						? readClaudeContextTokens(event.transcriptPath)
-						: undefined;
-			if (tokens !== undefined)
-				recordSessionTokens(projectRoot, event.sessionId, tokens);
-		}
-
 		// A turn the user interrupts (Codex) or an API error ends (Claude
 		// StopFailure) never reaches Stop, but it ends the turn all the same.
 		const turnBroken =
@@ -710,14 +690,6 @@ async function main(source: HookCli, projectHook: boolean): Promise<void> {
 					};
 				else
 					decision = { ...decision, text: `${decision.text}\n\n${repoNote}` };
-			}
-			if (
-				decision.type === "allow" &&
-				!event.agentId &&
-				levels.context !== "shadow"
-			) {
-				const reason = handoffReminder(projectRoot, event.sessionId, config);
-				if (reason) decision = { type: "continue", reason };
 			}
 		} else if (event.kind === "subagent-start") {
 			decision = handleSubagentStart(event, projectRoot);
@@ -802,14 +774,6 @@ async function main(source: HookCli, projectHook: boolean): Promise<void> {
 							debugger: config.debugger,
 						})
 					: undefined;
-			const hygiene: { lines: (string | undefined)[]; notice?: string } =
-				event.kind === "session-start"
-					? {
-							lines: [loadHandoff(projectRoot)?.trimEnd(), taskStart],
-						}
-					: levels.context === "shadow"
-						? { lines: [] }
-						: promptHygiene(projectRoot, event.sessionId, config);
 			const indexedInputs =
 				event.kind === "session-start" ? digestedFiles(projectRoot) : undefined;
 			const lines = [
@@ -817,7 +781,7 @@ async function main(source: HookCli, projectHook: boolean): Promise<void> {
 					? refreshLinkSkills(projectRoot, config.clis)
 					: undefined,
 				...promptLines,
-				...hygiene.lines,
+				event.kind === "session-start" ? taskStart : undefined,
 				startup
 					? `trume: read ${workflowFile} and run trume status.${step ? ` Current step: ${step.toUpperCase()}${workId ? ` (${workId})` : ""}.` : ""} Use ${skillName("next", config.install)} to resume open work.`
 					: undefined,
@@ -846,11 +810,7 @@ async function main(source: HookCli, projectHook: boolean): Promise<void> {
 				startup || changed ? projectSkillHint(projectRoot, skill) : undefined,
 			].filter((line): line is string => line !== undefined);
 			decision = lines.length
-				? {
-						type: "context",
-						text: `${lines.join("\n")}\n`,
-						...(hygiene.notice && { notice: hygiene.notice }),
-					}
+				? { type: "context", text: `${lines.join("\n")}\n` }
 				: { type: "allow" };
 		} else {
 			if (
@@ -907,18 +867,10 @@ async function main(source: HookCli, projectHook: boolean): Promise<void> {
 							([verb, ...args]) => verb === "next" && !args.length,
 						)
 					)
-						recordNextInvocation(
-							projectRoot,
-							event.sessionId,
-							source === "claude"
-								? readClaudeContextTokens(event.transcriptPath)
-								: undefined,
-						);
+						recordNextInvocation(projectRoot, event.sessionId);
 					if (Object.hasOwn(state.userPrompts ?? {}, event.sessionId)) {
-						const commands = invocations.filter(
-							(args) =>
-								needsPrompt(args, state, config) ||
-								(args[0] === "approve" && approvalTarget(args.slice(1), state)),
+						const commands = invocations.filter((args) =>
+							needsPrompt(args, state, config),
 						);
 						if (commands.length)
 							allowPromptCommands(projectRoot, event.sessionId, commands);

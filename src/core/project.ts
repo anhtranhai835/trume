@@ -46,7 +46,6 @@ const defaultGateLevels = {
 	verify: "hard",
 	tdd: "hard",
 	guard: "hard",
-	context: "soft",
 } as const;
 
 const nonBlankString = z.string().refine((value) => value.trim().length > 0);
@@ -263,19 +262,8 @@ const projectSchema = z.looseObject({
 			verify: gateLevel.default("hard"),
 			tdd: gateLevel.default("hard"),
 			guard: gateLevel.default("hard"),
-			context: gateLevel.default("soft"),
 		})
 		.default(defaultGateLevels),
-	// Session tokens past which the agent hands off once the current task or
-	// step is finished. `warn` and `stepHandoff` are read from older projects
-	// but no longer trigger anything.
-	context: z
-		.object({
-			warn: z.number().int().positive().default(100_000),
-			handoff: z.number().int().positive().default(150_000),
-			stepHandoff: z.number().int().positive().default(60_000),
-		})
-		.default({ warn: 100_000, handoff: 150_000, stepHandoff: 60_000 }),
 });
 
 export type RepoConfig = z.infer<typeof repoSchema>;
@@ -304,7 +292,6 @@ export type ProjectConfig = {
 	ui: { mockups: "ask" | "ascii" | "browser" | "artifact" };
 	debugger: boolean;
 	skillSignals: { minSignals: number; minSessions: number };
-	context: { warn: number; handoff: number; stepHandoff: number };
 	gates: Record<keyof typeof defaultGateLevels, GateLevel>;
 };
 
@@ -677,14 +664,12 @@ export function parseProjectConfig(
 						? "must be single or multi"
 						: field?.startsWith("gates.")
 							? "must be shadow, soft or hard"
-							: field?.startsWith("context.")
-								? "must be a positive integer (handoff not below warn)"
-								: field === "commands.timeout" || field === "maxParallel"
-									? "must be a positive integer"
-									: field?.startsWith("paths.tests") ||
-											field?.startsWith("paths.ignore")
-										? "must be a list of non-empty strings"
-										: "must be a YAML map";
+							: field === "commands.timeout" || field === "maxParallel"
+								? "must be a positive integer"
+								: field?.startsWith("paths.tests") ||
+										field?.startsWith("paths.ignore")
+									? "must be a list of non-empty strings"
+									: "must be a YAML map";
 		const label = field?.startsWith("paths.tests")
 			? "paths.tests"
 			: field?.startsWith("paths.ignore")
@@ -735,7 +720,6 @@ export function parseProjectConfig(
 		ui: { mockups: result.data.ui.mockups },
 		debugger: result.data.debugger ?? result.data.advisor ?? true,
 		skillSignals: result.data.skillSignals,
-		context: result.data.context,
 		gates: result.data.gates,
 	};
 }

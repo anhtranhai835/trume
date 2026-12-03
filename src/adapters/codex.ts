@@ -114,25 +114,6 @@ export function codexToEvent(raw: unknown): HookEvent {
 				kind: "subagent-start",
 				agentType: payload.agent_type,
 			};
-		case "PreCompact":
-			return { ...metadata, kind: "compact-pre", trigger: payload.trigger };
-		case "PostCompact":
-			return { ...metadata, kind: "compact-post", trigger: payload.trigger };
-		case "PostModelRequest": {
-			const usage = payload.token_usage;
-			if (!usage)
-				return { ...metadata, kind: "ignored", event: "PostModelRequest" };
-			return {
-				...metadata,
-				kind: "model-usage",
-				model: payload.model,
-				inputTokens: usage.input_tokens,
-				cachedInputTokens: usage.cached_input_tokens,
-				outputTokens: usage.output_tokens,
-				reasoningOutputTokens: usage.reasoning_output_tokens,
-				totalTokens: usage.total_tokens,
-			};
-		}
 		case "SessionEnd":
 			return { ...metadata, kind: "session-end", reason: payload.reason };
 	}

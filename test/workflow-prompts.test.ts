@@ -17,7 +17,6 @@ import type { HookEvent } from "../src/core/event.ts";
 import { closeWork, featureStop, startFeature } from "../src/core/feature.ts";
 import { setTestCommand } from "../src/core/foundation.ts";
 import { guard } from "../src/core/guard.ts";
-import { recordSessionTokens } from "../src/core/hygiene.ts";
 import {
 	inputChangeLine,
 	pendingInputs,
@@ -36,7 +35,7 @@ import {
 	takeCommandPrompt,
 } from "../src/core/workflow-commands.ts";
 import claudeQuestion from "./fixtures/claude-code/PostToolUse-AskUserQuestion.json";
-import { completedArchitecture } from "./fixtures/spec.ts";
+import { completedArchitecture, specSections } from "./fixtures/spec.ts";
 
 let root: string;
 const sessionId = "main";
@@ -189,10 +188,22 @@ test("a document verdict approves only the version reviewed by the independent r
 	updateState(stateFilePath(root), (state) => {
 		if (state.feature) state.feature.phase = "spec";
 	});
-	write(path, "# Draft");
-	expect(check("trume approve spec")).toMatchObject({
-		reason: expect.stringContaining("independent reviewer"),
-	});
+	const approve = () =>
+		spawnSync(
+			process.execPath,
+			[join(import.meta.dir, "../src/cli.ts"), "approve", "spec"],
+			{ cwd: root, encoding: "utf8" },
+		);
+	const expectReviewRequired = () => {
+		const result = approve();
+		expect(result.status).toBe(2);
+		expect(result.stderr).toContain("independent reviewer");
+	};
+	const spec =
+		"## Goal\nShorter intake.\n\n## Requirements\n- REQ-1: Complete intake.\n\n## Out of Scope\nBilling.\n\n" +
+		specSections;
+	write(path, spec);
+	expectReviewRequired();
 	const reviewer = {
 		agentType: "reviewer",
 		agentId: "review-1",
@@ -208,27 +219,23 @@ test("a document verdict approves only the version reviewed by the independent r
 		lastMessage: `Reviewed: ${path}\nVERDICT: pass`,
 	};
 	handleSubagentStart({ ...reviewer, kind: "subagent-start" }, root);
-	write(path, "# Changed during review");
+	write(
+		path,
+		spec.replace("Shorter intake", "Fewer intake fields"),
+	);
 	handleSubagentStop(stop, root);
-	expect(check("trume approve spec").type).toBe("block");
+	expectReviewRequired();
 	handleSubagentStart({ ...reviewer, kind: "subagent-start" }, root);
 	handleSubagentStop(stop, root);
 	expect(check("trume approve spec")).toEqual({ type: "allow" });
 	expect(check("trume approve spec 2>&1")).toEqual({ type: "allow" });
 	expect(check("trume approve spec", "child").type).toBe("block");
-	// Another command on the line would change the spec after this check.
-	for (const line of [
-		`printf 'x' >> ${path} && trume approve spec`,
-		"trume approve spec; echo done",
-		`trume approve spec > ${path}`,
-		"echo $(trume approve spec)",
-	])
-		expect(check(line)).toMatchObject({
-			type: "block",
-			reason: expect.stringContaining("its own command"),
-		});
+	expect(check("trume approve spec; echo done")).toEqual({ type: "allow" });
 	write(stagePath(feature, "grill"), "# Evidence changed");
-	expect(check("trume approve spec").type).toBe("block");
+	expectReviewRequired();
+	handleSubagentStart({ ...reviewer, kind: "subagent-start" }, root);
+	handleSubagentStop(stop, root);
+	expect(approve().status).toBe(0);
 });
 
 test("a feature that cannot write its agent files leaves no draft and no used ID", () => {
@@ -389,42 +396,17 @@ test("idea starts with research then grill and the plan gate names missing found
 	expect(() => setTestCommand(root, "npm test")).toThrow("user's answer");
 });
 
-test.each([
-	["single", 150_001, true],
-	["single", 149_999, false],
-	["multi", 150_001, false],
-] as const)(
-	"research advance in %s execution at %i tokens carries the right handoff",
-	(execution, tokens, handoff) => {
-		write(projectFile, `mode: idea\nexecution: ${execution}\n`);
-		const feature = startFeature(root, "Intake");
-		write(stagePath(feature, "research"), researchDone);
-		recordSessionTokens(root, sessionId, tokens);
-		const result = userCommand(root, "next", [], sessionId)?.();
-		expect(readState(stateFilePath(root)).feature?.phase).toBe("grill");
-		if (handoff) {
-			expect(result).toContain("Write trume/handoff.md");
-			expect(result).toContain('open a new chat and say "continue", then stop');
-		} else {
-			expect(result).toContain("Next step of F001: GRILL");
-			expect(result).not.toContain("trume/handoff.md");
-		}
-	},
-);
-
-test("Grill flows into Spec above the handoff threshold", () => {
+test("Grill flows into Spec", () => {
 	const feature = startFeature(root, "Intake");
 	write(stagePath(feature, "research"), researchDone);
 	featureStop(root, sessionId, true);
 	write(stagePath(feature, "grill"), grillDone);
-	recordSessionTokens(root, sessionId, 150_001);
 	const result = featureStop(root, sessionId, true);
 	expect(readState(stateFilePath(root)).feature?.phase).toBe("spec");
 	expect(result).toMatchObject({
 		type: "continue",
 		reason: expect.stringContaining("Next step of F001: SPEC"),
 	});
-	expect(JSON.stringify(result)).not.toContain("trume/handoff.md");
 });
 
 test("pausing keeps the feature in the backlog and continue reopens it", () => {

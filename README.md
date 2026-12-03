@@ -233,7 +233,7 @@ Run `trume init --mode migration` in the target project. In `trume/project.yaml`
 
 ## Choose a UI design
 
-An approved spec with `## Screens` enters Design before Plan. The workflow records the UI questions and creates three HTML previews in `trume/04-design/<Fxxx-slug>/`. Set `ui.mockups` in `trume/project.yaml` to `browser` (default), `ascii`, `artifact`, or `ask`. Each mode keeps the same three HTML files. Artifact previews use local HTML links when the host lacks artifact support.
+An approved spec with `## Screens` enters Design before Plan. The workflow records the UI questions and uses the taste-skill plugin to create three HTML previews in `trume/04-design/<Fxxx-slug>/`. Set `ui.mockups` in `trume/project.yaml` to `browser` (default), `ascii`, `artifact`, or `ask`. Each mode keeps the same three HTML files. Artifact previews use local HTML links when the host lacks artifact support. Name another UI skill in your prompt if you want the agent to use it.
 
 The agent shows the three options and asks you to choose in plain words. Reply with your choice, for example “I pick B,” or say that you reject all three. The agent records the choice in your answer turn and relays the notice. The selected HTML is the reference for UI tasks. If the reviewed spec or previews change before Plan finishes, the agent asks you to choose again.
 
@@ -304,7 +304,7 @@ Trume writes the feature report under `trume/07-evaluation/`. It includes what w
 
 Use `trume done` to pause unfinished feature work. Its backlog entry stays open and “continue” can pick it up again.
 
-In single execution, once a session passes `context.handoff` (150,000 tokens by default), trume waits until the current task or document step is finished, never interrupting work in progress. The agent then saves `trume/handoff.md` and asks you to open a new chat and say “continue”. Grill flows straight into Spec. In multi execution, each step has a fresh role agent and the orchestrator carries the plan, verdicts and handoff.
+Near 150,000 context tokens, the agent gives a one-line suggestion to open a new chat. Say “continue” in the new chat to resume open work. In multi execution, each step has a fresh role agent and the orchestrator carries the plan and verdicts.
 
 ## Development and CI
 

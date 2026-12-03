@@ -33,14 +33,13 @@ paths:
 
 # Level of each gate: shadow (log only) | soft (ask/remind) | hard (block)
 #   verify: run tests on Stop        tdd: TEST/CODE/REVIEW rules, subagents, PR gate
-#   guard: ask before risky actions  context: long-session reminders
+#   guard: ask before risky actions
 # The test lock (lock) and trume file protection (system) are always hard.
 # Discuss temporary gate overrides with the user and record their answer with trume override.
 gates:
   verify: hard
   tdd: hard
   guard: hard
-  context: soft
 
 # The agent approves spec and baseline after an independent review. The user chooses design and cutover.
 approvals:
@@ -73,8 +72,3 @@ debugger: true
 skillSignals:
   minSignals: 3
   minSessions: 2
-
-# Long sessions: past `handoff` tokens, once the current task or step is finished (never mid-work),
-# the agent writes trume/handoff.md (≤30 lines) and asks for a new chat. The new session loads it by itself.
-context:
-  handoff: 150000

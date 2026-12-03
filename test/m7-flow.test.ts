@@ -120,7 +120,7 @@ test("reviews and approves a scored skill draft, rebases it and compares activit
 	for (const cli of ["claude", "codex"] as const) {
 		for (const command of [
 			"trume overlay apply skill tdd edit.md",
-			"trume approve overlay skill tdd",
+			"trume overlay rollback skill tdd",
 		]) {
 			expect(
 				guard(

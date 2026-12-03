@@ -79,14 +79,6 @@ const claudePayloadSchema = z.discriminatedUnion("hook_event_name", [
 		...subagentStopFields,
 	}),
 	claudeBase.extend({
-		hook_event_name: z.literal("PreCompact"),
-		trigger: z.string(),
-	}),
-	claudeBase.extend({
-		hook_event_name: z.literal("PostCompact"),
-		trigger: z.string(),
-	}),
-	claudeBase.extend({
 		hook_event_name: z.literal("SessionEnd"),
 		reason: z.string(),
 	}),
@@ -130,28 +122,6 @@ const codexPayloadSchema = z.discriminatedUnion("hook_event_name", [
 		...subagentStopFields,
 	}),
 	codexBase.extend({
-		hook_event_name: z.literal("PreCompact"),
-		trigger: z.string(),
-	}),
-	codexBase.extend({
-		hook_event_name: z.literal("PostCompact"),
-		trigger: z.string(),
-	}),
-	codexBase.extend({
-		hook_event_name: z.literal("PostModelRequest"),
-		model: z.string(),
-		status: z.string(),
-		token_usage: z
-			.looseObject({
-				input_tokens: z.number(),
-				cached_input_tokens: z.number(),
-				output_tokens: z.number(),
-				reasoning_output_tokens: z.number(),
-				total_tokens: z.number(),
-			})
-			.nullish(),
-	}),
-	codexBase.extend({
 		hook_event_name: z.literal("SessionEnd"),
 		reason: z.string(),
 	}),
@@ -178,8 +148,6 @@ export type ClaudePermissionRequest = ClaudeEvent<"PermissionRequest">;
 export type ClaudeStop = ClaudeEvent<"Stop">;
 export type ClaudeSubagentStart = ClaudeEvent<"SubagentStart">;
 export type ClaudeSubagentStop = ClaudeEvent<"SubagentStop">;
-export type ClaudePreCompact = ClaudeEvent<"PreCompact">;
-export type ClaudePostCompact = ClaudeEvent<"PostCompact">;
 export type ClaudeSessionEnd = ClaudeEvent<"SessionEnd">;
 
 export type CodexSessionStart = CodexEvent<"SessionStart">;
@@ -190,9 +158,6 @@ export type CodexPermissionRequest = CodexEvent<"PermissionRequest">;
 export type CodexStop = CodexEvent<"Stop">;
 export type CodexSubagentStart = CodexEvent<"SubagentStart">;
 export type CodexSubagentStop = CodexEvent<"SubagentStop">;
-export type CodexPreCompact = CodexEvent<"PreCompact">;
-export type CodexPostCompact = CodexEvent<"PostCompact">;
-export type CodexPostModelRequest = CodexEvent<"PostModelRequest">;
 export type CodexSessionEnd = CodexEvent<"SessionEnd">;
 
 export function parseHookPayload(

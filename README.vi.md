@@ -18,7 +18,7 @@ trume đưa một ý tưởng, bộ tài liệu hoặc code có sẵn qua một 
 
 ```text
 research → grill → spec → design → plan → implement → evaluate → close
-                                          test → code → simplify → review
+                                          test → code → review
 ```
 
 Mọi tài liệu của từng bước nằm trong `trume/`. Hook của trume chạy test thật mỗi khi agent dừng, khóa test sau khi viết, và chặn những thay đổi đi tắt.
@@ -30,7 +30,7 @@ Mọi tài liệu của từng bước nằm trong `trume/`. Hook của trume ch
 - **Bạn chỉ cần prompt.** Bạn nói muốn làm gì, trả lời các câu grill khó, chọn giao diện, rồi nói "merge đi". Agent tự chạy mọi lệnh trume, tự viết spec, plan, test, code và tự duyệt bằng một reviewer độc lập.
 - **Test là luật.** Agent viết test đỏ trước, trume khóa test lại, rồi mới cho code. Khi agent dừng, test thật được chạy; test đỏ thì agent phải sửa tiếp.
 - **Review độc lập.** Spec, baseline và code đều qua một reviewer chỉ đọc. Review fail 2 lần thì task bị khóa và báo cho bạn.
-- **Ít tốn token.** Tài liệu đầu vào được đọc một lần rồi tóm thành bản digest. Sau 150k token, agent chỉ chuyển phiên khi đã xong task hoặc xong bước, không bao giờ ngắt giữa chừng.
+- **Ít tốn token.** Tài liệu đầu vào được đọc một lần rồi tóm thành bản digest. Khi ngữ cảnh gần 150.000 token, agent nhắc một lần rằng bạn có thể mở chat mới và nói “tiếp tục”.
 - **Đi theo repo.** Chế độ `vendor` copy cả runtime vào project, nên thành viên khác chỉ cần cài Node.
 
 ---
@@ -83,7 +83,7 @@ Làm tính năng tiếp đón bệnh nhân ngoại trú
 
 Nếu prompt chưa nói rõ phiên này làm gì, cho ai và cái gì nằm ngoài phạm vi, agent hỏi đúng những chỗ còn thiếu. Sau đó agent research rồi grill bạn ngay trong lượt đó.
 
-**5. Trả lời grill và chọn giao diện.** Đây là hai chỗ duy nhất agent dừng lại chờ bạn. Với tính năng có màn hình, agent làm các bản HTML A, B, C. Bạn mở từng bản rồi nhắn lại bản mình chọn.
+**5. Trả lời grill và chọn giao diện.** Đây là hai chỗ duy nhất agent dừng lại chờ bạn. Với tính năng có màn hình, agent dùng taste-skill để tạo ba bản HTML A, B, C. Nếu muốn dùng thêm skill UI khác, hãy nêu tên trong prompt. Bạn mở từng bản rồi nhắn lại bản mình chọn.
 
 **6. Nói "merge đi".** Khi feature đóng, agent viết báo cáo vào `trume/07-evaluation/`, gồm những gì đã làm, lệnh test và exit code, giả định cần kiểm tra lại, PR và CI. Bạn nói "merge đi" thì agent merge PR, xóa nhánh và gợi ý feature tiếp theo trong backlog.
 
@@ -102,7 +102,6 @@ Muốn làm tiếp ở phiên mới, chỉ cần nói "tiếp tục" hoặc "wha
 | Plan | `planner` | `trume/05-plans/`: task nhỏ, mỗi task có REQ, file, phụ thuộc và cách kiểm tra |
 | Test | `tester` | Test đỏ nêu rõ REQ, sau đó trume khóa test |
 | Code | `implementer` | Code cho test xanh, không được sửa test đã khóa |
-| Simplify | `simplifier` | Dọn code vừa viết; nếu test đỏ thì khôi phục bản xanh |
 | Review | `reviewer` | `trume/06-implementation/`: `VERDICT: pass` hoặc `fail` |
 | Debug | `debugger` | Tìm nguyên nhân khi Stop fail lần hai hoặc review fail |
 | Evaluate | agent | `trume/07-evaluation/`: báo cáo đóng feature |

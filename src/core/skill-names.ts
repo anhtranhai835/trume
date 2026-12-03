@@ -6,7 +6,6 @@ export const skillIds = new Set([
 	"debug",
 	"design",
 	"grill",
-	"handoff",
 	"next",
 	"plan",
 	"predict",

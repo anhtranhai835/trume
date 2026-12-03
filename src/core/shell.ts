@@ -900,33 +900,6 @@ export function trumeInvocations(command: string): string[][] {
 	return invocations;
 }
 
-// True when the shell line runs one program with no redirects or nested
-// commands, so nothing else can run between a check and that program.
-export function isSoleCommand(command: string): boolean {
-	const all = [...commands(command)].filter(
-		({ words, redirects, inputs, stdin, substitutions }) =>
-			words.length ||
-			redirects.length ||
-			inputs.length ||
-			stdin.length ||
-			substitutions.length,
-	);
-	const entry = all[0];
-	if (!entry) return false;
-	const start = commandStart(entry.words);
-	const name = wrapperName(entry.words[start]) ?? "";
-	return (
-		all.length === 1 &&
-		entry.words.length > 0 &&
-		entry.depth === 0 &&
-		!entry.redirects.length &&
-		!entry.inputs.length &&
-		!entry.stdin.length &&
-		!entry.substitutions.length &&
-		shellScript(name, entry.words.slice(start + 1)) === undefined
-	);
-}
-
 export function isTrumeCommand(
 	command: string,
 	expectedSub: string,

@@ -23,6 +23,14 @@ const userPromptSchema = z.strictObject({
 });
 export type UserPrompt = z.infer<typeof userPromptSchema>;
 const fingerprintSchema = z.string().regex(/^[0-9a-f]{64}$/);
+const gateOverride = z
+	.strictObject({
+		at: z.iso.datetime(),
+		by: z.enum(["prompt", "cli"]),
+		until: z.iso.datetime().optional(),
+		task: z.string().min(1).optional(),
+	})
+	.optional();
 
 // A map keyed by session ID. Validate entries so every session ID is
 // preserved, including __proto__.
@@ -143,32 +151,25 @@ const stateSchema = z.strictObject({
 		}),
 	).optional(),
 	skillSessionsSeen: z.array(z.string()).max(200).optional(),
-	// Latest context size per session and which long-session warnings it got.
+	// The workflow step each session was told about and a pending `trume next`.
+	// Older states also hold context-size fields, which are dropped.
 	sessions: sessionMap(
-		z.strictObject({
-			tokens: z.number().int().nonnegative(),
-			task: z.string().min(1).optional(),
-			taskDone: z.boolean().optional(),
-			warned: z.boolean().optional(),
-			switchWarned: z.boolean().optional(),
-			handoffAsked: z.boolean().optional(),
+		z.object({
 			workflowStep: z.string().optional(),
 			workflowStarted: z.boolean().optional(),
 			nextInvocationAt: z.number().int().nonnegative().optional(),
 		}),
 	).optional(),
 	// Gates the user opened (run at shadow level) until a deadline or until
-	// the named task is done.
+	// the named task is done. Drop the retired context override on read.
 	overrides: z
-		.partialRecord(
-			z.enum(["verify", "tdd", "guard", "context", "lock", "system"]),
-			z.strictObject({
-				at: z.iso.datetime(),
-				by: z.enum(["prompt", "cli"]),
-				until: z.iso.datetime().optional(),
-				task: z.string().min(1).optional(),
-			}),
-		)
+		.object({
+			verify: gateOverride,
+			tdd: gateOverride,
+			guard: gateOverride,
+			lock: gateOverride,
+			system: gateOverride,
+		})
 		.optional(),
 	// The feature (or quick fix) the user started with `!trume feature|fix`.
 	feature: z
@@ -249,8 +250,6 @@ const stateSchema = z.strictObject({
 			lastSession: z.string().optional(),
 		})
 		.optional(),
-	// Fingerprint of the last trume/handoff.md loaded into a new session.
-	handoffLoaded: fingerprintSchema.optional(),
 	// Set in a task worktree (execution: multi): the main checkout, its
 	// feature branch and the plan task this worktree runs.
 	parent: z
@@ -344,7 +343,11 @@ export function stateFilePath(projectRoot: string): string {
 
 export function readState(path: string): RuntimeState {
 	try {
-		return stateSchema.parse(JSON.parse(readFileSync(path, "utf8")));
+		const data: unknown = JSON.parse(readFileSync(path, "utf8"));
+		// Older installs saved the fingerprint of the handoff they last loaded.
+		if (data && typeof data === "object" && "handoffLoaded" in data)
+			delete data.handoffLoaded;
+		return stateSchema.parse(data);
 	} catch (error) {
 		if ((error as NodeJS.ErrnoException).code === "ENOENT")
 			return { attempts: {} };

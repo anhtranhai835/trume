@@ -25,7 +25,6 @@ const skillRows = [
 	["Test / Code", "tdd"],
 	["Review", "review", "security"],
 	["Debug", "debug"],
-	["Handoff", "handoff"],
 	["Catalog", "catalog"],
 	["Risky change", "predict"],
 	["Ship", "ship"],
@@ -202,8 +201,8 @@ export function renderWorkflow(config: ProjectConfig, cli: string): string {
 				: "If there is no source code, keep Research short. Use input digests, the backlog and outside references. Compare stack options and recommend one when the foundation is open.",
 		"execution-rules":
 			execution === "single"
-				? "The main agent owns the steps in the table. Call a separate `reviewer` for independent reviews and a separate `debugger` when diagnosis is needed. Never stop mid-task for context. Past `context.handoff` tokens, when trume says so after a finished task or step, write `trume/handoff.md`, tell the user in one line to open a new chat and say “continue”, then stop. Carry Grill answers straight into Spec."
-				: `Delegate each step to its role agent in a fresh context. Keep only the plan, verdicts and handoff in the orchestrator context. Run independent plan tasks in separate workspaces, with at most ${maxParallel} active at once (\`maxParallel\`).`,
+				? "The main agent owns the steps in the table. Call a separate `reviewer` for independent reviews and a separate `debugger` when diagnosis is needed. Carry Grill answers straight into Spec."
+				: `Delegate each step to its role agent in a fresh context. Keep only the plan and verdicts in the orchestrator context. Run independent plan tasks in separate workspaces, with at most ${maxParallel} active at once (\`maxParallel\`).`,
 	};
 	return manual.replace(/\{([\w:-]+)\}/g, (match, key: string) =>
 		key.startsWith("skill:")

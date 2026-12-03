@@ -3,9 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { baselineEvidence, baselineFile } from "./baseline.ts";
 import { stagePath } from "./layout.ts";
-import { overlayAsset } from "./overlay-assets.ts";
 import { pendingOverlayReviews } from "./overlay-drafts.ts";
-import { overlayKey } from "./overlay-store.ts";
 import { readProjectConfig } from "./project.ts";
 import { appendLog, ensureRuntimeDir } from "./raw-log.ts";
 import {
@@ -193,38 +191,4 @@ export function approvalArgs(args: readonly string[]) {
 	const [first = "", ...rest] = args;
 	const [subject = "", ...details] = /^F\d+$/i.test(first) ? rest : args;
 	return [subject.toLowerCase(), ...details];
-}
-
-export function approvalTarget(
-	args: readonly string[],
-	state: RuntimeState,
-): string | undefined {
-	const [subject, kind, id] = approvalArgs(args);
-	switch (subject) {
-		case "baseline":
-			return baselineFile;
-		case "spec":
-			return state.feature && stagePath(state.feature, "spec");
-		case "overlay":
-			if ((kind === "skill" || kind === "template") && id) {
-				// An unknown asset is the CLI's usage error, not a hook crash.
-				try {
-					return `trume/overlay-drafts/${overlayKey(overlayAsset(kind, id))}.md`;
-				} catch {
-					return undefined;
-				}
-			}
-	}
-}
-
-export function hasDocumentReview(
-	root: string,
-	state: RuntimeState,
-	target: string,
-): boolean {
-	const version = state.documentReviews?.[target];
-	return (
-		version !== undefined &&
-		documentReviewVersions(root, state)[target] === version
-	);
 }

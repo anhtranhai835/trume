@@ -50,16 +50,6 @@ export type HookEvent = HookMetadata &
 				lastMessage?: string;
 				agentTranscriptPath?: string;
 		  }
-		| { kind: "compact-pre" | "compact-post"; trigger: string }
-		| {
-				kind: "model-usage";
-				model: string;
-				inputTokens: number;
-				cachedInputTokens: number;
-				outputTokens: number;
-				reasoningOutputTokens: number;
-				totalTokens: number;
-		  }
 		| { kind: "session-end"; reason: string }
 		| { kind: "ignored"; event: string }
 	);
@@ -68,9 +58,7 @@ export type HookDecision =
 	| { type: "allow" }
 	| { type: "ask"; reason: string }
 	| { type: "block"; reason: string }
-	// `notice` is also shown to the user where the CLI supports it (Claude
-	// systemMessage); `text` only reaches the model.
-	| { type: "context"; text: string; notice?: string }
+	| { type: "context"; text: string }
 	| { type: "continue"; reason: string };
 
 export type HookResponse = {
@@ -173,22 +161,6 @@ export function encodeHookResponse(
 				event.kind === "prompt" ||
 				event.kind === "subagent-start"
 			) {
-				if (
-					decision.notice &&
-					event.cli === "claude" &&
-					event.kind === "prompt"
-				) {
-					return {
-						...response,
-						stdout: JSON.stringify({
-							systemMessage: decision.notice,
-							hookSpecificOutput: {
-								hookEventName: "UserPromptSubmit",
-								additionalContext: decision.text,
-							},
-						}),
-					};
-				}
 				// Claude Code adds plain stdout to the context only at SessionStart
 				// and UserPromptSubmit; a subagent gets it as additionalContext.
 				if (event.cli === "claude" && event.kind === "subagent-start") {

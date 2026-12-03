@@ -141,6 +141,16 @@ const shellCases: [string, HookCli, Expected][] = [
 		{ category: "trume-system", targets: [".trume/state.json"] },
 	],
 	[
+		'Set-Content -Value "C:\\folder\\" -Path ".trume\\state.json"',
+		"codex",
+		{ category: "trume-system", targets: [".trume/state.json"] },
+	],
+	[
+		'Copy-Item "C:\\folder\\" ".trume\\state.json"',
+		"codex",
+		{ category: "trume-system", targets: [".trume/state.json"] },
+	],
+	[
 		'"x" | Out-File .trume/a.txt',
 		"codex",
 		{ category: "trume-system", targets: [".trume/a.txt"] },
@@ -954,7 +964,6 @@ test("subshells, groups, call operators and wrappers do not hide commands", () =
 		"nohup timeout 5 trume override tdd",
 		"sleep 1 & trume override tdd",
 		"(trume task reopen-test --reason x)",
-		"(trume approve spec)",
 	])
 		expect(run(command)).toMatchObject({ category: "trume-command" });
 	for (const command of [
@@ -1683,7 +1692,7 @@ test("blocks Claude Agent tool spawning trume roles with run_in_background: true
 	).toEqual({ type: "allow" });
 });
 
-test("review freeze lets the main thread write the handoff and overlay drafts", () => {
+test("review freeze lets the main thread write overlay drafts", () => {
 	const opts: GuardOptions = {
 		task: { ...codePhaseTask, phase: "review" },
 		paths: defaultPaths,
@@ -1694,9 +1703,6 @@ test("review freeze lets the main thread write the handoff and overlay drafts", 
 			file_path: `C:/proj/${file}`,
 			content: "x",
 		});
-	expect(guard(write("trume/handoff.md"), "C:/proj", opts)).toEqual({
-		type: "allow",
-	});
 	expect(
 		guard(write("trume/overlay-drafts/skill--review.md"), "C:/proj", opts),
 	).toEqual({
@@ -1711,7 +1717,6 @@ test("review freeze lets the main thread write the handoff and overlay drafts", 
 test("guards workflow changes while allowing status and opening new work", () => {
 	for (const command of [
 		"trume resume",
-		"trume approve F001 spec",
 		"trume approve F001 design B",
 		"trume override lock --for 2h",
 		"node plugin/dist/trume.js override tdd --task",
@@ -1724,6 +1729,7 @@ test("guards workflow changes while allowing status and opening new work", () =>
 	for (const command of [
 		"trume status",
 		"trume doctor",
+		"trume approve F001 spec",
 		"trume feature Login",
 		"trume fix network timeout",
 	]) {
