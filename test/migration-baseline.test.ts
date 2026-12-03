@@ -8,9 +8,9 @@ import {
 	baselineStop,
 	requireBaseline,
 } from "../src/core/baseline.ts";
-import { initProject } from "../src/core/init.ts";
 import { migrationUnits } from "../src/core/migration-baseline.ts";
 import { readState, stateFilePath } from "../src/core/state.ts";
+import { initProject } from "../src/install/init.ts";
 
 let root: string;
 const options = {

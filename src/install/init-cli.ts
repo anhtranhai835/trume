@@ -2,7 +2,24 @@ import { execFile } from "node:child_process";
 import { accessSync, constants, existsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
-import { renderBanner, useColor } from "./banner.ts";
+import { renderBanner, useColor } from "../core/banner.ts";
+import {
+	cliSelection,
+	defaultClis,
+	type InstallMode,
+	installModes,
+	readProjectConfig,
+} from "../core/project.ts";
+import {
+	createPrompts,
+	PromptCancelled,
+	type PromptInput,
+	type PromptOutput,
+} from "../core/prompt.ts";
+import { findProjectRoot } from "../core/raw-log.ts";
+import type { UserPrompt } from "../core/state.ts";
+import { promptNotice } from "../core/workflow-commands.ts";
+import type { HookCli } from "../hooks/types.ts";
 import {
 	detectInit,
 	type InitOptions,
@@ -10,23 +27,6 @@ import {
 	initModes,
 	initProject,
 } from "./init.ts";
-import {
-	cliSelection,
-	defaultClis,
-	type InstallMode,
-	installModes,
-	readProjectConfig,
-} from "./project.ts";
-import {
-	createPrompts,
-	PromptCancelled,
-	type PromptInput,
-	type PromptOutput,
-} from "./prompt.ts";
-import { findProjectRoot } from "./raw-log.ts";
-import type { UserPrompt } from "./state.ts";
-import type { HookCli } from "./types.ts";
-import { promptNotice } from "./workflow-commands.ts";
 
 const hostOptions = [
 	{ label: "Claude Code + Codex", hosts: ["claude", "codex"] },

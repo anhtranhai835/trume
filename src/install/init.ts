@@ -2,41 +2,41 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readdirSync } from "node:fs";
 import { basename, join, posix, relative, sep } from "node:path";
-import codexRules from "../templates/native/trume.rules" with { type: "text" };
-import projectConfigTemplate from "../templates/project.yaml" with {
-	type: "text",
-};
 import {
 	agentChanges,
 	clashMessage,
 	legacyAgentFiles,
 	syncAgents,
-} from "./agents.ts";
-import { baselineFile, renderInheritBaseline } from "./baseline.ts";
-import { appliedVersionFile, recordAppliedVersion } from "./changelog.ts";
-import { inventoryFile, renderInheritInventory } from "./characterize.ts";
-import { ensureFeedbackFile, feedbackFile } from "./feedback.ts";
-import { removeInstallFiles } from "./install-assets.ts";
-import { migrationTemplates } from "./migration-baseline.ts";
+} from "../core/agents.ts";
+import { baselineFile, renderInheritBaseline } from "../core/baseline.ts";
+import { inventoryFile, renderInheritInventory } from "../core/characterize.ts";
+import { ensureFeedbackFile, feedbackFile } from "../core/feedback.ts";
+import { migrationTemplates } from "../core/migration-baseline.ts";
 import {
 	defaultClis,
 	type InstallMode,
 	parseProjectConfig,
 	withProjectClis,
 	withProjectSetting,
-} from "./project.ts";
+} from "../core/project.ts";
+import { ensureRuntimeDir } from "../core/raw-log.ts";
+import { projectRepos } from "../core/repos.ts";
+import { gitOutput } from "../core/task.ts";
+import { projectTemplate } from "../core/template-assets.ts";
+import type { HookCli } from "../hooks/types.ts";
+import codexRules from "../templates/native/trume.rules" with { type: "text" };
+import projectConfigTemplate from "../templates/project.yaml" with {
+	type: "text",
+};
+import { appliedVersionFile, recordAppliedVersion } from "./changelog.ts";
+import { removeInstallFiles } from "./install-assets.ts";
 import {
 	installedMode,
 	planProjectInstall,
 	readText,
 	writeProjectFile,
 } from "./project-install.ts";
-import { ensureRuntimeDir } from "./raw-log.ts";
-import { projectRepos } from "./repos.ts";
 import { stageScaffold } from "./stage-scaffold.ts";
-import { gitOutput } from "./task.ts";
-import { projectTemplate } from "./template-assets.ts";
-import type { HookCli } from "./types.ts";
 
 export const initModes = ["idea", "docs", "inherit", "migration"] as const;
 export type InitOptions = {

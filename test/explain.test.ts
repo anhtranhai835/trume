@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { explainRisk, type RiskSummary } from "../src/core/explain.ts";
+import { explainRisk, type RiskSummary } from "../src/hooks/explain.ts";
 
 const sampleRisks: [string, RiskSummary, RegExp][] = [
 	[

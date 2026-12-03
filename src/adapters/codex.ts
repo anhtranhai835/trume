@@ -5,8 +5,8 @@ import {
 	type HookResponse,
 	type HookTool,
 	hookMetadata,
-} from "../core/event.ts";
-import { parseHookPayload, parseToolInput } from "../core/types.ts";
+} from "../hooks/event.ts";
+import { parseHookPayload, parseToolInput } from "../hooks/types.ts";
 
 export function patchWrites(patch: string): string[] {
 	const paths = new Set<string>();

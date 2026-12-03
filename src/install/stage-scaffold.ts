@@ -1,7 +1,12 @@
 // The README in each stage folder and the empty input index that init and
 // upgrade create when missing.
-import { emptyInputIndex } from "./inputs.ts";
-import { inputIndex, type Stage, stageDirectory, stages } from "./layout.ts";
+import { emptyInputIndex } from "../core/inputs.ts";
+import {
+	inputIndex,
+	type Stage,
+	stageDirectory,
+	stages,
+} from "../core/layout.ts";
 
 const descriptions: Record<Stage, string> = {
 	inputs:

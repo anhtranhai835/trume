@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { featureContextLine } from "../src/core/feature.ts";
-import { skillIds } from "../src/core/overlay-assets.ts";
+import { skillIds } from "../src/overlays/overlay-assets.ts";
 
 const repo = join(import.meta.dir, "..");
 const skillsDir = join(repo, "plugin", "skills");

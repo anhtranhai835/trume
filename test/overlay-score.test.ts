@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { scoreOverlay } from "../src/core/overlay-score.ts";
+import { scoreOverlay } from "../src/overlays/overlay-score.ts";
 
 const base =
 	"---\nname: tdd\ndescription: Test first\n---\n# TDD\n## Test\nStart here.\nKeep it small.\n";

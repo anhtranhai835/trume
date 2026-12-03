@@ -6,8 +6,8 @@ import {
 	shellDeleteActions,
 	shellGhPrActions,
 	shellWriteTargets,
-} from "../src/core/shell.ts";
-import type { HookCli } from "../src/core/types.ts";
+} from "../src/hooks/shell.ts";
+import type { HookCli } from "../src/hooks/types.ts";
 
 const cases: [string, HookCli, [string, string][]][] = [
 	[

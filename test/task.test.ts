@@ -9,7 +9,6 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { clearOverride, setOverride } from "../src/core/gates.ts";
 import { defaultIgnoreGlobs, defaultTestGlobs } from "../src/core/project.ts";
 import { readState, stateFilePath } from "../src/core/state.ts";
 import {
@@ -25,6 +24,7 @@ import {
 	taskContextLine,
 	verifyLockedTestHashes,
 } from "../src/core/task.ts";
+import { clearOverride, setOverride } from "../src/hooks/gates.ts";
 import { commitAll } from "./fixtures/git.ts";
 
 describe("task lifecycle and test locking", () => {

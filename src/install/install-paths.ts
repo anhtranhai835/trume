@@ -1,4 +1,4 @@
-import type { HookCli } from "./types.ts";
+import type { HookCli } from "../hooks/types.ts";
 
 export const vendorDir = "trume/vendor";
 export const skillDir = {

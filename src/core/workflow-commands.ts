@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { pendingOverlayReviews } from "../overlays/overlay-drafts.ts";
 import { baselineEvidence, baselineFile } from "./baseline.ts";
 import { stagePath } from "./layout.ts";
-import { pendingOverlayReviews } from "./overlay-drafts.ts";
 import { readProjectConfig } from "./project.ts";
 import { appendLog, ensureRuntimeDir } from "./raw-log.ts";
 import {

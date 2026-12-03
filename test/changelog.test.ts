@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { changesSince, compareVersions } from "../src/core/changelog.ts";
+import { changesSince, compareVersions } from "../src/install/changelog.ts";
 
 const changelog = [
 	"# Changelog",

@@ -12,8 +12,6 @@ import {
 } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { z } from "zod";
-import { syncAgents } from "./agents.ts";
-import { carryCharacterizationProofs } from "./characterize.ts";
 import {
 	installPathspecs,
 	isInstallAsset,
@@ -21,7 +19,14 @@ import {
 	skillIgnores,
 	trumeCommand,
 	vendorDir,
-} from "./install-paths.ts";
+} from "../install/install-paths.ts";
+import {
+	installSettingsPaths,
+	removeTaskWorkspaceInstall,
+	setupTaskWorkspaceInstall,
+} from "../install/project-install.ts";
+import { syncAgents } from "./agents.ts";
+import { carryCharacterizationProofs } from "./characterize.ts";
 import { stagePath, taskReview } from "./layout.ts";
 import { agentFilePath, agentMarker, agentRoles } from "./models.ts";
 import { copyTaskBlock } from "./plan.ts";
@@ -30,11 +35,6 @@ import {
 	plannedFilesOverlap,
 	readProjectConfig,
 } from "./project.ts";
-import {
-	installSettingsPaths,
-	removeTaskWorkspaceInstall,
-	setupTaskWorkspaceInstall,
-} from "./project-install.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
 import { prepareTaskRepos, projectRepos, type Repo } from "./repos.ts";
 import {

@@ -27,12 +27,6 @@ import { PassThrough, Writable } from "node:stream";
 import { stripVTControlCharacters } from "node:util";
 import { doctor } from "../src/core/commands.ts";
 import { appendFeedback } from "../src/core/feedback.ts";
-import { detectInit, initModes, initProject } from "../src/core/init.ts";
-import {
-	runAddCli,
-	runInitCli,
-	summarizeFilePlan,
-} from "../src/core/init-cli.ts";
 import { emptyInputIndex } from "../src/core/inputs.ts";
 import {
 	inputIndex,
@@ -41,13 +35,19 @@ import {
 	stages,
 } from "../src/core/layout.ts";
 import { parseProjectConfig, readProjectConfig } from "../src/core/project.ts";
+import { documentOrder, renderWorkflow } from "../src/core/workflow.ts";
+import { detectInit, initModes, initProject } from "../src/install/init.ts";
+import {
+	runAddCli,
+	runInitCli,
+	summarizeFilePlan,
+} from "../src/install/init-cli.ts";
 import {
 	refreshLinkSkills,
 	removeTaskWorkspaceInstall,
 	setupTaskWorkspaceInstall,
-} from "../src/core/project-install.ts";
-import { runUpgradeCli } from "../src/core/upgrade.ts";
-import { documentOrder, renderWorkflow } from "../src/core/workflow.ts";
+} from "../src/install/project-install.ts";
+import { runUpgradeCli } from "../src/install/upgrade.ts";
 
 test.each(initModes)(
 	"renders the runtime document order and execution rules in %s mode",

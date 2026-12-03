@@ -1,25 +1,19 @@
 import { tmpdir } from "node:os";
 import { posix, win32 } from "node:path";
-import { appliedVersionFile } from "./changelog.ts";
-import type { HookDecision, HookEvent } from "./event.ts";
-import { explainRisk, type RiskSummary } from "./explain.ts";
-import { feedbackFile } from "./feedback.ts";
-import { configuredTestCommand, parseTestCommandArgs } from "./foundation.ts";
-import { digestedFiles } from "./inputs.ts";
+import { feedbackFile } from "../core/feedback.ts";
 import {
-	isInstallAsset,
-	isProjectSkillPath,
-	skillDirs,
-	vendorDir,
-} from "./install-paths.ts";
+	configuredTestCommand,
+	parseTestCommandArgs,
+} from "../core/foundation.ts";
+import { digestedFiles } from "../core/inputs.ts";
 import {
 	designFiles,
 	inputIndex,
 	inputsDirectory,
 	stagePath,
 	workspaceDirectory,
-} from "./layout.ts";
-import { resolveAgentRole, subagentCall } from "./models.ts";
+} from "../core/layout.ts";
+import { resolveAgentRole, subagentCall } from "../core/models.ts";
 import {
 	defaultClis,
 	defaultIgnoreGlobs,
@@ -29,7 +23,23 @@ import {
 	matchesAnyGlob,
 	type ProjectConfig,
 	plannedFile,
-} from "./project.ts";
+} from "../core/project.ts";
+import {
+	isClosingTask,
+	type RuntimeState,
+	type TaskState,
+} from "../core/state.ts";
+import { workflowFile } from "../core/workflow.ts";
+import { approvalArgs, needsUserAnswer } from "../core/workflow-commands.ts";
+import { appliedVersionFile } from "../install/changelog.ts";
+import {
+	isInstallAsset,
+	isProjectSkillPath,
+	skillDirs,
+	vendorDir,
+} from "../install/install-paths.ts";
+import type { HookDecision, HookEvent } from "./event.ts";
+import { explainRisk, type RiskSummary } from "./explain.ts";
 import {
 	inlineWritePaths,
 	isInlineInterpreter,
@@ -39,10 +49,7 @@ import {
 	shellWriteTargets,
 	trumeInvocations,
 } from "./shell.ts";
-import { isClosingTask, type RuntimeState, type TaskState } from "./state.ts";
 import type { HookCli } from "./types.ts";
-import { workflowFile } from "./workflow.ts";
-import { approvalArgs, needsUserAnswer } from "./workflow-commands.ts";
 
 export type GuardCategory =
 	| RiskSummary["kind"]

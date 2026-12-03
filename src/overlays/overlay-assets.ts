@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
+import { skillIds } from "../core/skill-names.ts";
+import { templateAssets } from "../core/template-assets.ts";
+import { featureDocs, featureTemplateSource } from "../core/templates.ts";
 import type { OverlayKind } from "./overlay-store.ts";
-import { skillIds } from "./skill-names.ts";
-import { templateAssets } from "./template-assets.ts";
-import { featureDocs, featureTemplateSource } from "./templates.ts";
 
-export { skillIds } from "./skill-names.ts";
+export { skillIds } from "../core/skill-names.ts";
 
 export function bundledSkills(): URL {
 	return new URL(

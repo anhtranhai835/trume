@@ -2,16 +2,16 @@ import { expect, test } from "bun:test";
 import { tmpdir } from "node:os";
 import { claudeResponse, claudeToEvent } from "../src/adapters/claude.ts";
 import { codexResponse, codexToEvent } from "../src/adapters/codex.ts";
-import type { HookEvent } from "../src/core/event.ts";
-import type { RiskSummary } from "../src/core/explain.ts";
-import { type GuardOptions, guard } from "../src/core/guard.ts";
 import {
 	defaultIgnoreGlobs,
 	defaultModels,
 	defaultTestGlobs,
 } from "../src/core/project.ts";
 import type { TaskState } from "../src/core/state.ts";
-import type { HookCli } from "../src/core/types.ts";
+import type { HookEvent } from "../src/hooks/event.ts";
+import type { RiskSummary } from "../src/hooks/explain.ts";
+import { type GuardOptions, guard } from "../src/hooks/guard.ts";
+import type { HookCli } from "../src/hooks/types.ts";
 import claudeFixture from "./fixtures/claude-code/PreToolUse-subagent.json";
 import codexFixture from "./fixtures/codex/PreToolUse-subagent.json";
 

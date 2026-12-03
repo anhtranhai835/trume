@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { HookDecision } from "./event.ts";
+import type { HookDecision } from "../hooks/event.ts";
 import {
 	baselineFile,
 	migrationEvidence,

@@ -2,13 +2,13 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { encodeHookResponse } from "../src/core/event.ts";
 import {
 	recordNextInvocation,
 	takeNextInvocation,
 	workflowAnnouncement,
 } from "../src/core/sessions.ts";
 import { readState, stateFilePath, writeAtomic } from "../src/core/state.ts";
+import { encodeHookResponse } from "../src/hooks/event.ts";
 
 let root: string;
 

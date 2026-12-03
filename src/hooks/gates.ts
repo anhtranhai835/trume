@@ -2,16 +2,17 @@
 // the test lock and trume's own files, can be opened for a while. Only the
 // user can open one (a `!trume` line in their own prompt, or the CLI); the
 // agent cannot, so a failing run or injected text cannot unlock anything.
-import type { GuardCategory, GuardDecision } from "./guard.ts";
-import type { GateLevel, ProjectConfig } from "./project.ts";
-import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
+
+import type { GateLevel, ProjectConfig } from "../core/project.ts";
+import { appendTaskAudit, ensureRuntimeDir } from "../core/raw-log.ts";
 import {
 	type RuntimeState,
 	readState,
 	stateFilePath,
 	updateState,
-} from "./state.ts";
-import { relockTests } from "./task.ts";
+} from "../core/state.ts";
+import { relockTests } from "../core/task.ts";
+import type { GuardCategory, GuardDecision } from "./guard.ts";
 
 export const gates = ["verify", "tdd", "guard", "lock", "system"] as const;
 export type Gate = (typeof gates)[number];

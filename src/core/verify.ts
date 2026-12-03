@@ -10,10 +10,11 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
+import type { HookDecision, HookEvent } from "../hooks/event.ts";
+import type { HookCli } from "../hooks/types.ts";
+import { installPathspecs } from "../install/install-paths.ts";
 import { refreshCharacterizationProofs } from "./characterize.ts";
 import { designReference } from "./design.ts";
-import type { HookDecision, HookEvent } from "./event.ts";
-import { installPathspecs } from "./install-paths.ts";
 import { stagePath, taskEscalation } from "./layout.ts";
 import { type AgentRole, subagentCall } from "./models.ts";
 import {
@@ -51,7 +52,6 @@ import {
 	taskContextLine,
 	verifyLockedTestHashes,
 } from "./task.ts";
-import type { HookCli } from "./types.ts";
 
 const maxCapturedOutput = 16 * 1024 * 1024;
 const allow = { type: "allow" } as const;

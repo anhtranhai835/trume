@@ -1,11 +1,11 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import changelog from "../../CHANGELOG.md" with { type: "text" };
+import { skillIds, skillName } from "../core/skill-names.ts";
+import { writeAtomic } from "../core/state.ts";
+import type { HookCli } from "../hooks/types.ts";
 import { readAsset, trumeVersion } from "./install-assets.ts";
 import { skillDir, vendorDir } from "./install-paths.ts";
-import { skillIds, skillName } from "./skill-names.ts";
-import { writeAtomic } from "./state.ts";
-import type { HookCli } from "./types.ts";
 
 // Where init and upgrade record the trume version they applied. Session
 // start refreshes linked skills (and their version markers) on its own, so

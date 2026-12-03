@@ -11,10 +11,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { syncAgents } from "../src/core/agents.ts";
 import { doctor, resume, statusReport } from "../src/core/commands.ts";
-import { setOverride } from "../src/core/gates.ts";
 import { taskEscalation } from "../src/core/layout.ts";
 import { appendLog } from "../src/core/raw-log.ts";
 import { readState, stateFilePath, writeAtomic } from "../src/core/state.ts";
+import { setOverride } from "../src/hooks/gates.ts";
 
 let root: string;
 const escalation = () => join(root, ".trume", "escalation.md");

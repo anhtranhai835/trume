@@ -6,6 +6,10 @@ import claudeHooks from "../../plugin/hooks/hooks-claude.json" with {
 import codexHooks from "../../plugin/hooks/hooks-codex.json" with {
 	type: "json",
 };
+import type { InstallMode, ProjectConfig } from "../core/project.ts";
+import { writeAtomic } from "../core/state.ts";
+import { renderWorkflow, skillTable, workflowFile } from "../core/workflow.ts";
+import type { HookCli } from "../hooks/types.ts";
 import claudeSettings from "../templates/native/claude-settings.json" with {
 	type: "json",
 };
@@ -25,10 +29,6 @@ import {
 	skillIgnores,
 	vendorDir,
 } from "./install-paths.ts";
-import type { InstallMode, ProjectConfig } from "./project.ts";
-import { writeAtomic } from "./state.ts";
-import type { HookCli } from "./types.ts";
-import { renderWorkflow, skillTable, workflowFile } from "./workflow.ts";
 
 const taskInventory = ".trume/task-install.json";
 const claudePermissionInventory = ".trume/claude-permissions.json";

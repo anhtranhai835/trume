@@ -1,7 +1,7 @@
 import { lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, posix, relative, sep } from "node:path";
 import { z } from "zod";
-import type { HookCli } from "./types.ts";
+import type { HookCli } from "../hooks/types.ts";
 
 const configPath = "trume/project.yaml";
 export const installModes = ["link", "vendor", "plugin"] as const;

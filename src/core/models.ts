@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import type { HookCli } from "../hooks/types.ts";
 import { type ModelsConfig, readProjectConfig } from "./project.ts";
-import type { HookCli } from "./types.ts";
 
 export const agentRoles = [
 	"implementer",

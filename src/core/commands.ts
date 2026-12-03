@@ -2,17 +2,17 @@
 // doctor only read; resume records the user-provided direction.
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { effectiveLevels, gates } from "../hooks/gates.ts";
+import { overlayAsset, skillIds } from "../overlays/overlay-assets.ts";
+import { savedOverlay } from "../overlays/overlay-store.ts";
 import { agentClashes, clashMessage, driftedAgentFiles } from "./agents.ts";
 import { featureContextLine } from "./feature.ts";
-import { effectiveLevels, gates } from "./gates.ts";
 import {
 	inputChangeLine,
 	nextBacklogFeature,
 	unmappedHeadings,
 } from "./inputs.ts";
 import { taskEscalation } from "./layout.ts";
-import { overlayAsset, skillIds } from "./overlay-assets.ts";
-import { savedOverlay } from "./overlay-store.ts";
 import { readProjectConfig } from "./project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
 import { compareOverlay, skillSignalReport } from "./skill-signals.ts";

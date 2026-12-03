@@ -16,11 +16,11 @@ import {
 	featureTaskStop,
 	startFeature,
 } from "../src/core/feature.ts";
-import { initProject } from "../src/core/init.ts";
 import { stagePath } from "../src/core/layout.ts";
 import { legacyEvidence } from "../src/core/migration-parity.ts";
 import { readProjectConfig } from "../src/core/project.ts";
 import { readState, stateFilePath } from "../src/core/state.ts";
+import { initProject } from "../src/install/init.ts";
 import { commitAll } from "./fixtures/git.ts";
 
 import {

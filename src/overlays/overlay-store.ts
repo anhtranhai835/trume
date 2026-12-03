@@ -11,14 +11,14 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
-import { ensureRuntimeDir } from "./raw-log.ts";
-import { canonicalSkills } from "./skill-names.ts";
+import { ensureRuntimeDir } from "../core/raw-log.ts";
+import { canonicalSkills } from "../core/skill-names.ts";
 import {
 	readState,
 	stateFilePath,
 	withFileLock,
 	writeAtomic,
-} from "./state.ts";
+} from "../core/state.ts";
 
 export type OverlayKind = "skill" | "template";
 export type OverlayAsset = { kind: OverlayKind; id: string; base: string };

@@ -25,12 +25,12 @@ import {
 	startFeature,
 	startFix,
 } from "../src/core/feature.ts";
-import { guard } from "../src/core/guard.ts";
-import { initProject } from "../src/core/init.ts";
 import { stagePath } from "../src/core/layout.ts";
 import { readProjectConfig } from "../src/core/project.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import { runTest } from "../src/core/verify.ts";
+import { guard } from "../src/hooks/guard.ts";
+import { initProject } from "../src/install/init.ts";
 
 let fixture: string;
 

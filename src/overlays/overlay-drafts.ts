@@ -8,8 +8,15 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
-import { trumeCommand } from "./install-paths.ts";
-import { taskEscalation } from "./layout.ts";
+import { taskEscalation } from "../core/layout.ts";
+import { readProjectConfig } from "../core/project.ts";
+import { appendTaskAudit, ensureRuntimeDir } from "../core/raw-log.ts";
+import { canonicalSkills, skillName } from "../core/skill-names.ts";
+import { skillSignalEvidence } from "../core/skill-signals.ts";
+import { readState, stateFilePath, writeAtomic } from "../core/state.ts";
+import { templateAssets } from "../core/template-assets.ts";
+import { featureDocs } from "../core/templates.ts";
+import { trumeCommand } from "../install/install-paths.ts";
 import { overlayAsset, skillIds } from "./overlay-assets.ts";
 import { scoreOverlay } from "./overlay-score.ts";
 import {
@@ -19,13 +26,6 @@ import {
 	proposalScoreSchema,
 	withOverlayLock,
 } from "./overlay-store.ts";
-import { readProjectConfig } from "./project.ts";
-import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
-import { canonicalSkills, skillName } from "./skill-names.ts";
-import { skillSignalEvidence } from "./skill-signals.ts";
-import { readState, stateFilePath, writeAtomic } from "./state.ts";
-import { templateAssets } from "./template-assets.ts";
-import { featureDocs } from "./templates.ts";
 
 const pendingSchema = z.strictObject({
 	draftHash: z.string().regex(/^[a-f0-9]{64}$/),
@@ -230,7 +230,7 @@ export function pendingOverlayReviews(root: string): Record<string, string> {
 export function approveOverlay(
 	root: string,
 	asset: OverlayAsset,
-	checkReview?: import("./workflow-commands.ts").CheckDocumentReview,
+	checkReview?: import("../core/workflow-commands.ts").CheckDocumentReview,
 ): string {
 	return withOverlayLock(root, asset, (overlay) => {
 		const pending = proposalPath(root, asset);

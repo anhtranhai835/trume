@@ -10,19 +10,6 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { statusReport } from "../src/core/commands.ts";
-import { guard } from "../src/core/guard.ts";
-import { overlayAsset } from "../src/core/overlay-assets.ts";
-import {
-	overlayEvidence,
-	pendingOverlayReviews,
-	proposeOverlay,
-} from "../src/core/overlay-drafts.ts";
-import {
-	applyOverlay,
-	effectiveOverlay,
-	rollbackOverlay,
-	savedOverlay,
-} from "../src/core/overlay-store.ts";
 import { applyUserCommands } from "../src/core/prompt-commands.ts";
 import { appendLog, appendTaskAudit } from "../src/core/raw-log.ts";
 import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
@@ -32,6 +19,19 @@ import {
 	recordSkillSession,
 } from "../src/core/skill-signals.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
+import { guard } from "../src/hooks/guard.ts";
+import { overlayAsset } from "../src/overlays/overlay-assets.ts";
+import {
+	overlayEvidence,
+	pendingOverlayReviews,
+	proposeOverlay,
+} from "../src/overlays/overlay-drafts.ts";
+import {
+	applyOverlay,
+	effectiveOverlay,
+	rollbackOverlay,
+	savedOverlay,
+} from "../src/overlays/overlay-store.ts";
 import claudeStop from "./fixtures/claude-code/Stop.json";
 import codexStop from "./fixtures/codex/Stop.json";
 import codexSubagentStop from "./fixtures/codex/SubagentStop.json";

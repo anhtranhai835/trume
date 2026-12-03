@@ -10,7 +10,8 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
-import { installPathspecs, isInstallAsset } from "./install-paths.ts";
+import type { HookCli } from "../hooks/types.ts";
+import { installPathspecs, isInstallAsset } from "../install/install-paths.ts";
 import { taskEscalation } from "./layout.ts";
 import { subagentCall } from "./models.ts";
 import {
@@ -33,7 +34,6 @@ import {
 	type TaskState,
 	updateState,
 } from "./state.ts";
-import type { HookCli } from "./types.ts";
 
 const skippedDirs = new Set([".git", "node_modules", ".trume"]);
 // Only an error line counts: a test named "rejects SyntaxError" or an

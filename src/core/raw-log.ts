@@ -6,9 +6,9 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import type { HookCli } from "../hooks/types.ts";
 import type { SignalContext } from "./skill-signals.ts";
 import { readState, stateFilePath } from "./state.ts";
-import type { HookCli } from "./types.ts";
 
 export function findProjectRoot(cwd: string): string | undefined {
 	let dir = resolve(cwd);

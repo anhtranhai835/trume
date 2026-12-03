@@ -308,6 +308,8 @@ In multi execution, each step has a fresh role agent and the orchestrator carrie
 
 ## Development and CI
 
+Project setup and upgrades live in `src/install/`, hook validation and guards in `src/hooks/`, and skill and template overlays in `src/overlays/`. The feature, task, and workspace workflows live in `src/core/` and the CLI entry point is `src/cli.ts`.
+
 Push your working branch to run the full repository checks on GitHub. A branch push or pull request runs CI on Ubuntu. A push to `main` runs the same checks before publishing the plugin. You can follow a branch run from your terminal.
 
 ```bash

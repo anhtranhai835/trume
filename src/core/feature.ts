@@ -12,6 +12,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+import type { HookDecision } from "../hooks/event.ts";
 import {
 	agentClashes,
 	clashMessage,
@@ -30,7 +31,6 @@ import {
 	recordDesignChoice,
 	recordSpecDesign,
 } from "./design.ts";
-import type { HookDecision } from "./event.ts";
 import { foundationProblems } from "./foundation.ts";
 import {
 	backlogItems,

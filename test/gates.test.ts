@@ -9,6 +9,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { readProjectConfig } from "../src/core/project.ts";
+import { readState, stateFilePath, writeAtomic } from "../src/core/state.ts";
+import { startTask } from "../src/core/task.ts";
 import {
 	applyGateLevel,
 	applyPromptCommands,
@@ -18,11 +21,8 @@ import {
 	parseDuration,
 	parsePromptCommands,
 	setOverride,
-} from "../src/core/gates.ts";
-import type { GuardDecision } from "../src/core/guard.ts";
-import { readProjectConfig } from "../src/core/project.ts";
-import { readState, stateFilePath, writeAtomic } from "../src/core/state.ts";
-import { startTask } from "../src/core/task.ts";
+} from "../src/hooks/gates.ts";
+import type { GuardDecision } from "../src/hooks/guard.ts";
 
 let root: string;
 const hour = 3_600_000;

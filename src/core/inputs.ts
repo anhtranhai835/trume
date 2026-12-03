@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { trumeCommand } from "./install-paths.ts";
+import { trumeCommand } from "../install/install-paths.ts";
 import { inputIndex, inputsDirectory, stageDirectory } from "./layout.ts";
 import { sectionBodies, tableCells } from "./plan.ts";
 

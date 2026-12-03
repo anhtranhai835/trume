@@ -1,10 +1,11 @@
 // Feature doc templates, bundled into trume.js. Headings and guidance
 // comments are English; gates read the headings. A section counts as filled
 // once it has text outside comments.
+
+import { effectiveOverlay } from "../overlays/overlay-store.ts";
 import specTemplate from "../templates/feature/03-spec.md" with {
 	type: "text",
 };
-import { effectiveOverlay } from "./overlay-store.ts";
 import { decisionsTable } from "./plan.ts";
 
 const specBody = specTemplate.replace(

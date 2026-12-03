@@ -12,7 +12,6 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { startFeature } from "../src/core/feature.ts";
 import { foundationProblems } from "../src/core/foundation.ts";
-import { initProject } from "../src/core/init.ts";
 import { readProjectConfig } from "../src/core/project.ts";
 import { applyUserCommands } from "../src/core/prompt-commands.ts";
 import { findProjectRoot } from "../src/core/raw-log.ts";
@@ -24,6 +23,7 @@ import {
 	stableFullRun,
 	verifyStop,
 } from "../src/core/verify.ts";
+import { initProject } from "../src/install/init.ts";
 
 let root: string;
 const write = (path: string, content: string) => {

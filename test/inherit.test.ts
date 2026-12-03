@@ -21,13 +21,13 @@ import {
 	characterizationStop,
 } from "../src/core/characterize.ts";
 import { closeWork, startFeature, startFix } from "../src/core/feature.ts";
-import { guard } from "../src/core/guard.ts";
-import { initProject } from "../src/core/init.ts";
 import { readProjectConfig } from "../src/core/project.ts";
 import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
 import { readState, stateFilePath } from "../src/core/state.ts";
 import { hashFile, startTask } from "../src/core/task.ts";
 import { runTest, verifyStop } from "../src/core/verify.ts";
+import { guard } from "../src/hooks/guard.ts";
+import { initProject } from "../src/install/init.ts";
 
 let root: string;
 const source = "lib/legacy.cjs";

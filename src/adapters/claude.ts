@@ -5,8 +5,8 @@ import {
 	type HookResponse,
 	type HookTool,
 	hookMetadata,
-} from "../core/event.ts";
-import { parseHookPayload, parseToolInput } from "../core/types.ts";
+} from "../hooks/event.ts";
+import { parseHookPayload, parseToolInput } from "../hooks/types.ts";
 
 // A failed call may carry input the tool rejected: it records as "other"
 // instead of failing the hook.

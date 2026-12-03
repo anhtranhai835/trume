@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
-import { localProjectFile } from "./install-assets.ts";
+import type { HookCli } from "../hooks/types.ts";
+import { localProjectFile } from "../install/install-assets.ts";
 import {
 	type AgentRole,
 	agentFilePath,
@@ -11,7 +12,6 @@ import {
 import { type InstallMode, readProjectConfig } from "./project.ts";
 import { nameSkills, skillName } from "./skill-names.ts";
 import { writeAtomic } from "./state.ts";
-import type { HookCli } from "./types.ts";
 
 function tomlMultiline(value: string): string {
 	const escaped = value.replaceAll("\\", "\\\\").replaceAll('"""', '\\"""');

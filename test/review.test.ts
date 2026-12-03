@@ -10,7 +10,6 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { resume } from "../src/core/commands.ts";
-import type { HookEvent } from "../src/core/event.ts";
 import {
 	handleSubagentStart,
 	handleSubagentStop,
@@ -25,6 +24,7 @@ import {
 	writeAtomic,
 } from "../src/core/state.ts";
 import { hashFile } from "../src/core/task.ts";
+import type { HookEvent } from "../src/hooks/event.ts";
 
 describe("parseReviewVerdict", () => {
 	test("parses unambiguous VERDICT lines and frontmatter", () => {

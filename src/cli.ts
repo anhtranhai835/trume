@@ -15,11 +15,6 @@ import {
 } from "./core/characterize.ts";
 import { doctor, resume, statusReport } from "./core/commands.ts";
 import {
-	encodeHookResponse,
-	type HookDecision,
-	type HookEvent,
-} from "./core/event.ts";
-import {
 	featureContextLine,
 	featureStop,
 	featureTaskStop,
@@ -33,38 +28,13 @@ import {
 	testCommandUsage,
 } from "./core/foundation.ts";
 import {
-	applyGateLevel,
-	categoryGate,
-	clearOverride,
-	effectiveLevels,
-	type Gate,
-	gates,
-	parseDuration,
-	setOverride,
-} from "./core/gates.ts";
-import { guard, needsPrompt } from "./core/guard.ts";
-import { runAddCli, runInitCli } from "./core/init-cli.ts";
-import {
 	digestedFiles,
 	initialDigestGuide,
 	inputChangeLine,
 	runInputs,
 } from "./core/inputs.ts";
-import { trumeVersion } from "./core/install-assets.ts";
-import { skillDir, trumeCommand } from "./core/install-paths.ts";
 import { resolveAgentRole } from "./core/models.ts";
-import { overlayAsset } from "./core/overlay-assets.ts";
-import { overlayEvidence, proposeOverlay } from "./core/overlay-drafts.ts";
-import {
-	activeOverlay,
-	applyOverlay,
-	effectiveOverlay,
-	OverlayConflict,
-	rollbackOverlay,
-	savedOverlay,
-} from "./core/overlay-store.ts";
 import { readProjectConfig } from "./core/project.ts";
-import { refreshLinkSkills } from "./core/project-install.ts";
 import { applyUserCommands, userCommand } from "./core/prompt-commands.ts";
 import {
 	appendGuardAudit,
@@ -83,7 +53,6 @@ import {
 	takeNextInvocation,
 	workflowAnnouncement,
 } from "./core/sessions.ts";
-import { trumeInvocations } from "./core/shell.ts";
 import { nameSkills, skillName } from "./core/skill-names.ts";
 import {
 	recordSkillSession,
@@ -97,8 +66,6 @@ import {
 	startTask,
 	taskContextLine,
 } from "./core/task.ts";
-import type { HookCli } from "./core/types.ts";
-import { runUpgradeCli } from "./core/upgrade.ts";
 import { recordSessionBaseline, runTest, verifyStop } from "./core/verify.ts";
 import { workflowFile } from "./core/workflow.ts";
 import {
@@ -110,6 +77,39 @@ import {
 	takeCommandPrompt,
 } from "./core/workflow-commands.ts";
 import { filesOfOtherTasks, startTaskWorktree } from "./core/worktree.ts";
+import {
+	encodeHookResponse,
+	type HookDecision,
+	type HookEvent,
+} from "./hooks/event.ts";
+import {
+	applyGateLevel,
+	categoryGate,
+	clearOverride,
+	effectiveLevels,
+	type Gate,
+	gates,
+	parseDuration,
+	setOverride,
+} from "./hooks/gates.ts";
+import { guard, needsPrompt } from "./hooks/guard.ts";
+import { trumeInvocations } from "./hooks/shell.ts";
+import type { HookCli } from "./hooks/types.ts";
+import { runAddCli, runInitCli } from "./install/init-cli.ts";
+import { trumeVersion } from "./install/install-assets.ts";
+import { skillDir, trumeCommand } from "./install/install-paths.ts";
+import { refreshLinkSkills } from "./install/project-install.ts";
+import { runUpgradeCli } from "./install/upgrade.ts";
+import { overlayAsset } from "./overlays/overlay-assets.ts";
+import { overlayEvidence, proposeOverlay } from "./overlays/overlay-drafts.ts";
+import {
+	activeOverlay,
+	applyOverlay,
+	effectiveOverlay,
+	OverlayConflict,
+	rollbackOverlay,
+	savedOverlay,
+} from "./overlays/overlay-store.ts";
 
 const blockingKinds = new Map<string, HookEvent["kind"]>([
 	["PreToolUse", "tool-pre"],

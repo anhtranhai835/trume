@@ -5,7 +5,14 @@ import {
 	clashMessage,
 	legacyAgentFiles,
 	syncAgents,
-} from "./agents.ts";
+} from "../core/agents.ts";
+import {
+	cliSelection,
+	parseProjectConfig,
+	withProjectClis,
+} from "../core/project.ts";
+import { findProjectRoot } from "../core/raw-log.ts";
+import type { HookCli } from "../hooks/types.ts";
 import { appliedVersionFile, installedVersion, whatsNew } from "./changelog.ts";
 import { printFilePlan } from "./init-cli.ts";
 import {
@@ -14,19 +21,12 @@ import {
 	vendorManifest,
 } from "./install-assets.ts";
 import {
-	cliSelection,
-	parseProjectConfig,
-	withProjectClis,
-} from "./project.ts";
-import {
 	installedMode,
 	planProjectInstall,
 	readText,
 	writeProjectFile,
 } from "./project-install.ts";
-import { findProjectRoot } from "./raw-log.ts";
 import { stageScaffold } from "./stage-scaffold.ts";
-import type { HookCli } from "./types.ts";
 
 const usage =
 	"Usage: trume upgrade [--install link|vendor] [--cli claude|codex|both] [--dry-run]";

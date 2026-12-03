@@ -12,7 +12,6 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { HookEvent } from "../src/core/event.ts";
 import { handleSubagentStop } from "../src/core/review.ts";
 import { readState, updateState, withTask } from "../src/core/state.ts";
 import { hashFile, startTask } from "../src/core/task.ts";
@@ -22,6 +21,7 @@ import {
 	verifyStop,
 	writeReviewDiff,
 } from "../src/core/verify.ts";
+import type { HookEvent } from "../src/hooks/event.ts";
 
 describe("trimFailureLog", () => {
 	const lines = Array.from({ length: 60 }, (_, index) => `line ${index}`);

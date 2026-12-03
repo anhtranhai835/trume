@@ -1,3 +1,4 @@
+import { effectiveOverlay } from "../overlays/overlay-store.ts";
 import architecture from "../templates/architecture.md" with { type: "text" };
 import inherit from "../templates/baseline/inherit.md" with { type: "text" };
 import migration from "../templates/baseline/migration.md" with {
@@ -22,7 +23,6 @@ import unitMap from "../templates/migration/unit-map.md" with { type: "text" };
 import workspaceReadme from "../templates/workspace-README.md" with {
 	type: "text",
 };
-import { effectiveOverlay } from "./overlay-store.ts";
 
 export const templateAssets = {
 	architecture,

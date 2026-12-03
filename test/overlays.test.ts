@@ -10,12 +10,12 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { overlayAsset } from "../src/core/overlay-assets.ts";
+import { overlayAsset } from "../src/overlays/overlay-assets.ts";
 import {
 	applyOverlay,
 	effectiveOverlay,
 	rollbackOverlay,
-} from "../src/core/overlay-store.ts";
+} from "../src/overlays/overlay-store.ts";
 
 let directory: string;
 let root: string;

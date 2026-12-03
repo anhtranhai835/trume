@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
+import type { HookDecision, HookEvent } from "../hooks/event.ts";
 import { baselineEvidence, baselineFile } from "./baseline.ts";
-import type { HookDecision, HookEvent } from "./event.ts";
 import { taskEscalation, taskReview } from "./layout.ts";
 import { type AgentRole, resolveAgentRole, roleModel } from "./models.ts";
 import { markdownLines } from "./plan.ts";

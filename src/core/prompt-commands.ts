@@ -1,6 +1,14 @@
 // The user's `!trume …` lines in their own prompt. They are the user's
 // voice: the agent cannot type into the user's prompt, so these lines can
 // start work, approve docs and open gates. Results go back as context lines.
+
+import { applyPromptCommands, gates, isGateCommand } from "../hooks/gates.ts";
+import { overlayAsset } from "../overlays/overlay-assets.ts";
+import {
+	approveOverlay,
+	improveOverlayInstructions,
+	rejectOverlayTarget,
+} from "../overlays/overlay-drafts.ts";
 import {
 	approveFeature,
 	closeWork,
@@ -12,14 +20,7 @@ import {
 	startFix,
 	startNextTask,
 } from "./feature.ts";
-import { applyPromptCommands, gates, isGateCommand } from "./gates.ts";
 import { initialDigestGuide } from "./inputs.ts";
-import { overlayAsset } from "./overlay-assets.ts";
-import {
-	approveOverlay,
-	improveOverlayInstructions,
-	rejectOverlayTarget,
-} from "./overlay-drafts.ts";
 import { readProjectConfig } from "./project.ts";
 import { dirtyRepos } from "./repos.ts";
 import type { UserPrompt } from "./state.ts";

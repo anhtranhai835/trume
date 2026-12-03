@@ -1,5 +1,5 @@
+import { markdownLines } from "../core/plan.ts";
 import type { OverlayKind } from "./overlay-store.ts";
-import { markdownLines } from "./plan.ts";
 
 // Instructions matching these rules cannot be introduced by a draft.
 export const overlayRulePatterns = [
