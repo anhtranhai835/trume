@@ -107,7 +107,6 @@ describe("bundled skills", () => {
 		const notice = readFileSync(join(repo, "NOTICE"), "utf8");
 		expect(notice).toContain("Copyright (c) 2025 Jesse Vincent");
 		expect(notice).toContain("Permission is hereby granted, free of charge");
-		expect(notice).toContain("https://github.com/pbakaus/impeccable");
 		expect(notice).toContain("Copyright (c) 2026 Matt Pocock");
 		expect(readFileSync(join(repo, "LICENSE"), "utf8")).toContain(
 			"Apache License",

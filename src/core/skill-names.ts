@@ -18,7 +18,6 @@ export const skillIds = new Set([
 	"spec",
 	"tdd",
 	"to-questionnaire",
-	"ui-craft",
 	"writing-for-agents",
 ]);
 

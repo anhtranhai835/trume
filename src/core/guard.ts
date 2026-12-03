@@ -354,22 +354,16 @@ export function guard(
 	const userPrompt =
 		event.sessionId && Object.hasOwn(state.userPrompts ?? {}, event.sessionId);
 	const subagent = Boolean(event.agentId || event.agentType || agentRole);
-	const isSimplifyPhase = activeTask?.phase === "simplify";
-	const canSimplify =
-		isSimplifyPhase &&
-		(options?.execution === "multi" ? agentRole === "simplifier" : !subagent);
 	const needsTester =
 		activeTask?.phase === "test" &&
 		options?.execution === "multi" &&
 		agentRole !== "tester";
 	const scopedRole =
-		isSimplifyPhase || agentRole === "simplifier"
-			? "simplifier"
-			: needsTester || agentRole === "tester"
-				? "tester"
-				: agentRole === "planner"
-					? "planner"
-					: undefined;
+		needsTester || agentRole === "tester"
+			? "tester"
+			: agentRole === "planner"
+				? "planner"
+				: undefined;
 	const commandBlock = invocations
 		.map(
 			(
@@ -722,11 +716,6 @@ export function guard(
 	}));
 	const testGlobs = options?.paths?.tests ?? defaultTestGlobs;
 	const ignoreGlobs = options?.paths?.ignore ?? defaultIgnoreGlobs;
-	const simplifyKeys = new Set(
-		(activeTask?.simplifySnapshot ?? []).map((file) =>
-			compare(slashes(path.resolve(root, file))),
-		),
-	);
 	// Both CLIs already allow writes to the OS temp directory (measured
 	// 2026-11-24), so writing there is not an outside-the-project risk.
 	const tempKeys = [
@@ -756,26 +745,17 @@ export function guard(
 		const absolute = slashes(path.resolve(cwd, hostPath(target)));
 		const key = compare(absolute);
 		const rel = slashes(path.relative(root, absolute)) || ".";
-		if (isSimplifyPhase) {
-			for (const entry of lockedEntries) {
-				if (contains(entry.key, key) || contains(key, entry.key)) {
-					lockedTargets.set(entry.key, entry.rel);
-				}
-			}
-		}
 		const allowed =
 			contains(rootKey, key) &&
 			!dynamicTarget.test(target) &&
 			!/^~(?:[/\\]|$)/.test(target) &&
-			(scopedRole === "simplifier"
-				? canSimplify && simplifyKeys.has(key)
-				: scopedRole === "planner"
-					? contains(workspaceDirectory, compare(rel))
-					: !needsTester &&
-						activeTask?.phase === "test" &&
-						(matchesAnyGlob(rel, testGlobs) ||
-							(/^(?:mkdir|md|new-item)$/.test(via ?? "") &&
-								matchesAnyGlob(`${rel}/_`, testGlobs))));
+			(scopedRole === "planner"
+				? contains(workspaceDirectory, compare(rel))
+				: !needsTester &&
+					activeTask?.phase === "test" &&
+					(matchesAnyGlob(rel, testGlobs) ||
+						(/^(?:mkdir|md|new-item)$/.test(via ?? "") &&
+							matchesAnyGlob(`${rel}/_`, testGlobs))));
 		if (!allowed) scopedTargets.add(rel);
 	};
 	if (scopedRole) {
@@ -1121,11 +1101,9 @@ export function guard(
 	) {
 		const targets = [...scopedTargets];
 		const scope =
-			scopedRole === "simplifier"
-				? "Only the assigned green product files may be edited during SIMPLIFY."
-				: scopedRole === "tester"
-					? `Only ${subagentCall(cli, "tester", models)} may write test files during this TEST step.`
-					: `The planner may write only within ${workspaceDirectory}/.`;
+			scopedRole === "tester"
+				? `Only ${subagentCall(cli, "tester", models)} may write test files during this TEST step.`
+				: `The planner may write only within ${workspaceDirectory}/.`;
 		return blockDecision(
 			"task-guard",
 			targets,

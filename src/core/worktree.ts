@@ -1018,9 +1018,6 @@ export function multiTaskLine(
 	}
 	const command = `${trumeCommand()} task worktree`;
 	const target = workspace ? "the workspace feature branches" : "this branch";
-	const simplify = config.simplify
-		? " → SIMPLIFY with the simplifier when CODE changes product files"
-		: "";
-	const line = `trume (execution: multi): tasks ready now: ${ready.map((task) => task.id).join(", ")}. Commit the current changes, then for each task run \`${command} <Txx>\`. Use the task workspace for TEST with the tester → CODE with the implementer${simplify} → REVIEW with the independent reviewer. Only tasks with satisfied dependencies can start, up to maxParallel. Each passed task merges into ${target}. The orchestrator coordinates and handles blockers in plain words.${runningPart} ${blockedPart}`;
+	const line = `trume (execution: multi): tasks ready now: ${ready.map((task) => task.id).join(", ")}. Commit the current changes, then for each task run \`${command} <Txx>\`. Use the task workspace for TEST with the tester → CODE with the implementer → REVIEW with the independent reviewer. Only tasks with satisfied dependencies can start, up to maxParallel. Each passed task merges into ${target}. The orchestrator coordinates and handles blockers in plain words.${runningPart} ${blockedPart}`;
 	return [...left, line].join("\n");
 }

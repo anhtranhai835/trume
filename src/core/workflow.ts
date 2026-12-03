@@ -53,7 +53,7 @@ export function skillTable(install: ProjectConfig["install"]): string[] {
 }
 
 export function renderWorkflow(config: ProjectConfig, cli: string): string {
-	const { install, mode = "idea", execution, maxParallel, simplify } = config;
+	const { install, mode = "idea", execution, maxParallel } = config;
 	const at = { id: "Fxxx", dir: "Fxxx-slug" };
 	const row = (
 		step: string,
@@ -140,25 +140,9 @@ export function renderWorkflow(config: ProjectConfig, cli: string): string {
 			"Product files listed in the plan",
 			"The suite passes and locked tests match their hashes.",
 			"Stop advances after the agent runs the check.",
-			simplify
-				? "SIMPLIFY when product files changed, otherwise REVIEW"
-				: "REVIEW",
+			"REVIEW",
 			"implementer",
 		),
-		...(simplify
-			? [
-					row(
-						"IMPLEMENT · SIMPLIFY",
-						"Simplify only the task's green product changes. Preserve behavior and the locked tests.",
-						undefined,
-						"Changed product files assigned by Stop",
-						"The full suite passes after the pass or after restoring the green CODE files.",
-						"Stop reruns the suite and discards simplifier changes on failure.",
-						"REVIEW",
-						"simplifier",
-					),
-				]
-			: []),
 		row(
 			"IMPLEMENT · REVIEW",
 			"Get an independent read-only verdict and check off passed work.",

@@ -2,6 +2,13 @@
 
 Each section lists what changed in one release, newest first. `trume upgrade` prints the sections between the project's old version and the new one.
 
+## Unreleased
+
+### Changed
+
+- The Design step builds its three HTML options with taste-skill (`trume add taste`). The bundled `ui-craft` skill is gone. Another UI skill is used only when you name it in a prompt.
+- The SIMPLIFY step and its `simplify:` setting are gone: a green CODE goes straight to REVIEW. A task saved at SIMPLIFY resumes at CODE.
+
 ## 0.5.0-beta.4
 
 ### New

@@ -52,9 +52,6 @@ approvals:
 execution: {execution}
 maxParallel: 3
 
-# Simplify green product changes, then rerun the full suite before review.
-simplify: true
-
 # How to present the three HTML mockups: ask | ascii | browser | artifact.
 ui:
   mockups: browser

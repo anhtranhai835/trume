@@ -8,7 +8,7 @@ Review one screen at a time: a preview option, or a screenshot or the code of th
 4. **Consistency:** the other screens, and the design system or `DESIGN.md` if present.
 5. **Content:** clear labels; every error message says how to fix it.
 6. **Responsive:** narrow and wide viewports.
-7. **Visual quality:** matches the visual brief in `grill-ui.md` and `DESIGN.md`; uses only the tokens; one focal point and one primary action; type, spacing and alignment follow the scale; none of the bans in `trume:ui-craft`'s craft floor. A screen that looks generated or breaks the brief is `major`.
+7. **Visual quality:** matches the visual brief in `grill-ui.md` and `DESIGN.md`; uses only the tokens; one focal point and one primary action; type, spacing and alignment follow the scale. A screen that looks generated or breaks the brief is `major`.
 
 ## Severity
 

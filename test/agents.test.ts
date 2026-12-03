@@ -54,7 +54,6 @@ describe("syncAgents", () => {
 			".claude/agents/researcher.md",
 			".claude/agents/planner.md",
 			".claude/agents/tester.md",
-			".claude/agents/simplifier.md",
 			".codex/agents/implementer.toml",
 			".codex/agents/reviewer.toml",
 			".codex/agents/debugger.toml",
@@ -62,7 +61,6 @@ describe("syncAgents", () => {
 			".codex/agents/researcher.toml",
 			".codex/agents/planner.toml",
 			".codex/agents/tester.toml",
-			".codex/agents/simplifier.toml",
 		]);
 
 		const claudeImpl = readFileSync(
@@ -155,7 +153,6 @@ describe("syncAgents", () => {
 			["planner", "plan", "strong"],
 			["tester", "tdd", "strong"],
 			["researcher", "research", "strong"],
-			["simplifier", undefined, "small"],
 		] as const) {
 			const claude = readFileSync(
 				join(root, `.claude/agents/${role}.md`),

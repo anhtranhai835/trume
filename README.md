@@ -16,7 +16,7 @@ hook-enforced spec + TDD for Claude Code and Codex
 
 ```text
 research → grill → spec → design → plan → implement → evaluate → close
-                                          test → code → simplify → review
+                                          test → code → review
 ```
 
 trume runs your project's checks when **Claude Code** or **Codex** tries to finish. If a test fails, the agent gets the failing output. For a feature, the agent gets an independent spec review, writes failing tests, and lets trume lock those tests while the implementation changes.
@@ -286,7 +286,7 @@ trume task reopen-test --reason "fix the boundary condition"
 
 - With no task open, `trume` stays in its lightweight mode for quick fixes.
 - In the **TEST** step, the AI may only create or edit test files (per `paths.tests` in `trume/project.yaml`). When it stops with new tests that are validly red and name enough `REQ` ids, `trume` takes SHA-256 fingerprints, locks the test files and pushes the AI on to the **CODE** step.
-- In **CODE**, locked test edits and deletions are blocked at `PreToolUse` and checked again by hash at `Stop`. Once the suite is green, **SIMPLIFY** can refine the changed product files. Stop runs the full suite again and restores the green CODE version if it fails. Set `simplify: false` to skip the pass. The task finishes after independent **REVIEW** passes.
+- In **CODE**, locked test edits and deletions are blocked at `PreToolUse` and checked again by hash at `Stop`. Once the suite is green, the task moves to independent **REVIEW** and finishes when it passes.
 
 ## Parallel tasks (`execution: multi`)
 
@@ -296,7 +296,7 @@ With `execution: multi` in `trume/project.yaml`, plan tasks run in parallel, eac
 trume task worktree T02
 ```
 
-The orchestrator starts a session in the printed folder for each independent ready task, up to `maxParallel` (default 3). The tester, implementer, simplifier and reviewer take their assigned steps in that workspace. Writing a file another running task owns is blocked (`.trume/locks.json` in the main checkout). When the independent reviewer passes the task, trume commits it and merges its `trume/<feature>-<task>` branch into the feature branch. If there is a conflict, trume aborts the merge and reports the files. The main checkout removes merged worktrees and evaluates the feature once every task is merged.
+The orchestrator starts a session in the printed folder for each independent ready task, up to `maxParallel` (default 3). The tester, implementer and reviewer take their assigned steps in that workspace. Writing a file another running task owns is blocked (`.trume/locks.json` in the main checkout). When the independent reviewer passes the task, trume commits it and merges its `trume/<feature>-<task>` branch into the feature branch. If there is a conflict, trume aborts the merge and reports the files. The main checkout removes merged worktrees and evaluates the feature once every task is merged.
 
 ## Feature close report
 

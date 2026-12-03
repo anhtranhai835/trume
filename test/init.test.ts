@@ -73,14 +73,13 @@ test.each(initModes)(
 					["PLAN", "planner"],
 					["IMPLEMENT · TEST", "tester"],
 					["IMPLEMENT · CODE", "implementer"],
-					["IMPLEMENT · SIMPLIFY", "simplifier"],
 					["IMPLEMENT · REVIEW", "reviewer"],
 					["DEBUG", "debugger"],
 				]) {
 					expect(manual).toContain(`| ${step} | \`${role}\` |`);
 				}
 			} else {
-				expect(manual).toContain("| IMPLEMENT · SIMPLIFY | Main agent |");
+				expect(manual).not.toContain("SIMPLIFY");
 				expect(manual).toContain("| DEBUG | `debugger` |");
 			}
 		}

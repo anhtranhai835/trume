@@ -240,7 +240,6 @@ const projectSchema = z.looseObject({
 	// single: tasks run one after another; multi: tasks may run in parallel.
 	execution: z.enum(["single", "multi"]).default("single"),
 	maxParallel: z.number().int().positive().default(3),
-	simplify: z.boolean().default(true),
 	ui: z
 		.looseObject({
 			mockups: z
@@ -302,7 +301,6 @@ export type ProjectConfig = {
 	models: ModelsConfig;
 	execution: "single" | "multi";
 	maxParallel: number;
-	simplify: boolean;
 	ui: { mockups: "ask" | "ascii" | "browser" | "artifact" };
 	debugger: boolean;
 	skillSignals: { minSignals: number; minSessions: number };
@@ -673,7 +671,6 @@ export function parseProjectConfig(
 				? "must be a non-empty string"
 				: field === "advisor" ||
 						field === "debugger" ||
-						field === "simplify" ||
 						field === "approvals.migrationCutover"
 					? "must be a boolean"
 					: field === "execution"
@@ -735,7 +732,6 @@ export function parseProjectConfig(
 		models: result.data.models,
 		execution: result.data.execution,
 		maxParallel: result.data.maxParallel,
-		simplify: result.data.simplify,
 		ui: { mockups: result.data.ui.mockups },
 		debugger: result.data.debugger ?? result.data.advisor ?? true,
 		skillSignals: result.data.skillSignals,

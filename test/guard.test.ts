@@ -1516,7 +1516,7 @@ test("review phase freezes workspace writes and enforces read-only reviewer", ()
 	).toEqual({ type: "allow" });
 });
 
-test("scopes the tester and simplifier to their current task files", () => {
+test("scopes the tester to its current task files", () => {
 	const cwd = "C:/proj";
 	const edit = (role: string, file: string) =>
 		subagentToolEvent("claude", role, "Edit", {
@@ -1538,24 +1538,6 @@ test("scopes the tester and simplifier to their current task files", () => {
 	expect(
 		guard(edit("implementer", "test/calc.test.ts"), cwd, testOptions),
 	).toMatchObject({ type: "block" });
-	const simplifyOptions = {
-		execution: "multi" as const,
-		task: {
-			...task,
-			phase: "simplify" as const,
-			simplifySnapshot: ["src/calc.ts"],
-			lockedTests: { "test/calc.test.ts": "hash" },
-		},
-	};
-	expect(
-		guard(edit("simplifier", "src/calc.ts"), cwd, simplifyOptions),
-	).toEqual({ type: "allow" });
-	expect(
-		guard(edit("simplifier", "src/other.ts"), cwd, simplifyOptions),
-	).toMatchObject({ type: "block", category: "task-guard" });
-	expect(
-		guard(edit("simplifier", "test/calc.test.ts"), cwd, simplifyOptions),
-	).toMatchObject({ type: "block", category: "locked-test" });
 });
 
 test("enforces debugger read-only without an active task", () => {

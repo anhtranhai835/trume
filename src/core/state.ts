@@ -39,11 +39,11 @@ const sessionMap = <T extends z.ZodType>(value: T) =>
 			),
 	);
 
-const taskSchema = z.strictObject({
+const taskObject = z.strictObject({
 	id: z.string().min(1),
-	phase: z.enum(["test", "code", "simplify", "review", "done", "blocked"]),
+	phase: z.enum(["test", "code", "review", "done", "blocked"]),
 	// Phase a blocked task returns to once the user deletes escalation.md.
-	blockedFrom: z.enum(["test", "code", "simplify", "review"]).optional(),
+	blockedFrom: z.enum(["test", "code", "review"]).optional(),
 	reqs: z.array(z.string().min(1)),
 	// Files the plan gives this task, and the files already changed (path ->
 	// hash, or "deleted") when it started: writes outside them get a warning.
@@ -52,9 +52,6 @@ const taskSchema = z.strictObject({
 	// Repo key -> commit when the task started: REVIEW diffs against it, so
 	// commits made during CODE stay in the reviewed diff.
 	baseCommits: z.record(z.string(), z.string()).optional(),
-	simplifySnapshot: z.array(z.string()).optional(),
-	simplifyBackup: z.uuid().optional(),
-	simplifierFinished: z.boolean().optional(),
 	baseTestSnapshots: z.record(z.string(), fingerprintSchema),
 	characterizationSnapshots: z.record(z.string(), fingerprintSchema).optional(),
 	lockedTests: z.record(z.string(), fingerprintSchema),
@@ -71,13 +68,12 @@ const taskSchema = z.strictObject({
 		})
 		.optional(),
 	implementerRejectedReason: z.string().min(1).optional(),
-	simplifierRejectedReason: z.string().min(1).optional(),
 	reviewRejectedReason: z.string().min(1).optional(),
 	activeSubagent: z
 		.strictObject({
 			agentId: z.string().min(1),
 			agentType: z.string().min(1),
-			role: z.enum(["implementer", "simplifier", "reviewer"]),
+			role: z.enum(["implementer", "reviewer"]),
 			startedAt: z.iso.datetime(),
 			waited: z.boolean(),
 		})
@@ -91,6 +87,26 @@ const taskSchema = z.strictObject({
 		)
 		.optional(),
 });
+
+// The SIMPLIFY step was removed: a task saved there returns to CODE, whose
+// Stop reruns the suite and moves it to REVIEW.
+const simplifyFields = [
+	"simplifySnapshot",
+	"simplifyBackup",
+	"simplifierFinished",
+	"simplifierRejectedReason",
+];
+const taskSchema = z.preprocess((input) => {
+	if (typeof input !== "object" || input === null || Array.isArray(input))
+		return input;
+	const task = { ...(input as Record<string, unknown>) };
+	for (const field of simplifyFields) delete task[field];
+	if (task.phase === "simplify") task.phase = "code";
+	if (task.blockedFrom === "simplify") task.blockedFrom = "code";
+	const subagent = task.activeSubagent as { role?: unknown } | undefined;
+	if (subagent?.role === "simplifier") delete task.activeSubagent;
+	return task;
+}, taskObject);
 
 const stateSchema = z.strictObject({
 	userPrompts: sessionMap(userPromptSchema).optional(),
@@ -247,7 +263,7 @@ const stateSchema = z.strictObject({
 	task: taskSchema.optional(),
 });
 
-export type TaskState = z.infer<typeof taskSchema>;
+export type TaskState = z.infer<typeof taskObject>;
 export type TaskPhase = TaskState["phase"];
 export type RuntimeState = z.infer<typeof stateSchema>;
 export type SessionState = NonNullable<RuntimeState["sessions"]>[string];
