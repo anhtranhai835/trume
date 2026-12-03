@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import {
 	encodeHookResponse,
 	type HookDecision,
@@ -8,62 +6,7 @@ import {
 	type HookTool,
 	hookMetadata,
 } from "../core/event.ts";
-import type { DangerousAction } from "../core/shell.ts";
 import { parseHookPayload, parseToolInput } from "../core/types.ts";
-
-type PrefixToken = string | readonly string[];
-
-// Mirrors the decision = "prompt" prefix_rule entries shipped in
-// src/templates/native/trume.rules so Hook yields direct/compound commands to
-// Codex's native Allow dialog instead of blocking them via fallbackDeny.
-const codexPromptPrefixes: readonly (readonly PrefixToken[])[] = [
-	["rm"],
-	["rmdir"],
-	["del"],
-	["Remove-Item"],
-	["ri"],
-	["git", ["rm", "clean"]],
-	["git", "reset", "--hard"],
-	["git", "push", ["--force", "-f", "--force-with-lease"]],
-	["git", "branch", "-D"],
-	["git", "checkout", "--", "."],
-	["git", "restore", "."],
-];
-
-function matchesPrefix(
-	argv: readonly string[],
-	pattern: readonly PrefixToken[],
-): boolean {
-	if (argv.length < pattern.length) return false;
-	return pattern.every((expected, index) => {
-		const token = argv[index] ?? "";
-		return typeof expected === "string"
-			? token === expected
-			: expected.includes(token);
-	});
-}
-
-export function isCodexNativePrompted(action: DangerousAction): boolean {
-	if (action.category !== "delete" && action.category !== "git-destructive") {
-		return false;
-	}
-	if (action.nested || !action.argv?.length) return false;
-	return codexPromptPrefixes.some((pattern) =>
-		matchesPrefix(action.argv ?? [], pattern),
-	);
-}
-
-export function hasCodexSafetyRules(projectRoot: string): boolean {
-	try {
-		const content = readFileSync(
-			join(projectRoot, ".codex", "rules", "trume.rules"),
-			"utf8",
-		);
-		return /decision\s*=\s*"prompt"/.test(content);
-	} catch {
-		return false;
-	}
-}
 
 export function patchWrites(patch: string): string[] {
 	const paths = new Set<string>();

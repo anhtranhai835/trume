@@ -13,23 +13,10 @@ type Command = {
 	depth: number;
 };
 
-export type DangerousAction =
-	| {
-			category: "delete";
-			via: string;
-			targets: string[];
-			argv?: string[];
-			nested?: boolean;
-	  }
-	| {
-			category: "git-destructive";
-			via: string;
-			detail: string;
-			argv?: string[];
-			nested?: boolean;
-	  }
-	| { category: "db-destructive"; via: string; detail: string }
-	| { category: "inline-delete"; via: string; detail: string };
+// A shell delete: its targets get the same protected-path checks as writes.
+// Whether deleting ordinary files is allowed is left to the CLI's own
+// permission rules and sandbox.
+export type DeleteAction = { via: string; targets: string[] };
 
 const singleQuoted = /'(?:''|[^'])*'/y;
 // A lone `&` (bash background, PowerShell call operator) and subshell
@@ -580,109 +567,6 @@ function gitSubcommand(args: string[]) {
 	return null;
 }
 
-function gitDangerousAction(
-	args: string[],
-	argv: string[],
-	nested: boolean,
-): DangerousAction | undefined {
-	const parsed = gitSubcommand(args);
-	if (!parsed) return;
-	const { sub, rest, dir } = parsed;
-	if (rest.some((arg) => arg === "--help" || arg === "-h")) return;
-	const meta = { argv, ...(nested && { nested: true }) };
-	const detail = `git ${sub}${rest.length ? ` ${rest.join(" ")}` : ""}`;
-
-	switch (sub) {
-		case "rm": {
-			const targets = operands(rest, /^--pathspec-from-file$/)
-				.filter(Boolean)
-				.map((target) => within(dir, target));
-			if (!targets.length) return;
-			return { category: "delete", via: "git rm", targets, ...meta };
-		}
-		case "reset":
-			if (rest.includes("--hard")) {
-				return { category: "git-destructive", via: "git", detail, ...meta };
-			}
-			return;
-		case "clean":
-			if (
-				rest.some(
-					(arg) => arg === "--dry-run" || /^-[a-zA-Z]*n[a-zA-Z]*$/.test(arg),
-				)
-			) {
-				return;
-			}
-			return { category: "git-destructive", via: "git", detail, ...meta };
-		case "push":
-			if (
-				rest.some(
-					(arg) =>
-						arg === "--force" ||
-						/^--force-with-lease(?:=|$)/.test(arg) ||
-						arg === "--force-if-includes" ||
-						/^-[a-zA-Z]*f[a-zA-Z]*$/.test(arg),
-				)
-			) {
-				return { category: "git-destructive", via: "git", detail, ...meta };
-			}
-			return;
-		case "branch": {
-			const forceDelete =
-				rest.some((arg) => /^-[a-zA-Z]*D[a-zA-Z]*$/.test(arg)) ||
-				(rest.some((arg) => arg === "--delete" || arg === "-d") &&
-					rest.some((arg) => arg === "--force" || arg === "-f"));
-			if (forceDelete) {
-				return { category: "git-destructive", via: "git", detail, ...meta };
-			}
-			return;
-		}
-		case "checkout": {
-			const dash = rest.indexOf("--");
-			const flags = dash === -1 ? rest : rest.slice(0, dash);
-			const afterDash = dash === -1 ? [] : rest.slice(dash + 1);
-			const isForce = flags.some(
-				(arg) => arg === "--force" || /^-[a-zA-Z]*f[a-zA-Z]*$/.test(arg),
-			);
-			const isRoot = (value: string) =>
-				value === "." || value === "./" || value === ":/";
-			const wipesRoot =
-				afterDash.some(isRoot) ||
-				(dash === -1 &&
-					!flags.some(
-						(arg) => arg === "-b" || arg === "-B" || arg === "--orphan",
-					) &&
-					operands(rest).some(isRoot));
-			if (isForce || wipesRoot) {
-				return { category: "git-destructive", via: "git", detail, ...meta };
-			}
-			return;
-		}
-		case "restore": {
-			const dash = rest.indexOf("--");
-			const flags = dash === -1 ? rest : rest.slice(0, dash);
-			if (
-				flags.some((arg) => arg === "--staged" || arg === "-S") &&
-				!flags.some((arg) => arg === "--worktree" || arg === "-W")
-			) {
-				return;
-			}
-			const paths = operands(rest, /^(?:-s|--source|--pathspec-from-file)$/);
-			if (
-				paths.some((value) => value === "." || value === "./" || value === ":/")
-			) {
-				return { category: "git-destructive", via: "git", detail, ...meta };
-			}
-			return;
-		}
-	}
-}
-
-const sqlClients =
-	/^(?:psql|mysql|mariadb|sqlite3|sqlite|sqlcmd|duckdb|clickhouse-client|cockroach|turso|usql|pgcli|mycli|litecli)$/;
-const sqlDestructive =
-	/\b(?:drop\s+(?:table|database|schema|index|view|trigger|function)|truncate(?:\s+table)?)\b/i;
-
 const wrapperName = (word: Word | undefined) =>
 	(word?.value.split(/[\\/]/).pop() ?? "")
 		.toLowerCase()
@@ -750,289 +634,18 @@ function commandStart(words: readonly Word[]): number {
 	}
 }
 
-function unwrapPackageRunner(
-	name: string,
-	args: string[],
-): { tool: string; args: string[] } {
-	const normalizeTool = (raw: string) =>
-		(raw.split(/[\\/]/).pop() ?? raw).toLowerCase().replace(/\.exe$/, "");
-	if (name === "npx" || name === "bunx" || name === "pnpx") {
-		for (let i = 0; i < args.length; i++) {
-			const arg = args[i] ?? "";
-			if (arg === "-p" || arg === "--package" || arg === "-c") {
-				i++;
-				continue;
-			}
-			if (arg.startsWith("-")) continue;
-			return { tool: normalizeTool(arg), args: args.slice(i + 1) };
-		}
-	}
-	if (
-		((name === "npm" || name === "pnpm") &&
-			(args[0] === "exec" || args[0] === "dlx")) ||
-		(name === "bun" && args[0] === "x") ||
-		(name === "yarn" && (args[0] === "exec" || args[0] === "dlx")) ||
-		(name === "bundle" && args[0] === "exec") ||
-		((name === "poetry" || name === "uv") && args[0] === "run")
-	) {
-		const rest = args.slice(1).filter((arg) => arg !== "--");
-		const [first, ...tail] = rest;
-		if (first) return { tool: normalizeTool(first), args: tail };
-	}
-	if (name === "yarn" && args[0] && !args[0].startsWith("-")) {
-		return { tool: normalizeTool(args[0]), args: args.slice(1) };
-	}
-	return { tool: name, args };
-}
-
-function dbDangerousAction(
-	name: string,
-	rawArgs: string[],
-): DangerousAction | undefined {
-	const { tool, args } = unwrapPackageRunner(name, rawArgs);
-	if (tool === "dropdb" || tool === "dropuser") {
-		return {
-			category: "db-destructive",
-			via: tool,
-			detail: `${tool}${args.length ? ` ${args.join(" ")}` : ""}`,
-		};
-	}
-	if (sqlClients.test(tool)) {
-		const match = args.find((arg) => sqlDestructive.test(arg));
-		if (match) {
-			return {
-				category: "db-destructive",
-				via: tool,
-				detail: `${tool}: ${match.trim()}`,
-			};
-		}
-	}
-	if (tool === "mongosh" || tool === "mongo") {
-		const match = args.find((arg) =>
-			/\bdrop(?:Database|Collection)?\s*\(/i.test(arg),
-		);
-		if (match) {
-			return {
-				category: "db-destructive",
-				via: tool,
-				detail: `${tool}: ${match.trim()}`,
-			};
-		}
-	}
-	if (tool === "redis-cli") {
-		const match = args.find((arg) => /\b(?:flushall|flushdb)\b/i.test(arg));
-		if (match) {
-			return {
-				category: "db-destructive",
-				via: tool,
-				detail: `redis-cli ${match.trim()}`,
-			};
-		}
-	}
-	if (tool === "prisma") {
-		if (args[0] === "migrate" && args[1] === "reset") {
-			return {
-				category: "db-destructive",
-				via: "prisma",
-				detail: "prisma migrate reset",
-			};
-		}
-		if (
-			args[0] === "db" &&
-			args[1] === "push" &&
-			args.includes("--force-reset")
-		) {
-			return {
-				category: "db-destructive",
-				via: "prisma",
-				detail: "prisma db push --force-reset",
-			};
-		}
-	}
-	if (tool === "supabase" && args[0] === "db" && args[1] === "reset") {
-		return {
-			category: "db-destructive",
-			via: "supabase",
-			detail: "supabase db reset",
-		};
-	}
-	if (tool === "drizzle-kit" && args[0] === "drop") {
-		return {
-			category: "db-destructive",
-			via: "drizzle-kit",
-			detail: "drizzle-kit drop",
-		};
-	}
-	if (
-		tool === "knex" &&
-		args[0] === "migrate:rollback" &&
-		args.includes("--all")
-	) {
-		return {
-			category: "db-destructive",
-			via: "knex",
-			detail: "knex migrate:rollback --all",
-		};
-	}
-	if (tool === "rails" || tool === "rake") {
-		const task = args.find((arg) =>
-			/^db:(?:drop|reset|purge|schema:load)$/i.test(arg),
-		);
-		if (task) {
-			return {
-				category: "db-destructive",
-				via: tool,
-				detail: `${tool} ${task}`,
-			};
-		}
-	}
-	if (tool === "php" && args[0] === "artisan") {
-		const task = args.find((arg) =>
-			/^(?:migrate:fresh|migrate:reset|db:wipe)$/i.test(arg),
-		);
-		if (task) {
-			return {
-				category: "db-destructive",
-				via: "artisan",
-				detail: `php artisan ${task}`,
-			};
-		}
-	}
-	if (
-		pythonInterpreter.test(tool) &&
-		args[0]?.endsWith("manage.py") &&
-		args[1] === "flush"
-	) {
-		return {
-			category: "db-destructive",
-			via: "django",
-			detail: "manage.py flush",
-		};
-	}
-	if (tool === "django-admin" && args[0] === "flush") {
-		return {
-			category: "db-destructive",
-			via: "django-admin",
-			detail: "django-admin flush",
-		};
-	}
-	if (tool === "typeorm" && args[0] === "schema:drop") {
-		return {
-			category: "db-destructive",
-			via: "typeorm",
-			detail: "typeorm schema:drop",
-		};
-	}
-	if (
-		(tool === "sequelize" || tool === "sequelize-cli") &&
-		args[0] === "db:drop"
-	) {
-		return {
-			category: "db-destructive",
-			via: tool,
-			detail: `${tool} db:drop`,
-		};
-	}
-	if (tool === "alembic" && args[0] === "downgrade" && args[1] === "base") {
-		return {
-			category: "db-destructive",
-			via: "alembic",
-			detail: "alembic downgrade base",
-		};
-	}
-	if (tool === "flyway" && args[0] === "clean") {
-		return {
-			category: "db-destructive",
-			via: "flyway",
-			detail: "flyway clean",
-		};
-	}
-	if (
-		tool === "liquibase" &&
-		(args[0] === "drop-all" || args[0] === "dropAll")
-	) {
-		return {
-			category: "db-destructive",
-			via: "liquibase",
-			detail: `liquibase ${args[0]}`,
-		};
-	}
-}
-
-const codeStringLiteral =
-	/"""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`/g;
-
-function inlineDeleteDetail(code: string, callPattern: RegExp): string | null {
-	const stripped = code.replace(codeStringLiteral, '""');
-	const match = callPattern.exec(stripped);
-	if (!match) return null;
-	const original = callPattern.exec(code);
-	if (original) {
-		const afterParen = code.slice(original.index + original[0].length);
-		const firstArg = /^\s*(?:"([^"\\]+)"|'([^'\\]+)')/.exec(afterParen);
-		const target = firstArg?.[1] ?? firstArg?.[2];
-		if (target) return target;
-	}
-	return match[0].replace(/\s*\($/, "").replace(/^\.\s*/, "");
-}
-
-function inlineDeleteAction(
-	name: string,
-	code: string,
-): DangerousAction | undefined {
-	if (jsInterpreter.test(name)) {
-		const callPattern =
-			/\b(?:rmSync|unlinkSync|rmdirSync)\s*\(|\.\s*(?:rm|unlink|rmdir)\s*\(/;
-		const stripped = code.replace(codeStringLiteral, '""');
-		const directFsCall =
-			/\b(?:node:)?fs(?:\/promises)?\b/.test(code) &&
-			/\b(?:rm|unlink|rmdir)\s*\(/.test(stripped);
-		const detail =
-			inlineDeleteDetail(code, callPattern) ??
-			(directFsCall
-				? inlineDeleteDetail(code, /\b(?:rm|unlink|rmdir)\s*\(/)
-				: null);
-		if (detail) {
-			return { category: "inline-delete", via: name, detail };
-		}
-		return;
-	}
-	if (pythonInterpreter.test(name)) {
-		const callPattern =
-			/\b(?:os\.(?:remove|unlink|rmdir|removedirs)|shutil\.rmtree)\s*\(|\.\s*(?:unlink|rmdir)\s*\(/;
-		const stripped = code.replace(codeStringLiteral, '""');
-		const importedCall =
-			/\bfrom\s+(?:os|shutil)\s+import\b/.test(stripped) &&
-			/\b(?:remove|unlink|rmdir|removedirs|rmtree)\s*\(/.test(stripped);
-		const detail =
-			inlineDeleteDetail(code, callPattern) ??
-			(importedCall
-				? inlineDeleteDetail(
-						code,
-						/\b(?:remove|unlink|rmdir|removedirs|rmtree)\s*\(/,
-					)
-				: null);
-		if (detail) {
-			return { category: "inline-delete", via: name, detail };
-		}
-	}
-}
-
 // Delete targets are relative to the directory a previous cd moved to.
-function relocate(action: DangerousAction, dir?: string): DangerousAction {
-	return action.category === "delete" && dir !== undefined
+function relocate(action: DeleteAction, dir?: string): DeleteAction {
+	return dir !== undefined
 		? { ...action, targets: action.targets.map((t) => within(dir, t)) }
 		: action;
 }
 
-export function shellDangerousActions(
-	command: string,
-	nested = false,
-): DangerousAction[] {
-	const actions: DangerousAction[] = [];
+export function shellDeleteActions(command: string): DeleteAction[] {
+	const actions: DeleteAction[] = [];
 	for (const { words, substitutions, stdin, dir } of located(command)) {
 		for (const body of substitutions)
-			for (const action of shellDangerousActions(body, true))
+			for (const action of shellDeleteActions(body))
 				actions.push(relocate(action, dir));
 		const start = commandStart(words);
 		const name = wrapperName(words[start]);
@@ -1040,54 +653,32 @@ export function shellDangerousActions(
 		const args = words.slice(start + 1);
 		const script = shellScript(name, args, stdin);
 		if (script) {
-			for (const action of shellDangerousActions(script, true))
+			for (const action of shellDeleteActions(script))
 				actions.push(relocate(action, dir));
 			continue;
 		}
-		const before = actions.length;
-		pushActions(name, args, words, nested, actions, stdin);
-		for (let i = before; i < actions.length; i++) {
-			const action = actions[i];
-			if (action) actions[i] = relocate(action, dir);
-		}
+		const action = deleteAction(
+			name,
+			args.map(({ value }) => value),
+		);
+		if (action) actions.push(relocate(action, dir));
 	}
 	return actions;
 }
 
-function pushActions(
+function deleteAction(
 	name: string,
-	args: Word[],
-	words: Word[],
-	nested: boolean,
-	actions: DangerousAction[],
-	stdin: readonly string[],
-): void {
-	const code = inlineScript(name, args, stdin);
-	if (code) {
-		const inlineAction = inlineDeleteAction(name, code);
-		if (inlineAction) actions.push(inlineAction);
-		return;
-	}
-
-	const argValues = args.map(({ value }) => value);
-	const argv = words.map(({ value }) => value);
+	argValues: string[],
+): DeleteAction | undefined {
 	if (deleteCommands.test(name)) {
 		const targets = deleteTargets(name, argValues);
-		if (targets.length) {
-			actions.push({
-				category: "delete",
-				via: name,
-				targets,
-				argv,
-				...(nested && { nested: true }),
-			});
-		}
-		return;
+		return targets.length ? { via: name, targets } : undefined;
 	}
 	if (name === "git") {
-		const gitAction = gitDangerousAction(argValues, argv, nested);
-		if (gitAction) actions.push(gitAction);
-		return;
+		const parsed = gitSubcommand(argValues);
+		if (parsed?.sub !== "rm") return;
+		const targets = operands(parsed.rest).map((t) => within(parsed.dir, t));
+		return targets.length ? { via: "git rm", targets } : undefined;
 	}
 	if (name === "find") {
 		const exec = argValues.findIndex((arg) =>
@@ -1104,18 +695,9 @@ function pushActions(
 			// Start paths come before the first test, action or operator.
 			const first = argValues.findIndex((arg) => /^[-(!]/.test(arg));
 			const roots = first === -1 ? argValues : argValues.slice(0, first);
-			actions.push({
-				category: "delete",
-				via: "find",
-				targets: roots.length ? roots : ["."],
-				argv,
-				...(nested && { nested: true }),
-			});
+			return { via: "find", targets: roots.length ? roots : ["."] };
 		}
-		return;
 	}
-	const dbAction = dbDangerousAction(name, argValues);
-	if (dbAction) actions.push(dbAction);
 }
 
 const cdCommands = /^(?:cd|chdir|pushd|set-location|sl)$/;
@@ -1258,12 +840,8 @@ export function shellWriteTargets(
 		if (name === "git") paths = gitWriteTargets(values, repositoryPaths);
 		else if (repositoryPaths && deleteCommands.test(name))
 			paths = deleteTargets(name, values);
-		else if (repositoryPaths && name === "find") {
-			const action = shellDangerousActions(
-				words.map(({ raw }) => raw).join(" "),
-			)[0];
-			if (action?.category === "delete") paths = action.targets;
-		}
+		else if (repositoryPaths && name === "find")
+			paths = deleteAction(name, values)?.targets ?? [];
 		for (const target of paths) {
 			if (target) push(target, name);
 		}
@@ -1346,22 +924,6 @@ export function isSoleCommand(command: string): boolean {
 		!entry.stdin.length &&
 		!entry.substitutions.length &&
 		shellScript(name, entry.words.slice(start + 1)) === undefined
-	);
-}
-
-// Plain commands joined by &&, ||, ; or |: the form Codex splits and checks
-// against its prompt rules. Subshells, redirects, substitutions and a quoted
-// program name are not matched by those rules.
-export function isPlainCommandList(command: string): boolean {
-	return [...commands(command)].every(
-		({ words, redirects, inputs, substitutions, stdin, depth }) =>
-			!words.length ||
-			(depth === 0 &&
-				!redirects.length &&
-				!inputs.length &&
-				!substitutions.length &&
-				!stdin.length &&
-				words[0]?.raw === words[0]?.value),
 	);
 }
 

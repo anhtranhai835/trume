@@ -8,6 +8,7 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 
 - The Design step builds its three HTML options with taste-skill (`trume add taste`). The bundled `ui-craft` skill is gone. Another UI skill is used only when you name it in a prompt.
 - The SIMPLIFY step and its `simplify:` setting are gone: a green CODE goes straight to REVIEW. A task saved at SIMPLIFY resumes at CODE.
+- Guard no longer asks about deleting files, destructive Git commands or database resets. Claude Code's `permissions.ask` rules, its auto-mode checks and Codex's `trume.rules` handle those. Guard still protects trume's own files, locked tests and the feature steps, and still asks before Claude Code writes outside the project. On Codex its sandbox blocks outside writes, so Guard no longer asks.
 
 ## 0.5.0-beta.4
 

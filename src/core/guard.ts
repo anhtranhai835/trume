@@ -37,13 +37,11 @@ import {
 	plannedFile,
 } from "./project.ts";
 import {
-	type DangerousAction,
 	inlineWritePaths,
 	isInlineInterpreter,
-	isPlainCommandList,
 	isSoleCommand,
 	shellArguments,
-	shellDangerousActions,
+	shellDeleteActions,
 	shellGhPrActions,
 	shellWriteTargets,
 	trumeInvocations,
@@ -60,6 +58,7 @@ import {
 
 export type GuardCategory =
 	| RiskSummary["kind"]
+	| "gh-pr-merge"
 	| "trume-command"
 	| "locked-test"
 	| "readonly-repository"
@@ -71,7 +70,6 @@ export type GuardCategory =
 export type GuardOptions = {
 	clis?: readonly HookCli[];
 	readOnly?: readonly string[];
-	isNativePrompted?: (action: DangerousAction) => boolean;
 	task?: TaskState;
 	paths?: { tests: readonly string[]; ignore: readonly string[] };
 	models?: ModelsConfig;
@@ -294,13 +292,8 @@ export function guard(
 	// apply_patch through, so the hook enforces it.
 	const readOnlyRole = agentRole === "reviewer" || agentRole === "debugger";
 	const command = tool.kind === "shell" ? shellCommand(tool.input) : undefined;
-	// Codex prompt rules match only plain command lists.
-	const isNativePrompted =
-		command !== undefined && isPlainCommandList(command)
-			? options?.isNativePrompted
-			: undefined;
 	const dangerousActions =
-		command !== undefined ? shellDangerousActions(command) : [];
+		command !== undefined ? shellDeleteActions(command) : [];
 	const ghPrActions = command !== undefined ? shellGhPrActions(command) : [];
 
 	const writes =
@@ -312,16 +305,14 @@ export function guard(
 					? tool.writes.map((target) => ({ target, via: tool.name }))
 					: [];
 
-	// Every delete target (git rm, find -delete, nested scripts) gets the same
+	// Every delete target (find -delete, nested scripts) gets the same
 	// locked-test and trume-system checks as a write.
 	const extraPathChecks = dangerousActions.flatMap((action) =>
-		action.category === "delete"
-			? action.targets.map((target) => ({
-					target,
-					via: action.via,
-					isDelete: true,
-				}))
-			: [],
+		action.targets.map((target) => ({
+			target,
+			via: action.via,
+			isDelete: true,
+		})),
 	);
 
 	const patchDeletes = tool.kind === "patch" ? (tool.deletes ?? []) : [];
@@ -507,7 +498,7 @@ export function guard(
 		(scopedRole ||
 			readOnlyRole ||
 			options?.readOnly?.length ||
-			dangerousActions.some((action) => action.category === "delete") ||
+			dangerousActions.length ||
 			/\bgit\b/i.test(command))
 			? shellWriteTargets(command, true)
 			: [];
@@ -765,14 +756,6 @@ export function guard(
 		} else {
 			for (const { target, via } of scopedShellWrites) checkScope(target, via);
 		}
-		for (const action of dangerousActions) {
-			if (
-				action.category === "git-destructive" ||
-				action.category === "inline-delete"
-			) {
-				scopedTargets.add(action.detail);
-			}
-		}
 	}
 	if (readOnlyRole) {
 		for (const target of shellPathChecks) {
@@ -947,7 +930,7 @@ export function guard(
 				(name) =>
 					contains(name, key) ||
 					// Whole-project targets (`rm -rf .`, `git checkout -- .`, `git restore .`)
-					// and ancestors (`rm -rf ..`) are classified as delete/git-destructive/outside
+					// and ancestors (`rm -rf ..`) are checked as deletes or outside writes
 					// (and checked against lockedTests), not as targeted trume-system edits.
 					(via !== "git" &&
 						key !== rootKey &&
@@ -1012,7 +995,6 @@ export function guard(
 	// Deleting is writing too for the feature flow.
 	if (guardsFeature || owners.length || options?.needsCharacterization) {
 		for (const action of dangerousActions) {
-			if (action.category !== "delete") continue;
 			for (const target of action.targets) {
 				const absolute = slashes(path.resolve(cwd, hostPath(target)));
 				if (contains(rootKey, compare(absolute))) {
@@ -1029,49 +1011,38 @@ export function guard(
 
 	if (isNonImplementerInCode || isReviewPhase) {
 		for (const action of dangerousActions) {
-			if (action.category === "delete") {
-				for (const target of action.targets) {
-					const absolute = slashes(path.resolve(cwd, hostPath(target)));
-					const key = compare(absolute);
-					if (!contains(rootKey, key)) continue;
-					const rel = slashes(path.relative(root, absolute)) || ".";
-					if (isReviewPhase || !matchesAnyGlob(rel, ignoreGlobs)) {
-						phaseWriteTargets.set(compare(rel), rel);
-					}
+			for (const target of action.targets) {
+				const absolute = slashes(path.resolve(cwd, hostPath(target)));
+				const key = compare(absolute);
+				if (!contains(rootKey, key)) continue;
+				const rel = slashes(path.relative(root, absolute)) || ".";
+				if (isReviewPhase || !matchesAnyGlob(rel, ignoreGlobs)) {
+					phaseWriteTargets.set(compare(rel), rel);
 				}
-			} else if (action.category === "inline-delete") {
-				phaseWriteTargets.set(compare(action.detail), action.detail);
 			}
 		}
 	}
 
-	// Also catch `find <dir> -delete` and `git reset`/`git clean` covering
-	// locked test files during code phase, or production paths during test phase.
+	// Also catch `find <dir> -delete` covering locked test files during code
+	// phase, or production paths during test phase. Stop rechecks every locked
+	// test hash, so a `git reset`/`git clean` that touches one fails there.
 	if (lockedEntries.length) {
 		for (const action of dangerousActions) {
-			if (action.category === "delete" && action.via === "find") {
-				for (const target of action.targets) {
-					const absolute = slashes(path.resolve(cwd, hostPath(target)));
-					const key = compare(absolute);
-					for (const entry of lockedEntries) {
-						if (contains(entry.key, key) || contains(key, entry.key)) {
-							lockedTargets.set(entry.key, entry.rel);
-						}
-					}
-				}
-			} else if (
-				action.category === "git-destructive" &&
-				/^git (?:reset|clean)\b/.test(action.detail)
-			) {
+			if (action.via !== "find") continue;
+			for (const target of action.targets) {
+				const absolute = slashes(path.resolve(cwd, hostPath(target)));
+				const key = compare(absolute);
 				for (const entry of lockedEntries) {
-					lockedTargets.set(entry.key, entry.rel);
+					if (contains(entry.key, key) || contains(key, entry.key)) {
+						lockedTargets.set(entry.key, entry.rel);
+					}
 				}
 			}
 		}
 	}
 	if (activeTask?.phase === "test") {
 		for (const action of dangerousActions) {
-			if (action.category !== "delete" || action.via !== "find") continue;
+			if (action.via !== "find") continue;
 			for (const target of action.targets) {
 				const absolute = slashes(path.resolve(cwd, hostPath(target)));
 				const key = compare(absolute);
@@ -1150,8 +1121,9 @@ export function guard(
 		);
 	}
 
-	// Priority 2: outside-workspace
-	if (outsideTargets.size) {
+	// Priority 2: outside-workspace. Codex's workspace-write sandbox already
+	// blocks these writes at the OS level; Claude Code has no sandbox by default.
+	if (outsideTargets.size && cli !== "codex") {
 		const targets = [...outsideTargets.values()];
 		return askDecision(
 			{
@@ -1333,88 +1305,6 @@ export function guard(
 			),
 			requiresAuthorization: true,
 		};
-	}
-
-	// Priority 10: db-destructive
-	const dbActions = dangerousActions.filter(
-		(action) => action.category === "db-destructive",
-	);
-	if (dbActions.length) {
-		const details = [...new Set(dbActions.map((action) => action.detail))];
-		const vias = [...new Set(dbActions.map((action) => action.via))];
-		return askDecision(
-			{
-				kind: "db-destructive",
-				detail: details.join("; "),
-				via: vias.join(", "),
-			},
-			details,
-			fallbackDeny,
-			step,
-			command,
-		);
-	}
-
-	// Priority 11: git-destructive
-	const gitActions = dangerousActions.filter(
-		(
-			action,
-		): action is Extract<DangerousAction, { category: "git-destructive" }> =>
-			action.category === "git-destructive" && !isNativePrompted?.(action),
-	);
-	if (gitActions.length) {
-		const details = [...new Set(gitActions.map((action) => action.detail))];
-		const vias = [...new Set(gitActions.map((action) => action.via))];
-		return askDecision(
-			{
-				kind: "git-destructive",
-				detail: details.join("; "),
-				via: vias.join(", "),
-			},
-			details,
-			fallbackDeny,
-			step,
-			command,
-		);
-	}
-
-	// Priority 12: delete (shell delete, inline-delete, Codex apply_patch Delete)
-	const deleteList = new Map<string, string>();
-	const deleteMethods = new Set<string>();
-	for (const action of dangerousActions) {
-		if (action.category === "delete") {
-			if (isNativePrompted?.(action)) continue;
-			for (const target of action.targets) {
-				const display = slashes(target);
-				deleteList.set(compare(display), display);
-			}
-			deleteMethods.add(action.via);
-		} else if (action.category === "inline-delete") {
-			const display = slashes(action.detail);
-			deleteList.set(compare(display), display);
-			deleteMethods.add(action.via);
-		}
-	}
-	for (const deleted of patchDeletes) {
-		const normalized = slashes(deleted);
-		const absolute = slashes(path.resolve(cwd, hostPath(normalized)));
-		const display = slashes(path.relative(root, absolute)) || normalized;
-		deleteList.set(compare(display), display);
-		deleteMethods.add("apply_patch");
-	}
-	if (deleteList.size) {
-		const targets = [...deleteList.values()];
-		return askDecision(
-			{
-				kind: "delete",
-				targets,
-				via: [...deleteMethods].join(", "),
-			},
-			targets,
-			fallbackDeny,
-			step,
-			command,
-		);
 	}
 
 	return { type: "allow" };

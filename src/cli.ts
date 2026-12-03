@@ -1,11 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { claudeResponse, claudeToEvent } from "./adapters/claude.ts";
-import {
-	codexResponse,
-	codexToEvent,
-	hasCodexSafetyRules,
-	isCodexNativePrompted,
-} from "./adapters/codex.ts";
+import { codexResponse, codexToEvent } from "./adapters/codex.ts";
 import {
 	agentClashes,
 	agentSkill,
@@ -872,14 +867,6 @@ async function main(source: HookCli, projectHook: boolean): Promise<void> {
 			const state = readState(stateFilePath(projectRoot));
 			const guardDecision = guard(event, projectRoot, {
 				clis: config.clis,
-				// Codex skips its own prompt rules when it runs with approvals
-				// off, so trume must not count on them then.
-				...(source === "codex" &&
-					hasCodexSafetyRules(projectRoot) &&
-					(payload as { permission_mode?: unknown }).permission_mode !==
-						"bypassPermissions" && {
-						isNativePrompted: isCodexNativePrompted,
-					}),
 				state,
 				testConfig: config,
 				execution: config.execution,

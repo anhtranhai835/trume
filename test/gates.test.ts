@@ -96,7 +96,6 @@ describe("gate levels", () => {
 		expect(categoryGate("reviewer-readonly")).toBe("tdd");
 		expect(categoryGate("model-mismatch")).toBe("tdd");
 		expect(categoryGate("pr-review-gate")).toBe("tdd");
-		expect(categoryGate("delete")).toBe("guard");
 		expect(categoryGate("outside-workspace")).toBe("guard");
 		expect(categoryGate("gh-pr-merge")).toBe("guard");
 	});
@@ -209,7 +208,7 @@ describe("applyGateLevel", () => {
 	const block: GuardDecision = {
 		type: "block",
 		reason: "r",
-		category: "delete",
+		category: "outside-workspace",
 		targets: ["a"],
 	};
 
@@ -219,7 +218,7 @@ describe("applyGateLevel", () => {
 		});
 		expect(applyGateLevel(block, { ...hard, guard: "soft" })).toMatchObject({
 			type: "ask",
-			category: "delete",
+			category: "outside-workspace",
 		});
 		expect(applyGateLevel(block, hard)).toBe(block);
 		expect(applyGateLevel({ type: "allow" }, hard)).toEqual({ type: "allow" });
