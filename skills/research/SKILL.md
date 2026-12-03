@@ -28,7 +28,7 @@ In Idea mode or when the project has no source, keep this short. Use digests, ba
    - `## Options`: possible approaches, their trade-offs, the recommended one.
 5. **Pivot check** (new product or idea mode): if the findings show a saturated market with no differentiator, technical infeasibility, a well-established near-identical solution, or a legal or compliance block, write 2–3 alternative angles under `## Options` and let the grill settle the direction.
 6. End with `### Questions for GRILL`. List only the questions the evidence and reversible defaults could not settle, or write None.
-7. Run `trume next` when checked. Use `trume:grill` and ask those questions in the same turn. Follow any handoff instruction from the command.
+7. Run `trume next` when checked. Use `trume:grill` and ask those questions in the same turn.
 
 ## Baseline
 

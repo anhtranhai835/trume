@@ -57,12 +57,5 @@ the following license. The text is changed for trume: paths point into
   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
   SOFTWARE.
 
-This product includes design playbooks adapted from impeccable
-(https://github.com/pbakaus/impeccable), Copyright Paul Bakaus, used in
-trume's bundled `ui-craft` skill under the Apache License, Version 2.0 (see
-LICENSE). The files in `plugin/skills/ui-craft/references/` are copied from
-its `reference/` folder with link paths changed; the launcher, live mode,
-hooks and doctor playbooks are left out, and `SKILL.md` is written for trume.
-
 The coding principles credited to Andrej Karpathy are restated in trume's own
 words; no third-party text is copied for them.

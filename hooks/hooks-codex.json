@@ -36,12 +36,6 @@
         "hooks": [{ "type": "command", "command": "node -e \"process.exitCode=require('node:child_process').spawnSync(process.execPath,[require('node:path').join(process.env.PLUGIN_ROOT,'dist','trume.js'),'hook','codex'],{stdio:'inherit'}).status??1\"", "timeout": 30 }]
       }
     ],
-    "PostModelRequest": [
-      {
-        "matcher": "*",
-        "hooks": [{ "type": "command", "command": "node -e \"process.exitCode=require('node:child_process').spawnSync(process.execPath,[require('node:path').join(process.env.PLUGIN_ROOT,'dist','trume.js'),'hook','codex'],{stdio:'inherit'}).status??1\"", "timeout": 30 }]
-      }
-    ],
     "SubagentStart": [
       {
         "matcher": "*",
