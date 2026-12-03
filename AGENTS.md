@@ -6,6 +6,15 @@ This rule is mandatory for every session and delegated agent working in this rep
 - Before adding or changing a hook, guard, or workflow check, verify what each affected host handles natively. If one host leaves a gap that trume must cover, implement only the missing behavior for that host. Record the specific gap and the evidence in the change description.
 - Keep trume checks focused on its own workflow contracts, including protected project state, locked tests, task phases, and review requirements. Reject changes that duplicate native behavior.
 
+# Karpathy-inspired coding principles
+
+1. **Think before coding.** Read the affected code and its contracts. State assumptions that affect the result, surface meaningful trade-offs, and ask when repository evidence cannot resolve an ambiguity that would change the implementation.
+2. **Keep the solution simple.** Choose the smallest readable implementation that meets the requirement and handles supported inputs. Reuse existing patterns and add abstractions only when they remove real complexity.
+3. **Keep changes surgical.** Tie each edit to the request. Follow the surrounding style, preserve unrelated work, and remove unused code introduced by your own changes.
+4. **Work toward verifiable outcomes.** Define observable success criteria before implementing. For multi-step work, pair each step with a check. Use regression coverage for bugs where existing tests would miss them. Verify through the workflow below and fix any failures before calling the work complete.
+
+Adapted from the [Karpathy-inspired coding guidelines](https://github.com/multica-ai/andrej-karpathy-skills/blob/main/CLAUDE.md).
+
 # Verification
 
 All automated verification must run on GitHub-hosted Actions runners. Do not run the automated test suite, typecheck, lint, build, or bundle smoke test locally.
