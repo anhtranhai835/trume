@@ -274,9 +274,11 @@ function repoChangedFiles(
 				`${prefix}${name}`,
 				!entry
 					? "deleted"
-					: entry.isDirectory()
-						? `submodule:${gitOutput(path, ["rev-parse", "HEAD"])?.toString("utf8").trim() ?? "unknown"}`
-						: hashFile(path),
+					: entry.isSymbolicLink()
+						? `link:${readlinkSync(path)}`
+						: entry.isDirectory()
+							? `submodule:${gitOutput(path, ["rev-parse", "HEAD"])?.toString("utf8").trim() ?? "unknown"}`
+							: hashFile(path),
 			);
 			continue;
 		}
@@ -419,12 +421,31 @@ export function classifyRedRun(
 	const lower = plain.toLowerCase();
 	const lines = lower.split(/\r?\n/);
 	const passLine = /^\s*(?:pass\b|ok\b|✓|√|✔)|\bpassed\b/;
-	const named = newTests.some((path) => {
-		const file = path.split("/").pop()?.toLowerCase() ?? "";
+	// The path written before a name must fit the test's own path, so
+	// "api/login.test.ts" does not count for "web/login.test.ts".
+	const namesPath = (line: string, path: string, name: string) => {
+		for (
+			let at = line.indexOf(name);
+			at >= 0;
+			at = line.indexOf(name, at + 1)
+		) {
+			const before = line.slice(0, at + name.length);
+			const lead = (/[^\s'"`()[\]:]*$/.exec(before)?.[0] ?? name)
+				.replaceAll("\\", "/")
+				.replace(/^\.\//, "");
+			if (path.endsWith(lead) || lead.endsWith(`/${path}`)) return true;
+		}
+		return false;
+	};
+	const named = newTests.some((test) => {
+		const path = test.toLowerCase();
+		const file = path.split("/").pop() ?? "";
 		const stem = file.replace(/\.[^.]+$/, "");
+		const pathStem = path.slice(0, path.length - file.length) + stem;
 		return lines.some(
 			(line) =>
-				(line.includes(file) || (stem.length > 2 && line.includes(stem))) &&
+				(namesPath(line, path, file) ||
+					(stem.length > 2 && namesPath(line, pathStem, stem))) &&
 				!passLine.test(line),
 		);
 	});

@@ -5,6 +5,7 @@ import {
 	mkdtempSync,
 	readFileSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,6 +13,7 @@ import { join } from "node:path";
 import { defaultIgnoreGlobs, defaultTestGlobs } from "../src/core/project.ts";
 import { readState, stateFilePath } from "../src/core/state.ts";
 import {
+	changedFiles,
 	classifyRedRun,
 	findChangedTestFiles,
 	findMissingReqs,
@@ -212,6 +214,27 @@ describe("task lifecycle and test locking", () => {
 				["test/login.test.ts"],
 			),
 		).toEqual({ ok: true });
+		// The same file name in another folder is not the new test.
+		expect(
+			classifyRedRun(
+				{ output: "FAIL packages/api/login.test.ts", passed: false },
+				["packages/web/login.test.ts"],
+			),
+		).toEqual({
+			ok: false,
+			reason: expect.stringContaining("does not name the new tests"),
+		});
+		for (const output of [
+			"FAIL packages/web/login.test.ts",
+			"FAIL ./web/login.test.ts > logs in",
+			"FAIL C:\\work\\app\\packages\\web\\login.test.ts",
+			"(fail) login.test > logs in",
+		])
+			expect(
+				classifyRedRun({ output, passed: false }, [
+					"packages/web/login.test.ts",
+				]),
+			).toEqual({ ok: true });
 		// A line reporting the new test as passing does not make it red.
 		expect(
 			classifyRedRun(
@@ -460,3 +483,18 @@ describe("task lifecycle and test locking", () => {
 		expect(readState(path)).toEqual({ attempts: {} });
 	});
 });
+
+test.if(process.platform !== "win32")(
+	"a new dangling symlink is recorded by its target",
+	() => {
+		const dir = mkdtempSync(join(tmpdir(), "trume-link-"));
+		try {
+			writeFileSync(join(dir, "a.js"), "x");
+			commitAll(dir);
+			symlinkSync("missing.js", join(dir, "link.js"));
+			expect(changedFiles(dir)).toEqual({ "link.js": "link:missing.js" });
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	},
+);
