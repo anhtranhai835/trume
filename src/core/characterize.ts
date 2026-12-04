@@ -42,8 +42,11 @@ function fingerprint(root: string, file: string): string | undefined {
 	return hashFile(path);
 }
 
+// The committed file as a checkout writes it: `./` resolves the path from
+// `dir` (not the repo top), and --filters applies the same end-of-line and
+// smudge conversion, so a restored CRLF checkout hashes the same.
 function committedFingerprint(dir: string, file: string): string | undefined {
-	const blob = gitOutput(dir, ["show", `HEAD:${file}`]);
+	const blob = gitOutput(dir, ["cat-file", "--filters", `HEAD:./${file}`]);
 	return blob && createHash("sha256").update(blob).digest("hex");
 }
 
@@ -122,6 +125,22 @@ export function renderInheritInventory(
 			"Git tracks no existing source files. Run git add on the existing source (paths.source), then rerun trume init --mode inherit.",
 		);
 	return `${JSON.stringify(Object.fromEntries(entries))}\n`;
+}
+
+// A rerun took a new baseline for some files (a pull changed them): their
+// proofs ran on the old code, so they must run again before an edit.
+export function forgetRebaselinedProofs(root: string, next: string): void {
+	if (!existsSync(stateFilePath(root))) return;
+	const before = readInventory(root);
+	if (!before) return;
+	const after = JSON.parse(next) as Record<string, string>;
+	const changed = [...before].flatMap(([file, hash]) =>
+		after[file] !== undefined && after[file] !== hash ? [file] : [],
+	);
+	if (!changed.length) return;
+	updateState(stateFilePath(root), (state) => {
+		for (const file of changed) delete state.characterized?.[file];
+	});
 }
 
 function readInventory(root: string): Map<string, string> | undefined {
@@ -427,9 +446,27 @@ export async function characterizationStop(
 			: '"$TRUME_CHARACTERIZATION_TEST"';
 	const passed = new Set<string>();
 	const failures: string[] = [];
+	// A pass holds for this test version on these covered-source versions.
+	const passKey = (test: string) =>
+		createHash("sha256")
+			.update(
+				JSON.stringify([
+					tests[test],
+					[...candidates]
+						.filter(([, linked]) => Object.hasOwn(linked, test))
+						.map(([file]) => [file, current.get(file)]),
+				]),
+			)
+			.digest("hex");
+	const earlier = state.characterizationPasses ?? {};
 	const deadline = Date.now() + config.commands.timeout * 1000;
 	for (const { test, command, dir, path } of runs) {
 		if (command === undefined) continue;
+		// Passed on an earlier stop: the shared timeout moves on to the rest.
+		if (earlier[test] === passKey(test)) {
+			passed.add(test);
+			continue;
+		}
 		// Tenths of a second: 900 ms left still runs the next test.
 		const budget = Math.ceil((deadline - Date.now()) / 100) / 10;
 		if (budget <= 0) break;
@@ -440,8 +477,16 @@ export async function characterizationStop(
 		const result = await run(invocation, dir, budget, {
 			TRUME_CHARACTERIZATION_TEST: path,
 		});
-		if (result.passed) passed.add(test);
-		else
+		if (result.passed) {
+			passed.add(test);
+			const key = passKey(test);
+			updateState(stateFilePath(root), (latest) => {
+				latest.characterizationPasses = {
+					...latest.characterizationPasses,
+					[test]: key,
+				};
+			});
+		} else
 			failures.push(
 				`${test}: ${result.problem ?? result.output.split(/\r?\n/).slice(-4).join("\n")}`,
 			);

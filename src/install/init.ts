@@ -9,7 +9,11 @@ import {
 	syncAgents,
 } from "../core/agents.ts";
 import { baselineFile, renderInheritBaseline } from "../core/baseline.ts";
-import { inventoryFile, renderInheritInventory } from "../core/characterize.ts";
+import {
+	forgetRebaselinedProofs,
+	inventoryFile,
+	renderInheritInventory,
+} from "../core/characterize.ts";
 import { ensureFeedbackFile, feedbackFile } from "../core/feedback.ts";
 import { gitOutput } from "../core/git.ts";
 import { migrationTemplates } from "../core/migration-baseline.ts";
@@ -467,10 +471,12 @@ export function initProject(
 					!existsSync(join(repo.dir, ".git")) &&
 					config.repos?.[repo.key]?.remote !== undefined,
 			)
-		)
+		) {
 			// Rendered now: an untracked checkout fails before anything is written.
-			schedule(inventoryFile, renderInheritInventory(root, config));
-		else {
+			const inventory = renderInheritInventory(root, config);
+			actions.push(() => forgetRebaselinedProofs(root, inventory));
+			schedule(inventoryFile, inventory);
+		} else {
 			// Rendered on apply, after missing workspace repos are cloned.
 			plan.write.push(inventoryFile);
 			actions.push(() => {
@@ -483,11 +489,9 @@ export function initProject(
 					);
 					return;
 				}
-				writeProjectFile(
-					root,
-					inventoryFile,
-					renderInheritInventory(root, config),
-				);
+				const inventory = renderInheritInventory(root, config);
+				forgetRebaselinedProofs(root, inventory);
+				writeProjectFile(root, inventoryFile, inventory);
 			});
 		}
 		generate(

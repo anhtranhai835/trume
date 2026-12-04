@@ -141,6 +141,9 @@ const stateSchema = z.strictObject({
 		.record(z.string(), z.record(z.string(), fingerprintSchema))
 		.optional(),
 	characterizationAsked: fingerprintSchema.optional(),
+	// Linked test -> the test and covered-source version it passed on, so a
+	// run cut short by the timeout keeps the tests that already passed.
+	characterizationPasses: z.record(z.string(), fingerprintSchema).optional(),
 	// Each timestamp represents one failed attempt for this session.
 	attempts: sessionMap(z.array(z.iso.datetime()).max(maxAttempts - 1)).default(
 		{},

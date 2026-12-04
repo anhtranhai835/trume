@@ -475,3 +475,84 @@ test("a requirement test locked by the task keeps the characterization", () => {
 function hashFileOf(file: string): string {
 	return hashFile(join(root, file));
 }
+
+const commit = (message: string) =>
+	git(
+		"-c",
+		"user.name=t",
+		"-c",
+		"user.email=t@example.test",
+		"commit",
+		"-qm",
+		message,
+	);
+const inventoryOf = (dir: string) =>
+	JSON.parse(readFileSync(join(dir, ".trume/inherited-files.json"), "utf8"));
+const sha = (text: string) =>
+	new Bun.CryptoHasher("sha256").update(text).digest("hex");
+
+test("a pulled change to characterized source needs its tests to run again", async () => {
+	write(testFile, originalTest);
+	git("add", "--", testFile);
+	commit("seed");
+	await characterizationStop(root, config(), runTest);
+	expect(editTarget(source).type).toBe("allow");
+	write(source, "module.exports = (value) => value.trimStart();\n");
+	git("add", "--", source);
+	commit("pull");
+	initProject(root, settings);
+	expect(state().characterized?.[source]).toBeUndefined();
+	expect(editTarget(source).type).toBe("block");
+});
+
+test("init in a subfolder keeps an edited file at its committed version", () => {
+	const web = join(root, "apps/web");
+	write("apps/web/src/cart.cjs", "module.exports = 1;\n");
+	write("src/cart.cjs", "module.exports = 'root';\n");
+	git("add", "--", "apps/web/src/cart.cjs", "src/cart.cjs");
+	commit("seed");
+	write("apps/web/src/cart.cjs", "module.exports = 2;\n");
+	initProject(web, settings);
+	expect(inventoryOf(web)["src/cart.cjs"]).toBe(sha("module.exports = 1;\n"));
+});
+
+test("a restored CRLF checkout matches its recorded version", () => {
+	write(".gitattributes", "*.cjs text eol=crlf\n");
+	git("add", "--", ".gitattributes", source);
+	commit("seed");
+	rmSync(join(root, source));
+	git("checkout", "--", source);
+	const clean = hashFileOf(source);
+	write(source, "module.exports = 3;\r\n");
+	rmSync(join(root, ".trume/inherited-files.json"));
+	initProject(root, settings);
+	git("checkout", "--", source);
+	expect(hashFileOf(source)).toBe(clean);
+	expect(inventoryOf(root)[source]).toBe(clean);
+});
+
+test("linked tests that passed before a timeout do not run again", async () => {
+	const second = "test/legacy-more.test.cjs";
+	write(testFile, originalTest);
+	write(second, originalTest);
+	const calls: string[] = [];
+	let stop = 0;
+	const slow: typeof runTest = async (command, dir, timeout, env) => {
+		const test = env.TRUME_CHARACTERIZATION_TEST ?? "";
+		calls.push(test);
+		// The first stop runs out of time on whichever test runs second.
+		if (stop === 1 && calls.length === 2)
+			return { passed: false, problem: "timed out", output: "" };
+		return runTest(command, dir, timeout, env);
+	};
+	stop = 1;
+	expect(await characterizationStop(root, config(), slow)).toMatchObject({
+		reason: expect.stringContaining("must pass"),
+	});
+	stop = 2;
+	expect(await characterizationStop(root, config(), slow)).toMatchObject({
+		reason: expect.stringContaining("characterization verified"),
+	});
+	expect(calls.length).toBe(3);
+	expect(new Set(calls).size).toBe(2);
+});
