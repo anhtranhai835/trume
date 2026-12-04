@@ -5,7 +5,7 @@ description: "Investigate the codebase, inputs and primary sources and record ci
 
 # Research (trume)
 
-Start every feature here. In single mode write it yourself. In multi mode delegate it to a fresh researcher agent, then check its work. Before researching, run a short intent Grill: if the user's prompt does not say what this session delivers, for whom and what is out of scope, ask only those missing points with your recommended answer and wait. Skip it when the prompt already answers them.
+Start every feature here. In multi mode the main agent delegates Research to a fresh researcher and checks its document. Before researching, the main agent asks only the missing intent questions when the prompt omits what this session delivers, who it is for or what is out of scope.
 
 ## Research inputs
 
@@ -17,7 +17,7 @@ Write or update trume/00-baseline/backlog.md with an ID | Feature | Status | Inp
 
 ## Feature research
 
-In Idea mode or when the project has no source, keep this short. Use digests, backlog and outside references. If the foundation is open, compare stack options and recommend one. Idea mode does not have a baseline document.
+In Idea mode or when the project has no source, keep this short. Use digests, backlog and outside references. If the foundation is open, identify stack candidates and feasibility constraints. Idea mode does not have a baseline document.
 
 1. **Questions.** Write down what must be known before the spec can be written.
 2. **Primary sources only.** Official docs, source code, specs, first-party APIs; follow every claim back to the source that owns it, not a secondary write-up.
@@ -25,10 +25,8 @@ In Idea mode or when the project has no source, keep this short. Use digests, ba
 4. **Record** in `trume/01-research/<Fxxx-slug>.md` in English and cite each claim with a path or link.
    - `## Context`: the problem, who uses it, why it is needed.
    - `## Findings`: what was found, with sources; the reuse inventory; risks.
-   - `## Options`: possible approaches, their trade-offs, the recommended one.
-5. **Pivot check** (new product or idea mode): if the findings show a saturated market with no differentiator, technical infeasibility, a well-established near-identical solution, or a legal or compliance block, write 2–3 alternative angles under `## Options` and let the grill settle the direction.
-6. End with `### Questions for GRILL`. List only the questions the evidence and reversible defaults could not settle, or write None.
-7. Run `trume next` when checked. Use `trume:grill` and ask those questions in the same turn.
+   - `## Options`: candidate approaches and constraints supported by the findings. Flag infeasibility or evidence that the idea needs a different direction.
+5. The main agent runs `trume next` when checked and uses `trume:brainstorm` when Brainstorm is next. An assigned researcher returns the document to the main agent.
 
 ## Baseline
 

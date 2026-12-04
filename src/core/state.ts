@@ -179,6 +179,7 @@ const stateSchema = z.strictObject({
 			route: z.enum(["feature", "fix"]),
 			phase: z.enum([
 				"research",
+				"brainstorm",
 				"grill",
 				"spec",
 				"design",

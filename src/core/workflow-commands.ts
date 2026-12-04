@@ -168,7 +168,7 @@ export function specReviewVersion(
 	content?: string,
 ): string {
 	const hash = createHash("sha256");
-	for (const doc of ["spec", "research", "grill"] as const) {
+	for (const doc of ["spec", "research", "grill", "brainstorm"] as const) {
 		try {
 			hash.update(
 				JSON.stringify(
@@ -179,7 +179,8 @@ export function specReviewVersion(
 			);
 		} catch (error) {
 			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-			hash.update("null");
+			// Preserve existing review versions when the feature predates Brainstorm.
+			if (doc !== "brainstorm") hash.update("null");
 		}
 	}
 	return hash.digest("hex");

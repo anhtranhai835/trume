@@ -33,6 +33,7 @@ trume/
 ├── 00-inputs/                 # Your documents and the research index
 ├── 00-baseline/               # Project inventory and baseline decisions
 ├── 01-research/F001-login.md  # Findings and sources
+├── 01a-brainstorm/F001-login.md # Options, trade-offs and recommendation
 ├── 02-grill/F001-login.md     # Interview decisions
 ├── 03-specs/F001-login.md     # Requirements and acceptance criteria
 ├── 04-design/F001-login/      # Design record and HTML options for UI features

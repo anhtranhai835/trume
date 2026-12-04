@@ -8,6 +8,7 @@ import type { FeatureDoc } from "./templates.ts";
 export const workflowFile = "trume/WORKFLOW.md";
 export const documentOrder = [
 	"research",
+	"brainstorm",
 	"grill",
 	"spec",
 	"plan",
@@ -18,6 +19,7 @@ export const featureOrder = documentOrder.flatMap<
 
 const skillRows = [
 	["Research", "research"],
+	["Brainstorm", "brainstorm"],
 	["Grill", "grill"],
 	["Spec", "spec"],
 	["Design", "design"],
@@ -71,10 +73,20 @@ export function renderWorkflow(config: ProjectConfig, cli: string): string {
 	const steps = {
 		research: row(
 			"RESEARCH",
-			"Cite findings and recommend an approach.",
+			"Cite findings, constraints and candidate approaches.",
 			"research",
 			path("research"),
 			"Context, Findings and Options are filled.",
+			next,
+			"BRAINSTORM",
+			"researcher",
+		),
+		brainstorm: row(
+			"BRAINSTORM",
+			"Compare grounded approaches and prepare questions for Grill.",
+			"brainstorm",
+			path("brainstorm"),
+			"Outcome, two options, recommendation and questions are filled.",
 			next,
 			"GRILL",
 			"researcher",
@@ -197,8 +209,8 @@ export function renderWorkflow(config: ProjectConfig, cli: string): string {
 		steps: rows.join("\n"),
 		research:
 			mode === "idea"
-				? "Keep Research short. Use input digests, the backlog and outside references. Compare stack options and recommend one when the foundation is open."
-				: "If there is no source code, keep Research short. Use input digests, the backlog and outside references. Compare stack options and recommend one when the foundation is open.",
+				? "Keep Research short. Use input digests, the backlog and outside references. Record stack candidates and constraints when the foundation is open."
+				: "If there is no source code, keep Research short. Use input digests, the backlog and outside references. Record stack candidates and constraints when the foundation is open.",
 		"execution-rules":
 			execution === "single"
 				? "The main agent owns the steps in the table. Call a separate `reviewer` for independent reviews and a separate `debugger` when diagnosis is needed. Carry Grill answers straight into Spec."

@@ -16,7 +16,7 @@ Otherwise, pause for the user only for Grill, the UI pick or migration cutover.
 {steps}
 
 {research}
-End Research with `### Questions for GRILL`. Advance and ask those questions in the same turn. If no questions remain, record the decisions and continue.
+After Research, compare approaches in Brainstorm and carry its `## Questions for GRILL` into Grill in the same turn. If the evidence settles every question, record the decisions and continue.
 Use input digests, the backlog and their source map under `trume/00-baseline/`. Re-read original inputs only when the user asks. Prepare the initial digests during the first feature if they are missing.
 
 During the stack Grill, configure the test runner. Init only discovers test commands from `package.json` scripts. In a workspace, set each repo's command with `trume config test --repo <name> "<command>"`. In a single checkout, set the full suite with `trume config test "<command>"`. For a monorepo, record the package commands with `trume config test --package <path> "<command>"` during Grill.

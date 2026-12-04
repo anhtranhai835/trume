@@ -15,6 +15,8 @@ const descriptions: Record<Stage, string> = {
 		"Input digests, backlog.md and source-map.md live here.\nIn Inherit and Migration, the agent writes the baseline and approves it after an independent review.",
 	research:
 		"Cited findings and options for each feature live here.\nThe agent writes cited research using input digests, the backlog, repo history and outside references.",
+	brainstorm:
+		"Feature approaches, trade-offs and recommendations live here.\nThe agent compares options and brings unresolved decisions to Grill.",
 	grill:
 		"Decisions and answers from the feature interview live here.\nThe agent asks hard decisions in plain words and records user answers and its own decisions with sources.",
 	spec: "Requirements, contracts and acceptance criteria live here.\nThe agent drafts the spec and approves it after an independent review.",

@@ -17,18 +17,18 @@ hook-enforced spec + TDD for Claude Code and Codex
 trume đưa một ý tưởng, bộ tài liệu hoặc code có sẵn qua một luồng có kiểm tra:
 
 ```text
-research → grill → spec → design → plan → implement → evaluate → close
-                                          test → code → review
+research → brainstorm → grill → spec → [design] → plan → implement → evaluate → close
+                                                         test → code → review
 ```
 
-Mọi tài liệu của từng bước nằm trong `trume/`. Hook của trume chạy test thật mỗi khi agent dừng, khóa test sau khi viết, và chặn những thay đổi đi tắt.
+Mọi tài liệu của từng bước nằm trong `trume/`. Hook Stop kiểm tra các thay đổi khi agent dừng, dùng lại kết quả test đã xanh nếu fingerprint trùng khớp, và có thể bỏ qua test ở lượt chỉ đọc nếu xác nhận được project vẫn như đầu phiên. Hook cũng khóa test sau khi viết và chặn những thay đổi đi tắt.
 
 ---
 
 ## Vì sao dùng trume?
 
 - **Bạn chỉ cần prompt.** Bạn nói muốn làm gì, trả lời các câu grill khó, chọn giao diện, rồi nói "merge đi". Agent tự chạy mọi lệnh trume, tự viết spec, plan, test, code và tự duyệt bằng một reviewer độc lập.
-- **Test là luật.** Agent viết test đỏ trước, trume khóa test lại, rồi mới cho code. Khi agent dừng, test thật được chạy; test đỏ thì agent phải sửa tiếp.
+- **Test là luật.** Agent viết test đỏ trước, trume khóa test lại, rồi mới cho code. Khi Stop chạy test và có lỗi, agent nhận log lỗi để sửa tiếp.
 - **Review độc lập.** Spec, baseline và code đều qua một reviewer chỉ đọc. Review fail 2 lần thì task bị khóa và báo cho bạn.
 - **Ít tốn token.** Tài liệu đầu vào được đọc một lần rồi tóm thành bản digest. Khi mở chat mới, chỉ cần nói “tiếp tục” để làm tiếp việc đang mở.
 - **Đi theo repo.** Chế độ `vendor` copy cả runtime vào project, nên thành viên khác chỉ cần cài Node.
@@ -81,11 +81,11 @@ Init in một dòng tóm tắt các file sẽ ghi rồi hỏi `Set up trume here
 Làm tính năng tiếp đón bệnh nhân ngoại trú
 ```
 
-Nếu prompt chưa nói rõ phiên này làm gì, cho ai và cái gì nằm ngoài phạm vi, agent hỏi đúng những chỗ còn thiếu. Sau đó agent research rồi grill bạn ngay trong lượt đó.
+Nếu prompt chưa nói rõ phiên này làm gì, cho ai và cái gì nằm ngoài phạm vi, agent hỏi đúng những chỗ còn thiếu. Research thu thập bằng chứng. Brainstorm so sánh ít nhất hai phương án khả thi, đề xuất một phương án và ghi lại các câu hỏi còn mở. Sau khi kiểm tra tài liệu Brainstorm, agent chuyển sang Grill ngay trong lượt đó để chốt các quyết định với bạn. Brainstorm không cần phê duyệt riêng.
 
-**5. Trả lời grill và chọn giao diện.** Đây là hai chỗ duy nhất agent dừng lại chờ bạn. Với tính năng có màn hình, agent dùng taste-skill để tạo ba bản HTML A, B, C. Nếu muốn dùng thêm skill UI khác, hãy nêu tên trong prompt. Bạn mở từng bản rồi nhắn lại bản mình chọn.
+**5. Trả lời Grill và chọn giao diện khi cần.** Design chỉ chạy khi spec đã được duyệt có mục `## Screens`. Agent dùng taste-skill để tạo ba bản HTML A, B, C. Nếu muốn dùng thêm skill UI khác, hãy nêu tên trong prompt. Bạn mở từng bản rồi nhắn lại bản mình chọn.
 
-**6. Nói "merge đi".** Khi feature đóng, agent viết báo cáo vào `trume/07-evaluation/`, gồm những gì đã làm, lệnh test và exit code, giả định cần kiểm tra lại, PR và CI. Bạn nói "merge đi" thì agent merge PR, xóa nhánh và gợi ý feature tiếp theo trong backlog.
+**6. Nói "merge đi".** Agent ship feature, đợi CI xanh rồi hoàn tất báo cáo đóng feature trong `trume/07-evaluation/`. Báo cáo ghi những gì đã làm, lệnh test và exit code, giả định cần kiểm tra lại, PR và CI. PR vẫn mở cho đến khi bạn nói "merge đi". Sau đó agent merge PR, xóa nhánh và gợi ý feature tiếp theo trong backlog.
 
 Muốn làm tiếp ở phiên mới, chỉ cần nói "tiếp tục" hoặc "what's next?".
 
@@ -95,10 +95,11 @@ Muốn làm tiếp ở phiên mới, chỉ cần nói "tiếp tục" hoặc "wha
 
 | Bước | Ai làm (Orchestrator) | Kết quả |
 | --- | --- | --- |
-| Research | `researcher` | `trume/01-research/Fxxx-slug.md`: bối cảnh, phát hiện, phương án, câu hỏi cho grill |
+| Research | `researcher` | `trume/01-research/Fxxx-slug.md` ghi bối cảnh, bằng chứng và các phương án ban đầu |
+| Brainstorm | `researcher` so sánh, agent chính kiểm tra | `trume/01a-brainstorm/Fxxx-slug.md` ghi ít nhất hai phương án, phương án đề xuất và câu hỏi cho Grill |
 | Grill | agent chính hỏi bạn | `trume/02-grill/`: câu hỏi, câu trả lời, bảng Decisions có nguồn (user, doc, code, assumed) |
 | Spec | agent viết, `reviewer` duyệt | `trume/03-specs/`: REQ-n, user stories, interface contracts, screens, DoD, changelog |
-| Design | `designer` | `trume/04-design/`: các bản HTML A/B/C, bạn chọn một |
+| Design (khi có `## Screens`) | `designer` | `trume/04-design/`: các bản HTML A/B/C, bạn chọn một |
 | Plan | `planner` | `trume/05-plans/`: task nhỏ, mỗi task có REQ, file, phụ thuộc và cách kiểm tra |
 | Test | `tester` | Test đỏ nêu rõ REQ, sau đó trume khóa test |
 | Code | `implementer` | Code cho test xanh, không được sửa test đã khóa |
@@ -107,6 +108,8 @@ Muốn làm tiếp ở phiên mới, chỉ cần nói "tiếp tục" hoặc "wha
 | Evaluate | agent | `trume/07-evaluation/`: báo cáo đóng feature |
 
 Ở chế độ One agent, agent chính tự làm các bước này. Riêng `reviewer` và `debugger` vẫn là agent con độc lập. Agent đọc hướng dẫn đầy đủ ở `trume/WORKFLOW.md`.
+
+Brainstorm dùng cùng ID và slug với các bước khác. Bạn có thể tùy chỉnh mẫu qua overlay `feature/brainstorm`. Sau khi nâng cấp, feature đã tới Grill hoặc bước sau có thể tiếp tục với tài liệu hiện có.
 
 ---
 
@@ -129,9 +132,15 @@ workspace/            # cấp này không có .git
 
 Init ghi URL `origin` của từng repo vào `remote` và thêm các thư mục repo vào `.gitignore` ở thư mục cha. Để chia sẻ workspace, sau lần init đầu chạy `git init` ở thư mục cha rồi push lên. Thành viên khác clone về và chạy `trume init`: init tự clone các repo còn thiếu từ `remote`. Repo nào clone lỗi thì init báo, làm tiếp phần còn lại và thoát với mã 1; chạy lại `trume init` chỉ thử lại các repo còn thiếu.
 
-Mỗi repo chạy test riêng trong thư mục của nó. Khi Stop, chỉ chạy test của repo vừa đổi. Mỗi feature có nhánh `feat/<feature>` trong từng repo nó sửa, và lúc ship thì mỗi repo một PR.
+Mỗi repo chạy test riêng trong thư mục của nó. Stop bỏ qua test ở lượt chỉ đọc nếu fingerprint của workspace vẫn khớp với đầu phiên. Sau khi có thay đổi, Stop chạy các lệnh test cần thiết và dùng lại kết quả xanh của từng repo nếu fingerprint vẫn khớp. Khi không đọc được fingerprint, Stop chạy lệnh test tương ứng. Evaluate chạy toàn bộ test của workspace. Mỗi feature có nhánh `feat/<feature>` trong từng repo nó sửa, và lúc ship thì mỗi repo một PR.
 
-**Monorepo:** chạy init trong repo như bình thường. Trong bước grill, agent khai báo các package bằng `trume config test --package <path> "<lệnh>"`. Khi Stop, nếu chỉ sửa trong một package thì chỉ chạy test của package đó; sửa file dùng chung thì chạy toàn bộ test.
+**Monorepo:** chạy init trong repo như bình thường. Trong bước Grill, agent khai báo các package bằng `trume config test --package <path> "<lệnh>"`. Khi Stop cần chạy test, hook chỉ chạy test của các package đã sửa nếu mọi file thay đổi đều thuộc package có lệnh test. Hook chạy toàn bộ test nếu có thay đổi ở file dùng chung, có package đã sửa thiếu lệnh test, hoặc không xác định được trạng thái đầu phiên.
+
+---
+
+## Phê duyệt cutover khi migration
+
+Theo mặc định, sau khi Evaluate đạt, agent trình bày bằng chứng đối chiếu và cách rollback rồi chờ bạn phê duyệt cutover. Nếu đặt `approvals.migrationCutover: false` trong `trume/project.yaml`, agent có thể tiếp tục khi Evaluate đạt và không có đơn vị nào viện dẫn sai khác với hệ thống cũ. Nếu có sai khác được viện dẫn, bạn vẫn phải phê duyệt cutover. Agent hoàn tất việc ship trước khi trume đóng feature.
 
 ---
 
@@ -167,7 +176,7 @@ Bạn chỉ cần `init` và `upgrade`. Các lệnh còn lại do agent tự ch�
 | `trume status` / `trume doctor` | Xem bước hiện tại / kiểm tra cài đặt |
 | `trume feature <tên>` / `trume fix <mô tả>` | Mở feature hoặc bản sửa lỗi |
 | `trume next` | Sang bước tiếp theo khi bước hiện tại đã xong |
-| `trume approve <id> <spec\|design\|…>` | Ghi approval: spec do agent duyệt sau reviewer; design và cutover chỉ trong lượt bạn vừa nhắn |
+| `trume approve <id> <spec\|design\|…>` | Agent duyệt spec sau khi reviewer cho qua. Với design hoặc cutover cần phê duyệt, agent ghi quyết định trong lượt bạn trả lời. |
 | `trume config test [--repo <tên>\|--package <path>] "<lệnh>"` | Đặt lệnh test |
 | `trume override …` | Tạm nới một gate, chỉ khi bạn yêu cầu |
 
@@ -181,21 +190,21 @@ Hook bảo vệ state của trume, file cấu hình hook, test đã khóa và c�
 
 ## Phát triển
 
+Mọi bước kiểm tra tự động chạy trên runner do GitHub Actions cung cấp. Push nhánh làm việc và đợi tất cả kiểm tra của đúng commit SHA vừa push thành công. Nhánh phát triển dùng `ci.yml` và mặc định chạy trên Ubuntu. Nhánh `main` dùng `release.yml` để chạy cùng các bước kiểm tra trước khi đóng gói plugin vào nhánh `release`.
+
 ```sh
-bun install
-bunx tsc --noEmit
-bunx biome check src test
-bun test
-bun run build
+git push -u origin HEAD
+gh run list --commit "$(git rev-parse HEAD)" --workflow ci.yml
+gh run watch <run-id> --exit-status
 ```
 
-Push nhánh làm việc để CI chạy typecheck, lint, test và build trên Ubuntu. Push vào `main` thì workflow Release đóng gói plugin vào nhánh `release`.
+Workflow chạy typecheck, lint, toàn bộ test Bun và build plugin, sau đó dùng Node.js 22 để smoke test bundle. Để kiểm tra thêm trên Windows, mở **Actions → CI → Run workflow**, chọn nhánh cần kiểm tra và `windows-latest`, rồi xác nhận lượt chạy dùng đúng commit SHA.
 
 ---
 
 ## Ghi nhận
 
-Kỷ luật quy trình của trume chịu ảnh hưởng lớn từ **[Superpowers](https://github.com/obra/superpowers)** của Jesse Vincent: lập kế hoạch trước khi code, phát triển hướng test, debug có hệ thống, và chỉ cho code sau khi thiết kế đã được duyệt. Một phần các skill `plan`, `tdd` và `debug` đi kèm trume được chuyển thể từ Superpowers theo giấy phép MIT; thông báo giấy phép nằm trong [NOTICE](./NOTICE). Xin cảm ơn.
+Trume tham khảo Superpowers của Jesse Vincent để so sánh phương án, lập kế hoạch trước khi code, phát triển hướng test, debug có hệ thống và chỉ cho code sau khi thiết kế đã được duyệt. Một phần các skill `brainstorm`, `plan`, `tdd` và `debug` đi kèm trume được chuyển thể theo giấy phép MIT. [Superpowers](https://github.com/obra/superpowers) · [NOTICE](./NOTICE)
 
 Các vòng hỏi của Grill, glossary và ADR của dự án, cùng các skill `codebase-design`, `writing-for-agents` và `to-questionnaire` đi kèm được chuyển thể từ **[mattpocock/skills](https://github.com/mattpocock/skills)** của Matt Pocock theo giấy phép MIT; thông báo giấy phép nằm trong [NOTICE](./NOTICE).
 

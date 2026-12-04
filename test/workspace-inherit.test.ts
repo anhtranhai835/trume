@@ -347,7 +347,7 @@ test("a workspace migration protects the legacy sibling and closes after parity 
 	const started = startFeature(root, "Input");
 	const dir = stagePath(started, "implement");
 	expect(feature()?.migrationUnits).toEqual(["trim"]);
-	for (const name of ["research", "grill"] as const) {
+	for (const name of ["research", "brainstorm", "grill"] as const) {
 		expect(feature()?.phase).toBe(name);
 		const file = stagePath(started, name);
 		write(
