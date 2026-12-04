@@ -334,6 +334,83 @@ describe("verifyStop", () => {
 		).toBeUndefined();
 	});
 
+	test("reruns after a second edit inside a dirty submodule", async () => {
+		const sub = join(temp, "sub");
+		mkdirSync(sub);
+		const git = (cwd: string, ...args: string[]) =>
+			execFileSync(
+				"git",
+				[
+					"-c",
+					"user.name=t",
+					"-c",
+					"user.email=t@example.test",
+					"-c",
+					"protocol.file.allow=always",
+					...args,
+				],
+				{ cwd, stdio: "pipe" },
+			);
+		writeFileSync(join(sub, "value.txt"), "ok");
+		git(sub, "init", "-q");
+		git(sub, "add", "-A");
+		git(sub, "commit", "-qm", "seed");
+		writeFileSync(config, "commands:\n  test: node check.cjs\n");
+		writeFileSync(
+			join(root, "check.cjs"),
+			'const fs = require("node:fs"); fs.appendFileSync("../marker.txt", "x"); process.exit(fs.readFileSync("lib/value.txt", "utf8").startsWith("ok") ? 0 : 1);',
+		);
+		initGit();
+		git(root, "submodule", "add", "-q", sub, "lib");
+		git(root, "commit", "-qm", "submodule");
+		writeFileSync(join(root, "lib", "value.txt"), "ok again");
+		expect(await verifyStop(event, root)).toEqual({ type: "allow" });
+		writeFileSync(join(root, "lib", "value.txt"), "broken");
+		expect((await verifyStop(event, root)).type).toBe("continue");
+		expect(readFileSync(join(temp, "marker.txt"), "utf8")).toBe("xx");
+	}, 15_000);
+
+	test("records a green run when the tracked diff is larger than 16 MiB", async () => {
+		writeFileSync(config, "commands:\n  test: node record.cjs\n");
+		writeFileSync(
+			join(root, "record.cjs"),
+			'require("node:fs").appendFileSync("../marker.txt", "x");',
+		);
+		writeFileSync(join(root, "big.txt"), "small\n");
+		initGit();
+		writeFileSync(join(root, "big.txt"), "line of text\n".repeat(1_400_000));
+		expect(await verifyStop(event, root)).toEqual({ type: "allow" });
+		expect(JSON.parse(readFileSync(state, "utf8")).lastPassFingerprint).toMatch(
+			/^[0-9a-f]{64}$/,
+		);
+		expect(await verifyStop(event, root)).toEqual({ type: "allow" });
+		expect(readFileSync(join(temp, "marker.txt"), "utf8")).toBe("x");
+	}, 30_000);
+
+	test("reports the failure printed after more than 16 MiB of output", async () => {
+		writeFileSync(config, "commands:\n  test: node noisy.cjs\n");
+		writeFileSync(
+			join(root, "noisy.cjs"),
+			[
+				'const line = "progress ".repeat(100) + "\\n";',
+				"let i = 0;",
+				"function more() {",
+				"  while (i < 20000) {",
+				"    i++;",
+				"    if (!process.stdout.write(line)) return process.stdout.once('drain', more);",
+				"  }",
+				"  process.stdout.write('FAIL math > adds\\nexpected 3 to be 4\\n', () => process.exit(1));",
+				"}",
+				"more();",
+			].join("\n"),
+		);
+		const result = await verifyStop(event, root);
+		expect(result).toMatchObject({
+			type: "continue",
+			reason: expect.stringContaining("expected 3 to be 4"),
+		});
+	}, 30_000);
+
 	test("counts a timeout as unverified", async () => {
 		writeFileSync(
 			config,
@@ -724,6 +801,26 @@ describe("verifyStop", () => {
 		expect(
 			readFileSync(join(root, ".trume", "review-diff.patch"), "utf8"),
 		).toContain("+export const a = 2;");
+	});
+
+	test("the review diff covers the first commit of a repo without history", () => {
+		writeFileSync(config, "commands:\n  test: bun test\n");
+		const git = (...args: string[]) =>
+			execFileSync(
+				"git",
+				["-c", "user.name=t", "-c", "user.email=t@example.test", ...args],
+				{ cwd: root, stdio: "pipe" },
+			);
+		git("init", "-q");
+		const task = startTask(root, { id: "T01", reqs: [] });
+		mkdirSync(join(root, "src"));
+		writeFileSync(join(root, "src", "a.ts"), "export const a = 1;\n");
+		git("add", "-A");
+		git("commit", "-qm", "first");
+		writeReviewDiff(root, task);
+		expect(
+			readFileSync(join(root, ".trume", "review-diff.patch"), "utf8"),
+		).toContain("+export const a = 1;");
 	});
 
 	test("marks active task as blocked and writes escalation after 3 failed Stop checks", async () => {

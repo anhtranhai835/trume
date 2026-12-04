@@ -151,6 +151,9 @@ export function snapshotFiles(
 	return Object.fromEntries(results);
 }
 
+// The tree of a repo without any commit.
+export const emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+
 export function gitOutput(cwd: string, args: string[]): Buffer | undefined {
 	const result = spawnSync("git", args, {
 		cwd,
@@ -479,7 +482,11 @@ export function startTask(
 			const head = gitOutput(repo.dir, ["rev-parse", "--verify", "HEAD"])
 				?.toString("utf8")
 				.trim();
-			return head ? [[repo.key, head]] : [];
+			if (head) return [[repo.key, head]];
+			// A repo without commits: the first commit made in CODE is reviewed in full.
+			return gitOutput(repo.dir, ["rev-parse", "--git-dir"])
+				? [[repo.key, emptyTree]]
+				: [];
 		}),
 	);
 	ensureRuntimeDir(projectRoot);

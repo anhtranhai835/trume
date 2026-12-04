@@ -43,6 +43,7 @@ import {
 import {
 	changedFiles,
 	classifyRedRun,
+	emptyTree,
 	filesOutsideScope,
 	findChangedTestFiles,
 	findMissingReqs,
@@ -66,8 +67,6 @@ export const reviewDiffFile = ".trume/review-diff.patch";
 // The read-only reviewer cannot run git on Claude Code, so the diff it
 // reviews (with deletions, and the new files to read in full) is written
 // for it when the task enters REVIEW.
-// A repo without any commit yet diffs against the empty tree.
-const emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
 export function writeReviewDiff(projectRoot: string, task?: TaskState): void {
 	const diffs: string[] = [];
@@ -387,16 +386,7 @@ function fingerprint(cwd: string, command: string): string | undefined {
 			...paths,
 		]);
 		if (!status) return undefined;
-		const diff = gitOutput(cwd, [
-			"diff",
-			"HEAD",
-			"--binary",
-			"--no-ext-diff",
-			"--no-textconv",
-			...paths,
-		]);
-		if (!diff) return undefined;
-		// A different clean checkout also has an empty status and diff.
+		// A different clean checkout also has an empty status.
 		const index = gitOutput(cwd, ["ls-files", "--stage", "-z", ...paths]);
 		const untracked = gitOutput(cwd, [
 			"ls-files",
@@ -410,22 +400,52 @@ function fingerprint(cwd: string, command: string): string | undefined {
 		const add = (data: Buffer) => hash.update(`${data.length}:`).update(data);
 		add(Buffer.from(command));
 		add(status);
-		add(diff);
 		add(index);
 		add(untracked);
-		const filenames = new TextDecoder("utf-8", {
-			fatal: true,
-			ignoreBOM: true,
-		}).decode(untracked);
-		for (const filename of filenames.split("\0")) {
-			if (!filename) continue;
-			const path = join(cwd, filename);
+		const decode = (data: Buffer) =>
+			new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(data);
+		// Hash each changed file itself: a full diff can outgrow Git's output
+		// buffer, and a dirty submodule's status stays the same between edits.
+		// Porcelain paths are relative to the repository root, ls-files to cwd.
+		const top = gitOutput(cwd, ["rev-parse", "--show-toplevel"])
+			?.toString("utf8")
+			.trim();
+		if (!top) return undefined;
+		const changed = new Map<string, string>();
+		const entries = decode(status).split("\0");
+		for (let i = 0; i < entries.length; i++) {
+			const entry = entries[i] ?? "";
+			if (!entry) continue;
+			// A rename or copy names its source in the next entry.
+			if (/^[RC]/.test(entry)) i++;
+			if (!entry.startsWith("??"))
+				changed.set(entry.slice(3), join(top, entry.slice(3)));
+		}
+		const files = [
+			...changed,
+			...decode(untracked)
+				.split("\0")
+				.filter(Boolean)
+				.map((name) => [name, join(cwd, name)] as const),
+		];
+		for (const [filename, path] of files) {
+			add(Buffer.from(filename));
+			if (changed.has(filename) && !existsSync(path)) {
+				add(Buffer.from("deleted"));
+				continue;
+			}
 			const entry = lstatSync(path);
 			// A symlink counts by where it points, as Git records it.
 			if (entry.isSymbolicLink())
 				add(Buffer.from(`link:${readlinkSync(path)}`));
-			else if (entry.isFile()) add(readFileSync(path));
-			else return undefined;
+			else if (entry.isFile()) {
+				add(Buffer.from(entry.mode & 0o111 ? "x" : "-"));
+				add(readFileSync(path));
+			} else if (entry.isDirectory() && changed.has(filename)) {
+				const nested = fingerprint(path, "");
+				if (!nested) return undefined;
+				add(Buffer.from(nested));
+			} else return undefined;
 		}
 		return hash.digest("hex");
 	} catch {
@@ -501,10 +521,15 @@ export function runTest(
 			resolve({ output: "", problem: `could not verify (${message})` });
 			return;
 		}
+		// Keep the latest output: runners report failures at the end.
 		const collect = (data: Buffer) => {
-			if (size >= maxCapturedOutput) return;
 			chunks.push(data);
 			size += data.length;
+			while (
+				chunks.length > 1 &&
+				size - (chunks[0]?.length ?? 0) >= maxCapturedOutput
+			)
+				size -= chunks.shift()?.length ?? 0;
 		};
 		child.stdout?.on("data", collect);
 		child.stderr?.on("data", collect);
