@@ -197,6 +197,18 @@ describe("trume init", () => {
 		const config = readProjectConfig(root);
 		expect(config.commands.test).toBe("npm run test");
 		expect(config.commands.lint).toBeUndefined();
+		const bun = mkdtempSync(join(tmpdir(), "trume-init-bun-"));
+		try {
+			writeFileSync(
+				join(bun, "package.json"),
+				JSON.stringify({ scripts: { test: "bun test" } }),
+			);
+			writeFileSync(join(bun, "bun.lockb"), "");
+			initProject(bun, options);
+			expect(readProjectConfig(bun).commands.test).toBe("bun run test");
+		} finally {
+			rmSync(bun, { recursive: true, force: true });
+		}
 		expect(config.commands.build).toBeUndefined();
 		const yaml = read("trume/project.yaml");
 		expect(yaml).toContain("name: shop");
@@ -614,6 +626,68 @@ describe("trume init", () => {
 		} finally {
 			rmSync(remotes, { recursive: true, force: true });
 		}
+	}, 60_000);
+
+	function inheritRepo() {
+		write("lib/old.cjs", "module.exports = 1;\n");
+		write("lib/edited.cjs", "module.exports = 2;\n");
+		git(root, "init", "-q");
+		commitAll("seed");
+	}
+	function commitAll(message: string) {
+		git(root, "add", "lib");
+		git(
+			root,
+			"-c",
+			"user.name=t",
+			"-c",
+			"user.email=t@example.test",
+			"commit",
+			"-qm",
+			message,
+		);
+	}
+	const inventory = () =>
+		JSON.parse(read(".trume/inherited-files.json")) as Record<string, string>;
+
+	test("an Inherit re-run after a pull records new and updated clean files", async () => {
+		inheritRepo();
+		expect(await runInitCli(["--yes", "--mode", "inherit"], terminal())).toBe(
+			0,
+		);
+		const before = inventory();
+		write("lib/new.cjs", "module.exports = 3;\n");
+		write("lib/old.cjs", "module.exports = 10;\n");
+		commitAll("pulled");
+		write("lib/edited.cjs", "module.exports = 20;\n");
+		expect(await runInitCli(["--yes", "--mode", "inherit"], terminal())).toBe(
+			0,
+		);
+		const after = inventory();
+		expect(after["lib/new.cjs"]).toBeString();
+		expect(after["lib/old.cjs"]).not.toBe(before["lib/old.cjs"]);
+		expect(after["lib/edited.cjs"]).toBe(before["lib/edited.cjs"]);
+	}, 30_000);
+
+	test("switching Inherit to Migration replaces an unedited baseline and keeps an edited one", async () => {
+		inheritRepo();
+		const baseline = "trume/00-baseline/baseline.md";
+		expect(await runInitCli(["--yes", "--mode", "inherit"], terminal())).toBe(
+			0,
+		);
+		expect(await runInitCli(["--yes", "--mode", "migration"], terminal())).toBe(
+			0,
+		);
+		expect(read(baseline)).toContain("## Legacy System");
+		expect(await runInitCli(["--yes", "--mode", "inherit"], terminal())).toBe(
+			0,
+		);
+		expect(read(baseline)).toContain("## Module Map");
+		write(baseline, `${read(baseline)}\nOur notes.\n`);
+		const run = terminal();
+		expect(await runInitCli(["--yes", "--mode", "migration"], run)).toBe(0);
+		expect(read(baseline)).toContain("Our notes.");
+		expect(run.output()).toContain("edited inherit baseline");
 	}, 60_000);
 
 	test("leaves credentials out of a recorded remote", async () => {

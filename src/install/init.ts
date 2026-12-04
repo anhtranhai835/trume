@@ -83,7 +83,10 @@ function packageJson(root: string): {
 // manager its lockfile names.
 function detectCommands(root: string): string[] {
 	const scripts = packageJson(root).scripts ?? {};
-	const runner = existsSync(join(root, "bun.lock"))
+	// Older Bun releases write the binary bun.lockb.
+	const runner = ["bun.lock", "bun.lockb"].some((file) =>
+		existsSync(join(root, file)),
+	)
 		? "bun run"
 		: existsSync(join(root, "pnpm-lock.yaml"))
 			? "pnpm run"
@@ -303,10 +306,15 @@ export function initProject(
 	}
 
 	// Write a generated file unless the user changed the copy trume wrote.
-	const generate = (path: string, template: string | (() => string)) => {
+	const generate = (
+		path: string,
+		template: string | (() => string),
+		// Another mode's template: replace it unless the user edited it.
+		otherMode?: string,
+	) => {
 		const current = readText(join(root, path));
 		// A re-run keeps the files; --force regenerates them over edits.
-		if (reuseConfig && current !== undefined && !options.force) {
+		if (reuseConfig && current !== undefined && !options.force && !otherMode) {
 			plan.keep.push(path);
 			return current;
 		}
@@ -321,7 +329,11 @@ export function initProject(
 			!options.force &&
 			manifest[path] !== hash(current)
 		) {
-			lines.push(`– kept ${path} (edited; --force overwrites it)`);
+			lines.push(
+				otherMode
+					? `– kept ${path}: it is an edited ${otherMode} baseline. Move its content into the ${config.mode} template (run trume init --force --mode ${config.mode} to write it, after saving a copy).`
+					: `– kept ${path} (edited; --force overwrites it)`,
+			);
 			plan.keep.push(path);
 			return current;
 		}
@@ -429,6 +441,13 @@ export function initProject(
 		dropped,
 		false,
 	);
+	// Inherit and Migration share baselineFile with different templates.
+	const switchedFrom =
+		reuseConfig &&
+		(previous?.mode === "inherit" || previous?.mode === "migration") &&
+		previous.mode !== config.mode
+			? previous.mode
+			: undefined;
 	if (config.mode === "inherit") {
 		const runtimeIgnore = ".trume/.gitignore";
 		const ignoreExists = lstatSync(join(root, runtimeIgnore), {
@@ -438,15 +457,10 @@ export function initProject(
 		actions.push(() => {
 			ensureRuntimeDir(root);
 		});
-		// The inventory records which files were inherited: a re-run keeps it,
-		// and only switching to inherit writes it.
+		// The inventory records which files were inherited. A re-run after a
+		// pull takes clean files at HEAD as the new baseline; edited files keep
+		// their recorded version.
 		if (
-			reuseConfig &&
-			previous?.mode === "inherit" &&
-			existsSync(join(root, inventoryFile))
-		)
-			plan.keep.push(inventoryFile);
-		else if (
 			// Deferred only while init still has a repo to clone.
 			!projectRepos(root, config).some(
 				(repo) =>
@@ -476,8 +490,10 @@ export function initProject(
 				);
 			});
 		}
-		generate(baselineFile, () =>
-			renderInheritBaseline(root, name, today, readTemplate),
+		generate(
+			baselineFile,
+			() => renderInheritBaseline(root, name, today, readTemplate),
+			switchedFrom,
 		);
 	} else if (config.mode === "migration") {
 		for (const [path, template] of migrationTemplates(
@@ -486,7 +502,11 @@ export function initProject(
 			today,
 			readTemplate,
 		))
-			generate(path, template);
+			generate(
+				path,
+				template,
+				path === baselineFile ? switchedFrom : undefined,
+			);
 	}
 	const feedbackExists = lstatSync(join(root, feedbackFile), {
 		throwIfNoEntry: false,
