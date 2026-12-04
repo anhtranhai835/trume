@@ -8,7 +8,7 @@ import {
 	readlinkSync,
 	rmSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, posix } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import type { HookDecision, HookEvent } from "../hooks/event.ts";
 import type { HookCli } from "../hooks/types.ts";
@@ -22,6 +22,7 @@ import {
 	type ProjectConfig,
 	packagePathKey,
 	readProjectConfig,
+	realPackageFolder,
 } from "./project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
 import { projectRepos } from "./repos.ts";
@@ -294,6 +295,17 @@ export async function runSuite(
 	return failed ? { ...failed, output } : { passed: true, output, exitCode: 0 };
 }
 
+// Git for Windows walks into directory junctions, so it also reports a change
+// in a package under each junction that points at the package's folder.
+function realChangedPath(root: string, path: string): string {
+	try {
+		const folder = realPackageFolder(root, posix.dirname(path));
+		return `${folder}/${posix.basename(path)}`;
+	} catch {
+		return path;
+	}
+}
+
 function packageTests(
 	root: string,
 	config: ProjectConfig,
@@ -320,9 +332,11 @@ function packageTests(
 			files[path] === previous[path]
 		)
 			continue;
-		const match = packages.find(([, pkg]) =>
-			packagePathKey(path).startsWith(`${packagePathKey(pkg.path)}/`),
-		);
+		const inPackage = (file: string) =>
+			packages.find(([, pkg]) =>
+				packagePathKey(file).startsWith(`${packagePathKey(pkg.path)}/`),
+			);
+		const match = inPackage(path) ?? inPackage(realChangedPath(root, path));
 		if (!match?.[1].commands.test) return undefined;
 		selected.add(match[0]);
 	}
