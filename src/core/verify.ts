@@ -15,6 +15,7 @@ import type { HookCli } from "../hooks/types.ts";
 import { installPathspecs } from "../install/install-paths.ts";
 import { refreshCharacterizationProofs } from "./characterize.ts";
 import { designReference } from "./design.ts";
+import { gitOutput } from "./git.ts";
 import { stagePath, taskEscalation } from "./layout.ts";
 import { type AgentRole, subagentCall } from "./models.ts";
 import {
@@ -47,7 +48,6 @@ import {
 	filesOutsideScope,
 	findChangedTestFiles,
 	findMissingReqs,
-	gitOutput,
 	hashFile,
 	snapshotFiles,
 	taskContextLine,

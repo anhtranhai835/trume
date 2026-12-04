@@ -28,6 +28,7 @@ import {
 } from "../install/project-install.ts";
 import { syncAgents } from "./agents.ts";
 import { carryCharacterizationProofs } from "./characterize.ts";
+import { git, isDefaultBranch } from "./git.ts";
 import { stagePath, taskReview } from "./layout.ts";
 import { agentFilePath, agentMarker, agentRoles } from "./models.ts";
 import { copyTaskBlock } from "./plan.ts";
@@ -96,32 +97,6 @@ function updateLocks<T>(root: string, change: (locks: Locks) => T): T {
 		writeAtomic(locksPath(root), `${JSON.stringify(locks, null, 2)}\n`);
 		return result;
 	});
-}
-
-// The repository's main branch; a task worktree never merges into it.
-export function isDefaultBranch(root: string, branch: string): boolean {
-	const remote = git(root, [
-		"symbolic-ref",
-		"--short",
-		"refs/remotes/origin/HEAD",
-	]);
-	const remoteDefault = remote.ok ? remote.out.replace(/^origin\//, "") : "";
-	return ["main", "master", remoteDefault].includes(branch);
-}
-
-export function git(cwd: string, args: string[]): { ok: boolean; out: string } {
-	const result = spawnSync("git", args, {
-		cwd,
-		encoding: "utf8",
-		timeout: 60_000,
-		env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
-	});
-	return {
-		ok: !result.error && result.status === 0,
-		out:
-			result.error?.message ??
-			`${result.stdout ?? ""}${result.stderr ?? ""}`.trim(),
-	};
 }
 
 const branchFor = (feature: Feature, taskId: string) =>

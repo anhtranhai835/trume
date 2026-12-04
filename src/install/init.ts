@@ -11,6 +11,7 @@ import {
 import { baselineFile, renderInheritBaseline } from "../core/baseline.ts";
 import { inventoryFile, renderInheritInventory } from "../core/characterize.ts";
 import { ensureFeedbackFile, feedbackFile } from "../core/feedback.ts";
+import { gitOutput } from "../core/git.ts";
 import { migrationTemplates } from "../core/migration-baseline.ts";
 import {
 	defaultClis,
@@ -21,7 +22,6 @@ import {
 } from "../core/project.ts";
 import { ensureRuntimeDir } from "../core/raw-log.ts";
 import { projectRepos } from "../core/repos.ts";
-import { gitOutput } from "../core/task.ts";
 import { projectTemplate } from "../core/template-assets.ts";
 import type { HookCli } from "../hooks/types.ts";
 import codexRules from "../templates/native/trume.rules" with { type: "text" };

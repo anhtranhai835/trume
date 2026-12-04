@@ -1,4 +1,3 @@
-import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
 	existsSync,
@@ -12,6 +11,7 @@ import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import type { HookCli } from "../hooks/types.ts";
 import { installPathspecs, isInstallAsset } from "../install/install-paths.ts";
+import { gitOutput } from "./git.ts";
 import { taskEscalation } from "./layout.ts";
 import { subagentCall } from "./models.ts";
 import {
@@ -153,17 +153,6 @@ export function snapshotFiles(
 
 // The tree of a repo without any commit.
 export const emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
-
-export function gitOutput(cwd: string, args: string[]): Buffer | undefined {
-	const result = spawnSync("git", args, {
-		cwd,
-		timeout: 5_000,
-		maxBuffer: 16 * 1024 * 1024,
-		env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
-	});
-	if (result.error || result.status !== 0) return undefined;
-	return result.stdout ?? undefined;
-}
 
 // Files that differ from HEAD (tracked changes and untracked files) with their
 // hash, or "deleted". For a session snapshot, compare against its starting

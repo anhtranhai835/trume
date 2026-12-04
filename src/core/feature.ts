@@ -32,6 +32,7 @@ import {
 	recordSpecDesign,
 } from "./design.ts";
 import { foundationProblems } from "./foundation.ts";
+import { gitOutput } from "./git.ts";
 import {
 	backlogItems,
 	digestedFiles,
@@ -97,7 +98,6 @@ import {
 } from "./state.ts";
 import {
 	discardTask,
-	gitOutput,
 	snapshotTestFiles,
 	startTask,
 	verifyLockedTestHashes,
