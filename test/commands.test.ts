@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { syncAgents } from "../src/core/agents.ts";
+import { type SkillLesson, skillLessonReport } from "../src/core/feedback.ts";
 import {
 	doctor,
 	resume,
@@ -428,5 +429,63 @@ describe("doctor", () => {
 		const result = doctor(root);
 		expect(result.ok).toBe(false);
 		expect(result.lines.join("\n")).toContain("gates.tdd");
+	});
+});
+
+describe("skill lessons", () => {
+	const lessonLine = (ts: string, skill: string, feature?: string) =>
+		`- ${ts} skill:${skill}${feature ? ` feature:${feature}` : ""} | cue: a | lesson: b | evidence: c
+`;
+	const writeLessons = (...lines: string[]) =>
+		writeFileSync(
+			join(root, "trume", "FEEDBACK.md"),
+			`# trume feedback
+
+${lines.join("")}`,
+		);
+	const flag = "Skill tdd should be reviewed (2 lessons across 2 features).";
+
+	test("flags a skill with lessons from two features", () => {
+		writeLessons(
+			lessonLine("2026-01-01T00:00:00.000Z", "tdd", "F001"),
+			lessonLine("2026-01-02T00:00:00.000Z", "tdd", "F002"),
+		);
+		expect(statusReport(root)).toContain(flag);
+		expect(doctor(root).lines).toContain(flag);
+	});
+
+	test("does not flag lessons from one feature or without a feature", () => {
+		writeLessons(
+			lessonLine("2026-01-01T00:00:00.000Z", "tdd", "F001"),
+			lessonLine("2026-01-02T00:00:00.000Z", "tdd", "F001"),
+			lessonLine("2026-01-03T00:00:00.000Z", "tdd"),
+		);
+		expect(statusReport(root)).not.toContain("Skill tdd should be reviewed");
+		expect(doctor(root).lines.join("
+")).not.toContain(
+			"Skill tdd should be reviewed",
+		);
+	});
+
+	test("counts only lessons since the overlay was applied", () => {
+		const lesson = (ts: string, feature: string): SkillLesson => ({
+			ts,
+			skill: "tdd",
+			feature,
+			cue: "a",
+			lesson: "b",
+			evidence: "c",
+		});
+		const lessons = [
+			lesson("2026-01-01T00:00:00.000Z", "F001"),
+			lesson("2026-03-01T00:00:00.000Z", "F002"),
+			lesson("2026-02-01T00:00:00.000Z", "F003"),
+		];
+		expect(skillLessonReport(lessons, () => "2026-02-01T00:00:00.000Z")).toEqual(
+			[flag],
+		);
+		expect(skillLessonReport(lessons, () => "2026-02-15T00:00:00.000Z")).toEqual(
+			[],
+		);
 	});
 });

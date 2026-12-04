@@ -11,7 +11,10 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { overlayAsset } from "../src/overlays/overlay-assets.ts";
-import { pendingOverlayReviews } from "../src/overlays/overlay-drafts.ts";
+import {
+	overlayEvidence,
+	pendingOverlayReviews,
+} from "../src/overlays/overlay-drafts.ts";
 import {
 	applyOverlay,
 	effectiveOverlay,
@@ -305,4 +308,30 @@ test("a pending proposal whose draft is a folder does not stop other reviews", (
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}
+});
+
+test("overlay evidence lists the skill's lessons newest first", () => {
+	writeFileSync(
+		join(root, "trume", "FEEDBACK.md"),
+		[
+			"# trume feedback",
+			"",
+			"- 2026-01-01T00:00:00.000Z skill:tdd feature:F001 | cue: old cue | lesson: b | evidence: c",
+			"- 2026-01-02T00:00:00.000Z skill:review feature:F001 | cue: review cue | lesson: b | evidence: c",
+			"- 2026-01-03T00:00:00.000Z skill:tdd | cue: new cue | lesson: b | evidence: c",
+			"",
+		].join("
+"),
+	);
+	const evidence = overlayEvidence(root, { kind: "skill", id: "tdd", base: "" });
+	const lines = evidence.split("
+");
+	const heading = lines.indexOf("Lessons for skill tdd:");
+	expect(heading).toBeGreaterThanOrEqual(0);
+	expect(lines.slice(heading + 1, heading + 3)).toEqual([
+		"2026-01-03T00:00:00.000Z no feature: cue: new cue | lesson: b | evidence: c",
+		"2026-01-01T00:00:00.000Z F001: cue: old cue | lesson: b | evidence: c",
+	]);
+	expect(evidence).not.toContain("review cue");
+	expect(evidence).not.toContain("No signals recorded");
 });
