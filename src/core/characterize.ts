@@ -45,8 +45,17 @@ function fingerprint(root: string, file: string): string | undefined {
 // The committed file as a checkout writes it: `./` resolves the path from
 // `dir` (not the repo top), and --filters applies the same end-of-line and
 // smudge conversion, so a restored CRLF checkout hashes the same.
+// ponytail: an LF file on disk (written, never checked out, under autocrlf)
+// keeps LF, judged by the edited file's own line endings; a file that mixes
+// endings may still hash differently.
 function committedFingerprint(dir: string, file: string): string | undefined {
-	const blob = gitOutput(dir, ["cat-file", "--filters", `HEAD:./${file}`]);
+	let blob = gitOutput(dir, ["cat-file", "--filters", `HEAD:./${file}`]);
+	const path = join(dir, file);
+	if (blob && existsSync(path) && !readFileSync(path).includes("\r\n"))
+		blob = Buffer.from(
+			blob.toString("latin1").replaceAll("\r\n", "\n"),
+			"latin1",
+		);
 	return blob && createHash("sha256").update(blob).digest("hex");
 }
 
