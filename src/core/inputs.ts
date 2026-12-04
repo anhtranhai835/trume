@@ -166,7 +166,10 @@ export function backlogEntries(content: string) {
 	let statusColumn = -1;
 	let dependsColumn = -1;
 	for (const line of content.split(/\r?\n/)) {
-		const cells = tableCells(line);
+		// GFM rows may leave out the edge pipes, as the Migration backlog may.
+		const cells = line.includes("|")
+			? tableCells(`|${line.trim().replace(/^\||\|$/g, "")}|`)
+			: [];
 		if (/^id$/i.test(cells[0] ?? "")) {
 			statusColumn = cells.findIndex((cell) => /^status$/i.test(cell));
 			dependsColumn = cells.findIndex((cell) =>

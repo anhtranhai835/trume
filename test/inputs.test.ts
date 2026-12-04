@@ -121,6 +121,27 @@ test("the next feature waits for the features it depends on", () => {
 	}
 });
 
+test("reads a backlog table without edge pipes", () => {
+	const root = mkdtempSync(join(tmpdir(), "trume-edges-"));
+	try {
+		mkdirSync(join(root, "trume/00-baseline"), { recursive: true });
+		writeFileSync(
+			join(root, "trume/00-baseline/baseline.md"),
+			[
+				"## Feature Backlog",
+				"",
+				"ID | Feature | Units | Has screens? | Depends on",
+				"--- | --- | --- | --- | ---",
+				"F001 | Login | auth | no | F002",
+				"F002 | Accounts | users | no | —",
+			].join("\n"),
+		);
+		expect(nextBacklogFeature(root)).toEqual({ id: "F002", name: "Accounts" });
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
 test("names both rows when two sources share one SRC id", () => {
 	const root = mkdtempSync(join(tmpdir(), "trume-sources-"));
 	try {

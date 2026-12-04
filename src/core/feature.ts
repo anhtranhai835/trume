@@ -1326,13 +1326,18 @@ export function startNextTask(
 			return undefined;
 		feature.tasks = parked;
 	}
-	startTask(projectRoot, {
-		id: `${feature.id}-${next.id}`,
-		reqs: next.reqs,
-		files: next.files,
-	});
-	// startTask only touches the task, so the feature read above is current.
-	setFeature(projectRoot, { ...feature, lastSession: sessionId });
+	const id = `${feature.id}-${next.id}`;
+	startTask(projectRoot, { id, reqs: next.reqs, files: next.files });
+	// Another session may have closed or paused the feature meanwhile (trume
+	// done): never write the old feature back, and drop the task just opened.
+	if (
+		!setFeature(projectRoot, { ...feature, lastSession: sessionId }, feature)
+	) {
+		updateState(stateFilePath(projectRoot), (latest) => {
+			if (latest.task?.id === id) discardTask(projectRoot, latest);
+		});
+		return "trume: the feature changed while its next task was starting. Run trume status.";
+	}
 	const inherit =
 		config.mode === "inherit"
 			? " First pin the current behavior of any inherited task files that lack verified characterization and stop to record the passing tests."

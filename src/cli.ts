@@ -155,6 +155,17 @@ function runTaskCli(args: readonly string[]): void {
 				}
 			}
 			if (!id) throw new Error("Give a task id: trume task start <id>");
+			// A task past TEST (or with locked tests) would lose its phase,
+			// test lock and retry count; a fresh TEST task has nothing to lose.
+			const open = readState(stateFilePath(root)).task;
+			if (
+				open &&
+				open.phase !== "done" &&
+				(open.phase !== "test" || Object.keys(open.lockedTests).length)
+			)
+				throw new Error(
+					`Task ${open.id} is still at step ${open.phase.toUpperCase()}. Finish it first.`,
+				);
 			const task = startTask(root, { id, reqs });
 			const synced = syncAgents(root);
 			console.log(formatTaskStatus(task));
