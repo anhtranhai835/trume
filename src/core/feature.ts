@@ -888,7 +888,7 @@ function stopDesign(
 }
 
 function guideFor(feature: Feature, doc: FeatureDoc, root?: string): string {
-	const config = root && readProjectConfig(root);
+	const config = root ? readProjectConfig(root) : undefined;
 	const foundation =
 		doc === "grill" && config && root ? foundationProblems(root, config) : [];
 	const stack = foundation.length
