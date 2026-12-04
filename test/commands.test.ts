@@ -11,13 +11,13 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { syncAgents } from "../src/core/agents.ts";
-import { type SkillLesson, skillLessonReport } from "../src/core/feedback.ts";
 import {
 	doctor,
 	resume,
 	staleLockMs,
 	statusReport,
 } from "../src/core/commands.ts";
+import { type SkillLesson, skillLessonReport } from "../src/core/feedback.ts";
 import { taskEscalation } from "../src/core/layout.ts";
 import { appendLog } from "../src/core/raw-log.ts";
 import { readState, stateFilePath, writeAtomic } from "../src/core/state.ts";

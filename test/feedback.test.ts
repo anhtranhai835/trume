@@ -71,9 +71,7 @@ test("rejects unknown skill and missing fields", () => {
 
 test("accepts other casing", () => {
 	appendFeedback(root, "Skill: TDD | Cue: a | Lesson: b | Evidence: c");
-	expect(lastLine()).toContain(
-		" skill:tdd | cue: a | lesson: b | evidence: c",
-	);
+	expect(lastLine()).toContain(" skill:tdd | cue: a | lesson: b | evidence: c");
 });
 
 test("keeps a pipe inside evidence", () => {
