@@ -5,8 +5,26 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+import { skillIds } from "./skill-names.ts";
+import { readState, stateFilePath } from "./state.ts";
 
 export const feedbackFile = "trume/FEEDBACK.md";
+
+// A lesson about one trume skill, read by the session that improves the skill.
+export type SkillLesson = {
+	ts: string;
+	skill: string;
+	feature?: string;
+	cue: string;
+	lesson: string;
+	evidence: string;
+};
+
+// Lazy fields keep a `|` inside the evidence, such as a shell pipe.
+const lessonInput =
+	/^skill:\s*(\S+)\s*\|\s*cue:\s*(.+?)\s*\|\s*lesson:\s*(.+?)\s*\|\s*evidence:\s*(.+)$/i;
+const lessonLine =
+	/^- (\S+Z) skill:(\S+)(?: feature:(\S+))? \| cue: (.+?) \| lesson: (.+?) \| evidence: (.+)$/;
 
 export function ensureFeedbackFile(root: string): void {
 	const path = join(root, feedbackFile);
@@ -23,9 +41,34 @@ export function ensureFeedbackFile(root: string): void {
 	}
 }
 
+function openFeature(root: string): string | undefined {
+	try {
+		return readState(stateFilePath(root)).feature?.id;
+	} catch {
+		// A broken state file must not stop the user from leaving feedback.
+		return undefined;
+	}
+}
+
+function lessonEntry(root: string, message: string): string {
+	const match = lessonInput.exec(message);
+	const skill = match?.[1]?.toLowerCase();
+	if (!match || !skill)
+		throw new Error(
+			'A skill lesson needs every field: trume feedback "skill:<skill> | cue: <...> | lesson: <...> | evidence: <...>"',
+		);
+	if (!skillIds.has(skill))
+		throw new Error(
+			`Unknown skill "${skill}". Use one of: ${[...skillIds].join(", ")}.`,
+		);
+	const feature = openFeature(root);
+	return `${new Date().toISOString()} skill:${skill}${feature ? ` feature:${feature}` : ""} | cue: ${match[2]} | lesson: ${match[3]} | evidence: ${match[4]}`;
+}
+
 export function appendFeedback(root: string, text: string): string {
 	const message = text.trim().replace(/\s+/g, " ");
 	if (!message) throw new Error('Usage: trume feedback "<text>"');
+	const entry = /^skill:/i.test(message) ? lessonEntry(root, message) : message;
 	ensureFeedbackFile(root);
 	const path = join(root, feedbackFile);
 	if (!lstatSync(path).isFile()) {
@@ -33,6 +76,51 @@ export function appendFeedback(root: string, text: string): string {
 	}
 	const current = readFileSync(path, "utf8");
 	const separator = current && !current.endsWith("\n") ? "\n" : "";
-	appendFileSync(path, `${separator}- ${message}\n`, "utf8");
+	appendFileSync(path, `${separator}- ${entry}\n`, "utf8");
 	return `trume: appended feedback to ${feedbackFile}.`;
+}
+
+export function readSkillLessons(root: string): SkillLesson[] {
+	let text: string;
+	try {
+		text = readFileSync(join(root, feedbackFile), "utf8");
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+		throw error;
+	}
+	return text.split(/\r?\n/).flatMap((line) => {
+		const match = lessonLine.exec(line);
+		if (!match) return [];
+		const [, ts, skill, feature, cue, lesson, evidence] = match;
+		// A hand-edited line can name a skill that has no overlay asset.
+		if (!ts || !skill || !skillIds.has(skill) || !cue || !lesson || !evidence)
+			return [];
+		return [{ ts, skill, ...(feature && { feature }), cue, lesson, evidence }];
+	});
+}
+
+// Lessons repeat when two features hit the same problem since the skill's
+// overlay was last applied; lessons recorded outside a feature never count.
+export function skillLessonReport(
+	lessons: SkillLesson[],
+	appliedAt: (skill: string) => string | undefined,
+): string[] {
+	const counts = new Map<string, { total: number; features: Set<string> }>();
+	for (const { ts, skill, feature } of lessons) {
+		const since = appliedAt(skill);
+		if (!feature || (since && ts < since)) continue;
+		const count = counts.get(skill) ?? { total: 0, features: new Set() };
+		count.total++;
+		count.features.add(feature);
+		counts.set(skill, count);
+	}
+	return [...counts.entries()]
+		.sort(([a], [b]) => a.localeCompare(b))
+		.flatMap(([skill, { total, features }]) =>
+			features.size >= 2
+				? [
+						`Skill ${skill} should be reviewed (${total} lessons across ${features.size} features).`,
+					]
+				: [],
+		);
 }

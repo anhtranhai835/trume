@@ -7,6 +7,7 @@ import { overlayAsset, skillIds } from "../overlays/overlay-assets.ts";
 import { savedOverlay } from "../overlays/overlay-store.ts";
 import { agentClashes, clashMessage, driftedAgentFiles } from "./agents.ts";
 import { featureContextLine } from "./feature.ts";
+import { readSkillLessons, skillLessonReport } from "./feedback.ts";
 import {
 	inputChangeLine,
 	nextBacklogFeature,
@@ -170,6 +171,14 @@ function stuckFiles(
 	return [...files].filter((file) => existsSync(join(projectRoot, file)));
 }
 
+function lessonReport(projectRoot: string): string[] {
+	return skillLessonReport(
+		readSkillLessons(projectRoot),
+		(skill) =>
+			savedOverlay(projectRoot, overlayAsset("skill", skill))?.appliedAt,
+	);
+}
+
 export function statusReport(projectRoot: string): string {
 	const config = readProjectConfig(projectRoot);
 	const levels = currentLevels(projectRoot, config);
@@ -229,7 +238,10 @@ export function statusReport(projectRoot: string): string {
 			`Retry counters: ${retries.map(([id, times]) => `${id.slice(0, 8)}=${times.length}`).join(", ")}`,
 		);
 	}
-	const signals = skillSignalReport(projectRoot, config.skillSignals);
+	const signals = [
+		...skillSignalReport(projectRoot, config.skillSignals),
+		...lessonReport(projectRoot),
+	];
 	if (signals.length) lines.push("", ...signals);
 	for (const id of skillIds) {
 		const { appliedAt } =
@@ -336,6 +348,9 @@ export function doctor(projectRoot: string): { ok: boolean; lines: string[] } {
 		check(stuckLines.length === 0, "No stuck task", stuckLines.join("\n✗ ")) &&
 		ok;
 	if (config)
-		lines.push(...skillSignalReport(projectRoot, config.skillSignals));
+		lines.push(
+			...skillSignalReport(projectRoot, config.skillSignals),
+			...lessonReport(projectRoot),
+		);
 	return { ok, lines };
 }
