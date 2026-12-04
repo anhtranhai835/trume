@@ -411,10 +411,10 @@ function openNewFeature(
 			const { id } = item;
 			requireBaseline(projectRoot, id);
 			const phase = docOrder[0];
-			const initialInputFiles =
-				!used.size && !digestedFiles(projectRoot).size
-					? pendingInputs(projectRoot).map(({ file }) => file)
-					: [];
+			// Every input not yet digested, even when some others already are.
+			const initialInputFiles = !used.size
+				? pendingInputs(projectRoot).map(({ file }) => file)
+				: [];
 			const units =
 				config.mode === "migration"
 					? migrationUnits(projectRoot, id)

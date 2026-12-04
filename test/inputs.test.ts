@@ -121,6 +121,25 @@ test("the next feature waits for the features it depends on", () => {
 	}
 });
 
+test("only the front matter verdict closes a feature, and fenced examples are no entries", () => {
+	const root = mkdtempSync(join(tmpdir(), "trume-verdict-"));
+	try {
+		mkdirSync(join(root, "trume/00-baseline"), { recursive: true });
+		mkdirSync(join(root, "trume/07-evaluation"), { recursive: true });
+		writeFileSync(
+			join(root, "trume/00-baseline/backlog.md"),
+			"```md\n- F099: Example\n```\n- F001: Login\n- F002: Signup\n",
+		);
+		writeFileSync(
+			join(root, "trume/07-evaluation/F001-login.md"),
+			"---\nfeature: F001\nverdict: fail\n---\n\n## Notes\n```\nverdict: pass\n```\n",
+		);
+		expect(nextBacklogFeature(root)).toEqual({ id: "F001", name: "Login" });
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
 test("reads a backlog table without edge pipes", () => {
 	const root = mkdtempSync(join(tmpdir(), "trume-edges-"));
 	try {

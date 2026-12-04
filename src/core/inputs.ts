@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { trumeCommand } from "../install/install-paths.ts";
 import { inputIndex, inputsDirectory, stageDirectory } from "./layout.ts";
-import { sectionBodies, tableCells } from "./plan.ts";
+import { markdownLines, sectionBodies, tableCells } from "./plan.ts";
 
 export const emptyInputIndex = [
 	"# Input index",
@@ -112,8 +112,11 @@ export function nextBacklogFeature(root: string, closedId?: string) {
 	const evaluations = join(root, stageDirectory("evaluation"));
 	for (const name of readdirSafe(evaluations)) {
 		const id = /^(F\d+)\b/i.exec(name)?.[1]?.toUpperCase();
-		if (id && /^verdict: pass$/m.test(readOptional(join(evaluations, name))))
-			closed.add(id);
+		// Only the front matter verdict counts, not an example in the body.
+		const meta = /^---\r?\n([\s\S]*?)\r?\n---/.exec(
+			readOptional(join(evaluations, name)),
+		)?.[1];
+		if (id && meta && /^verdict: pass\r?$/m.test(meta)) closed.add(id);
 	}
 	const entries = backlogEntries(backlogText(root));
 	const done = new Set(
@@ -165,7 +168,10 @@ export function backlogEntries(content: string) {
 	}[] = [];
 	let statusColumn = -1;
 	let dependsColumn = -1;
-	for (const line of content.split(/\r?\n/)) {
+	// A fenced example (- F099: Example) is not an entry.
+	for (const { line: raw, fenced } of markdownLines(content)) {
+		if (fenced) continue;
+		const line = raw.replace(/\r$/, "");
 		// GFM rows may leave out the edge pipes, as the Migration backlog may.
 		const cells = line.includes("|")
 			? tableCells(`|${line.trim().replace(/^\||\|$/g, "")}|`)

@@ -536,6 +536,18 @@ test("a questions subsection before Options does not hide Options", () => {
 	});
 });
 
+test("the first feature still waits for an input that is not digested yet", () => {
+	write(input, "# Scope\n");
+	const fingerprint = pendingInputs(root)[0]?.sha256.slice(0, 12);
+	write(digest, "## Source Headings\n- Scope\n");
+	write(
+		"trume/00-inputs/INDEX.md",
+		`| requirements.md | ${fingerprint} | ${digest} | digested: 2026-11-28 |\n`,
+	);
+	write("trume/00-inputs/later.md", "# Later idea\n");
+	expect(startFeature(root, "Intake").initialInputFiles).toEqual(["later.md"]);
+});
+
 test("new and changed originals are announced once and refreshed only in an authorized turn", () => {
 	write(input, "# Scope\n");
 	const fingerprint = pendingInputs(root)[0]?.sha256.slice(0, 12);
