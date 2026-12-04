@@ -181,9 +181,7 @@ export function reviewedCodeChanged(
 ): boolean {
 	const config = readProjectConfig(projectRoot);
 	if (!task.reviewFingerprint) return inGitCheckout(projectRoot, config);
-	return (
-		suiteFingerprint(projectRoot, config, true) !== task.reviewFingerprint
-	);
+	return suiteFingerprint(projectRoot, config, true) !== task.reviewFingerprint;
 }
 
 // A project outside Git has no fingerprint at all; inside Git, a missing one
