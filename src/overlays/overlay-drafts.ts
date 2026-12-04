@@ -223,10 +223,17 @@ export function pendingOverlayReviews(root: string): Record<string, string> {
 		const key = file.slice(0, -5);
 		if (!knownOverlayKeys.has(key)) continue;
 		const draft = `trume/overlay-drafts/${key}.md`;
-		const bytes = readRegularFile(join(root, draft));
-		const record = readRegularFile(join(pending, file));
+		// A damaged draft or record must not stop unrelated reviews; approve
+		// reports it.
+		let bytes: Buffer | undefined;
+		let record: Buffer | undefined;
+		try {
+			bytes = readRegularFile(join(root, draft));
+			record = readRegularFile(join(pending, file));
+		} catch {
+			continue;
+		}
 		if (!bytes || !record) continue;
-		// A damaged record must not stop unrelated reviews; approve reports it.
 		const proposal = pendingSchema.safeParse(parseRecord(record));
 		if (proposal.success && proposal.data.draftHash === hashDraft(bytes))
 			entries.push([

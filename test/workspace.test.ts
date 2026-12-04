@@ -17,9 +17,10 @@ import { applyUserCommands } from "../src/core/prompt-commands.ts";
 import { findProjectRoot } from "../src/core/raw-log.ts";
 import { syncRepoBranches } from "../src/core/repos.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
-import { changedFiles } from "../src/core/task.ts";
+import { changedFiles, startTask } from "../src/core/task.ts";
 import {
 	recordSessionBaseline,
+	reviewedCodeChanged,
 	stableFullRun,
 	verifyStop,
 } from "../src/core/verify.ts";
@@ -425,4 +426,43 @@ test("architecture.md must fill the sections the template requires", () => {
 	]);
 	write("trume/architecture.md", completedArchitecture);
 	expect(foundationProblems(root, config)).toEqual([]);
+});
+
+test("a change in a repo without its own test command voids the review", async () => {
+	write(
+		"trume/project.yaml",
+		"repos:
+  frontend:
+    path: frontend
+  backend:
+    path: backend
+    commands:
+      test: node record.cjs
+",
+	);
+	mkdirSync(join(root, ".trume"), { recursive: true });
+	startTask(root, { id: "T01", reqs: [] });
+	write("backend/src/app.js", "export const b = 1;
+");
+	write("frontend/src/app.js", "export const f = 1;
+");
+	updateState(stateFilePath(root), (state) => {
+		if (state.task) {
+			state.task.phase = "code";
+			state.task.codeVerifiedBy = {
+				agentId: "impl-1",
+				agentType: "implementer",
+				model: "claude-haiku-5-5",
+				at: new Date().toISOString(),
+			};
+		}
+	});
+	await verifyStop({ ...stop, cwd: root }, root);
+	const task = readState(stateFilePath(root)).task;
+	expect(task?.phase).toBe("review");
+	if (!task) throw new Error("missing task");
+	expect(reviewedCodeChanged(root, task)).toBe(false);
+	write("frontend/src/app.js", "export const f = 2;
+");
+	expect(reviewedCodeChanged(root, task)).toBe(true);
 });

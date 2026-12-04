@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { overlayAsset } from "../src/overlays/overlay-assets.ts";
+import { pendingOverlayReviews } from "../src/overlays/overlay-drafts.ts";
 import {
 	applyOverlay,
 	effectiveOverlay,
@@ -287,4 +288,21 @@ test("uses the effective template for a new feature and keeps existing documents
 		base.stdout,
 	);
 	expect(readFileSync(path, "utf8")).toBe(generated);
+});
+
+test("a pending proposal whose draft is a folder does not stop other reviews", () => {
+	const root = mkdtempSync(join(tmpdir(), "trume-overlay-pending-"));
+	try {
+		mkdirSync(join(root, ".trume", "overlays", "pending"), { recursive: true });
+		writeFileSync(
+			join(root, ".trume", "overlays", "pending", "skill--tdd.json"),
+			"{}\n",
+		);
+		mkdirSync(join(root, "trume", "overlay-drafts", "skill--tdd.md"), {
+			recursive: true,
+		});
+		expect(pendingOverlayReviews(root)).toEqual({});
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
 });

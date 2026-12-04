@@ -817,10 +817,14 @@ describe("verifyStop", () => {
 		writeFileSync(join(root, "src", "a.ts"), "export const a = 1;\n");
 		git("add", "-A");
 		git("commit", "-qm", "first");
-		writeReviewDiff(root, task);
+		expect(writeReviewDiff(root, task)).toBeUndefined();
 		expect(
 			readFileSync(join(root, ".trume", "review-diff.patch"), "utf8"),
 		).toContain("+export const a = 1;");
+		// A base Git cannot read leaves the reviewer a partial diff.
+		const [repo = ""] = Object.keys(task.baseCommits ?? {});
+		const bad = { ...task, baseCommits: { [repo]: "0".repeat(40) } };
+		expect(writeReviewDiff(root, bad)).toContain("git diff");
 	});
 
 	test("marks active task as blocked and writes escalation after 3 failed Stop checks", async () => {

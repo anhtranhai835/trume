@@ -68,9 +68,15 @@ export const reviewDiffFile = ".trume/review-diff.patch";
 // reviews (with deletions, and the new files to read in full) is written
 // for it when the task enters REVIEW.
 
-export function writeReviewDiff(projectRoot: string, task?: TaskState): void {
+// Returns why the diff is incomplete (Git failed or the diff outgrew the
+// output limit): a task must not reach REVIEW on a partial diff.
+export function writeReviewDiff(
+	projectRoot: string,
+	task?: TaskState,
+): string | undefined {
 	const diffs: string[] = [];
 	const added: string[] = [];
+	const failures: string[] = [];
 	// Workspace repos prefix their paths with the repo folder.
 	for (const repo of projectRepos(
 		projectRoot,
@@ -81,22 +87,26 @@ export function writeReviewDiff(projectRoot: string, task?: TaskState): void {
 			(gitOutput(repo.dir, ["rev-parse", "--verify", "HEAD"])
 				? "HEAD"
 				: emptyTree);
+		const where = repo.prefix || ".";
+		// Outside Git there is no diff to give; inside Git a failure is a gap.
+		const inGit = Boolean(gitOutput(repo.dir, ["rev-parse", "--git-dir"]));
+		const diff = gitOutput(repo.dir, [
+			"diff",
+			base,
+			"--no-color",
+			"--no-ext-diff",
+			`--src-prefix=a/${repo.prefix}`,
+			`--dst-prefix=b/${repo.prefix}`,
+			"--",
+			".",
+			":(exclude).trume",
+			...installPathspecs,
+		]);
+		if (inGit && !diff) failures.push(`git diff ${base} failed in ${where}`);
 		diffs.push(
-			gitOutput(repo.dir, [
-				"diff",
-				base,
-				"--no-color",
-				"--no-ext-diff",
-				`--src-prefix=a/${repo.prefix}`,
-				`--dst-prefix=b/${repo.prefix}`,
-				"--",
-				".",
-				":(exclude).trume",
-				...installPathspecs,
-			])?.toString("utf8") ??
-				`(git diff ${base} is not available in ${repo.prefix || "."})\n`,
+			diff?.toString("utf8") ?? `(git diff ${base} failed in ${where})\n`,
 		);
-		for (const file of gitOutput(repo.dir, [
+		const untracked = gitOutput(repo.dir, [
 			"ls-files",
 			"--others",
 			"--exclude-standard",
@@ -105,9 +115,9 @@ export function writeReviewDiff(projectRoot: string, task?: TaskState): void {
 			".",
 			":(exclude).trume",
 			...installPathspecs,
-		])
-			?.toString("utf8")
-			.split("\0") ?? []) {
+		]);
+		if (inGit && !untracked) failures.push(`git ls-files failed in ${where}`);
+		for (const file of untracked?.toString("utf8").split("\0") ?? []) {
 			if (file && !file.startsWith(".trume/"))
 				added.push(`${repo.prefix}${file}`);
 		}
@@ -117,6 +127,7 @@ export function writeReviewDiff(projectRoot: string, task?: TaskState): void {
 		join(projectRoot, reviewDiffFile),
 		`${diff}\n# New files, not in the diff above (read them in full):\n${added.map((file) => `# ${file}`).join("\n") || "# (none)"}\n`,
 	);
+	return failures.length ? failures.join("; ") : undefined;
 }
 
 // A green run counts only for the files it ran on. When the fingerprint moves
@@ -162,21 +173,32 @@ export function testLabel(
 		: undefined;
 }
 
-// True when the checkout moved since the reviewer got its diff.
+// True when the checkout moved since the reviewer got its diff, or when a
+// Git checkout gave no fingerprint to compare (nothing ties the pass to it).
 export function reviewedCodeChanged(
 	projectRoot: string,
 	task: TaskState,
 ): boolean {
-	if (!task.reviewFingerprint) return false;
+	const config = readProjectConfig(projectRoot);
+	if (!task.reviewFingerprint) return inGitCheckout(projectRoot, config);
 	return (
-		suiteFingerprint(projectRoot, readProjectConfig(projectRoot)) !==
-		task.reviewFingerprint
+		suiteFingerprint(projectRoot, config, true) !== task.reviewFingerprint
 	);
 }
 
+// A project outside Git has no fingerprint at all; inside Git, a missing one
+// means Git failed and proves nothing.
+function inGitCheckout(projectRoot: string, config: ProjectConfig): boolean {
+	return projectRepos(projectRoot, config).some((repo) =>
+		gitOutput(repo.dir, ["rev-parse", "--git-dir"]),
+	);
+}
+
+// allRepos: the review covers the diff of every repo, tested or not.
 function suiteFingerprint(
 	projectRoot: string,
 	config: ProjectConfig,
+	allRepos = false,
 ): string | undefined {
 	const rootTest = config.commands.test;
 	if (!config.repos) return fingerprint(projectRoot, rootTest ?? "");
@@ -184,7 +206,7 @@ function suiteFingerprint(
 	// and the root's own files (its scripts, configs).
 	const repos = projectRepos(projectRoot, config);
 	const parts = repos
-		.filter((repo) => rootTest || repo.commands.test)
+		.filter((repo) => allRepos || rootTest || repo.commands.test)
 		.map((repo) => [
 			repo.key,
 			fingerprint(repo.dir, rootTest ?? repo.commands.test ?? ""),
@@ -973,19 +995,26 @@ export async function verifyStop(
 				);
 			});
 		}
-		if (!stable)
+		// A green run without a fingerprint ties no code to the review.
+		const untraceable =
+			result.passed &&
+			after === undefined &&
+			inGitCheckout(projectRoot, config);
+		if (!stable || untraceable)
 			return updateState(statePath, (state) => {
 				if (state.task?.phase !== "code" || state.task.id !== activeTask.id)
 					return allow;
+				const reason = untraceable
+					? "trume: VERIFY — Git could not list the checkout's files, so the green run cannot be tied to the current code.\nNext: Fix what stops git status and git ls-files, then stop again."
+					: changedWhileTesting.reason;
 				return recordFailure(
 					state,
 					escalationPath,
 					event.sessionId,
 					`# trume — Task ${activeTask.id} stuck in CODE after 3 attempts`,
 					test,
-					changedWhileTesting.reason,
-					(count) =>
-						`${changedWhileTesting.reason} (attempt ${count}/${maxAttempts})`,
+					reason,
+					(count) => `${reason} (attempt ${count}/${maxAttempts})`,
 				);
 			});
 		const outside = result.passed
@@ -1010,7 +1039,19 @@ export async function verifyStop(
 			if (result.passed) {
 				if (config.mode === "inherit")
 					refreshCharacterizationProofs(projectRoot, state, state.task);
-				writeReviewDiff(projectRoot, state.task);
+				const diffProblem = writeReviewDiff(projectRoot, state.task);
+				if (diffProblem) {
+					const reason = `trume: VERIFY — the review diff is incomplete (${diffProblem}).\nNext: Fix the Git problem or split the change, then stop again.`;
+					return recordFailure(
+						state,
+						escalationPath,
+						event.sessionId,
+						`# trume — Task ${activeTask.id} stuck in CODE after 3 attempts`,
+						test,
+						reason,
+						(count) => `${reason} (attempt ${count}/${maxAttempts})`,
+					);
+				}
 				if (after === undefined) delete state.lastPassFingerprint;
 				else state.lastPassFingerprint = after;
 				delete state.attempts[event.sessionId];
@@ -1020,7 +1061,7 @@ export async function verifyStop(
 						phase: "review",
 						reviewStatus: "pending",
 						reviewRejectedReason: undefined,
-						reviewFingerprint: after,
+						reviewFingerprint: suiteFingerprint(projectRoot, config, true),
 					});
 				}
 				return {
