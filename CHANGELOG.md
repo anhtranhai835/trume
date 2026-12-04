@@ -7,6 +7,10 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 ### New
 
 - New features go through Brainstorm between Research and Grill. Record two approaches, a recommendation and the decisions still open under `trume/01a-brainstorm/`.
+- Brainstorm ends its Recommendation with the strongest objection to the chosen option. Grill states that objection when you pick the option and changes a recommendation only for new facts. Spec review flags a missing or token objection.
+- When a REQ proves wrong during a task, the agent stops and asks you. After you agree, it updates the spec with a Changelog row, gets it reviewed and approved, reopens the tests and makes them red before it changes code.
+- Code review reports shallow modules in the diff as a smell, using the deletion test from `codebase-design`. It does not fail the review.
+- TDD and code review load only the task's REQs, plan entry, glossary and touched code unless a REQ or finding needs more.
 
 ### Changed
 

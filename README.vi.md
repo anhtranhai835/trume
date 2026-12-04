@@ -30,6 +30,7 @@ Mọi tài liệu của từng bước nằm trong `trume/`. Hook Stop kiểm tr
 - **Bạn chỉ cần prompt.** Bạn nói muốn làm gì, trả lời các câu grill khó, chọn giao diện, rồi nói "merge đi". Agent tự chạy mọi lệnh trume, tự viết spec, plan, test, code và tự duyệt bằng một reviewer độc lập.
 - **Test là luật.** Agent viết test đỏ trước, trume khóa test lại, rồi mới cho code. Khi Stop chạy test và có lỗi, agent nhận log lỗi để sửa tiếp.
 - **Review độc lập.** Spec, baseline và code đều qua một reviewer chỉ đọc. Review fail 2 lần thì task bị khóa và báo cho bạn.
+- **Không nịnh, sửa spec trước.** Brainstorm luôn ghi phản biện mạnh nhất cho phương án được chọn, và Grill nói lại phản biện đó khi bạn chọn. Đang code mà thấy REQ sai, agent dừng lại hỏi bạn, sửa spec, mở khóa test rồi mới sửa code.
 - **Ít tốn token.** Tài liệu đầu vào được đọc một lần rồi tóm thành bản digest. Khi mở chat mới, chỉ cần nói “tiếp tục” để làm tiếp việc đang mở.
 - **Đi theo repo.** Chế độ `vendor` copy cả runtime vào project, nên thành viên khác chỉ cần cài Node.
 

@@ -7,7 +7,7 @@ description: "trume's TDD discipline: the TEST step writes red tests that name t
 
 Tests verify behavior through public interfaces, never implementation details: the code may change entirely, the tests should not. Before writing or changing a test, read `references/good-tests.md`; before adding a mock, read `references/mocking.md`.
 
-Read the REQs in `trume/03-specs/<Fxxx-slug>.md` and the task in `trume/05-plans/<Fxxx-slug>.md`. Name tests and code with the terms of `trume/glossary.md` if it exists. In single mode the main agent runs TEST and CODE. In multi mode delegate TEST to the tester and CODE to the implementer in the task workspace. Use `trume:review` for a separate reviewer in both modes.
+Read the REQs in `trume/03-specs/<Fxxx-slug>.md` and the task in `trume/05-plans/<Fxxx-slug>.md`. Name tests and code with the terms of `trume/glossary.md` if it exists. Load only what the task needs: its REQs, its plan entry, the glossary, the files it touches and their direct callers. Open Research, Brainstorm, Grill or other tasks only when a REQ is unclear without them. In single mode the main agent runs TEST and CODE. In multi mode delegate TEST to the tester and CODE to the implementer in the task workspace. Use `trume:review` for a separate reviewer in both modes.
 
 ## TEST step
 1. Read the assigned REQs and test only at the seams the spec or plan agreed on.
@@ -21,6 +21,15 @@ Read the REQs in `trume/03-specs/<Fxxx-slug>.md` and the task in `trume/05-plans
 2. Write only the minimum product code that makes the whole suite pass for the REQs: no hardcoding, no extra features.
 3. After the second failed Stop or a failed review, follow `trume:debug`. If `.trume/advice.md` exists, read the debugger's diagnosis before editing.
 4. Read `trume/component-catalog.md` (if it exists) and reuse what is there; when done, add any new shared piece to the catalog (name, path, one-line API).
+
+## When the spec is wrong
+
+If a REQ turns out wrong, contradictory or impossible while you work (not merely hard), do not bend the tests or code around it and do not edit the spec on your own. The spec is the source: fix it first, then the tests, then the code.
+
+1. Stop and tell the user in plain words: the REQ quoted, why it is wrong, the evidence and your proposed wording. Name any other task whose REQs the change touches.
+2. Wait. Only after the user agrees, update the REQ in `trume/03-specs/<Fxxx-slug>.md` and append a Changelog row with the reason.
+3. Run `trume:review` on the spec, fix its findings until it passes, then run `trume approve spec`.
+4. If the task's tests are locked, run `trume task reopen-test --reason "REQ-n changed: <why>"`. Change the tests to the new REQ and confirm a valid red before you return to CODE.
 
 ## REVIEW
 
