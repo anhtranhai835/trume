@@ -4,8 +4,9 @@ export const decisions = [
 	"| D-1 | Error handling | Return a message | Ignore the error | A reversible default | assumed |",
 ].join("\n");
 
-export const deliveryRow =
-	"\n| app | 1234567 | feat/login | https://github.com/example/app/pull/1 | green |\n";
+// A Delivery row for the commit that holds the code being closed.
+export const deliveryRow = (commit: string, repo = "app") =>
+	`\n| ${repo} | ${commit} | feat/login | https://github.com/example/${repo}/pull/1 | green |\n`;
 export const completedArchitecture = [
 	"---",
 	"status: done",

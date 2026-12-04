@@ -21,7 +21,7 @@ import { legacyEvidence } from "../src/core/migration-parity.ts";
 import { readProjectConfig } from "../src/core/project.ts";
 import { readState, stateFilePath } from "../src/core/state.ts";
 import { initProject } from "../src/install/init.ts";
-import { commitAll } from "./fixtures/git.ts";
+import { commitAll, headCommit } from "./fixtures/git.ts";
 
 import {
 	completedArchitecture,
@@ -190,7 +190,7 @@ test("a migration feature needs legacy runs before Implement and the user's cuto
 		report,
 		read(report).replace(
 			"\n\n## Requirements",
-			`${deliveryRow}\n## Requirements`,
+			`${deliveryRow(headCommit(root))}\n## Requirements`,
 		),
 	);
 	expect(await featureTaskStop(root, "s1", config)).toMatchObject({

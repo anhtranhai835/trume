@@ -12,3 +12,10 @@ export function commitAll(root: string): void {
 	git("add", "-A");
 	git("commit", "-q", "--allow-empty", "-m", "seed");
 }
+
+export function headCommit(dir: string): string {
+	return execFileSync("git", ["rev-parse", "HEAD"], {
+		cwd: dir,
+		encoding: "utf8",
+	}).trim();
+}

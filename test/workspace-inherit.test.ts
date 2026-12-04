@@ -432,7 +432,7 @@ test("a workspace migration protects the legacy sibling and closes after parity 
 		report,
 		read(report).replace(
 			"\n\n## Requirements",
-			`${deliveryRow}\n## Requirements`,
+			`${deliveryRow("1234567")}\n## Requirements`,
 		),
 	);
 	// A row for a repo outside the workspace is not delivery evidence.
@@ -440,7 +440,16 @@ test("a workspace migration protects the legacy sibling and closes after parity 
 		reason: expect.stringContaining("not a workspace repo"),
 	});
 	expect(feature()?.phase).toBe("evaluate");
-	write(report, read(report).replace("| app |", "| api |"));
+	// The row names the api commit that holds the shipped code.
+	git("api", "add", "-A");
+	git("api", "commit", "-qm", "ship");
+	write(
+		report,
+		read(report).replace(
+			"| app | 1234567 |",
+			`| api | ${git("api", "rev-parse", "HEAD")} |`,
+		),
+	);
 	await featureTaskStop(root, "s1", config());
 	expect(feature()?.phase).toBe("closed");
 	expect(read(stagePath(started, "evaluation"))).toContain("Approved by user");

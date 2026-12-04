@@ -30,7 +30,7 @@ import { applyUserCommands, userCommand } from "../src/core/prompt-commands.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import { startTask } from "../src/core/task.ts";
 import { recordUserPrompt } from "../src/core/workflow-commands.ts";
-import { commitAll } from "./fixtures/git.ts";
+import { commitAll, headCommit } from "./fixtures/git.ts";
 
 import {
 	completedArchitecture,
@@ -899,9 +899,15 @@ describe("tasks from the plan", () => {
 			doc("evaluation"),
 			evaluation.replace(
 				"\n\n## Requirements",
-				`${deliveryRow}\n## Requirements`,
+				`${deliveryRow(headCommit(root))}\n## Requirements`,
 			),
 		);
+		// An edit after the recorded commit is not covered by its CI.
+		writeFileSync(join(root, "test", "errors.test.ts"), "// REQ-2 later\n");
+		expect(await featureTaskStop(root, "s3", config)).toMatchObject({
+			reason: expect.stringContaining("does not hold the current code"),
+		});
+		writeFileSync(join(root, "test", "errors.test.ts"), "// REQ-2\n");
 		const closed = await featureTaskStop(root, "s3", config);
 		expect(closed).toMatchObject({
 			type: "continue",

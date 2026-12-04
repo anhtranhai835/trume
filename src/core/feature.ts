@@ -13,6 +13,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import type { HookDecision } from "../hooks/event.ts";
+import { installPathspecs } from "../install/install-paths.ts";
 import {
 	agentClashes,
 	clashMessage,
@@ -1512,13 +1513,16 @@ export async function featureTaskStop(
 			reason: `trume: EVALUATE — ${feature.id} passed evaluation and needs a cutover decision. Evidence: ${cutover.targets.join(", ")}.\nNext: Review parity, deviations and rollback with the user. Ask in plain words whether to proceed. When they say yes, run trume approve ${feature.id} cutover yourself and relay its notice.`,
 		};
 	}
-	const closeProblems = evaluationReportProblems(
-		report,
-		config.repos && {
-			repos: Object.keys(config.repos),
-			shipped: shippedRepos(projectRoot, config, feature),
-		},
-	);
+	const closeProblems = [
+		...evaluationReportProblems(
+			report,
+			config.repos && {
+				repos: Object.keys(config.repos),
+				shipped: shippedRepos(projectRoot, config, feature),
+			},
+		),
+		...staleDeliveryRows(projectRoot, config, report),
+	];
 	if (closeProblems.length) {
 		// Not delivered yet: a fresh clone must not read this report as closed.
 		writeAtomic(
@@ -1742,11 +1746,59 @@ function shippedRepos(
 		.filter((repo) => {
 			const recorded = feature.repos?.[repo.key];
 			if (!recorded) return false;
-			if (!recorded.base) return true;
+			// Uncommitted work still has to be committed and shipped.
+			if (!recorded.base || gitOutput(repo.dir, codeStatus)?.length)
+				return true;
 			const head = gitOutput(repo.dir, ["rev-parse", recorded.branch]);
 			return head?.toString("utf8").trim() !== recorded.base;
 		})
 		.map((repo) => repo.key);
+}
+
+// The code a Delivery row vouches for, without trume's own files (this
+// report, the runtime folder, installed assets).
+const codePaths = [
+	"--",
+	".",
+	":(exclude)trume",
+	":(exclude).trume",
+	...installPathspecs,
+];
+const codeStatus = ["status", "--porcelain", ...codePaths];
+
+// Each row's commit must hold the code in the checkout now: CI on an older
+// commit, or a checkout with later edits, does not cover what closes.
+function staleDeliveryRows(
+	root: string,
+	config: ProjectConfig,
+	report: string,
+): string[] {
+	const repos = projectRepos(root, config);
+	const rows = (sectionBodies(report).get("Delivery") ?? "")
+		.split(/\r?\n/)
+		.map(tableCells)
+		.slice(2);
+	return rows.flatMap(([name = "", commit = ""]) => {
+		const key = name.replaceAll("`", "");
+		const repo = config.repos
+			? repos.find((candidate) => candidate.key === key)
+			: repos[0];
+		if (!repo || !/^[0-9a-f]{7,64}$/i.test(commit)) return [];
+		if (!gitOutput(repo.dir, ["rev-parse", "--git-dir"])) return [];
+		const same =
+			gitOutput(repo.dir, ["diff", "--quiet", commit, ...codePaths]) &&
+			!gitOutput(repo.dir, [
+				"ls-files",
+				"--others",
+				"--exclude-standard",
+				...codePaths,
+			])?.length;
+		return same
+			? []
+			: [
+					`Delivery commit ${commit} for ${key} does not hold the current code; commit and push every change, then record the commit CI passed on`,
+				];
+	});
 }
 
 // Workspace only: rows must name its repos, and each repo the feature
