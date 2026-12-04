@@ -431,21 +431,12 @@ test("architecture.md must fill the sections the template requires", () => {
 test("a change in a repo without its own test command voids the review", async () => {
 	write(
 		"trume/project.yaml",
-		"repos:
-  frontend:
-    path: frontend
-  backend:
-    path: backend
-    commands:
-      test: node record.cjs
-",
+		"repos:\n  frontend:\n    path: frontend\n  backend:\n    path: backend\n    commands:\n      test: node record.cjs\n",
 	);
 	mkdirSync(join(root, ".trume"), { recursive: true });
 	startTask(root, { id: "T01", reqs: [] });
-	write("backend/src/app.js", "export const b = 1;
-");
-	write("frontend/src/app.js", "export const f = 1;
-");
+	write("backend/src/app.js", "export const b = 1;\n");
+	write("frontend/src/app.js", "export const f = 1;\n");
 	updateState(stateFilePath(root), (state) => {
 		if (state.task) {
 			state.task.phase = "code";
@@ -462,7 +453,6 @@ test("a change in a repo without its own test command voids the review", async (
 	expect(task?.phase).toBe("review");
 	if (!task) throw new Error("missing task");
 	expect(reviewedCodeChanged(root, task)).toBe(false);
-	write("frontend/src/app.js", "export const f = 2;
-");
+	write("frontend/src/app.js", "export const f = 2;\n");
 	expect(reviewedCodeChanged(root, task)).toBe(true);
 });

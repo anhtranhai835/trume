@@ -36,7 +36,13 @@ import {
 } from "../src/core/layout.ts";
 import { parseProjectConfig, readProjectConfig } from "../src/core/project.ts";
 import { documentOrder, renderWorkflow } from "../src/core/workflow.ts";
-import { detectInit, initModes, initProject } from "../src/install/init.ts";
+import {
+	detectInit,
+	ignoreRepoLines,
+	initModes,
+	initProject,
+	originUrl,
+} from "../src/install/init.ts";
 import {
 	runAddCli,
 	runInitCli,
@@ -1501,4 +1507,30 @@ describe("project install with the Node bundle", () => {
 		).toContain("trume: refreshed project skills.\n");
 		expect(read(skill)).toContain("name: trume-tdd");
 	}, 30_000);
+});
+
+test("a shared remote keeps no token from the URL query", () => {
+	const dir = mkdtempSync(join(tmpdir(), "trume-origin-"));
+	try {
+		git(dir, "init", "-q");
+		git(
+			dir,
+			"remote",
+			"add",
+			"origin",
+			"https://user:secret@example.test/api.git?token=abc#frag",
+		);
+		expect(originUrl(dir)).toBe("https://example.test/api.git");
+		// An empty folder inside the repo is not a repo with that origin.
+		mkdirSync(join(dir, "api"));
+		expect(originUrl(join(dir, "api"))).toBeUndefined();
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("a repo folder with glob characters is ignored literally", () => {
+	expect(ignoreRepoLines("", ["api[1]", "web*"])).toBe(
+		"/api\\[1\\]/\n/web\\*/\n",
+	);
 });

@@ -172,8 +172,12 @@ function reposBlock(root: string): string {
 }
 
 // project.yaml is committed and shared, so a user name, token or password
-// in the origin URL (https://user:token@host/...) is left out.
+// in the origin URL (https://user:token@host/...?token=...) is left out.
 export function originUrl(dir: string): string | undefined {
+	// Git looks up through parent folders: a folder that is not itself a
+	// repo's top level would report the enclosing repo's origin.
+	const prefix = gitOutput(dir, ["rev-parse", "--show-prefix"]);
+	if (!prefix || prefix.toString().trim()) return undefined;
 	const url = gitOutput(dir, ["remote", "get-url", "origin"])
 		?.toString()
 		.trim();
@@ -184,6 +188,8 @@ export function originUrl(dir: string): string | undefined {
 		if (/^https?:$/.test(parsed.protocol)) {
 			parsed.username = "";
 			parsed.password = "";
+			parsed.search = "";
+			parsed.hash = "";
 			return parsed.toString();
 		}
 		return parsed.password ? undefined : url;
@@ -211,10 +217,15 @@ function cloneRepo(remote: string, target: string): string | undefined {
 
 // The workspace root can be its own Git repo that holds trume/; it ignores
 // the child repos, which keep their own history.
-function ignoreRepoLines(current: string, paths: string[]): string | undefined {
+export function ignoreRepoLines(
+	current: string,
+	paths: string[],
+): string | undefined {
 	const listed = new Set(current.split(/\r?\n/).map((line) => line.trim()));
 	const missing = paths
-		.map((path) => `/${path.replace(/\/+$/, "")}/`)
+		// Glob characters in a folder name (api[1]) must match literally.
+		.map((path) => path.replace(/\/+$/, "").replace(/[\\*?[\]]/g, "\\$&"))
+		.map((path) => `/${path}/`)
 		.filter((line) => !listed.has(line));
 	if (!missing.length) return undefined;
 	const eol = current.includes("\r\n") ? "\r\n" : "\n";
