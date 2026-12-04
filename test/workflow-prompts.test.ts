@@ -430,6 +430,15 @@ test("an existing feature at Grill can reach Spec without a Brainstorm document"
 	expect(existsSync(join(root, stagePath(feature, "brainstorm")))).toBe(false);
 });
 
+test("Brainstorm can still read an initial input that has no digest", () => {
+	write(input, "# Scope\n");
+	startFeature(root, "Intake");
+	updateState(stateFilePath(root), (state) => {
+		if (state.feature) state.feature.phase = "brainstorm";
+	});
+	expect(check(`cat ${input}`)).toEqual({ type: "allow" });
+});
+
 test("pausing keeps the feature in the backlog and continue reopens it", () => {
 	write(
 		"trume/00-baseline/backlog.md",

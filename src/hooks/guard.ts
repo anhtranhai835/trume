@@ -502,7 +502,9 @@ export function guard(
 				: shellArguments(command);
 	const initialInputs =
 		state.feature &&
-		["grill", "research", "spec", "design"].includes(state.feature.phase)
+		["research", "brainstorm", "grill", "spec", "design"].includes(
+			state.feature.phase,
+		)
 			? (state.feature.initialInputFiles ?? [])
 			: [];
 	// Grep on the inputs folder reads every original in it.
