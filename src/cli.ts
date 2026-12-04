@@ -798,7 +798,8 @@ async function main(source: HookCli, projectHook: boolean): Promise<void> {
 				event.kind === "session-start"
 					? state.feature?.initialInputFiles?.some(
 							(file) => !indexedInputs?.has(file),
-						) && ["grill", "research"].includes(state.feature.phase)
+						) &&
+						["research", "brainstorm", "grill"].includes(state.feature.phase)
 						? initialDigestGuide()
 						: inputChangeLine(projectRoot)
 					: undefined,
