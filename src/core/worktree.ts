@@ -228,12 +228,7 @@ function startWorktree(
 		if (repos) {
 			addWorkspaceWorktrees(path, repos, branch, feature, task, root);
 		} else if (
-			git(root, [
-				"show-ref",
-				"--verify",
-				"--quiet",
-				`refs/heads/${branch}`,
-			]).ok
+			git(root, ["show-ref", "--verify", "--quiet", `refs/heads/${branch}`]).ok
 		) {
 			// A reopened task: its merged branch (and maybe its worktree, kept for
 			// an ignored file) is still there, so reattach and catch it up.
@@ -901,7 +896,8 @@ const rebuiltFolders = new Set([
 // every other ignored file or folder may be the only copy, so it counts.
 function keptFiles(status: string): string[] {
 	return status.split(/\r?\n/).filter((line) => {
-		if (!line) return false;
+		// An exclude pathspec does not hide the ignored .trume/ folder line.
+		if (!line || line === "!! .trume/") return false;
 		if (!(line.startsWith("!! ") && line.endsWith("/"))) return true;
 		const folder = line.slice(3, -1).split("/").pop() ?? "";
 		return !rebuiltFolders.has(folder);
