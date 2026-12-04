@@ -69,6 +69,18 @@ test("rejects unknown skill and missing fields", () => {
 	expect(readFileSync(file(), "utf8")).toBe(before);
 });
 
+test("rejects empty cue or lesson", () => {
+	appendFeedback(root, "First note.");
+	const before = readFileSync(file(), "utf8");
+	expect(() =>
+		appendFeedback(root, "skill:tdd | cue: | lesson: | evidence: x"),
+	).toThrow();
+	expect(() =>
+		appendFeedback(root, "skill:tdd | cue: a | lesson:  | evidence: x"),
+	).toThrow();
+	expect(readFileSync(file(), "utf8")).toBe(before);
+});
+
 test("accepts other casing", () => {
 	appendFeedback(root, "Skill: TDD | Cue: a | Lesson: b | Evidence: c");
 	expect(lastLine()).toContain(" skill:tdd | cue: a | lesson: b | evidence: c");

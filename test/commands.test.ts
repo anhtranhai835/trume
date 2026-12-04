@@ -463,6 +463,14 @@ describe("skill lessons", () => {
 		);
 	});
 
+	test("doctor reports a broken state file when a lesson exists", () => {
+		writeLessons(lessonLine("2026-01-01T00:00:00.000Z", "tdd"));
+		writeFileSync(stateFilePath(root), "{not json");
+		const result = doctor(root);
+		expect(result.ok).toBe(false);
+		expect(result.lines.join("\n")).toContain(".trume/state.json is broken");
+	});
+
 	test("counts only lessons since the overlay was applied", () => {
 		const lesson = (ts: string, feature: string): SkillLesson => ({
 			ts,
