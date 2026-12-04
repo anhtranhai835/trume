@@ -263,13 +263,13 @@ test("tracks the ship skill during EVALUATE", () => {
 	});
 });
 
-test("refuses a draft that matches the active overlay", () => {
+test("a draft that matches the active overlay has nothing to approve", () => {
 	const asset = overlayAsset("template", "feature/research");
 	const pending = pendingPath("template--feature_research");
 	writeFileSync(draftPath("template--feature_research"), asset.base);
 	expect(proposeOverlay(root, asset)).toMatchObject({
-		code: 1,
-		text: expect.stringContaining("matches the active overlay"),
+		code: 0,
+		text: expect.stringContaining("nothing to approve"),
 	});
 	expect(existsSync(pending)).toBe(false);
 });
