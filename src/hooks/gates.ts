@@ -67,6 +67,32 @@ function describe(override: Override): string {
 		: `until task ${override.task} is done`;
 }
 
+function levelsFor(config: ProjectConfig, state: RuntimeState, now: number) {
+	const levels: Record<Gate, GateLevel> = {
+		...config.gates,
+		lock: "hard",
+		system: "hard",
+	};
+	const expired = gates.filter((gate) => {
+		const override = state.overrides?.[gate];
+		return override !== undefined && isExpired(override, state, now);
+	});
+	for (const gate of gates)
+		if (state.overrides?.[gate] && !expired.includes(gate))
+			levels[gate] = "shadow";
+	return { levels, expired };
+}
+
+// The levels effectiveLevels would return, read without touching state or
+// audit, for reports such as trume status.
+export function currentLevels(
+	projectRoot: string,
+	config: ProjectConfig,
+	now = Date.now(),
+): Record<Gate, GateLevel> {
+	return levelsFor(config, readState(stateFilePath(projectRoot)), now).levels;
+}
+
 // Configured levels with open overrides lowered to shadow. Expired overrides
 // are removed (and audited) on the way.
 export function effectiveLevels(
@@ -74,16 +100,8 @@ export function effectiveLevels(
 	config: ProjectConfig,
 	now = Date.now(),
 ): Record<Gate, GateLevel> {
-	const levels: Record<Gate, GateLevel> = {
-		...config.gates,
-		lock: "hard",
-		system: "hard",
-	};
 	const current = readState(stateFilePath(projectRoot));
-	const expired = gates.filter((gate) => {
-		const override = current.overrides?.[gate];
-		return override !== undefined && isExpired(override, current, now);
-	});
+	const { levels, expired } = levelsFor(config, current, now);
 	if (expired.length) {
 		// Test edits made while the lock was open become the locked version.
 		if (expired.includes("lock")) relockTests(projectRoot);
@@ -101,10 +119,6 @@ export function effectiveLevels(
 			});
 		}
 	}
-	const open = gates.filter(
-		(gate) => current.overrides?.[gate] && !expired.includes(gate),
-	);
-	for (const gate of open) levels[gate] = "shadow";
 	return levels;
 }
 

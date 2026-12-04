@@ -1813,13 +1813,19 @@ export function featureContextLine(
 		return `trume: quick fix in progress (skill ${skillName("tdd", install)}): ${feature.name}. Reproduce it with a failing test, then fix it. When verified, run trume done in the user turn or close through the normal Stop checks.`;
 	}
 	if (feature.phase === "design") {
-		const guide = feature.approvalAsked
-			? `Ask the user in plain words to pick A, B, C or reject. When they answer, run trume approve ${feature.id} design with their choice.`
-			: designGuide(
-					feature,
-					install,
-					Boolean(root && readProjectConfig(root).execution === "multi"),
-				);
+		const selected = feature.design?.selected;
+		const guide =
+			selected &&
+			root &&
+			feature.approvals?.design === validDesignEvidence(root, feature).version
+				? `Design ${selected} is selected. Run trume next to continue to Plan.`
+				: feature.approvalAsked
+					? `Ask the user in plain words to pick A, B, C or reject. When they answer, run trume approve ${feature.id} design with their choice.`
+					: designGuide(
+							feature,
+							install,
+							Boolean(root && readProjectConfig(root).execution === "multi"),
+						);
 		return `trume: feature ${feature.id} (${feature.name}) is at step DESIGN. ${guide}`;
 	}
 	const reference = designReference(feature);

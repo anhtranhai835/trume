@@ -233,6 +233,18 @@ describe("UI design", () => {
 		expect(feature()?.phase).toBe("plan");
 	});
 
+	test("status names the chosen design until the mockups change", () => {
+		beginDesign();
+		prepareDesign();
+		featureStop(root);
+		applyUserCommands(root, "!trume approve design B");
+		const line = () => featureContextLine(feature(), "plugin", root);
+		expect(line()).toContain("Design B is selected. Run trume next");
+		expect(line()).not.toContain("pick A, B, C");
+		writeFileSync(design("option-b.html"), "<main>Changed B</main>\n");
+		expect(line()).not.toContain("Design B is selected");
+	});
+
 	test("presents no mockups until the UI Review is filled", () => {
 		beginDesign();
 		prepareDesign();
