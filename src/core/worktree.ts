@@ -366,11 +366,12 @@ function mergeCatalog(
 		writeAtomic(target, ours);
 		return undefined;
 	}
-	const files = ["current", "base", "task"].map((name) =>
-		join(taskRoot, ".trume", `catalog-${name}.tmp`),
-	);
-	[theirs, base, ours].forEach((text, i) =>
-		writeFileSync(files[i] as string, text),
+	const files = Object.entries({ current: theirs, base, task: ours }).map(
+		([name, text]) => {
+			const file = join(taskRoot, ".trume", `catalog-${name}.tmp`);
+			writeFileSync(file, text);
+			return file;
+		},
 	);
 	// Entries both sides added at the same place are both kept.
 	const merged = spawnSync("git", ["merge-file", "-p", "--union", ...files], {
