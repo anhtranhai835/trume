@@ -17,7 +17,8 @@ import { stateFilePath, writeAtomic } from "../src/core/state.ts";
 
 let root: string;
 const file = () => join(root, feedbackFile);
-const lastLine = () => readFileSync(file(), "utf8").trimEnd().split("\n").at(-1);
+const lastLine = () =>
+	readFileSync(file(), "utf8").trimEnd().split("\n").at(-1);
 
 beforeEach(() => {
 	root = mkdtempSync(join(tmpdir(), "trume-feedback-"));
@@ -62,17 +63,24 @@ test("rejects unknown skill and missing fields", () => {
 	expect(() =>
 		appendFeedback(root, "skill:nope | cue: a | lesson: b | evidence: c"),
 	).toThrow();
-	expect(() => appendFeedback(root, "skill:tdd | cue: a | lesson: b")).toThrow();
+	expect(() =>
+		appendFeedback(root, "skill:tdd | cue: a | lesson: b"),
+	).toThrow();
 	expect(readFileSync(file(), "utf8")).toBe(before);
 });
 
 test("accepts other casing", () => {
 	appendFeedback(root, "Skill: TDD | Cue: a | Lesson: b | Evidence: c");
-	expect(lastLine()).toContain(" skill:tdd | cue: a | lesson: b | evidence: c");
+	expect(lastLine()).toContain(
+		" skill:tdd | cue: a | lesson: b | evidence: c",
+	);
 });
 
 test("keeps a pipe inside evidence", () => {
-	appendFeedback(root, "skill:tdd | cue: a | lesson: b | evidence: ls | grep x");
+	appendFeedback(
+		root,
+		"skill:tdd | cue: a | lesson: b | evidence: ls | grep x",
+	);
 	expect(readSkillLessons(root)[0]?.evidence).toBe("ls | grep x");
 });
 
@@ -82,9 +90,13 @@ test("free text unchanged", () => {
 	expect(readSkillLessons(root)).toEqual([]);
 });
 
-test("ignores lines without a timestamp", () => {
+test("ignores lines without a timestamp or with an unknown skill", () => {
 	appendFeedback(root, "First note.");
 	appendFileSync(file(), "- skill:tdd | cue: a | lesson: b | evidence: c\n");
+	appendFileSync(
+		file(),
+		"- 2026-01-01T00:00:00.000Z skill:nope | cue: a | lesson: b | evidence: c\n",
+	);
 	expect(readSkillLessons(root)).toEqual([]);
 });
 

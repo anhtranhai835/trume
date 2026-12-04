@@ -320,12 +320,14 @@ test("overlay evidence lists the skill's lessons newest first", () => {
 			"- 2026-01-02T00:00:00.000Z skill:review feature:F001 | cue: review cue | lesson: b | evidence: c",
 			"- 2026-01-03T00:00:00.000Z skill:tdd | cue: new cue | lesson: b | evidence: c",
 			"",
-		].join("
-"),
+		].join("\n"),
 	);
-	const evidence = overlayEvidence(root, { kind: "skill", id: "tdd", base: "" });
-	const lines = evidence.split("
-");
+	const evidence = overlayEvidence(root, {
+		kind: "skill",
+		id: "tdd",
+		base: "",
+	});
+	const lines = evidence.split("\n");
 	const heading = lines.indexOf("Lessons for skill tdd:");
 	expect(heading).toBeGreaterThanOrEqual(0);
 	expect(lines.slice(heading + 1, heading + 3)).toEqual([

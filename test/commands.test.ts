@@ -434,14 +434,11 @@ describe("doctor", () => {
 
 describe("skill lessons", () => {
 	const lessonLine = (ts: string, skill: string, feature?: string) =>
-		`- ${ts} skill:${skill}${feature ? ` feature:${feature}` : ""} | cue: a | lesson: b | evidence: c
-`;
+		`- ${ts} skill:${skill}${feature ? ` feature:${feature}` : ""} | cue: a | lesson: b | evidence: c\n`;
 	const writeLessons = (...lines: string[]) =>
 		writeFileSync(
 			join(root, "trume", "FEEDBACK.md"),
-			`# trume feedback
-
-${lines.join("")}`,
+			`# trume feedback\n\n${lines.join("")}`,
 		);
 	const flag = "Skill tdd should be reviewed (2 lessons across 2 features).";
 
@@ -461,8 +458,7 @@ ${lines.join("")}`,
 			lessonLine("2026-01-03T00:00:00.000Z", "tdd"),
 		);
 		expect(statusReport(root)).not.toContain("Skill tdd should be reviewed");
-		expect(doctor(root).lines.join("
-")).not.toContain(
+		expect(doctor(root).lines.join("\n")).not.toContain(
 			"Skill tdd should be reviewed",
 		);
 	});
@@ -481,11 +477,9 @@ ${lines.join("")}`,
 			lesson("2026-03-01T00:00:00.000Z", "F002"),
 			lesson("2026-02-01T00:00:00.000Z", "F003"),
 		];
-		expect(skillLessonReport(lessons, () => "2026-02-01T00:00:00.000Z")).toEqual(
-			[flag],
-		);
-		expect(skillLessonReport(lessons, () => "2026-02-15T00:00:00.000Z")).toEqual(
-			[],
-		);
+		const since = (appliedAt: string) =>
+			skillLessonReport(lessons, () => appliedAt);
+		expect(since("2026-02-01T00:00:00.000Z")).toEqual([flag]);
+		expect(since("2026-02-15T00:00:00.000Z")).toEqual([]);
 	});
 });
