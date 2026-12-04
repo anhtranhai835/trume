@@ -165,6 +165,17 @@ export function recordSkillSession(
 	});
 }
 
+// After an overlay applies, the next use in an open session counts again,
+// so a session active on both sides counts on both sides.
+export function resetSkillSessions(root: string, skill: string): void {
+	updateState(stateFilePath(skillOwner(root)), (state) => {
+		if (!state.skillSessionsSeen) return;
+		state.skillSessionsSeen = state.skillSessionsSeen.filter(
+			(key) => !key.endsWith(`:${skill}`),
+		);
+	});
+}
+
 type Comparison = {
 	result: "better" | "unclear" | "worse";
 	before: { signals: number; sessions: number };

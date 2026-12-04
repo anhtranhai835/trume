@@ -34,6 +34,24 @@ test("lists the sections after the installed version up to the running one", () 
 	expect(changesSince("0.4.0", changelog, "0.6.0")).toContain("- one");
 });
 
+test("a longer fence keeps an inner fence and its headings as text", () => {
+	const text = [
+		"## 0.6.0",
+		"",
+		"````md",
+		"```",
+		"## 9.9.9",
+		"````",
+		"",
+		"## 0.5.1",
+		"",
+		"- two",
+	].join("\n");
+	expect(changesSince("0.5.1", text, "0.6.0")).toBe(
+		"## 0.6.0\n\n````md\n```\n## 9.9.9\n````",
+	);
+});
+
 test("orders versions by semver, prereleases first", () => {
 	expect(compareVersions("0.5.0-beta.10", "0.5.0-beta.3")).toBe(1);
 	expect(compareVersions("0.5.0-beta.3", "0.5.0")).toBe(-1);

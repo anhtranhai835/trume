@@ -12,7 +12,10 @@ import { taskEscalation } from "../core/layout.ts";
 import { readProjectConfig } from "../core/project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "../core/raw-log.ts";
 import { canonicalSkills, skillName } from "../core/skill-names.ts";
-import { skillSignalEvidence } from "../core/skill-signals.ts";
+import {
+	resetSkillSessions,
+	skillSignalEvidence,
+} from "../core/skill-signals.ts";
 import { readState, stateFilePath, writeAtomic } from "../core/state.ts";
 import { templateAssets } from "../core/template-assets.ts";
 import { featureDocs } from "../core/templates.ts";
@@ -203,6 +206,14 @@ export function proposeOverlay(
 	});
 }
 
+function parseRecord(record: Buffer): unknown {
+	try {
+		return JSON.parse(record.toString("utf8"));
+	} catch {
+		return undefined;
+	}
+}
+
 export function pendingOverlayReviews(root: string): Record<string, string> {
 	const pending = join(root, ".trume", "overlays", "pending");
 	if (!lstatSync(pending, { throwIfNoEntry: false })?.isDirectory()) return {};
@@ -215,9 +226,8 @@ export function pendingOverlayReviews(root: string): Record<string, string> {
 		const bytes = readRegularFile(join(root, draft));
 		const record = readRegularFile(join(pending, file));
 		if (!bytes || !record) continue;
-		const proposal = pendingSchema.safeParse(
-			JSON.parse(record.toString("utf8")),
-		);
+		// A damaged record must not stop unrelated reviews; approve reports it.
+		const proposal = pendingSchema.safeParse(parseRecord(record));
 		if (proposal.success && proposal.data.draftHash === hashDraft(bytes))
 			entries.push([
 				draft,
@@ -239,9 +249,12 @@ export function approveOverlay(
 			throw new Error(
 				`No pending overlay proposal for ${asset.kind} ${asset.id}. Ask the agent to propose a draft first.`,
 			);
-		const { draftHash, baseHash, score } = pendingSchema.parse(
-			JSON.parse(record.toString("utf8")),
-		);
+		const proposal = pendingSchema.safeParse(parseRecord(record));
+		if (!proposal.success)
+			throw new Error(
+				`The pending overlay proposal for ${asset.kind} ${asset.id} is damaged. Ask the agent to propose the draft again.`,
+			);
+		const { draftHash, baseHash, score } = proposal.data;
 		if (
 			baseHash &&
 			hashDraft(Buffer.from(overlay.effectiveOverlay())) !== baseHash
@@ -265,6 +278,7 @@ export function approveOverlay(
 		});
 		rmSync(pending, { force: true });
 		rmSync(draft, { force: true });
+		if (asset.kind === "skill") resetSkillSessions(root, asset.id);
 		appendTaskAudit(root, {
 			action: "overlay-apply",
 			skill: asset.id,

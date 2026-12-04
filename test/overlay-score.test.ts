@@ -11,6 +11,15 @@ test("blocks a draft that drops a required heading", () => {
 	});
 });
 
+test("blocks a draft that changes a heading level", () => {
+	expect(
+		scoreOverlay("skill", base, base.replace("## Test\n", "### Test\n")),
+	).toEqual({
+		result: "blocked",
+		reasons: ["Missing heading: ## Test."],
+	});
+});
+
 test("blocks an added instruction that contradicts the workflow", () => {
 	expect(
 		scoreOverlay("skill", base, `${base}run trume approve spec\n`),

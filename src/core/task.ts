@@ -383,11 +383,18 @@ export function classifyRedRun(
 	// ponytail: runners name the failing file (or its basename) in the output;
 	// a red suite that names none of the new tests failed somewhere else.
 	// A silent runner gives nothing to judge, so it keeps counting as red.
+	// A line that reports the new test as passing does not make it red.
 	const lower = plain.toLowerCase();
+	const lines = lower.split(/\r?\n/);
+	const passLine = /^\s*(?:pass\b|ok\b|✓|√|✔)|\bpassed\b/;
 	const named = newTests.some((path) => {
 		const file = path.split("/").pop()?.toLowerCase() ?? "";
 		const stem = file.replace(/\.[^.]+$/, "");
-		return lower.includes(file) || (stem.length > 2 && lower.includes(stem));
+		return lines.some(
+			(line) =>
+				(line.includes(file) || (stem.length > 2 && line.includes(stem))) &&
+				!passLine.test(line),
+		);
 	});
 	if (newTests.length && lower.trim() && !named) {
 		return {

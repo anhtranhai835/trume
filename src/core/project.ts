@@ -574,7 +574,11 @@ export function matchesAnyGlob(
 export function plannedFile(path: string, files: readonly string[]): boolean {
 	return (
 		matchesAnyGlob(path, files) ||
-		files.some((entry) => entry.endsWith("/") && path.startsWith(entry))
+		files.some(
+			(entry) =>
+				entry.endsWith("/") &&
+				normalizeGlobPath(path).startsWith(normalizeGlobPath(entry)),
+		)
 	);
 }
 
@@ -585,7 +589,9 @@ const fixedPrefix = (entry: string) => entry.split(/[*?[{]/)[0] ?? "";
 // Two Files entries may name the same file. Two folders or globs overlap when
 // one's fixed prefix contains the other's, which may over-report but never
 // misses a shared file.
-export function plannedFilesOverlap(a: string, b: string): boolean {
+export function plannedFilesOverlap(rawA: string, rawB: string): boolean {
+	// "./src/auth/**" and "src/auth/**" name the same files.
+	const [a, b] = [normalizeGlobPath(rawA), normalizeGlobPath(rawB)];
 	if (a === b) return true;
 	if (!openEntry(a) || !openEntry(b))
 		return plannedFile(a, [b]) || plannedFile(b, [a]);

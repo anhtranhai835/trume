@@ -235,6 +235,30 @@ test("a repo gets the feature branch when it first changes, and drift is reporte
 	expect(syncRepoBranches(root)).toBeUndefined();
 });
 
+test("work committed between Stops and a later branch switch keep their record", () => {
+	startFeature(root, "Login");
+	expect(syncRepoBranches(root)).toBeUndefined();
+	// backend is changed and committed before the next Stop sees it.
+	write("backend/src/app.js", "export const b = 2;\n");
+	git("backend", "commit", "-qam", "feat: backend");
+	expect(syncRepoBranches(root)).toBeUndefined();
+	const backend = readState(stateFilePath(root)).feature?.repos?.backend;
+	expect(backend?.lastCommit).toBe(git("backend", "rev-parse", "HEAD"));
+	expect(backend?.base).not.toBe(backend?.lastCommit);
+
+	write("frontend/src/app.js", "export const login = 1;\n");
+	syncRepoBranches(root);
+	git("frontend", "commit", "-qam", "feat: login");
+	syncRepoBranches(root);
+	const head = git("frontend", "rev-parse", "HEAD");
+	// Standing on main for a while is not a rewritten feature branch.
+	git("frontend", "switch", "-q", "main");
+	expect(syncRepoBranches(root)).toBeUndefined();
+	expect(
+		readState(stateFilePath(root)).feature?.repos?.frontend?.lastCommit,
+	).toBe(head);
+});
+
 test("a Stop that does not pass still reports a rewritten history", async () => {
 	startFeature(root, "Login");
 	// Past the doc steps, so Stop runs the tests.

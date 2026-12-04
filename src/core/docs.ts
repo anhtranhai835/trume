@@ -125,12 +125,30 @@ function stem(path: string): string {
 function copyPath(source: string): string {
 	const folder = dirname(source);
 	const name = basename(source);
+	const lower = name.toLowerCase();
 	const key = stem(name).toLowerCase();
-	const twins = readdirSync(folder).filter(
-		(other) => format(other) && stem(other).toLowerCase() === key,
-	);
-	return join(folder, `${twins.length > 1 ? name : stem(name)}.md`);
+	// spec.pdf.docx would land on spec.pdf.md, which spec.pdf may use.
+	const clash = readdirSync(folder).some((other) => {
+		const theirs = other.toLowerCase();
+		return (
+			theirs !== lower &&
+			Boolean(format(other)) &&
+			(stem(theirs) === key || theirs === key)
+		);
+	});
+	return join(folder, `${clash ? name : stem(name)}.md`);
 }
+
+// Word headings may come out bold (**Requirements**) or escaped
+// (1\. Scope): compare plain text. __Bold__ loses its markers; user_id
+// keeps its underscore.
+export const plainHeading = (text = "") =>
+	text
+		.replace(/\\([\\`*_{}[\]()#+\-.!>~|])/g, "$1")
+		.replace(/[*`]/g, "")
+		.replace(/(^|\W)_+|_+(?=\W|$)/g, "$1")
+		.trim()
+		.toLowerCase();
 
 const convertedMarker = "<!-- Converted from ";
 
@@ -169,16 +187,8 @@ async function readDocument(cwd: string, args: readonly string[]) {
 			return { code: 0, lines: [converted.markdown, ...converted.warnings] };
 		const target = flag === "--page" ? `Page ${selection}` : selection;
 		const headings = [...converted.markdown.matchAll(/^(#{1,6}) +(.+?)\s*$/gm)];
-		// Word headings may come out bold (**Requirements**) or escaped
-		// (1\. Scope): compare plain text.
-		const plain = (text = "") =>
-			text
-				.replace(/\\([\\`*_{}[\]()#+\-.!>~|])/g, "$1")
-				.replace(/[*_`]/g, "")
-				.trim()
-				.toLowerCase();
 		const index = headings.findIndex(
-			(heading) => plain(heading[2]) === plain(target),
+			(heading) => plainHeading(heading[2]) === plainHeading(target),
 		);
 		const match = headings[index];
 		if (!match)
@@ -189,7 +199,7 @@ async function readDocument(cwd: string, args: readonly string[]) {
 			.slice(index + 1)
 			.find((heading) =>
 				flag === "--page"
-					? /^page \d+$/.test(plain(heading[2]))
+					? /^page \d+$/.test(plainHeading(heading[2]))
 					: (heading[1]?.length ?? 0) <= level,
 			);
 		return {

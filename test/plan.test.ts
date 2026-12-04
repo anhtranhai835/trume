@@ -9,6 +9,7 @@ import {
 	specProblems,
 	specReqs,
 } from "../src/core/plan.ts";
+import { plannedFilesOverlap } from "../src/core/project.ts";
 import { specSections } from "./fixtures/spec.ts";
 
 const spec = (requirements: string, open = "None.") =>
@@ -125,6 +126,11 @@ describe("plan parser", () => {
 			files: ["src/errors.ts"],
 			depends: ["T01"],
 		});
+	});
+
+	test("a ./ prefix does not hide shared folders or globs", () => {
+		expect(plannedFilesOverlap("./src/auth/**", "src/auth/**")).toBe(true);
+		expect(plannedFilesOverlap("./src/auth/", "src/auth/login.ts")).toBe(true);
 	});
 
 	test("a lowercase dependency still names the task", () => {
