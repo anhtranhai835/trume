@@ -1,6 +1,6 @@
 // User-facing `trume status`, `trume resume` and `trume doctor`. status and
 // doctor only read; resume records the user-provided direction.
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { effectiveLevels, gates } from "../hooks/gates.ts";
 import { overlayAsset, skillIds } from "../overlays/overlay-assets.ts";
@@ -27,6 +27,9 @@ import {
 } from "./state.ts";
 import { formatTaskStatus } from "./task.ts";
 import { blockedWorktrees } from "./worktree.ts";
+
+// No state update takes this long, so an older lock was left by a dead hook.
+export const staleLockMs = 60_000;
 
 export function resume(projectRoot: string, givenId?: string): string {
 	const before = readState(stateFilePath(projectRoot));
@@ -287,12 +290,22 @@ export function doctor(projectRoot: string): { ok: boolean; lines: string[] } {
 			) && ok;
 	}
 
-	ok =
-		check(
-			!existsSync(`${stateFilePath(projectRoot)}.lock`),
-			"No stale state lock",
-			".trume/state.json.lock is left over; if no hook is running, delete it.",
-		) && ok;
+	// A hook holds the state lock for one quick update, so only an old lock is
+	// evidence that its holder died.
+	const lock = statSync(`${stateFilePath(projectRoot)}.lock`, {
+		throwIfNoEntry: false,
+	});
+	if (lock && Date.now() - lock.mtimeMs < staleLockMs)
+		lines.push(
+			"… State is busy: another trume command is updating it; run trume doctor again.",
+		);
+	else
+		ok =
+			check(
+				!lock,
+				"No stale state lock",
+				".trume/state.json.lock is left over; if no hook is running, delete it.",
+			) && ok;
 	ok =
 		check(
 			stuck.length === 0,

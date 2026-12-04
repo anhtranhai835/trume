@@ -414,6 +414,46 @@ describe("handleSubagentStop", () => {
 		expect(escalation).toContain("REVIEW");
 	});
 
+	test("keeps every review report after a resumed task passes", () => {
+		const review = (verdict: "pass" | "fail") =>
+			handleSubagentStop(
+				subagentStopEvent({
+					cli: "codex",
+					model: "gpt-6.2-sol",
+					lastMessage: `## Summary
+Checked.
+
+VERDICT: ${verdict}`,
+				}),
+				root,
+			);
+		for (const attempt of [0, 1]) {
+			seedTask("review", attempt);
+			review("fail");
+		}
+		expect(readState(statePath).task?.phase).toBe("blocked");
+		expect(resume(root)).toContain("back at step code");
+		updateState(statePath, (state) => {
+			if (state.task) state.task.phase = "review";
+		});
+		review("pass");
+		const reports = join(root, ".trume", "reviews", "T01");
+		expect(readFileSync(join(reports, "review-1.md"), "utf8")).toContain(
+			"VERDICT: fail",
+		);
+		expect(readFileSync(join(reports, "review-2.md"), "utf8")).toContain(
+			"VERDICT: fail",
+		);
+		expect(readFileSync(join(reports, "review-3.md"), "utf8")).toContain(
+			"VERDICT: pass",
+		);
+		expect(readState(statePath).task).toMatchObject({
+			phase: "done",
+			reviewAttempts: 1,
+			lastReviewFile: ".trume/reviews/T01/review-3.md",
+		});
+	});
+
 	test("records feature task reviews and escalation in the implementation stage", () => {
 		const directory = "trume/06-implementation/F001-login";
 		for (const attempt of [1, 2]) {

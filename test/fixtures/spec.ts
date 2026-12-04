@@ -6,7 +6,22 @@ export const decisions = [
 
 export const deliveryRow =
 	"\n| app | 1234567 | feat/login | https://github.com/example/app/pull/1 | green |\n";
-export const completedArchitecture = "---\nstatus: done\n---\n# Architecture\n";
+export const completedArchitecture = [
+	"---",
+	"status: done",
+	"---",
+	"# Architecture",
+	"",
+	"## Stack",
+	"TypeScript on Node.",
+	"",
+	"## Structure",
+	"One src folder.",
+	"",
+	"## Cross-Cutting Decisions",
+	"Errors are returned as messages.",
+	"",
+].join("\n");
 
 export const specSections = [
 	"## User Stories",
