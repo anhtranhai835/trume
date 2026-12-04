@@ -212,10 +212,14 @@ function missingDocSections(
 		doc === "spec" && feature.legacySpec
 			? ["Goal", "Requirements", "Out of Scope"]
 			: featureDocs[doc].sections;
-	// Old research docs have a handoff subsection after Options.
+	// Old research docs have a handoff subsection; it ends at the next
+	// heading of level 1-3 so it never hides a later section.
 	const checked =
 		doc === "research"
-			? content.replace(/^### Questions for GRILL[ \t]*\r?$[\s\S]*/m, "")
+			? content.replace(
+					/^### Questions for GRILL[ \t]*\r?$[\s\S]*?(?=^#{1,3} |(?![\s\S]))/m,
+					"",
+				)
 			: content;
 	return missingSections(checked, required);
 }
@@ -582,7 +586,13 @@ export function approveDoc(
 			projectRoot,
 			{
 				...feature,
-				approvals: { ...feature.approvals, [doc]: hash(content) },
+				approvals: {
+					...feature.approvals,
+					[doc]: hash(content),
+					...(doc === "spec" && {
+						specReview: specReviewVersion(projectRoot, feature, content),
+					}),
+				},
 				...(doc === "spec" && {
 					specRevision: approvedSpecRevision(content),
 					revisionRequired: undefined,
@@ -1044,8 +1054,16 @@ export function featureStop(
 		);
 	}
 	if (approvalDocs.includes(doc)) {
-		const version = hash(content);
-		if (feature.approvals?.[doc] !== version) {
+		// The review also covers Research, Brainstorm and Grill: a change to
+		// any of them after approval needs a new review. Older approvals
+		// recorded only the spec hash.
+		const reviewed = feature.approvals?.specReview;
+		const current =
+			reviewed && specReviewVersion(projectRoot, feature, content);
+		const reviewStale = Boolean(current && current !== reviewed);
+		// approvalAsked keys the reminder to the version that needs review.
+		const version = reviewStale && current ? current : hash(content);
+		if (feature.approvals?.[doc] !== hash(content) || reviewStale) {
 			if (feature.approvalAsked === version && !explicit)
 				return { type: "allow" };
 			if (

@@ -414,6 +414,27 @@ describe("feature flow", () => {
 		);
 	});
 
+	test("a Grill change after spec approval needs a new review", () => {
+		startFeature(root, "Login");
+		for (const name of ["research", "brainstorm", "grill", "spec"] as const) {
+			fill(doc(name));
+			featureStop(root);
+		}
+		approveDoc(root, "F001", "spec");
+		writeFileSync(
+			doc("grill"),
+			`${readFileSync(doc("grill"), "utf8")}\nCorrected answer.\n`,
+		);
+		expect(featureStop(root)).toMatchObject({
+			type: "continue",
+			reason: expect.stringContaining("needs a passing review"),
+		});
+		expect(feature()?.phase).toBe("spec");
+		approveDoc(root, "F001", "spec");
+		featureStop(root);
+		expect(feature()?.phase).toBe("plan");
+	});
+
 	test("a filled plan moves the feature to implement", () => {
 		startFeature(root, "Login");
 		for (const name of ["research", "brainstorm", "grill", "spec"] as const) {

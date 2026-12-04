@@ -506,6 +506,21 @@ test("a questions subsection does not satisfy the research Options check", () =>
 	});
 });
 
+test("a questions subsection before Options does not hide Options", () => {
+	const feature = startFeature(root, "Intake");
+	write(
+		stagePath(feature, "research"),
+		researchDone.replace(
+			"## Options",
+			"### Questions for GRILL\nNone.\n## Options",
+		),
+	);
+	expect(featureStop(root, sessionId, true)).toMatchObject({
+		type: "continue",
+		reason: expect.stringContaining("Next step of F001: BRAINSTORM"),
+	});
+});
+
 test("new and changed originals are announced once and refreshed only in an authorized turn", () => {
 	write(input, "# Scope\n");
 	const fingerprint = pendingInputs(root)[0]?.sha256.slice(0, 12);
