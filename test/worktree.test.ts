@@ -9,8 +9,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { resume } from "../src/core/commands.ts";
 import { startNextTask } from "../src/core/feature.ts";
-import { readState, stateFilePath } from "../src/core/state.ts";
+import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import {
 	blockedWorktrees,
 	dropFeatureLocks,
@@ -85,7 +86,8 @@ afterEach(() => {
 });
 
 test("runs tasks in their own worktrees, locks their files and merges them back", () => {
-	expect(startNextTask(root, "s1")).toContain("tasks ready now: T01, T02, T03");
+	// T03 shares src/a.js with T01, so it waits.
+	expect(startNextTask(root, "s1")).toContain("tasks ready now: T01, T02.");
 
 	const t01 = startTaskWorktree(root, "T01");
 	expect(t01.branch).toBe("trume/F001-T01");
@@ -99,6 +101,9 @@ test("runs tasks in their own worktrees, locks their files and merges them back"
 	// A worktree never starts another task.
 	expect(startNextTask(t01.path, "s2", true)).toBeUndefined();
 	expect(() => startTaskWorktree(root, "T03")).toThrow("src/a.js (T01)");
+	const feature = readState(stateFilePath(root)).feature;
+	if (!feature) throw new Error("missing feature");
+	expect(multiTaskLine(root, feature)).toContain("tasks ready now: T02.");
 	expect(() => startTaskWorktree(t01.path, "T02")).toThrow("main checkout");
 
 	const t02 = startTaskWorktree(root, "T02");
@@ -289,6 +294,30 @@ test("cleanup keeps tracking a task branch that gained a commit after the merge"
 	);
 }, 30_000);
 
+test("a reopened task reattaches its kept worktree and branch", () => {
+	const t01 = startTaskWorktree(root, "T01");
+	const inside = readState(stateFilePath(t01.path));
+	const planT01 = inside.feature?.tasks?.[0];
+	if (!planT01) throw new Error("missing T01");
+	writeFileSync(join(t01.path, "src", "a.js"), "export const a = 1;\n");
+	expect(mergeTaskWorktree(t01.path, inside, planT01)).toBeUndefined();
+	writeFileSync(join(root, ".git", "info", "exclude"), ".env*\n");
+	writeFileSync(join(t01.path, ".env.local"), "SECRET=1\n");
+	expect(pruneMergedWorktrees(root)).toEqual([]);
+	writeFileSync(join(root, "src", "b.js"), "export const b = 1;\n");
+	git(root, "commit", "--quiet", "-am", "later");
+	updateState(stateFilePath(root), (state) => {
+		for (const planTask of state.feature?.tasks ?? []) planTask.done = false;
+	});
+	expect(startTaskWorktree(root, "T01").path).toBe(t01.path);
+	expect(existsSync(join(t01.path, ".env.local"))).toBe(true);
+	expect(git(t01.path, "rev-parse", "HEAD")).toBe(
+		git(root, "rev-parse", "HEAD"),
+	);
+	expect(readLocks(root).T01?.merged).toBeUndefined();
+	expect(readState(stateFilePath(t01.path)).task?.phase).toBe("test");
+}, 30_000);
+
 test.if(process.platform === "win32")(
 	"folders that differ only in case share files on Windows",
 	() => {
@@ -332,6 +361,26 @@ test("a worktree stuck in TEST or CODE waits for resume, and its commit leaves o
 	expect(git(root, "show", "--name-only", "--format=", "HEAD^2")).toBe(
 		"src/a.js",
 	);
+}, 30_000);
+
+test("resuming a blocked worktree respects the parallel limit", () => {
+	writeFileSync(
+		join(root, "trume", "project.yaml"),
+		'execution: multi\nmaxParallel: 1\ncommands:\n  test: node -e "process.exit(0)"\n',
+	);
+	git(root, "commit", "--quiet", "-am", "one slot");
+	const t01 = startTaskWorktree(root, "T01");
+	const path = stateFilePath(t01.path);
+	const state = readState(path);
+	writeFileSync(
+		path,
+		JSON.stringify({
+			...state,
+			task: { ...state.task, phase: "blocked", blockedFrom: "code" },
+		}),
+	);
+	startTaskWorktree(root, "T02");
+	expect(() => resume(root, "T01")).toThrow("maximum of 1 parallel tasks");
 }, 30_000);
 
 test("a kept worktree of a closed feature does not block the next feature's T01", () => {

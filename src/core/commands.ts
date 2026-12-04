@@ -26,7 +26,7 @@ import {
 	updateState,
 } from "./state.ts";
 import { formatTaskStatus } from "./task.ts";
-import { blockedWorktrees } from "./worktree.ts";
+import { blockedWorktrees, runningTaskCount } from "./worktree.ts";
 
 // No state update takes this long, so an older lock was left by a dead hook.
 export const staleLockMs = 60_000;
@@ -38,7 +38,8 @@ export function resume(projectRoot: string, givenId?: string): string {
 	const featureId = /^(F\d+)-/i.exec(givenId ?? "")?.[1]?.toUpperCase();
 	if (featureId && featureId !== before.feature?.id)
 		throw new Error(`No blocked task ${givenId}`);
-	if (!before.parent && readProjectConfig(projectRoot).execution === "multi") {
+	const config = readProjectConfig(projectRoot);
+	if (!before.parent && config.execution === "multi") {
 		const candidates = blockedWorktrees(projectRoot).filter(
 			(task) => !taskId || task.taskId === taskId,
 		);
@@ -46,6 +47,10 @@ export function resume(projectRoot: string, givenId?: string): string {
 			throw new Error(
 				"Choose which blocked task to resume: " +
 					candidates.map(({ taskId }) => taskId).join(", "),
+			);
+		if (candidates[0] && runningTaskCount(projectRoot) >= config.maxParallel)
+			throw new Error(
+				`The maximum of ${config.maxParallel} parallel tasks is already running. Resume ${candidates[0].taskId} after one finishes.`,
 			);
 		if (candidates[0]) return resume(candidates[0].worktree);
 	}

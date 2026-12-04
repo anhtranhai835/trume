@@ -72,6 +72,16 @@ function blockedReview(lock: Locks[string], taskId: string) {
 	return state.task?.phase === "blocked" ? state.task : undefined;
 }
 
+// Tasks that take a parallel slot: a blocked one waits for resume.
+function runningLocks(locks: Locks) {
+	return Object.entries(locks).filter(
+		([id, lock]) => !lock.merged && !blockedReview(lock, id),
+	);
+}
+
+export const runningTaskCount = (root: string) =>
+	runningLocks(readLocks(root)).length;
+
 export function blockedWorktrees(root: string) {
 	return Object.entries(readLocks(root)).flatMap(([taskId, lock]) => {
 		const task = blockedReview(lock, taskId);
@@ -182,16 +192,13 @@ function startWorktree(
 	}
 	// Reserve the task's files before the slow git work, so a second session
 	// sees them taken.
+	const kept = readLocks(root)[taskId];
 	updateLocks(root, (locks) => {
 		const running = locks[taskId];
 		if (running && !running.merged) {
 			throw new Error(`${taskId} is already running in ${running.worktree}.`);
 		}
-		if (
-			Object.entries(locks).filter(
-				([id, lock]) => !lock.merged && !blockedReview(lock, id),
-			).length >= config.maxParallel
-		)
+		if (runningLocks(locks).length >= config.maxParallel)
 			throw new Error(
 				"The maximum of " +
 					config.maxParallel +
@@ -220,6 +227,18 @@ function startWorktree(
 	try {
 		if (repos) {
 			addWorkspaceWorktrees(path, repos, branch, feature, task, root);
+		} else if (
+			git(root, [
+				"show-ref",
+				"--verify",
+				"--quiet",
+				`refs/heads/${branch}`,
+			]).ok
+		) {
+			// A reopened task: its merged branch (and maybe its worktree, kept for
+			// an ignored file) is still there, so reattach and catch it up.
+			reattachTaskWorktree(root, path, branch, parentBranch ?? "");
+			seedTaskWorktree(path, feature, task, root, parentBranch ?? "");
 		} else {
 			const added = git(root, ["worktree", "add", "-b", branch, path]);
 			if (!added.ok) throw new Error(`git worktree add failed: ${added.out}`);
@@ -235,7 +254,9 @@ function startWorktree(
 		}
 	} catch (error) {
 		updateLocks(root, (locks) => {
-			delete locks[taskId];
+			// A reopened task's kept worktree stays tracked for prune.
+			if (kept?.branch === branch) locks[taskId] = kept;
+			else delete locks[taskId];
 		});
 		throw error;
 	}
@@ -275,6 +296,29 @@ function singleRepoBase(root: string): string {
 		);
 	}
 	return head.out;
+}
+
+function reattachTaskWorktree(
+	root: string,
+	path: string,
+	branch: string,
+	parentBranch: string,
+): void {
+	if (existsSync(path)) {
+		const current = git(path, ["symbolic-ref", "--short", "HEAD"]);
+		if (!current.ok || current.out !== branch)
+			throw new Error(
+				`${path} is not on ${branch}. Move it away, then run this again.`,
+			);
+	} else {
+		const added = git(root, ["worktree", "add", path, branch]);
+		if (!added.ok) throw new Error(`git worktree add failed: ${added.out}`);
+	}
+	const caughtUp = git(path, ["merge", "--ff-only", parentBranch]);
+	if (!caughtUp.ok)
+		throw new Error(
+			`${branch} has commits that are not in ${parentBranch}. Merge or delete it, then run this again.`,
+		);
 }
 
 function seedTaskWorktree(
@@ -1053,6 +1097,9 @@ export function multiTaskLine(
 	const running = active.filter(
 		([id]) => !blocked.some(([blockedId]) => blockedId === id),
 	);
+	// Skip a task whose files a running or already suggested task holds:
+	// starting it would be refused.
+	const taken = active.flatMap(([, lock]) => lock.files);
 	const ready = tasks
 		.filter(
 			(task) =>
@@ -1061,6 +1108,16 @@ export function multiTaskLine(
 				(!locks[task.id] || locks[task.id]?.merged) &&
 				task.depends.every((dep) => done.has(dep)),
 		)
+		.filter((task) => {
+			if (
+				task.files.some((file) =>
+					taken.some((other) => plannedFilesOverlap(file, other)),
+				)
+			)
+				return false;
+			taken.push(...task.files);
+			return true;
+		})
 		.slice(0, Math.max(0, config.maxParallel - running.length));
 	const runningPart = running.length
 		? ` Running: ${running.map(([id, lock]) => `${id} (${lock.worktree})`).join(", ")}.`
