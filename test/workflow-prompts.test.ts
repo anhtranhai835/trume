@@ -460,6 +460,21 @@ test("pausing keeps the feature in the backlog and continue reopens it", () => {
 	});
 });
 
+test("trume next repeats what blocks an unchanged invalid spec", () => {
+	const feature = startFeature(root, "Intake");
+	updateState(stateFilePath(root), (state) => {
+		if (state.feature) state.feature.phase = "spec";
+	});
+	write(
+		stagePath(feature, "spec"),
+		`## Goal\nShorter intake.\n\n## Requirements\n- Complete intake.\n\n## Out of Scope\nBilling.\n\n${specSections}`,
+	);
+	for (let run = 0; run < 2; run++)
+		expect(userCommand(root, "next", [], sessionId)?.()).toContain(
+			"give this requirement a REQ-n id",
+		);
+});
+
 test("a named feature outside the backlog skips the reserved numbers", () => {
 	write("trume/00-baseline/backlog.md", "- F001: Intake\n- F002: Export\n");
 	expect(startFeature(root, "Unplanned").id).toBe("F003");

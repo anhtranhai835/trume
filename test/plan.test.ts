@@ -318,4 +318,30 @@ describe("fenced examples", () => {
 			),
 		).toBe(doc("x"));
 	});
+
+	test("copyTaskBlock skips a task example inside a guidance comment", () => {
+		const doc = (mark: string) =>
+			`## Tasks\n<!--\n### T01 Example\n- [ ] example\n-->\n\n### T01 Do\n- [${mark}] check\n`;
+		expect(copyTaskBlock(doc(" "), doc("x"), "T01")).toBe(doc("x"));
+	});
+
+	test("fields inside a fenced example are not the task's own", () => {
+		const fenced = plan.replace(
+			"### T02 Errors\n",
+			"### T02 Errors\n```md\n- Depends: none\n- Files: example.ts\n```\n",
+		);
+		expect(parsePlan(fenced, ["REQ-1", "REQ-2"]).tasks[1]).toMatchObject({
+			files: ["src/errors.ts"],
+			depends: ["T01"],
+		});
+	});
+
+	test("a CRLF plan keeps a fenced example task out of the tasks", () => {
+		const crlf = plan
+			.replace("### T02 Errors\n", "```md\n### T02 Example\n```\n### T02 Errors\n")
+			.replaceAll("\n", "\r\n");
+		const parsed = parsePlan(crlf, ["REQ-1", "REQ-2"]);
+		expect(parsed.problems).toEqual([]);
+		expect(parsed.tasks.map((task) => task.id)).toEqual(["T01", "T02"]);
+	});
 });

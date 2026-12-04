@@ -1008,6 +1008,7 @@ export function featureStop(
 			feature,
 			`stale-plan:${content}`,
 			"trume: PLAN — the plan predates the current spec or design.\nNext: Review and update this plan before starting tasks.",
+			explicit,
 		);
 	}
 	// Leaving Plan: a spec edited (or re-approved) since then decides again
@@ -1052,6 +1053,7 @@ export function featureStop(
 			feature,
 			`missing:${doc}:${content}`,
 			`trume: ${doc.toUpperCase()} — ${stagePath(feature, doc)} of ${feature.id} still has empty sections: ${missing.map((name) => `## ${name}`).join(", ")}.\nNext: Keep those headings, fill them in and run trume next.`,
+			explicit,
 		);
 	}
 	const problems = docProblems(projectRoot, feature, doc, content);
@@ -1061,6 +1063,7 @@ export function featureStop(
 			feature,
 			`${doc}:${content}`,
 			`trume: ${doc.toUpperCase()} — ${stagePath(feature, doc)} of ${feature.id} does not pass: ${problems.join("; ")}.\nNext: Fix it, then run trume next.`,
+			explicit,
 		);
 	}
 	if (approvalDocs.includes(doc)) {
@@ -1170,6 +1173,7 @@ export function featureStop(
 			feature,
 			`legacy:${missing}`,
 			`trume: PLAN — legacy behavior evidence is incomplete. ${missing}.\nNext: Test the existing legacy behavior and record the results before implementing.`,
+			explicit,
 		);
 	}
 	const { tasks } = parsePlan(

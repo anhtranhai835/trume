@@ -21,7 +21,8 @@ export function markdownLines(
 				fence = undefined;
 			return entry;
 		}
-		const open = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+		// A CRLF line keeps its \r, which `.` would not match.
+		const open = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line.replace(/\r$/, ""));
 		if (open?.[1] && !(open[1][0] === "`" && open[2]?.includes("`"))) {
 			fence = open[1];
 			return entry;
@@ -274,7 +275,9 @@ const field = (lines: string[], name: string) =>
 function taskBlocks(content: string): TaskBlock[] {
 	const tasks = sectionBodies(content).get("Tasks") ?? "";
 	return headingParts(tasks, "### ").flatMap((block) => {
-		const [header = "", ...lines] = block.split(/\r?\n/);
+		const [header = "", ...body] = block.split(/\r?\n/);
+		// An example field in a fenced block is not the task's own.
+		const lines = unfencedLines(body.join("\n"));
 		const match = /^(T\d+)\s*(.*)$/.exec(header.trim());
 		if (!match?.[1]) return [];
 		const req = field(lines, "REQ");
@@ -295,9 +298,7 @@ function taskBlocks(content: string): TaskBlock[] {
 				),
 				hasReq: Boolean(req?.match(reqPattern)),
 				hasFiles: files.length > 0,
-				checklist: unfencedLines(lines.join("\n")).filter((line) =>
-					/^\s*-\s*\[[ xX]\]/.test(line),
-				),
+				checklist: lines.filter((line) => /^\s*-\s*\[[ xX]\]/.test(line)),
 			},
 		];
 	});
@@ -413,7 +414,14 @@ export function copyTaskBlock(
 	taskId: string,
 ): string | undefined {
 	const range = (text: string): [number, number] | undefined => {
-		const lines = markdownLines(text).filter(({ fenced }) => !fenced);
+		// Skip fenced examples and guidance comments, as taskBlocks does.
+		const comments = [...text.matchAll(/<!--[\s\S]*?-->/g)].map(
+			(match) => [match.index, match.index + match[0].length] as const,
+		);
+		const lines = markdownLines(text).filter(
+			({ fenced, start }) =>
+				!fenced && !comments.some(([from, to]) => start >= from && start < to),
+		);
 		// Only ## Tasks holds tasks, the same section taskBlocks reads.
 		const tasks = lines.findIndex(({ line }) => /^## +Tasks\s*$/.test(line));
 		const end = lines.findIndex(
