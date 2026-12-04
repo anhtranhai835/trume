@@ -3,6 +3,7 @@
 // shows and stores are workspace-relative, so a repo's files carry its folder.
 import { join, posix } from "node:path";
 import { installPathspecs } from "../install/install-paths.ts";
+import { git, gitOutput, isDefaultBranch } from "./git.ts";
 import { featureKey } from "./layout.ts";
 import {
 	type ProjectConfig,
@@ -16,7 +17,6 @@ import {
 	stateFilePath,
 	updateState,
 } from "./state.ts";
-import { git, gitOutput, isDefaultBranch } from "./git.ts";
 
 type Feature = NonNullable<RuntimeState["feature"]>;
 
