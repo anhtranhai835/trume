@@ -538,7 +538,7 @@ test("linked tests that passed before a timeout do not run again", async () => {
 	const calls: string[] = [];
 	let stop = 0;
 	const slow: typeof runTest = async (command, dir, timeout, env) => {
-		const test = env.TRUME_CHARACTERIZATION_TEST ?? "";
+		const test = env?.TRUME_CHARACTERIZATION_TEST ?? "";
 		calls.push(test);
 		// The first stop runs out of time on whichever test runs second.
 		if (stop === 1 && calls.length === 2)
