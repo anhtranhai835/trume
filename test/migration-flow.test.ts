@@ -87,7 +87,7 @@ test("a migration feature needs legacy runs before Implement and the user's cuto
 	const started = startFeature(root, "Billing");
 	const dir = stagePath(started, "implement");
 	expect(feature()?.migrationUnits).toEqual(["bill"]);
-	for (const name of ["research", "grill"] as const) {
+	for (const name of ["research", "brainstorm", "grill"] as const) {
 		write(
 			stagePath(started, name),
 			read(stagePath(started, name))

@@ -36,17 +36,17 @@ type AgentSpec = {
 const agents: Record<AgentRole, AgentSpec> = {
 	researcher: {
 		description:
-			"Writes research, grill or spec documents assigned by the trume orchestrator.",
+			"Writes research, brainstorm, grill or spec documents assigned by the trume orchestrator.",
 		readOnly: false,
 		skill: "research",
 		codexEffort: "medium",
 		instructions: [
-			"Take the assigned Research, Grill or Spec step in a fresh context.",
-			"Use `trume:research`, `trume:grill` or `trume:spec` for that step.",
+			"Take the assigned Research, Brainstorm, Grill or Spec step in a fresh context.",
+			"Use `trume:research`, `trume:brainstorm`, `trume:grill` or `trume:spec` for that step.",
 			"",
 			"## Inputs and scope",
 			"Read the digests and source map under `trume/00-baseline/` and any preceding stage documents.",
-			"Write only the assigned document under `trume/01-research/`, `trume/02-grill/` or `trume/03-specs/`.",
+			"Write only the assigned document under `trume/01-research/`, `trume/01a-brainstorm/`, `trume/02-grill/` or `trume/03-specs/`.",
 			"State assumptions, cite evidence and keep each change within the assigned scope.",
 			"",
 			"## Done",
@@ -131,7 +131,7 @@ const agents: Record<AgentRole, AgentSpec> = {
 			"- NEVER edit, create or delete any file (no Write/Edit/apply_patch/shell writes).",
 			"",
 			"## Evidence and verdict",
-			"- For a document review, read the assigned document and evidence (spec: the paired research and grill; baseline: inventory and sources; overlay: current asset, draft and score). Include Reviewed: <document path> before the verdict.",
+			"- For a document review, read the assigned document and evidence (spec: Research, Brainstorm when present, and Grill; baseline: inventory and sources; overlay: current asset, draft and score). Include Reviewed: <document path> before the verdict.",
 			"- For a code review, read the diff in `.trume/review-diff.patch` (trume writes it when the task enters REVIEW, with the new files listed at the end; read those in full), the locked test files and the product code. Check them against the task's REQs and include Reviewed: task <task ID> before the verdict.",
 			"- Fail hard on: hardcoding to pass tests, skipped edge cases, changes outside the scope, or wrong/unsafe logic.",
 			`- Check against \`${catalog}\` if it exists: code that rewrites something already in the catalog is a failure (give \`file:line\` and the catalog entry to use).`,
@@ -185,7 +185,10 @@ export function agentSkill(
 	role: AgentRole,
 	phase?: string,
 ): string | undefined {
-	if (role === "researcher" && (phase === "grill" || phase === "spec"))
+	if (
+		role === "researcher" &&
+		(phase === "brainstorm" || phase === "grill" || phase === "spec")
+	)
 		return phase;
 	return agents[role].skill;
 }

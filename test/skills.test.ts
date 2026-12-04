@@ -36,7 +36,13 @@ describe("bundled skills", () => {
 			route: "feature" as const,
 			dir: "trume/06-implementation/F001-login",
 		};
-		for (const phase of ["research", "grill", "spec", "plan"] as const) {
+		for (const phase of [
+			"research",
+			"brainstorm",
+			"grill",
+			"spec",
+			"plan",
+		] as const) {
 			texts.push(featureContextLine({ ...feature, phase }) ?? "");
 		}
 		const named = new Set<string>();
@@ -49,6 +55,7 @@ describe("bundled skills", () => {
 			}
 		}
 		for (const name of [
+			"brainstorm",
 			"grill",
 			"research",
 			"spec",
@@ -64,7 +71,7 @@ describe("bundled skills", () => {
 	});
 
 	test("each SKILL.md is short, named after its folder and credits only its sources", () => {
-		const superpowers = new Set(["plan", "tdd", "debug"]);
+		const superpowers = new Set(["brainstorm", "plan", "tdd", "debug"]);
 		const pocock = new Set([
 			"grill",
 			"codebase-design",

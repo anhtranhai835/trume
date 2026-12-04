@@ -11,6 +11,7 @@ import {
 
 const skills = [
 	"research",
+	"brainstorm",
 	"grill",
 	"spec",
 	"design",

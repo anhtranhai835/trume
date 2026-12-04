@@ -29,7 +29,7 @@ import {
 	type RuntimeState,
 	type TaskState,
 } from "../core/state.ts";
-import { workflowFile } from "../core/workflow.ts";
+import { featureOrder, workflowFile } from "../core/workflow.ts";
 import { approvalArgs, needsUserAnswer } from "../core/workflow-commands.ts";
 import { appliedVersionFile } from "../install/changelog.ts";
 import {
@@ -78,13 +78,7 @@ export type GuardOptions = {
 };
 
 const designDocFiles = new Set(designFiles);
-const featureDocSteps = new Set([
-	"research",
-	"grill",
-	"spec",
-	"design",
-	"plan",
-]);
+const featureDocSteps = new Set<string>(featureOrder);
 
 // Why the feature flow refuses a write: before Implement only trume/ may
 // change; inside the feature folder only the flow's own files may exist.

@@ -43,7 +43,9 @@ const projectFile = "trume/project.yaml";
 const input = "trume/00-inputs/requirements.md";
 const digest = "trume/00-baseline/inputs/requirements.md.md";
 const researchDone =
-	"## Context\nIntake nurses need shorter forms.\n## Findings\nThe existing form has four duplicate fields.\n## Options\nReuse the form.\n### Questions for GRILL\nNone.\n";
+	"## Context\nIntake nurses need shorter forms.\n## Findings\nThe existing form has four duplicate fields.\n## Options\nReuse the form.\n";
+const brainstormDone =
+	"## Outcome\nShorten intake.\n## Option A\nReuse the form and remove duplicates.\n## Option B\nReplace the form with a wizard.\n## Recommendation\nReuse the form to keep the workflow familiar.\n## Questions for GRILL\nNone.\n";
 const grillDone =
 	"## Questions and Answers\nNone.\n## Decisions\n| ID | Decision | Choice | Alternatives | Why | Source |\n| --- | --- | --- | --- | --- | --- |\n| D1 | Form | Reuse | Replace | Existing form fits | assumed |\n## Out of Scope\nNone.\n";
 
@@ -230,6 +232,12 @@ test("a document verdict approves only the version reviewed by the independent r
 	expect(check("trume approve spec; echo done")).toEqual({ type: "allow" });
 	write(stagePath(feature, "grill"), "# Evidence changed");
 	expectReviewRequired();
+	const brainstorm = stagePath(feature, "brainstorm");
+	write(brainstorm, brainstormDone);
+	handleSubagentStart({ ...reviewer, kind: "subagent-start" }, root);
+	write(brainstorm, brainstormDone.replace("a wizard", "a one-page form"));
+	handleSubagentStop(stop, root);
+	expectReviewRequired();
 	handleSubagentStart({ ...reviewer, kind: "subagent-start" }, root);
 	handleSubagentStop(stop, root);
 	expect(approve().status).toBe(0);
@@ -319,7 +327,7 @@ test("a !trume line inside a fenced code block does not run", () => {
 	expect(readState(stateFilePath(root)).feature).toBeUndefined();
 });
 
-test("idea starts with research then grill and the plan gate names missing foundation and input headings", () => {
+test("idea advances through Brainstorm and Plan reports missing foundation and input headings", () => {
 	write(input, "# Scope\n# Screens\n");
 	const feature = startFeature(root, "Intake");
 	expect(feature.phase).toBe("research");
@@ -359,21 +367,31 @@ test("idea starts with research then grill and the plan gate names missing found
 	// Grep reads contents too, also across the whole inputs folder.
 	for (const path of [input, "trume/00-inputs"])
 		expect(grep(path)).toMatchObject({ type: "block" });
-	// Grill starts from the research hand-off, so it must be there.
+	write(stagePath(feature, "research"), researchDone);
+	expect(featureStop(root, sessionId, true)).toMatchObject({
+		type: "continue",
+		reason: expect.stringContaining("Next step of F001: BRAINSTORM"),
+	});
+	expect(readState(stateFilePath(root)).feature?.phase).toBe("brainstorm");
+	const brainstorm = stagePath(feature, "brainstorm");
 	write(
-		stagePath(feature, "research"),
-		researchDone.replace("### Questions for GRILL\nNone.\n", ""),
+		brainstorm,
+		brainstormDone.replace("Replace the form with a wizard.\n", ""),
 	);
 	expect(featureStop(root, sessionId, true)).toMatchObject({
 		type: "continue",
-		reason: expect.stringContaining("### Questions for GRILL"),
+		reason: expect.stringContaining("## Option B"),
 	});
-	expect(readState(stateFilePath(root)).feature?.phase).toBe("research");
-	write(stagePath(feature, "research"), researchDone);
+	expect(readState(stateFilePath(root)).feature?.phase).toBe("brainstorm");
+	write(brainstorm, brainstormDone);
 	expect(featureStop(root, sessionId, true)).toMatchObject({
 		type: "continue",
 		reason: expect.stringContaining("Next step of F001: GRILL"),
 	});
+	expect(existsSync(join(root, stagePath(feature, "grill")))).toBe(true);
+	write(stagePath(feature, "grill"), grillDone);
+	featureStop(root, sessionId, true);
+	expect(readState(stateFilePath(root)).feature?.phase).toBe("spec");
 	updateState(stateFilePath(root), (state) => {
 		if (state.feature) state.feature.phase = "plan";
 	});
@@ -393,10 +411,15 @@ test("idea starts with research then grill and the plan gate names missing found
 	expect(() => setTestCommand(root, "npm test")).toThrow("user's answer");
 });
 
-test("Grill flows into Spec", () => {
+test("an existing feature at Grill can reach Spec without a Brainstorm document", () => {
 	const feature = startFeature(root, "Intake");
-	write(stagePath(feature, "research"), researchDone);
-	featureStop(root, sessionId, true);
+	write(
+		stagePath(feature, "research"),
+		`${researchDone}### Questions for GRILL\nNone.\n`,
+	);
+	updateState(stateFilePath(root), (state) => {
+		if (state.feature) state.feature.phase = "grill";
+	});
 	write(stagePath(feature, "grill"), grillDone);
 	const result = featureStop(root, sessionId, true);
 	expect(readState(stateFilePath(root)).feature?.phase).toBe("spec");
@@ -404,6 +427,7 @@ test("Grill flows into Spec", () => {
 		type: "continue",
 		reason: expect.stringContaining("Next step of F001: SPEC"),
 	});
+	expect(existsSync(join(root, stagePath(feature, "brainstorm")))).toBe(false);
 });
 
 test("pausing keeps the feature in the backlog and continue reopens it", () => {
@@ -465,7 +489,7 @@ test("a questions subsection does not satisfy the research Options check", () =>
 	const feature = startFeature(root, "Intake");
 	write(
 		stagePath(feature, "research"),
-		researchDone.replace("Reuse the form.\n", ""),
+		`${researchDone.replace("Reuse the form.\n", "")}### Questions for GRILL\nNone.\n`,
 	);
 	expect(featureStop(root, sessionId, true)).toMatchObject({
 		type: "continue",

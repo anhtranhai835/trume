@@ -4,6 +4,10 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 
 ## Unreleased
 
+### New
+
+- New features go through Brainstorm between Research and Grill. Record two approaches, a recommendation and the decisions still open under `trume/01a-brainstorm/`.
+
 ### Changed
 
 - Trume no longer tracks context tokens or writes handoff files. Generated `CLAUDE.md` and `AGENTS.md` ask the agent to suggest a new chat once near 150,000 context tokens.

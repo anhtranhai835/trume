@@ -176,6 +176,20 @@ test("Design permits workflow mockups while product code and later mockup edits 
 	);
 });
 
+test("Brainstorm allows its document but blocks product code in both hosts", () => {
+	const options = opts(feature("brainstorm"));
+	for (const write of [claudeWrite, codexPatch]) {
+		expect(guard(write("src/login.ts"), root, options)).toMatchObject({
+			type: "block",
+			category: "task-guard",
+			reason: expect.stringContaining("BRAINSTORM"),
+		});
+		expect(
+			guard(write("trume/01a-brainstorm/F001-login.md"), root, options),
+		).toEqual({ type: "allow" });
+	}
+});
+
 test("the user can open the gate, and quick fixes or Implement are not blocked", () => {
 	const blocked = guard(
 		claudeWrite("src/login.ts"),

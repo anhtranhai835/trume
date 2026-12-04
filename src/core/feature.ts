@@ -1,4 +1,4 @@
-// Feature flow: research/grill -> spec (independent review) -> optional design -> plan ->
+// Feature flow: research -> brainstorm -> grill -> spec -> optional design -> plan ->
 // implement. Each doc step gets its file from a template; Stop moves on once
 // the file has every required section filled. A quick fix only records its
 // goal and keeps the normal test verification.
@@ -122,9 +122,11 @@ const approvalDocs: FeatureDoc[] = ["spec"];
 
 const phaseGuide: Record<FeatureDoc, string> = {
 	research:
-		"End with ### Questions for GRILL. Advance straight into GRILL in the same turn and ask those questions.",
+		"Cite findings and feasibility constraints. Record candidate approaches for Brainstorm.",
+	brainstorm:
+		"Use the research evidence to compare two viable approaches and recommend one. Record the decisions still open under Questions for GRILL, then advance to Grill in the same turn.",
 	grill:
-		"Start with Questions for GRILL in Research. Resolve decisions from docs, code and reversible defaults. Ask only genuinely hard product, UX, data or risk decisions in short plain-word rounds, with a recommendation and reason. Record agent decisions and sources in the Decisions table.",
+		"Start with Questions for GRILL in Brainstorm, or in Research for an older feature. Resolve decisions from docs, code and reversible defaults. Ask only genuinely hard product, UX, data or risk decisions in short plain-word rounds, with a recommendation and reason. Record agent decisions and sources in the Decisions table.",
 	spec: "write the goal, user stories, REQ-n requirements, interface contracts, scope, Definition of Done and Changelog. Include Screens for UI features and settle all open questions",
 	plan: "split the spec into tasks (### T01 …) with REQ, Files, Depends and a checklist",
 };
@@ -172,14 +174,6 @@ function docProblems(
 	doc: FeatureDoc,
 	content: string,
 ): string[] {
-	// Grill starts from this hand-off; "None." is fine when nothing is open.
-	if (
-		doc === "research" &&
-		!/^### Questions for GRILL[ \t]*\r?$/m.test(content)
-	)
-		return [
-			'end Research with "### Questions for GRILL" (write "None." when no questions remain)',
-		];
 	if (doc === "grill" && !feature.legacySpec && !decisionRows(content).length)
 		return ["Decisions needs at least one row with a valid source"];
 	if (doc === "spec") {
@@ -218,7 +212,7 @@ function missingDocSections(
 		doc === "spec" && feature.legacySpec
 			? ["Goal", "Requirements", "Out of Scope"]
 			: featureDocs[doc].sections;
-	// The final research subsection is separate from the approach in Options.
+	// Old research docs have a handoff subsection after Options.
 	const checked =
 		doc === "research"
 			? content.replace(/^### Questions for GRILL[ \t]*\r?$[\s\S]*/m, "")
@@ -906,16 +900,14 @@ function guideFor(feature: Feature, doc: FeatureDoc, root?: string): string {
 		doc === "research"
 			? (config &&
 				(config.mode === "idea" || (root && !hasSource(root, config)))
-					? "Keep it short: use the input digests, backlog and outside references. Compare stack options and recommend one if the foundation is open. "
+					? "Keep it short: use the input digests, backlog and outside references. Record stack candidates and constraints if the foundation is open. "
 					: "Study the codebase, digests and outside references. Cite findings and recommend an approach. ") +
 				"If the user's prompt does not say what this session delivers, for whom and what is out of scope, ask only those missing points as short Grill questions first and wait. " +
 				inputResearchGuide() +
 				" "
 			: "";
 	const delegation =
-		config &&
-		config.execution === "multi" &&
-		["research", "grill", "spec", "plan"].includes(doc)
+		config?.execution === "multi"
 			? ` Delegate the document to a fresh ${doc === "plan" ? "planner" : "researcher"} agent and check its work. Keep the user conversation in the main session.`
 			: "";
 	return (
@@ -1066,7 +1058,7 @@ export function featureStop(
 				return { type: "allow" };
 			return {
 				type: "continue",
-				reason: `trume: SPEC — ${stagePath(feature, doc)} is complete and needs a passing review.\nNext: Run the independent reviewer against ${stagePath(feature, "research")} and ${stagePath(feature, "grill")}. Fix and re-review any issues. On a pass, run trume approve ${feature.id} ${doc}, relay its notice and run trume next.`,
+				reason: `trume: SPEC — ${stagePath(feature, doc)} is complete and needs a passing review.\nNext: Run the independent reviewer against Research, Brainstorm (if present) and Grill. Fix and re-review any issues. On a pass, run trume approve ${feature.id} ${doc}, relay its notice and run trume next.`,
 			};
 		}
 	}
@@ -1114,13 +1106,16 @@ export function featureStop(
 		}
 	}
 
-	// A previously opened idea may already have grill answers and no research.
-	const nextDoc =
-		doc === "grill" &&
-		feature.grillFirst &&
-		!existsSync(docPath(projectRoot, feature, "research"))
-			? "research"
-			: docOrder[docOrder.indexOf(doc) + 1];
+	let nextDoc = docOrder[docOrder.indexOf(doc) + 1];
+	// Older features could start at Grill before writing Research.
+	if (feature.grillFirst) {
+		if (
+			doc === "grill" &&
+			!existsSync(docPath(projectRoot, feature, "research"))
+		)
+			nextDoc = "research";
+		if (doc === "research") nextDoc = "grill";
+	}
 	if (nextDoc === "plan") {
 		const issue = planEntryProblem(projectRoot, feature);
 		if (issue) return remindOnce(projectRoot, feature, issue, issue, explicit);

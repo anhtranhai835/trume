@@ -15,11 +15,11 @@ hook-enforced spec + TDD for Claude Code and Codex
 > A spec + TDD harness for Claude Code and Codex, kept on track by hooks. You prompt; the agent does the rest.
 
 ```text
-research → grill → spec → design → plan → implement → evaluate → close
-                                          test → code → review
+research → brainstorm → grill → spec → [design] → plan → implement → evaluate → close
+                                                         test → code → review
 ```
 
-trume runs your project's checks when **Claude Code** or **Codex** tries to finish. If a test fails, the agent gets the failing output. For a feature, the agent gets an independent spec review, writes failing tests, and lets trume lock those tests while the implementation changes.
+The trume Stop hook checks project changes when **Claude Code** or **Codex** tries to finish. It can reuse a matching green run, and a read-only turn can skip tests when trume can confirm the project is unchanged. If a test fails, the agent gets the failing output. For a feature, the agent gets an independent spec review, writes failing tests, and lets trume lock those tests while the implementation changes.
 
 trume runs on **Node.js 22 or newer** and activates in projects with `trume/project.yaml`. Its Safety Guard protects trume's state and hook configuration against recognized changes and logs hook events. Treat it as a safety net. Your CLI sandbox and permissions still matter.
 
@@ -55,11 +55,11 @@ trume init
 
 **3. Codex only: trust the hooks once.** Open Codex in the project, run `/hooks` and trust the trume hooks.
 
-**4. Say what to build.** Open Claude Code or Codex at the project root and prompt, for example “Build outpatient reception.” If the prompt does not say what this session delivers, for whom and what is out of scope, the agent asks only the missing points. It then researches and grills you in the same turn.
+**4. Say what to build.** Open Claude Code or Codex at the project root and prompt, for example “Build outpatient reception.” If the prompt does not say what this session delivers, for whom and what is out of scope, the agent asks only the missing points. Research gathers evidence. Brainstorm compares at least two practical approaches, recommends one and records questions for Grill. The agent brings those questions to Grill in the same turn so you can settle the decisions. Brainstorm advances when its document is complete, with no separate approval.
 
-**5. Answer the Grill and pick the UI.** These are the only places the agent waits for you. For screens, open each HTML option the agent prepares and reply with your pick.
+**5. Answer the Grill and pick the UI when needed.** Design runs only when the approved spec has a `## Screens` section. Open each HTML option the agent prepares and reply with your pick.
 
-**6. Say “merge”.** At close, the agent writes the report under `trume/07-evaluation/`. When you say “merge”, it merges the PR, deletes the branch and suggests the next backlog feature. Say “continue” or “what’s next?” to pick up work in a new chat.
+**6. Say “merge”.** The agent ships the feature, waits for green CI and completes the close report under `trume/07-evaluation/`. The PR stays open until you say “merge”. The agent then merges it, deletes the branch and suggests the next backlog feature. Say “continue” or “what’s next?” to pick up work in a new chat.
 
 ## Install trume
 
@@ -97,7 +97,7 @@ In Docs mode, put the baseline documents in `trume/00-baseline/sources/`. The ag
 
 In any mode, add requirements, designs and research documents to `trume/00-inputs/`. The agent digests them once at the start of the first feature, then uses the digests, backlog and source map under `trume/00-baseline/`. Status reports new and changed originals. Ask the agent in plain words to refresh them. The source map links every input heading to a backlog feature or records why it is out of scope. Feature specs cite the applicable rows.
 
-Every feature starts with Research and continues into Grill in the same turn. Idea projects and projects without source keep Research short. If the architecture or test command is missing, the agent asks about the stack in Grill and configures the test runner before Plan.
+New features go from Research through Brainstorm to Grill in the same turn. Idea projects and projects without source keep Research short. Brainstorm is saved as `trume/01a-brainstorm/Fxxx-slug.md`, using the same ID and slug as Research and the later phases. After an upgrade, features already at Grill or later can continue with their existing documents. If the architecture or test command is missing, the agent asks about the stack in Grill and configures the test runner before Plan.
 
 ### Upgrade a project
 
@@ -187,7 +187,7 @@ repos:
 
 Init records each repo's `origin` URL as `remote` and lists the repo folders in the workspace root's `.gitignore`. To share the workspace, run `git init` in `workspace` after the first init and push it. A teammate clones it and runs `trume init` there: init clones each missing repo from its `remote`. If a clone fails, init reports it, continues and exits with code 1. Running `trume init` again retries only the missing repos.
 
-**3. Check the first two stops.** Start Claude Code or Codex in `workspace` and ask it to finish a turn. The first Stop runs both configured test commands. After they pass, change only a tracked file in `api` and finish another turn. Only the API tests should run. At feature evaluation, trume checks both repos again.
+**3. Check Stop behavior.** Start Claude Code or Codex in `workspace` and finish a read-only turn. Stop skips tests if the workspace still matches its session baseline. Change a tracked file in `api` and finish another turn. Stop runs the API tests and reuses the Web repo's last green result if its fingerprint still matches. If a fingerprint is unavailable, Stop runs the affected check. Evaluate runs the full workspace suite.
 
 You can also place the clones one level deeper, such as `code/api` and `code/web`. Workspaces support `idea`, `docs`, `inherit`, and `migration` with `execution: single` or `execution: multi`. In multi mode, the orchestrator creates a workspace for each ready task and delegates it to an agent session there. When the task passes review, trume merges its changes into the affected feature branches. The `trume:ship` skill ships each changed child repo with git and gh, one PR per repo.
 
@@ -229,7 +229,7 @@ Run `trume init --mode migration` in the target project. In `trume/project.yaml`
 1. Fill in the baseline and unit map under `trume/00-baseline/`. Assign each legacy unit to one backlog feature and record the legacy behavior in `legacy-semantics.md`. The agent has an independent reviewer check the inventory and approves the baseline after a pass.
 2. Say which mapped feature to build. In `trume/06-implementation/<Fxxx-slug>/`, trume creates a parity evidence document for each unit. Run the legacy behavior and record its environment, steps and result before leaving Plan.
 3. Run the same case against the target. Record the target result, automated test, cutover discussion and rollback procedure. For an intentional difference, cite an approved entry for that unit in `deviation-log.md`.
-4. After verification passes, the agent explains the evidence and rollback, then asks in plain words whether to proceed with production cutover. When you say yes, the agent records the decision and relays its notice. The next Stop checks the current evidence and tests, then the agent completes delivery before trume closes the feature.
+4. By default, a passing evaluation pauses for your production cutover approval. The agent explains the evidence and rollback, asks whether to proceed and records your approval. With `approvals.migrationCutover: false`, a passing evaluation can proceed without asking when no unit cites a deviation. Any cited deviation still requires your approval. After the cutover requirements are satisfied, the agent completes delivery before trume closes the feature.
 
 ## Choose a UI design
 
@@ -241,9 +241,11 @@ After three rejections, trume records an escalation. Give the agent direction in
 
 ## Verification on stop
 
-Declare `commands.test` in `trume/project.yaml` so the `Stop` hook runs the tests. Remove the key to turn verification off. `commands.timeout` is in seconds and defaults to 300. Both CLIs cap every hook at 600 seconds.
+Declare `commands.test` in `trume/project.yaml` so the `Stop` hook can run the tests. A workspace can use a test command for each repo instead. Remove the configured test commands to turn off ordinary Stop tests. `commands.timeout` is in seconds and defaults to 300. Both CLIs cap every hook at 600 seconds.
 
-The hook reruns the tests when the Git fingerprint differs from the last pass or when no fingerprint can be read. The first two failures of each session block the stop and return a trimmed log. After the second failed Stop or a failed review, the main agent can call a read-only debugger. Its diagnosis goes to `.trume/advice.md`. The third failed Stop lets the session stop and writes an escalation. For feature tasks, look in `trume/06-implementation/<Fxxx-slug>/` for `<Txx>-escalation.md`. Standalone checks use `.trume/escalation.md`. Give the agent direction in a plain prompt and it resumes work. A code review blocks the task after two failures. The agent explains the failing requirements and continues independent tasks when available.
+On an ordinary Stop, the hook skips the run when the Git fingerprint matches the session baseline or a cached green run. It runs checks after edits take the project to a fingerprint without a green result, or when it cannot read a fingerprint. Evaluate runs the full suite even when Stop can skip it.
+
+The first two failures of each session block the stop and return a trimmed log. After the second failed Stop or a failed review, the main agent can call a read-only debugger. Its diagnosis goes to `.trume/advice.md`. The third failed Stop lets the session stop and writes an escalation. For feature tasks, look in `trume/06-implementation/<Fxxx-slug>/` for `<Txx>-escalation.md`. Standalone checks use `.trume/escalation.md`. Give the agent direction in a plain prompt and it resumes work. A code review blocks the task after two failures. The agent explains the failing requirements and continues independent tasks when available.
 
 ## Skill feedback
 
@@ -262,7 +264,7 @@ trume overlay apply skill research research.md
 trume overlay rollback skill research
 ```
 
-For a template, use `template feature/research` in place of `skill research`. The feature template IDs are `feature/research`, `feature/grill`, `feature/spec`, `feature/plan`, `feature/design`, and `feature/grill-ui`. Project templates also include `architecture`, `workspace-readme`, `baseline/inherit`, `baseline/migration`, and `migration/unit-map`, `migration/legacy-semantics`, `migration/deviation-log`, and `migration/parity-evidence`.
+For a template, use `template feature/research` in place of `skill research`. The feature template IDs are `feature/research`, `feature/brainstorm`, `feature/grill`, `feature/spec`, `feature/plan`, `feature/design`, and `feature/grill-ui`. Project templates also include `architecture`, `workspace-readme`, `baseline/inherit`, `baseline/migration`, and `migration/unit-map`, `migration/legacy-semantics`, `migration/deviation-log`, and `migration/parity-evidence`.
 
 Overlays live in `.trume/overlays/` and apply to the project and its task worktrees. Rollback restores the bundled content for future uses. Generated documents keep their contents.
 
@@ -300,7 +302,7 @@ The orchestrator starts a session in the printed folder for each independent rea
 
 ## Feature close report
 
-Trume writes the feature report under `trume/07-evaluation/`. It includes what was built, the test command and exit code, assumptions to check, input coverage and the shipped commit, branch, PR and green CI. When you say “merge”, the agent merges the green PR, deletes its branch and updates the default branch. After closing, say “continue” to start the next unfinished feature in `trume/00-baseline/backlog.md`. To overrule a decision, say what should change. The agent revises the spec and Changelog first, then the tests and code.
+Trume closes the feature after evaluation passes and the agent records delivery under `trume/07-evaluation/`. The report includes what was built, the test command and exit code, assumptions to check, input coverage and the shipped commit, branch, PR and green CI. The PR stays open until you say “merge”. The agent then merges it, deletes its branch and updates the default branch. After closing, say “continue” to start the next unfinished feature in `trume/00-baseline/backlog.md`. To overrule a decision, say what should change. The agent revises the spec and Changelog first, then the tests and code.
 
 Use `trume done` to pause unfinished feature work. Its backlog entry stays open and “continue” can pick it up again.
 
@@ -310,7 +312,7 @@ In multi execution, each step has a fresh role agent and the orchestrator carrie
 
 Project setup and upgrades live in `src/install/`, hook validation and guards in `src/hooks/`, and skill and template overlays in `src/overlays/`. The feature, task, and workspace workflows live in `src/core/` and the CLI entry point is `src/cli.ts`.
 
-Push your working branch to run the full repository checks on GitHub. A branch push or pull request runs CI on Ubuntu. A push to `main` runs the same checks before publishing the plugin. You can follow a branch run from your terminal.
+Run all automated verification on GitHub-hosted Actions runners. Push your working branch and wait for every check on the exact pushed commit SHA to pass. Development branches use `ci.yml` on Ubuntu by default. A push to `main` uses `release.yml` to run the same checks before publishing the plugin. You can follow a branch run from your terminal.
 
 ```bash
 git push -u origin HEAD
@@ -324,7 +326,7 @@ CI typechecks, lints, runs the Bun test suite with two workers, and builds the p
 
 ## Credits
 
-trume's workflow discipline is heavily inspired by **[Superpowers](https://github.com/obra/superpowers)** by Jesse Vincent: planning before code, test-driven development, systematic debugging, and gating implementation behind an approved design. Parts of trume's bundled `plan`, `tdd` and `debug` skills are adapted from Superpowers under the MIT License; the notice is in [NOTICE](./NOTICE). Many thanks.
+Trume draws on Jesse Vincent's Superpowers for comparing approaches, planning before code, test-driven development, systematic debugging, and gating implementation behind an approved design. Parts of the bundled `brainstorm`, `plan`, `tdd` and `debug` skills are adapted under the MIT License. [Superpowers](https://github.com/obra/superpowers) · [NOTICE](./NOTICE)
 
 The Grill's question rounds, the project glossary and ADRs, and the bundled `codebase-design`, `writing-for-agents` and `to-questionnaire` skills are adapted from **[mattpocock/skills](https://github.com/mattpocock/skills)** by Matt Pocock under the MIT License; the notice is in [NOTICE](./NOTICE).
 

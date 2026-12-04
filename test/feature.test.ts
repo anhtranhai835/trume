@@ -272,7 +272,7 @@ afterEach(() => {
 
 const feature = () => readState(stateFilePath(root)).feature;
 const login = stagedFeature("F001", "F001-login");
-const doc = (stage: "research" | "grill" | "spec" | "plan" | "evaluation") =>
+const doc = (stage: Parameters<typeof stagePath>[1]) =>
 	join(root, stagePath(login, stage));
 const design = (file: string) => join(root, designPath(login, file));
 const revisionRow = "| 2026-11-27 | Update login | Clarify user intent |\n";
@@ -366,15 +366,17 @@ describe("feature flow", () => {
 		fill(doc("research"));
 		const next = featureStop(root);
 		expect(next?.type).toBe("continue");
-		expect(feature()?.phase).toBe("grill");
-		expect(existsSync(doc("grill"))).toBe(true);
+		expect(feature()?.phase).toBe("brainstorm");
+		expect(existsSync(doc("brainstorm"))).toBe(true);
 		if (next?.type === "continue")
-			expect(next.reason).toContain("02-grill/F001-login.md");
+			expect(next.reason).toContain("01a-brainstorm/F001-login.md");
 	});
 
 	test("spec waits for independent review and approval, which a later edit invalidates", () => {
 		startFeature(root, "Login");
 		fill(doc("research"));
+		featureStop(root);
+		fill(doc("brainstorm"));
 		featureStop(root);
 		fill(doc("grill"));
 		featureStop(root);
@@ -414,7 +416,7 @@ describe("feature flow", () => {
 
 	test("a filled plan moves the feature to implement", () => {
 		startFeature(root, "Login");
-		for (const name of ["research", "grill", "spec"] as const) {
+		for (const name of ["research", "brainstorm", "grill", "spec"] as const) {
 			fill(doc(name));
 			featureStop(root);
 		}
@@ -516,7 +518,7 @@ describe("feature flow", () => {
 		startFeature(root, "Login");
 		const current = feature();
 		if (!current) throw new Error("no feature");
-		for (const phase of ["grill", "spec", "plan"] as const) {
+		for (const phase of ["brainstorm", "grill", "spec", "plan"] as const) {
 			expect(featureContextLine({ ...current, phase })).toContain(
 				`trume:${phase}`,
 			);
@@ -557,7 +559,7 @@ describe("user commands in the prompt", () => {
 describe("spec and plan validation", () => {
 	function toSpec() {
 		startFeature(root, "Login");
-		for (const name of ["research", "grill"] as const) {
+		for (const name of ["research", "brainstorm", "grill"] as const) {
 			fill(doc(name));
 			featureStop(root);
 		}
@@ -616,7 +618,7 @@ describe("tasks from the plan", () => {
 
 	function toImplement(plan = planText) {
 		startFeature(root, "Login");
-		for (const name of ["research", "grill"] as const) {
+		for (const name of ["research", "brainstorm", "grill"] as const) {
 			fill(doc(name));
 			featureStop(root);
 		}
@@ -692,7 +694,13 @@ describe("tasks from the plan", () => {
 			.replace("- Files: src/errors.ts", "- Files: src/login.ts")
 			.replace("- Depends: T01\n", "");
 		const reasonFor = () => {
-			for (const stage of ["research", "grill", "spec", "plan"] as const)
+			for (const stage of [
+				"research",
+				"brainstorm",
+				"grill",
+				"spec",
+				"plan",
+			] as const)
 				rmSync(doc(stage), { force: true });
 			rmSync(join(root, ".trume"), { recursive: true, force: true });
 			const moved = toImplement(parallel);

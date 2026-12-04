@@ -5,6 +5,7 @@ export const stages = {
 	inputs: "00-inputs",
 	baseline: "00-baseline",
 	research: "01-research",
+	brainstorm: "01a-brainstorm",
 	grill: "02-grill",
 	spec: "03-specs",
 	design: "04-design",

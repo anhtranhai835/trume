@@ -1,6 +1,7 @@
 import type { InstallMode } from "./project.ts";
 
 export const skillIds = new Set([
+	"brainstorm",
 	"catalog",
 	"codebase-design",
 	"debug",

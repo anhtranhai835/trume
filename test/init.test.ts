@@ -58,12 +58,21 @@ test.each(initModes)(
 			);
 			const manual = renderWorkflow(config, "");
 			const steps = [
-				...manual.matchAll(/^\| (RESEARCH|GRILL|SPEC|DESIGN|PLAN) \|/gm),
+				...manual.matchAll(
+					/^\| (RESEARCH|BRAINSTORM|GRILL|SPEC|DESIGN|PLAN) \|/gm,
+				),
 			].map((match) => match[1]?.toLowerCase());
 			expect(steps.filter((step) => step !== "design")).toEqual([
 				...documentOrder,
 			]);
-			expect(steps).toEqual(["research", "grill", "spec", "design", "plan"]);
+			expect(steps).toEqual([
+				"research",
+				"brainstorm",
+				"grill",
+				"spec",
+				"design",
+				"plan",
+			]);
 			expect(manual).toContain(`## ${mode} mode`);
 			expect(manual.split("\n").length).toBeLessThan(120);
 			expect(manual).toContain(
@@ -72,10 +81,12 @@ test.each(initModes)(
 					: "Carry Grill answers straight into Spec",
 			);
 			expect(manual).toContain("trume/01-research/Fxxx-slug.md");
+			expect(manual).toContain("trume/01a-brainstorm/Fxxx-slug.md");
 			expect(manual).toContain("trume/07-evaluation/Fxxx-slug.md");
 			if (execution === "multi") {
 				for (const [step, role] of [
 					["RESEARCH", "researcher"],
+					["BRAINSTORM", "researcher"],
 					["DESIGN", "designer"],
 					["PLAN", "planner"],
 					["IMPLEMENT · TEST", "tester"],
@@ -323,6 +334,7 @@ describe("trume init", () => {
 		expect(claude).toContain("| Step | Skill | Step | Skill |");
 		for (const skill of [
 			"research",
+			"brainstorm",
 			"grill",
 			"spec",
 			"design",
@@ -825,6 +837,9 @@ describe("trume init", () => {
 			"trume hook codex --from project",
 		);
 		for (const dir of [".claude/skills", ".agents/skills"]) {
+			expect(read(`${dir}/trume-brainstorm/SKILL.md`)).toContain(
+				"name: trume-brainstorm",
+			);
 			expect(read(`${dir}/trume-tdd/SKILL.md`)).toContain("name: trume-tdd");
 			expect(read(`${dir}/trume-tdd/SKILL.md`)).toContain("trume-debug");
 			expect(read(`${dir}/trume-tdd/SKILL.md`)).not.toContain("trume:");
@@ -1340,6 +1355,8 @@ describe("project install with the Node bundle", () => {
 	test("previews, upgrades, and switches installs while preserving user files", () => {
 		cli("init", "--yes", "--install", "vendor");
 		const version = cli("--version").trim();
+		const brainstormReadme = "trume/01a-brainstorm/README.md";
+		rmSync(join(root, brainstormReadme));
 		write(marker, "old\n");
 		write(skill, "Old tdd skill\n");
 		write("trume/vendor/user-notes.txt", "keep vendor notes\n");
@@ -1357,6 +1374,7 @@ describe("project install with the Node bundle", () => {
 		const upgradePreview = cli("upgrade", "--dry-run");
 		expect(upgradePreview).toContain(`Write  ${skill}`);
 		expect(upgradePreview).toContain("Write  trume/WORKFLOW.md");
+		expect(upgradePreview).toContain(`Write  ${brainstormReadme}`);
 		expect(
 			files(root)
 				.sort()
@@ -1367,6 +1385,7 @@ describe("project install with the Node bundle", () => {
 		expect(upgraded).toContain("What's new since 0.0.1:");
 		expect(cli("upgrade")).not.toContain("What's new");
 		expect(read("trume/WORKFLOW.md")).toContain("## single execution");
+		expect(read(brainstormReadme)).toStartWith("# 01a-brainstorm\n");
 		expect(read(marker).trim()).toBe(version);
 		expect(read(skill)).toContain("trume-debug");
 

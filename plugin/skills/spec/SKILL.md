@@ -1,13 +1,13 @@
 ---
 name: spec
-description: "Turn research and grill decisions into trume/03-specs/<Fxxx-slug>.md with numbered REQ-n requirements the agent approves after independent review. Use in the SPEC step."
+description: "Turn Research, Brainstorm and Grill decisions into trume/03-specs/<Fxxx-slug>.md with numbered REQ-n requirements the agent approves after independent review. Use in the SPEC step."
 ---
 
 # Spec (trume)
 
 Synthesize the decisions in `trume/02-grill/<Fxxx-slug>.md`. Use the project's own vocabulary: the terms of `trume/glossary.md` if it exists.
 
-1. **Read** the matching Markdown under `trume/01-research/` and `trume/02-grill/` and the code and input digests they cite. Use the decided backlog and source map.
+1. **Read** the matching Research, Brainstorm (when present) and Grill documents, plus the code and input digests they cite. Use the decided backlog and source map. Use the settled Grill decisions to resolve any open recommendation from Brainstorm.
 2. **Seams.** Decide where the feature will be tested: the highest public boundary possible, preferring existing seams, ideally one. When unsure, read `references/seams.md`.
 3. **Write** `trume/03-specs/<Fxxx-slug>.md` in English. Keep the template headings and their required markers.
    - `## Goal`: 1–3 sentences, from the user's point of view.
