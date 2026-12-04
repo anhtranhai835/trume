@@ -100,13 +100,13 @@ test("names both rows when two sources share one SRC id", () => {
 	const root = mkdtempSync(join(tmpdir(), "trume-sources-"));
 	try {
 		mkdirSync(join(root, "trume/00-baseline"), { recursive: true });
-		writeFileSync(join(root, "trume/00-baseline/backlog.md"), "- F001 Intake
-");
+		writeFileSync(
+			join(root, "trume/00-baseline/backlog.md"),
+			"- F001 Intake\n",
+		);
 		writeFileSync(
 			join(root, "trume/00-baseline/source-map.md"),
-			"| SRC-1 | requirements.md | Scope | F001 | Intake |
-| SRC-1 | requirements.md | Screens | F001 | Intake |
-",
+			"| SRC-1 | requirements.md | Scope | F001 | Intake |\n| SRC-1 | requirements.md | Screens | F001 | Intake |\n",
 		);
 		expect(duplicateSourceIds(root)).toEqual([
 			"SRC-1 is used by more than one row (requirements.md Scope; requirements.md Screens)",
