@@ -835,12 +835,33 @@ function workspaceDirectory(root: string, path: string): boolean {
 	return !entry || entry.isDirectory();
 }
 
-// Status lines that block a prune. Ignored folders are rebuilt output (see
-// pruneWorktrees); ignored files may be the only copy, so they count.
+// ponytail: known build and dependency folders only; any other ignored folder
+// (local-data/) may hold the only copy of its files. Extend when a tool's
+// output folder keeps worktrees around.
+const rebuiltFolders = new Set([
+	"node_modules",
+	"dist",
+	"build",
+	"out",
+	"target",
+	"coverage",
+	".next",
+	".turbo",
+	".cache",
+	"__pycache__",
+	".venv",
+	"venv",
+]);
+
+// Status lines that block a prune. Rebuilt output folders are skipped;
+// every other ignored file or folder may be the only copy, so it counts.
 function keptFiles(status: string): string[] {
-	return status
-		.split(/\r?\n/)
-		.filter((line) => line && !(line.startsWith("!! ") && line.endsWith("/")));
+	return status.split(/\r?\n/).filter((line) => {
+		if (!line) return false;
+		if (!(line.startsWith("!! ") && line.endsWith("/"))) return true;
+		const folder = line.slice(3, -1).split("/").pop() ?? "";
+		return !rebuiltFolders.has(folder);
+	});
 }
 
 function pruneWorkspace(
@@ -972,7 +993,23 @@ function pruneWorktrees(
 			lock.worktree,
 		]);
 		if (!worktree.ok && existsSync(lock.worktree)) continue;
-		git(root, ["branch", "-d", lock.branch]);
+		// A commit added after the merge makes -d refuse: keep the lock so the
+		// branch stays tracked instead of being forgotten.
+		const branch = git(root, ["branch", "-d", lock.branch]);
+		if (
+			!branch.ok &&
+			git(root, [
+				"show-ref",
+				"--verify",
+				"--quiet",
+				`refs/heads/${lock.branch}`,
+			]).ok
+		) {
+			left.push(
+				`left branch ${lock.branch}: it has commits that were not merged`,
+			);
+			continue;
+		}
 		removed.push(taskId);
 	}
 	// Delete only what was removed: a task started meanwhile keeps its entry.

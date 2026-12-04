@@ -892,6 +892,9 @@ describe("tasks from the plan", () => {
 		});
 		expect(feature()?.phase).toBe("evaluate");
 		const evaluation = readFileSync(doc("evaluation"), "utf8");
+		// Not delivered yet: a fresh clone must not read it as closed.
+		expect(evaluation).toContain("verdict: delivery pending");
+		expect(evaluation).not.toMatch(/^verdict: pass$/m);
 		writeFileSync(
 			doc("evaluation"),
 			evaluation.replace(

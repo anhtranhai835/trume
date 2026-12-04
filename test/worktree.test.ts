@@ -257,9 +257,59 @@ test("never touches the user's merge, a switched branch or unmerged files", () =
 	expect(pruneMergedWorktrees(root)).toEqual([]);
 	expect(existsSync(join(t01.path, ".env.local"))).toBe(true);
 	rmSync(join(t01.path, ".env.local"));
+	// Any other ignored folder may hold the only copy of its files.
+	writeFileSync(
+		join(root, ".git", "info", "exclude"),
+		".env*\nbuild/\nlocal-data/\n",
+	);
+	mkdirSync(join(t01.path, "local-data"));
+	writeFileSync(join(t01.path, "local-data", "db.sqlite"), "x\n");
+	expect(pruneMergedWorktrees(root)).toEqual([]);
+	expect(existsSync(join(t01.path, "local-data", "db.sqlite"))).toBe(true);
+	rmSync(join(t01.path, "local-data"), { recursive: true });
 	expect(pruneMergedWorktrees(root)).toEqual(["T01"]);
 	expect(existsSync(t01.path)).toBe(false);
 }, 30_000);
+
+test("cleanup keeps tracking a task branch that gained a commit after the merge", () => {
+	const t01 = startTaskWorktree(root, "T01");
+	const inside = readState(stateFilePath(t01.path));
+	const planT01 = inside.feature?.tasks?.[0];
+	if (!planT01) throw new Error("missing T01");
+	writeFileSync(join(t01.path, "src", "a.js"), "export const a = 1;\n");
+	expect(mergeTaskWorktree(t01.path, inside, planT01)).toBeUndefined();
+	writeFileSync(join(t01.path, "src", "a.js"), "export const a = 2;\n");
+	git(t01.path, "commit", "--quiet", "-am", "late");
+	const left: string[] = [];
+	expect(pruneMergedWorktrees(root, left)).toEqual([]);
+	expect(left.join("\n")).toContain("left branch trume/F001-T01");
+	expect(readLocks(root).T01?.merged).toBe(true);
+	expect(git(root, "branch", "--list", "trume/F001-T01")).toContain(
+		"trume/F001-T01",
+	);
+}, 30_000);
+
+test.if(process.platform === "win32")(
+	"folders that differ only in case share files on Windows",
+	() => {
+		writeFileSync(
+			stateFilePath(root),
+			JSON.stringify({
+				attempts: {},
+				feature: {
+					id: "F001",
+					name: "Demo",
+					route: "feature",
+					phase: "implement",
+					tasks: [task("T01", ["src/Auth/"]), task("T02", ["src/auth/a.js"])],
+				},
+			}),
+		);
+		startTaskWorktree(root, "T01");
+		expect(() => startTaskWorktree(root, "T02")).toThrow("shares files");
+	},
+	30_000,
+);
 
 test("a worktree stuck in TEST or CODE waits for resume, and its commit leaves out generated agents", () => {
 	const t01 = startTaskWorktree(root, "T01");

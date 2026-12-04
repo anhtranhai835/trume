@@ -1511,8 +1511,11 @@ export async function featureTaskStop(
 		},
 	);
 	if (closeProblems.length) {
-		// Mark the backlog now, so the ship commit carries it to fresh clones.
-		markBacklog(projectRoot, feature.id);
+		// Not delivered yet: a fresh clone must not read this report as closed.
+		writeAtomic(
+			join(projectRoot, stagePath(feature, "evaluation")),
+			report.replace(/^verdict: pass$/m, "verdict: delivery pending"),
+		);
 		return remindOnce(
 			projectRoot,
 			feature,

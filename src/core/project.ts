@@ -531,6 +531,11 @@ function parseProjectYaml(input: string): Record<string, unknown> {
 
 const normalizeGlobPath = (value: string) =>
 	value.replaceAll("\\", "/").replace(/^(?:\.\/)+/, "");
+// Windows checkouts treat src/Auth and src/auth as the same folder.
+const pathKey = (value: string) => {
+	const path = normalizeGlobPath(value);
+	return process.platform === "win32" ? path.toLowerCase() : path;
+};
 
 function globToRegExp(pattern: string): RegExp {
 	const normalized = normalizeGlobPath(pattern);
@@ -580,8 +585,7 @@ export function plannedFile(path: string, files: readonly string[]): boolean {
 		matchesAnyGlob(path, files) ||
 		files.some(
 			(entry) =>
-				entry.endsWith("/") &&
-				normalizeGlobPath(path).startsWith(normalizeGlobPath(entry)),
+				entry.endsWith("/") && pathKey(path).startsWith(pathKey(entry)),
 		)
 	);
 }
@@ -595,7 +599,7 @@ const fixedPrefix = (entry: string) => entry.split(/[*?[{]/)[0] ?? "";
 // misses a shared file.
 export function plannedFilesOverlap(rawA: string, rawB: string): boolean {
 	// "./src/auth/**" and "src/auth/**" name the same files.
-	const [a, b] = [normalizeGlobPath(rawA), normalizeGlobPath(rawB)];
+	const [a, b] = [pathKey(rawA), pathKey(rawB)];
 	if (a === b) return true;
 	if (!openEntry(a) || !openEntry(b))
 		return plannedFile(a, [b]) || plannedFile(b, [a]);
