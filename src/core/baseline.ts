@@ -1,12 +1,12 @@
 import { createHash } from "node:crypto";
 import type { HookDecision } from "../hooks/event.ts";
+import { backlogEntries } from "./inputs.ts";
 import {
 	baselineFile,
 	migrationEvidence,
 	migrationUnits,
 	readBaselineDocument,
 } from "./migration-baseline.ts";
-import { backlogEntries } from "./inputs.ts";
 import { sectionBodies } from "./plan.ts";
 import { readProjectConfig } from "./project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
