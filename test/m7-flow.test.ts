@@ -18,6 +18,7 @@ import {
 	compareOverlay,
 	recordSkillSession,
 	resetSkillSessions,
+	skillSignalContext,
 } from "../src/core/skill-signals.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import { guard } from "../src/hooks/guard.ts";
@@ -249,6 +250,28 @@ test("shows bounded evidence without reading a draft or exposing raw audit field
 	);
 	expect(template).toContain("No skill signals for templates");
 	expect(template).toContain("trume overlay show template feature/research");
+});
+
+test("tracks the ship skill during EVALUATE", () => {
+	const feature = {
+		phase: "evaluate",
+		route: "feature",
+	} as unknown as Parameters<typeof skillSignalContext>[0]["feature"];
+	expect(skillSignalContext({ feature }, "main")).toEqual({
+		skill: "ship",
+		sessionId: "main",
+	});
+});
+
+test("refuses a draft that matches the active overlay", () => {
+	const asset = overlayAsset("template", "feature/research");
+	const pending = pendingPath("template--feature_research");
+	writeFileSync(draftPath("template--feature_research"), asset.base);
+	expect(proposeOverlay(root, asset)).toMatchObject({
+		code: 1,
+		text: expect.stringContaining("matches the active overlay"),
+	});
+	expect(existsSync(pending)).toBe(false);
 });
 
 test("records a no-change reason and gives blocked proposals exit code 1", () => {

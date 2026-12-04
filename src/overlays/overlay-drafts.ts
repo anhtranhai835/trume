@@ -176,6 +176,13 @@ export function proposeOverlay(
 			return { code: 0, text: `trume: NO CHANGE: ${reason}` };
 		}
 		const base = overlay.effectiveOverlay();
+		if (candidate === base) {
+			rmSync(pending, { force: true });
+			return {
+				code: 1,
+				text: `trume: ${draftFile(asset)} matches the active overlay. Edit it, or start it with NO CHANGE: and a reason.`,
+			};
+		}
 		const { result: score, reasons } = scoreOverlay(
 			asset.kind,
 			base,

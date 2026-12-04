@@ -758,11 +758,7 @@ async function main(source: HookCli, projectHook: boolean): Promise<void> {
 				(hasBaseline && !active && !state.baselineApproval ? "baseline" : "");
 			const skill =
 				skillSignalContext(state).skill ??
-				(step === "evaluate"
-					? "ship"
-					: step === "baseline"
-						? "research"
-						: undefined);
+				(step === "baseline" ? "research" : undefined);
 			const workId = openTask?.id ?? active?.id;
 			const { changed, firstStart } =
 				event.agentId || event.agentType

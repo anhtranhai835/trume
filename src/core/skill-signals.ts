@@ -18,6 +18,7 @@ const skills = [
 	"plan",
 	"tdd",
 	"review",
+	"ship",
 ] as const;
 type Skill = (typeof skills)[number];
 
@@ -34,6 +35,8 @@ export function skillSignalContext(
 	else if (taskStep === "review") skill = "review";
 	else if (feature && feature.phase !== "closed") {
 		if (feature.route === "fix") skill = "tdd";
+		// EVALUATE works through the ship skill (see the step hint).
+		else if (feature.phase === "evaluate") skill = "ship";
 		else skill = skills.find((name) => name === feature.phase);
 	}
 	return skill ? { skill, ...(sessionId && { sessionId }) } : {};
