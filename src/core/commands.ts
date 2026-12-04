@@ -172,11 +172,15 @@ function stuckFiles(
 }
 
 function lessonReport(projectRoot: string): string[] {
-	return skillLessonReport(
-		readSkillLessons(projectRoot),
-		(skill) =>
-			savedOverlay(projectRoot, overlayAsset("skill", skill))?.appliedAt,
-	);
+	return skillLessonReport(readSkillLessons(projectRoot), (skill) => {
+		try {
+			return savedOverlay(projectRoot, overlayAsset("skill", skill))
+				?.appliedAt;
+		} catch {
+			// Keep lessons available to doctor when runtime state is broken.
+			return undefined;
+		}
+	});
 }
 
 export function statusReport(projectRoot: string): string {

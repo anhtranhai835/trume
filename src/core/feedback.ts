@@ -20,9 +20,10 @@ export type SkillLesson = {
 	evidence: string;
 };
 
-// Lazy fields keep a `|` inside the evidence, such as a shell pipe.
+// Lazy fields keep a `|` inside the evidence, such as a shell pipe. Each field
+// must start with a character other than a space or `|`, so none is empty.
 const lessonInput =
-	/^skill:\s*(\S+)\s*\|\s*cue:\s*(.+?)\s*\|\s*lesson:\s*(.+?)\s*\|\s*evidence:\s*(.+)$/i;
+	/^skill:\s*(\S+)\s*\|\s*cue:\s*([^\s|].*?)\s*\|\s*lesson:\s*([^\s|].*?)\s*\|\s*evidence:\s*([^\s|].*)$/i;
 const lessonLine =
 	/^- (\S+Z) skill:(\S+)(?: feature:(\S+))? \| cue: (.+?) \| lesson: (.+?) \| evidence: (.+)$/;
 
@@ -107,8 +108,9 @@ export function skillLessonReport(
 ): string[] {
 	const counts = new Map<string, { total: number; features: Set<string> }>();
 	for (const { ts, skill, feature } of lessons) {
+		if (!feature) continue;
 		const since = appliedAt(skill);
-		if (!feature || (since && ts < since)) continue;
+		if (since && ts < since) continue;
 		const count = counts.get(skill) ?? { total: 0, features: new Set() };
 		count.total++;
 		count.features.add(feature);
