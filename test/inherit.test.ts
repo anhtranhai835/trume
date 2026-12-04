@@ -277,7 +277,7 @@ test("baseline approval accepts exactly the backlog entries trume next can open"
 		write(
 			baselineFile,
 			readFileSync(join(root, baselineFile), "utf8").replace(
-				/^- F001.*$/m,
+				/^- .*F001.*$/m,
 				line,
 			),
 		);

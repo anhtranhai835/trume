@@ -142,6 +142,50 @@ test("runs tasks in their own worktrees, locks their files and merges them back"
 	expect(pruneMergedWorktrees(root)).toEqual([]);
 }, 30_000);
 
+test("a late worktree of a closed feature cannot finish the next feature's T01", () => {
+	const t01 = startTaskWorktree(root, "T01");
+	const old = readState(stateFilePath(t01.path));
+	dropFeatureLocks(root, "F001");
+	writeFileSync(
+		stateFilePath(root),
+		JSON.stringify({
+			attempts: {},
+			feature: {
+				id: "F002",
+				name: "Next",
+				route: "feature",
+				phase: "implement",
+				tasks: [task("T01", ["src/b.js"])],
+			},
+		}),
+	);
+	writeFileSync(join(t01.path, "src", "a.js"), "export const a = 1;\n");
+	const planT01 = old.feature?.tasks?.[0];
+	if (!planT01) throw new Error("missing T01");
+	expect(mergeTaskWorktree(t01.path, old, planT01)).toContain(
+		"no longer has an active lock for F001",
+	);
+	expect(git(root, "log", "-1", "--format=%s")).toBe("seed");
+	expect(readState(stateFilePath(root)).feature?.tasks?.[0]?.done).toBe(false);
+}, 30_000);
+
+test("a failed task setup leaves no lock or worktree, so a retry starts clean", () => {
+	// A tracked file where the worktree needs its .trume folder.
+	const blob = execFileSync("git", ["hash-object", "-w", "--stdin"], {
+		cwd: root,
+		input: "x",
+		encoding: "utf8",
+	}).trim();
+	git(root, "update-index", "--add", "--cacheinfo", `100644,${blob},.trume`);
+	git(root, "commit", "--quiet", "-m", "block");
+	expect(() => startTaskWorktree(root, "T01")).toThrow();
+	expect(readLocks(root).T01).toBeUndefined();
+	expect(existsSync(join(temp, "app.F001-T01"))).toBe(false);
+	git(root, "rm", "--cached", "--quiet", ".trume");
+	git(root, "commit", "--quiet", "-m", "unblock");
+	expect(startTaskWorktree(root, "T01").branch).toBe("trume/F001-T01");
+}, 30_000);
+
 test("refuses a worktree from the main branch, so tasks never merge into it", () => {
 	git(root, "branch", "-m", "main");
 	expect(() => startTaskWorktree(root, "T01")).toThrow("never into main");

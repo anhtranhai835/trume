@@ -414,8 +414,19 @@ export function copyTaskBlock(
 ): string | undefined {
 	const range = (text: string): [number, number] | undefined => {
 		const lines = markdownLines(text).filter(({ fenced }) => !fenced);
+		// Only ## Tasks holds tasks, the same section taskBlocks reads.
+		const tasks = lines.findIndex(({ line }) => /^## +Tasks\s*$/.test(line));
+		const end = lines.findIndex(
+			({ line }, i) => i > tasks && /^## /.test(line),
+		);
 		const heading = new RegExp(`^### +${taskId}\\b`);
-		const index = lines.findIndex(({ line }) => heading.test(line));
+		const index =
+			tasks < 0
+				? -1
+				: lines.findIndex(
+						({ line }, i) =>
+							i > tasks && (end < 0 || i < end) && heading.test(line),
+					);
 		const first = lines[index];
 		if (!first) return undefined;
 		const next = lines

@@ -296,12 +296,26 @@ describe("fenced examples", () => {
 	test("copyTaskBlock keeps the checklist after a fenced sub-heading", () => {
 		const block = (mark: string) =>
 			`### T01 Do\n\`\`\`md\n### Sub\n\`\`\`\n- [${mark}] check\n`;
-		const parent = `# Plan\n${block(" ")}### T02 Next\n`;
+		const parent = `## Tasks\n${block(" ")}### T02 Next\n`;
 		const merged = copyTaskBlock(
 			parent,
-			`# Plan\n${block("x")}### T02 Next\n`,
+			`## Tasks\n${block("x")}### T02 Next\n`,
 			"T01",
 		);
-		expect(merged).toBe(`# Plan\n${block("x")}### T02 Next\n`);
+		expect(merged).toBe(`## Tasks\n${block("x")}### T02 Next\n`);
+	});
+
+	test("copyTaskBlock copies the task in ## Tasks, not a same-named note", () => {
+		const doc = (mark: string) =>
+			`## Notes\n\n### T01 history\n- [ ] old note\n\n## Tasks\n\n### T01 Do\n- [${mark}] check\n`;
+		const merged = copyTaskBlock(doc(" "), doc("x"), "T01");
+		expect(merged).toBe(doc("x"));
+		expect(
+			copyTaskBlock(
+				doc(" "),
+				doc("x").replace("- [ ] old note", "- [x] old note"),
+				"T01",
+			),
+		).toBe(doc("x"));
 	});
 });
