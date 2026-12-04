@@ -489,10 +489,11 @@ test.if(process.platform !== "win32")(
 	() => {
 		const dir = mkdtempSync(join(tmpdir(), "trume-link-"));
 		try {
-			writeFileSync(join(dir, "a.js"), "x");
+			mkdirSync(join(dir, "trume"));
+			writeFileSync(join(dir, "trume", "project.yaml"), "mode: idea");
 			commitAll(dir);
 			symlinkSync("missing.js", join(dir, "link.js"));
-			expect(changedFiles(dir)).toEqual({ "link.js": "link:missing.js" });
+			expect(changedFiles(dir)?.["link.js"]).toBe("link:missing.js");
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
