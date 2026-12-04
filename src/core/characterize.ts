@@ -3,6 +3,7 @@ import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { HookDecision } from "../hooks/event.ts";
 import { isInstallAsset } from "../install/install-paths.ts";
+import { gitOutput } from "./git.ts";
 import { matchesAnyGlob, type ProjectConfig, plannedFile } from "./project.ts";
 import { appendTaskAudit } from "./raw-log.ts";
 import { projectRepos, type Repo, repoOf } from "./repos.ts";
@@ -13,7 +14,7 @@ import {
 	type TaskState,
 	updateState,
 } from "./state.ts";
-import { gitOutput, hashFile, snapshotTestFiles } from "./task.ts";
+import { hashFile, snapshotTestFiles } from "./task.ts";
 
 export const inventoryFile = ".trume/inherited-files.json";
 type Proofs = NonNullable<RuntimeState["characterized"]>;

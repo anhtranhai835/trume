@@ -16,8 +16,7 @@ import {
 	stateFilePath,
 	updateState,
 } from "./state.ts";
-import { gitOutput } from "./task.ts";
-import { git, isDefaultBranch } from "./worktree.ts";
+import { git, gitOutput, isDefaultBranch } from "./git.ts";
 
 type Feature = NonNullable<RuntimeState["feature"]>;
 

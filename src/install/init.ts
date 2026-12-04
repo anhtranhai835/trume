@@ -21,7 +21,7 @@ import {
 } from "../core/project.ts";
 import { ensureRuntimeDir } from "../core/raw-log.ts";
 import { projectRepos } from "../core/repos.ts";
-import { gitOutput } from "../core/task.ts";
+import { gitOutput } from "../core/git.ts";
 import { projectTemplate } from "../core/template-assets.ts";
 import type { HookCli } from "../hooks/types.ts";
 import codexRules from "../templates/native/trume.rules" with { type: "text" };
