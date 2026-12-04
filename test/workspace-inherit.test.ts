@@ -344,7 +344,7 @@ test("a workspace migration protects the legacy sibling and closes after parity 
 	);
 	approveBaseline(root);
 	write("trume/architecture.md", completedArchitecture);
-	const started = startFeature(root, "Input");
+	const started = startFeature(root, "Migrate input");
 	const dir = stagePath(started, "implement");
 	expect(feature()?.migrationUnits).toEqual(["trim"]);
 	for (const name of ["research", "brainstorm", "grill"] as const) {

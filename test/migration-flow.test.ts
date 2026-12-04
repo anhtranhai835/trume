@@ -83,8 +83,17 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
+test("a migration feature opens only as its backlog row, with that row's units", () => {
+	expect(() => startFeature(root, "Billing")).toThrow(
+		'"Billing" is not in the migration backlog. Open one of: F001 Migrate billing.',
+	);
+	expect(feature()).toBeUndefined();
+	expect(startFeature(root, "migrate billing")?.id).toBe("F001");
+	expect(feature()?.migrationUnits).toEqual(["bill"]);
+});
+
 test("a migration feature needs legacy runs before Implement and the user's cutover approval to close", async () => {
-	const started = startFeature(root, "Billing");
+	const started = startFeature(root, "Migrate billing");
 	const dir = stagePath(started, "implement");
 	expect(feature()?.migrationUnits).toEqual(["bill"]);
 	for (const name of ["research", "brainstorm", "grill"] as const) {
@@ -201,7 +210,7 @@ test("with cutover confirmation off, a cited deviation still waits for the user"
 			"migrationCutover: false",
 		),
 	);
-	const started = startFeature(root, "Billing");
+	const started = startFeature(root, "Migrate billing");
 	const dir = stagePath(started, "implement");
 	write(
 		stagePath(started, "spec"),
@@ -259,7 +268,7 @@ test("with cutover confirmation off, matching parity closes without asking", asy
 			"migrationCutover: false",
 		),
 	);
-	const started = startFeature(root, "Billing");
+	const started = startFeature(root, "Migrate billing");
 	const dir = stagePath(started, "implement");
 	write(
 		stagePath(started, "spec"),

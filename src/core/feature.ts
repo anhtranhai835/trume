@@ -270,19 +270,25 @@ function usedFeatureNumbers(projectRoot: string): Set<number> {
 }
 
 // A named feature takes its unused backlog number, or one the backlog does
-// not reserve. Migration features always map to backlog units, so they keep
-// the next free number.
+// not reserve. A migration feature must be a backlog row: its units follow
+// the row's ID, so another number would carry another feature's units.
 function nextFeatureId(
 	projectRoot: string,
 	used: Set<number>,
 	name: string,
 	mode: ProjectConfig["mode"],
 ) {
-	const items = mode === "migration" ? [] : backlogItems(projectRoot);
+	const items = backlogItems(projectRoot);
 	const listed = items.find(
 		(item) => item.name.trim().toLowerCase() === name.trim().toLowerCase(),
 	);
 	if (listed && !used.has(Number(listed.id.slice(1)))) return listed.id;
+	if (mode === "migration")
+		throw new Error(
+			listed
+				? `${listed.id} ${listed.name} was already started.`
+				: `"${name.trim()}" is not in the migration backlog. Open one of: ${items.map((item) => `${item.id} ${item.name}`).join(", ")}.`,
+		);
 	const max = Math.max(
 		0,
 		...used,
@@ -683,17 +689,17 @@ function validDesignEvidence(projectRoot: string, feature: Feature) {
 		join(projectRoot, stagePath(feature, "design")),
 		feature.design?.rejectedOptions,
 	);
-	return {
-		...evidence,
-		version: hash(
-			JSON.stringify([
-				feature.approvals?.spec,
-				feature.design?.rejectedOptions ?? [],
-				evidence.version,
-			]),
-		),
-	};
+	return { ...evidence, version: designVersion(feature, evidence.version) };
 }
+
+const designVersion = (feature: Feature, evidenceVersion: string) =>
+	hash(
+		JSON.stringify([
+			feature.approvals?.spec,
+			feature.design?.rejectedOptions ?? [],
+			evidenceVersion,
+		]),
+	);
 
 const designChanged =
 	"The active design changed. Review the current options before choosing.";
@@ -854,6 +860,10 @@ function stopDesign(
 				return false;
 			const spec = readDoc(projectRoot, feature, "spec");
 			if (hash(spec) !== feature.approvals?.spec) return false;
+			// A mockup changed since the check: present the new set instead.
+			const current = designEvidence(root, feature.design?.rejectedOptions);
+			if (designVersion(feature, current.version) !== evidence.version)
+				return false;
 			if (!recordDesignChoice(root, evidence.document, choice)) return false;
 			if (!feature.legacySpec) {
 				const selected = recordSpecDesign(
@@ -866,10 +876,7 @@ function stopDesign(
 					const revision = approvedSpecRevision(selected);
 					next.specRevision = revision;
 					next.approvals = { ...feature.approvals, spec: revision.hash };
-					next.approvals.design = validDesignEvidence(
-						projectRoot,
-						next,
-					).version;
+					next.approvals.design = designVersion(next, current.version);
 					writeAtomic(docPath(projectRoot, feature, "spec"), selected);
 				}
 			}

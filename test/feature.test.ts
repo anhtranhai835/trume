@@ -10,6 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { resume } from "../src/core/commands.ts";
+import { recordSpecDesign } from "../src/core/design.ts";
 import {
 	approveDoc,
 	closeWork,
@@ -96,6 +97,7 @@ describe("UI design", () => {
 					Options: "- A: split.\n- B: centered.\n- C: full width.",
 					"UI States":
 						"Show a spinner while authenticating and a message on errors.",
+					"UI Review": "No blockers.",
 				},
 			],
 		] as const) {
@@ -229,6 +231,57 @@ describe("UI design", () => {
 		featureStop(root);
 		expect(feature()?.design?.selected).toBe("B");
 		expect(feature()?.phase).toBe("plan");
+	});
+
+	test("presents no mockups until the UI Review is filled", () => {
+		beginDesign();
+		prepareDesign();
+		const path = design("design.md");
+		writeFileSync(
+			path,
+			readFileSync(path, "utf8").replace(
+				"## UI Review\n\nNo blockers.\n",
+				"## UI Review\n",
+			),
+		);
+		expect(featureStop(root)).toMatchObject({
+			type: "continue",
+			reason: expect.stringContaining("design.md needs ## UI Review"),
+		});
+	});
+
+	test("a rejected set saved with CRLF line endings is still rejected", () => {
+		beginDesign();
+		prepareDesign();
+		const save = (eol: string) => {
+			for (const option of ["a", "b", "c"])
+				writeFileSync(
+					design(`option-${option}.html`),
+					["<!doctype html>", `<main>Option ${option}</main>`, ""].join(eol),
+				);
+		};
+		save("\n");
+		featureStop(root);
+		applyUserCommands(root, "!trume approve design reject");
+		save("\r\n");
+		expect(featureStop(root)).toMatchObject({
+			type: "continue",
+			reason: expect.stringContaining("still matches a rejected option"),
+		});
+	});
+
+	test("records the design choice in an indented Changelog table", () => {
+		const spec =
+			"## Changelog\n\n | Date | Change | Reason |\n | --- | --- | --- |\n | 2026-01-01 | Initial | Agreed |\n\n## Screens\nLogin form.\n";
+		const updated = recordSpecDesign(
+			spec,
+			login,
+			"B",
+			"## Options\n- A: split.\n- B: centered.\n- C: full width.\n",
+		);
+		expect(updated).toMatch(
+			/^ \| \d{4}-\d{2}-\d{2} \| Record design option B \| User approved the design \|$/m,
+		);
 	});
 
 	test("requires replacement mockups after rejection and escalates on the third round", () => {

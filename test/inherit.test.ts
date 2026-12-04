@@ -13,6 +13,7 @@ import { dirname, join } from "node:path";
 import {
 	approveBaseline,
 	baselineContext,
+	baselineEvidence,
 	baselineFile,
 	baselineStop,
 } from "../src/core/baseline.ts";
@@ -238,6 +239,57 @@ test("rerunning init takes a pulled file as the new baseline but keeps an uncomm
 	initProject(root, settings);
 	expect(inventory()[source]).toBe(before[source]);
 	expect(inventory()["lib/other.cjs"]).not.toBe(before["lib/other.cjs"]);
+});
+
+test("the first init keeps an edited tracked file at its committed version", () => {
+	const inventory = () =>
+		JSON.parse(readFileSync(join(root, ".trume/inherited-files.json"), "utf8"));
+	const committed = inventory()[source];
+	git(
+		"-c",
+		"user.name=t",
+		"-c",
+		"user.email=t@example.test",
+		"commit",
+		"-qm",
+		"seed",
+	);
+	write(source, "module.exports = 3;\n");
+	rmSync(join(root, ".trume/inherited-files.json"));
+	initProject(root, settings);
+	expect(inventory()[source]).toBe(committed);
+});
+
+test("an inventory path with a colon stays readable", () => {
+	const path = join(root, ".trume/inherited-files.json");
+	const files = JSON.parse(readFileSync(path, "utf8"));
+	writeFileSync(
+		path,
+		JSON.stringify({ ...files, "lib/report:v2.cjs": "a".repeat(64) }),
+	);
+	expect(() => initProject(root, settings)).not.toThrow();
+	expect(Object.keys(JSON.parse(readFileSync(path, "utf8")))).toContain(source);
+});
+
+test("baseline approval accepts exactly the backlog entries trume next can open", () => {
+	fillBaseline("none");
+	const backlog = (line: string) =>
+		write(
+			baselineFile,
+			readFileSync(join(root, baselineFile), "utf8").replace(
+				/^- F001.*$/m,
+				line,
+			),
+		);
+	const message = "list at least one F-numbered feature";
+	backlog("- [ ] F001 Login");
+	expect(baselineEvidence(root, "inherit").problems.join(" ")).not.toContain(
+		message,
+	);
+	backlog("- F001");
+	expect(baselineEvidence(root, "inherit").problems.join(" ")).toContain(
+		message,
+	);
 });
 
 test("a linked test reruns after a runner failure without repeating the message", async () => {

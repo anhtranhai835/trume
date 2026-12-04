@@ -96,6 +96,31 @@ test("picks the next feature from the baseline backlog, skipping passed evaluati
 	}
 });
 
+test("the next feature waits for the features it depends on", () => {
+	const root = mkdtempSync(join(tmpdir(), "trume-depends-"));
+	try {
+		mkdirSync(join(root, "trume/00-baseline"), { recursive: true });
+		writeFileSync(
+			join(root, "trume/00-baseline/baseline.md"),
+			[
+				"## Feature Backlog",
+				"",
+				"| ID | Feature | Units | Has screens? | Depends on |",
+				"| --- | --- | --- | --- | --- |",
+				"| F001 | Login | auth | no | F002 |",
+				"| F002 | Accounts | users | no | — |",
+			].join("\n"),
+		);
+		expect(nextBacklogFeature(root)).toEqual({ id: "F002", name: "Accounts" });
+		expect(nextBacklogFeature(root, "F002")).toEqual({
+			id: "F001",
+			name: "Login",
+		});
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
 test("names both rows when two sources share one SRC id", () => {
 	const root = mkdtempSync(join(tmpdir(), "trume-sources-"));
 	try {

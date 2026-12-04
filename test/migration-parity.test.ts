@@ -178,6 +178,16 @@ test("requires each cited deviation to identify a unique approved row for that u
 			"DEV-001 needs a unique approved row",
 		);
 	}
+	// Filled cells that prove no approval are named column by column.
+	write(
+		log,
+		header + row.replace("Mei", "N/A").replace("2026-11-26", "yesterday"),
+	);
+	const placeholders = proof().problems.join(" ");
+	expect(placeholders).toContain("DEV-001 needs a real approver");
+	expect(placeholders).toContain("DEV-001 needs a Date in YYYY-MM-DD format");
+	write(log, header + row.replace("2026-11-26", "2026-02-30"));
+	expect(proof().problems.join(" ")).toContain("YYYY-MM-DD");
 	write(log, header + row);
 	write(file, read(file).replace("per DEV-001", "per DEV-001 and DEV-002"));
 	expect(proof().problems.join(" ")).toContain(

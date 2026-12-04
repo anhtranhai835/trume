@@ -119,9 +119,15 @@ export function nextBacklogFeature(root: string, closedId?: string) {
 	const done = new Set(
 		entries.filter((entry) => entry.done).map((entry) => entry.id),
 	);
-	const next = entries.find(
-		(entry) => !done.has(entry.id) && !closed.has(entry.id),
-	);
+	const finished = (id: string) => done.has(id) || closed.has(id);
+	const listed = new Set(entries.map((entry) => entry.id));
+	const open = entries.filter((entry) => !finished(entry.id));
+	// A feature waits for the listed features it depends on. If every open
+	// one waits (a cycle), the first stays next so work never stalls.
+	const next =
+		open.find((entry) =>
+			entry.depends.every((dep) => !listed.has(dep) || finished(dep)),
+		) ?? open[0];
 	return next && { id: next.id, name: next.name };
 }
 
@@ -150,13 +156,22 @@ function backlogText(root: string): string {
 
 // Backlog features: a table row or a bullet that starts with its F-number.
 // An F-number mentioned inside another feature's text is not an entry.
-function backlogEntries(content: string) {
-	const entries: { id: string; name: string; done: boolean }[] = [];
+export function backlogEntries(content: string) {
+	const entries: {
+		id: string;
+		name: string;
+		done: boolean;
+		depends: string[];
+	}[] = [];
 	let statusColumn = -1;
+	let dependsColumn = -1;
 	for (const line of content.split(/\r?\n/)) {
 		const cells = tableCells(line);
 		if (/^id$/i.test(cells[0] ?? "")) {
 			statusColumn = cells.findIndex((cell) => /^status$/i.test(cell));
+			dependsColumn = cells.findIndex((cell) =>
+				/^depends(?: on)?$/i.test(cell),
+			);
 			continue;
 		}
 		const bullet =
@@ -170,6 +185,11 @@ function backlogEntries(content: string) {
 			entries.push({
 				id,
 				name,
+				depends: (
+					(dependsColumn > 0 ? cells[dependsColumn] : "")?.match(
+						/\bF\d+\b/gi,
+					) ?? []
+				).map((dep) => dep.toUpperCase()),
 				done:
 					/^[xX]$/.test(bullet?.[1] ?? "") ||
 					/^(?:closed|done|complete|completed|shipped|cancelled|canceled)$/i.test(
