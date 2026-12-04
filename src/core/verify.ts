@@ -162,6 +162,18 @@ export function testLabel(
 		: undefined;
 }
 
+// True when the checkout moved since the reviewer got its diff.
+export function reviewedCodeChanged(
+	projectRoot: string,
+	task: TaskState,
+): boolean {
+	if (!task.reviewFingerprint) return false;
+	return (
+		suiteFingerprint(projectRoot, readProjectConfig(projectRoot)) !==
+		task.reviewFingerprint
+	);
+}
+
 function suiteFingerprint(
 	projectRoot: string,
 	config: ProjectConfig,
@@ -1008,6 +1020,7 @@ export async function verifyStop(
 						phase: "review",
 						reviewStatus: "pending",
 						reviewRejectedReason: undefined,
+						reviewFingerprint: after,
 					});
 				}
 				return {

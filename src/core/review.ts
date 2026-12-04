@@ -19,6 +19,7 @@ import {
 	writeAtomic,
 } from "./state.ts";
 import { verifyLockedTestHashes } from "./task.ts";
+import { reviewedCodeChanged } from "./verify.ts";
 import { documentReviewVersions } from "./workflow-commands.ts";
 
 type SubagentStopEvent = Extract<HookEvent, { kind: "subagent-stop" }>;
@@ -132,6 +133,18 @@ export function handleSubagentStart(
 	projectRoot: string,
 ): Extract<HookDecision, { type: "allow" }> {
 	const role = resolveAgentRole(event.agentType, projectRoot, event.cli);
+	if (role === "debugger") {
+		const taskId = readState(stateFilePath(projectRoot)).task?.id;
+		if (!taskId) return { type: "allow" };
+		ensureRuntimeDir(projectRoot);
+		updateState(stateFilePath(projectRoot), (state) => {
+			state.debuggerRuns = {
+				...state.debuggerRuns,
+				[event.agentId ?? event.sessionId]: taskId,
+			};
+		});
+		return { type: "allow" };
+	}
 	if (role !== "implementer" && role !== "reviewer") return { type: "allow" };
 	const phase = phaseForRole[role];
 	ensureRuntimeDir(projectRoot);
@@ -195,13 +208,32 @@ export function handleSubagentToolFailure(
 
 // Keep the debugger's diagnosis for the next fix attempt.
 function saveDiagnosis(event: SubagentStopEvent, projectRoot: string): void {
-	const taskId = readState(stateFilePath(projectRoot)).task?.id;
+	const agent = event.agentId ?? event.sessionId;
+	const state = readState(stateFilePath(projectRoot));
+	const current = state.task?.id;
+	const taskId = state.debuggerRuns?.[agent] ?? current;
+	if (state.debuggerRuns?.[agent])
+		updateState(stateFilePath(projectRoot), (latest) => {
+			delete latest.debuggerRuns?.[agent];
+			if (!Object.keys(latest.debuggerRuns ?? {}).length)
+				delete latest.debuggerRuns;
+		});
 	const config = readProjectConfig(projectRoot);
 	const model =
 		event.model?.trim() || roleModel(config.models, event.cli, "debugger");
 	const body = event.lastMessage?.trim();
 	if (!body) return;
 	ensureRuntimeDir(projectRoot);
+	// The task moved on: keep the open task's own advice.
+	if (taskId !== current) {
+		appendTaskAudit(projectRoot, {
+			action: "advice",
+			taskId: taskId ?? "-",
+			reason: `Debugger (${model}) result arrived after ${taskId} was left; not applied to ${current ?? "the next task"}`,
+			targets: [],
+		});
+		return;
+	}
 	writeAtomic(
 		join(projectRoot, adviceFile),
 		[
@@ -232,11 +264,18 @@ export function reviewedDocument(
 	message: string | undefined,
 ): string | undefined {
 	if (!message) return undefined;
-	for (const { line } of reviewLines(message)) {
-		const path = /^Reviewed:\s*(.+)$/i.exec(line)?.[1]?.trim();
-		if (path) return path.replace(/^["']|["']$/g, "");
+	// Like the verdict, a quoted earlier review only counts without a plain line.
+	let quotedPath: string | undefined;
+	for (const { line, quoted } of reviewLines(message)) {
+		const path = /^Reviewed:\s*(.+)$/i
+			.exec(line)?.[1]
+			?.trim()
+			.replace(/^["']|["']$/g, "");
+		if (!path) continue;
+		if (!quoted) return path;
+		quotedPath ??= path;
 	}
-	return undefined;
+	return quotedPath;
 }
 
 function finishDocumentReview(
@@ -405,6 +444,27 @@ export function handleSubagentStop(
 			taskId,
 		);
 		return { type: "allow" };
+	}
+
+	// A pass covers only the code the reviewer was given.
+	if (verdict === "pass" && reviewedCodeChanged(projectRoot, current.task)) {
+		patchTask(
+			projectRoot,
+			"review",
+			{
+				phase: "code",
+				reviewStatus: "pending",
+				reviewFingerprint: undefined,
+				reviewRejectedReason:
+					"the code changed after the reviewer got its diff",
+			},
+			taskId,
+		);
+		return {
+			type: "continue",
+			reason:
+				"trume: REVIEW — the code changed after the reviewer got its diff, so this pass does not cover it.\nNext: Stop again to rerun the tests, then have the reviewer review the new diff.",
+		};
 	}
 
 	return updateState(

@@ -64,6 +64,8 @@ const taskObject = z.strictObject({
 	characterizationSnapshots: z.record(z.string(), fingerprintSchema).optional(),
 	lockedTests: z.record(z.string(), fingerprintSchema),
 	reviewStatus: z.enum(["pending", "approved", "failed"]).optional(),
+	// The checkout the reviewer was given: a pass covers only this version.
+	reviewFingerprint: fingerprintSchema.optional(),
 	reviewerRuns: sessionMap(z.literal(true)).optional(),
 	reviewAttempts: z.number().int().nonnegative().optional(),
 	lastReviewFile: z.string().min(1).optional(),
@@ -124,6 +126,9 @@ const stateSchema = z.strictObject({
 	documentReviewRuns: sessionMap(
 		z.record(z.string(), fingerprintSchema),
 	).optional(),
+	// Debugger run -> the task open when it started, so a late diagnosis is
+	// not filed under the next task.
+	debuggerRuns: sessionMap(z.string().min(1)).optional(),
 	lastPassFingerprint: fingerprintSchema.optional(),
 	// Workspace: the last green fingerprint of each repo, so Stop reruns only
 	// the repos that changed.
