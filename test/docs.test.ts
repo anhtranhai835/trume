@@ -257,6 +257,20 @@ test("docs convert gives a nested extension its own Markdown copy", async () => 
 		expect(existsSync(join(folder, name))).toBe(true);
 });
 
+test("docs convert redoes a copy made from a replaced source of the same name", async () => {
+	writeFileSync(source("spec.docx"), await docxFixture());
+	expect((await convert()).code).toBe(0);
+	rmSync(source("spec.docx"));
+	writeFileSync(source("spec.pdf"), pdfFixture(["From the PDF"]));
+	const old = new Date(Date.now() - 60_000);
+	utimesSync(source("spec.pdf"), old, old);
+	const rerun = await convert();
+	expect(rerun.output).toContain(
+		`✓ ${sourcesPath}/spec.pdf → ${sourcesPath}/spec.md`,
+	);
+	expect(read("spec.md")).toContain("From the PDF");
+});
+
 test("heading lookup keeps underscores inside names", () => {
 	expect(plainHeading("user_id")).not.toBe(plainHeading("userid"));
 	expect(plainHeading("__Requirements__")).toBe("requirements");

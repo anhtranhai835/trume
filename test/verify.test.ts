@@ -1099,4 +1099,41 @@ describe("verifyStop", () => {
 		expect(audit).toContain('"action":"scope-warning"');
 		expect(readState(state).task?.phase).toBe("review");
 	});
+
+	test("warns about a file outside the task's Files even after it was committed", async () => {
+		writeFileSync(config, 'commands:\n  test: node -e "process.exit(0)"\n');
+		mkdirSync(join(root, "src"));
+		for (const name of ["a.ts", "b.ts"]) {
+			writeFileSync(join(root, "src", name), "export {};\n");
+		}
+		writeFileSync(join(root, ".gitignore"), ".trume/\n");
+		initGit();
+		startTask(root, { id: "F001-T01", reqs: ["REQ-1"], files: ["src/a.ts"] });
+		writeFileSync(join(root, "src", "b.ts"), "export const b = 1;\n");
+		runGit(
+			"-c",
+			"user.name=t",
+			"-c",
+			"user.email=t@example.test",
+			"commit",
+			"--quiet",
+			"-am",
+			"b",
+		);
+		writeFileSync(join(root, "src", "a.ts"), "export const a = 1;\n");
+		const raw = JSON.parse(readFileSync(state, "utf8"));
+		raw.task.phase = "code";
+		raw.task.codeVerifiedBy = {
+			agentId: "impl-1",
+			agentType: "implementer",
+			model: "claude-haiku-5-5",
+			at: new Date().toISOString(),
+		};
+		writeFileSync(state, JSON.stringify(raw));
+		const decision = await verifyStop(event, root);
+		const reason = decision.type === "continue" ? decision.reason : "";
+		expect(reason).toContain(
+			"outside the Files of task F001-T01 were changed: src/b.ts",
+		);
+	});
 });

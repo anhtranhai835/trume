@@ -303,8 +303,19 @@ export function filesOutsideScope(
 	const now = changedFiles(projectRoot);
 	if (!now) return [];
 	const allowed = [...files, ...paths.tests, ...paths.ignore];
-	return [...new Set([...Object.keys(now), ...Object.keys(baseChanges)])]
-		.filter((path) => now[path] !== baseChanges[path])
+	// A change committed during the task leaves the checkout clean again:
+	// count what moved since the commit the task started from too.
+	const committed = committedSince(projectRoot, task.baseCommits);
+	return [
+		...new Set([
+			...Object.keys(now),
+			...Object.keys(baseChanges),
+			...committed,
+		]),
+	]
+		.filter(
+			(path) => committed.includes(path) || now[path] !== baseChanges[path],
+		)
 		.filter(
 			(path) =>
 				!path.startsWith("trume/") &&
@@ -313,6 +324,35 @@ export function filesOutsideScope(
 				!files.some((entry) => entry.endsWith("/") && path.startsWith(entry)),
 		)
 		.sort();
+}
+
+// Files committed since the task's starting commits, named from the project
+// root (workspace repos with their prefix).
+function committedSince(
+	projectRoot: string,
+	baseCommits: TaskState["baseCommits"],
+): string[] {
+	if (!baseCommits) return [];
+	const config = readProjectConfig(projectRoot);
+	return projectRepos(projectRoot, config).flatMap((repo) => {
+		const base = baseCommits[repo.key];
+		if (!base) return [];
+		const diff = gitOutput(repo.dir, [
+			"diff",
+			"--name-only",
+			"--relative",
+			"--no-renames",
+			"-z",
+			base,
+			"HEAD",
+			"--",
+			".",
+			":(exclude).trume",
+		]);
+		return (diff?.toString("utf8").split("\0") ?? [])
+			.filter(Boolean)
+			.map((name) => `${repo.prefix}${name}`);
+	});
 }
 
 export function findChangedTestFiles(

@@ -295,20 +295,24 @@ export function doctor(projectRoot: string): { ok: boolean; lines: string[] } {
 
 	// A hook holds the state lock for one quick update, so only an old lock is
 	// evidence that its holder died.
-	const lock = statSync(`${stateFilePath(projectRoot)}.lock`, {
-		throwIfNoEntry: false,
-	});
-	if (lock && Date.now() - lock.mtimeMs < staleLockMs)
-		lines.push(
-			"… State is busy: another trume command is updating it; run trume doctor again.",
-		);
-	else
-		ok =
-			check(
-				!lock,
-				"No stale state lock",
-				".trume/state.json.lock is left over; if no hook is running, delete it.",
-			) && ok;
+	// The workspace task lock is held while task worktrees are created or merged.
+	for (const [file, name] of [
+		[".trume/state.json.lock", "state"],
+		[".trume/worktrees.lock", "task worktree"],
+	] as const) {
+		const lock = statSync(join(projectRoot, file), { throwIfNoEntry: false });
+		if (lock && Date.now() - lock.mtimeMs < staleLockMs)
+			lines.push(
+				`… ${name === "state" ? "State is" : "Task worktrees are"} busy: another trume command is updating them; run trume doctor again.`,
+			);
+		else
+			ok =
+				check(
+					!lock,
+					`No stale ${name} lock`,
+					`${file} is left over; if no trume command is running, delete it.`,
+				) && ok;
+	}
 	// In multi execution a blocked task waits in its own worktree.
 	const blocked =
 		config?.execution === "multi" && !isTaskWorktree

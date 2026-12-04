@@ -296,16 +296,20 @@ export async function runDocs(
 				continue;
 			}
 			const copy = statSync(output, { throwIfNoEntry: false });
-			if (!force && copy && copy.mtimeMs > statSync(path).mtimeMs) {
+			const existing = copy ? readFileSync(output, "utf8") : "";
+			// Up to date only when this very source made the copy: a .pdf that
+			// replaced the .docx of the same name still needs converting.
+			if (
+				!force &&
+				copy &&
+				existing.startsWith(`${convertedMarker}${basename(path)} by `) &&
+				copy.mtimeMs > statSync(path).mtimeMs
+			) {
 				lines.push(`– skipped ${display(path)} (up to date)`);
 				continue;
 			}
 			// A Markdown file without the converter header was written by hand.
-			if (
-				!force &&
-				copy &&
-				!readFileSync(output, "utf8").startsWith(convertedMarker)
-			) {
+			if (!force && copy && !existing.startsWith(convertedMarker)) {
 				lines.push(
 					`– skipped ${display(path)} (${display(output)} was not made by trume docs convert; use --force to replace it)`,
 				);

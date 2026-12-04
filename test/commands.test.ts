@@ -402,6 +402,17 @@ describe("doctor", () => {
 		expect(text).toContain("state.json");
 	});
 
+	test("reports a stale task worktree lock", () => {
+		syncAgents(root);
+		const lock = join(root, ".trume", "worktrees.lock");
+		writeFileSync(lock, "");
+		const old = new Date(Date.now() - staleLockMs - 1_000);
+		utimesSync(lock, old, old);
+		const result = doctor(root);
+		expect(result.ok).toBe(false);
+		expect(result.lines.join("\n")).toContain(".trume/worktrees.lock");
+	});
+
 	test("reports a state lock held right now as busy, not stale", () => {
 		syncAgents(root);
 		writeFileSync(`${stateFilePath(root)}.lock`, "");
