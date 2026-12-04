@@ -1,0 +1,7 @@
+# Config files add one node per key and form meaningless communities.
+package.json
+package-lock.json
+plugin/package.json
+tsconfig.json
+biome.json
+.github/
