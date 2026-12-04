@@ -180,6 +180,7 @@ Bạn chỉ cần `init` và `upgrade`. Các lệnh còn lại do agent tự ch�
 | `trume approve <id> <spec\|design\|…>` | Agent duyệt spec sau khi reviewer cho qua. Với design hoặc cutover cần phê duyệt, agent ghi quyết định trong lượt bạn trả lời. |
 | `trume config test [--repo <tên>\|--package <path>] "<lệnh>"` | Đặt lệnh test |
 | `trume override …` | Tạm nới một gate, chỉ khi bạn yêu cầu |
+| `trume feedback "<ghi chú>"` | Ghi vào `trume/FEEDBACK.md`. Bắt đầu bằng `skill:<skill> \| cue: … \| lesson: … \| evidence: …` để ghi bài học cho một skill: 2 bài học từ 2 feature khác nhau sẽ khiến `status`/`doctor` báo skill cần xem lại |
 
 ---
 

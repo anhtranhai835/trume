@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
+import { readSkillLessons } from "../core/feedback.ts";
 import { taskEscalation } from "../core/layout.ts";
 import { readProjectConfig } from "../core/project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "../core/raw-log.ts";
@@ -71,6 +72,21 @@ export function overlayEvidence(
 	{ kind, id }: OverlayAsset,
 ): string {
 	const lines = kind === "skill" ? skillSignalEvidence(root, id) : [];
+	const lessons =
+		kind === "skill"
+			? readSkillLessons(root)
+					.filter((lesson) => lesson.skill === id)
+					.sort((a, b) => b.ts.localeCompare(a.ts))
+			: [];
+	if (lessons.length)
+		lines.push(
+			...(lines.length ? [""] : []),
+			`Lessons for skill ${id}:`,
+			...lessons.map(
+				({ ts, feature, cue, lesson, evidence }) =>
+					`${ts} ${feature ?? "no feature"}: cue: ${cue} | lesson: ${lesson} | evidence: ${evidence}`,
+			),
+		);
 	if (!lines.length)
 		lines.push(
 			kind === "skill"

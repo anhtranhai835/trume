@@ -24,6 +24,8 @@ Run `git` and `gh` yourself; keep only the lines you need from their output. `<b
 
 For feature evaluation, summarize the implemented behavior under ## What Was Built and fill ## Delivery in `trume/07-evaluation/<Fxxx-slug>.md`. Add a Repository | Commit | Branch | PR | CI row for each shipped repo, using the exact commit with green CI and its PR URL. Stop for trume to close the feature, then give the user the report with its backlog line. For stand-alone shipping, give check results and PR URLs.
 
+If this feature hit a workflow problem that is likely to repeat, record it with `trume feedback "skill:<skill> | cue: <what to notice> | lesson: <what to do instead> | evidence: <where it happened>"`. Otherwise record nothing.
+
 ### After the user asks to merge
 
 Leave the PR open with green CI after shipping. When the user explicitly says to merge, such as “merge đi”, do the following yourself in that user turn.

@@ -253,6 +253,8 @@ The first two failures of each session block the stop and return a trimmed log. 
 
 Run `trume feedback "Describe where the workflow got stuck"` to add an entry to the append-only `trume/FEEDBACK.md`. Commit the file with your project so the team can review the feedback.
 
+To record a lesson about one skill, start the text with `skill:` and give every field: `trume feedback "skill:tdd | cue: what to notice | lesson: what to do instead | evidence: where it happened"`. trume adds the time and the open feature, and rejects an unknown skill or a missing field. The agent records one when a shipped feature hit a problem that is likely to repeat. `trume status` and `trume doctor` flag a skill after 2 lessons from 2 different features, counting only lessons recorded since the skill's overlay was last approved. Lessons recorded outside a feature are not counted. `trume overlay evidence` lists every lesson for the skill next to its signals.
+
 ### Project overlays
 
 To change a skill or workflow template for one project, save its current content with `trume overlay show`, edit the copy, and apply it from your terminal. For example, change the research skill with these commands.
