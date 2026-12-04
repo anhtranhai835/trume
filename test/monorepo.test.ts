@@ -191,14 +191,14 @@ function recorder(folder: string, label: string) {
 	const up = "../".repeat(folder.split("/").length);
 	write(
 		`${folder}/record.cjs`,
-		`require("node:fs").appendFileSync("${up}runs.log", "${label}\n");\n`,
+		`require("node:fs").appendFileSync("${up}runs.log", "${label}\\n");\n`,
 	);
 }
 
 function commitSeed() {
 	write(
 		"record.cjs",
-		'require("node:fs").appendFileSync("runs.log", "root\n");\n',
+		'require("node:fs").appendFileSync("runs.log", "root\\n");\n',
 	);
 	write(".gitignore", "/runs.log\n/.trume/\n");
 	git("init", "-q");
