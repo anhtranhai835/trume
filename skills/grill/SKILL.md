@@ -5,7 +5,9 @@ description: "trume's GRILL step: interview the user in rounds until every decis
 
 # Grill (trume)
 
-Read `trume/01-research/<Fxxx-slug>.md` and start with its Questions for GRILL. Use the relevant code, digests, backlog and source map under trume/00-baseline/, and `trume/glossary.md` and `trume/adr/` if they exist.
+Read the matching Research and Brainstorm documents and start with Brainstorm's Questions for GRILL. For an older feature without a Brainstorm document, use the Research handoff. Use relevant code, digests, backlog and source map under trume/00-baseline/, and `trume/glossary.md` and `trume/adr/` if they exist.
+
+When bringing an open decision to the user, summarize the practical options and the trade-off behind the recommendation.
 
 1. **Facts are yours, decisions are the user's.** Resolve what the evidence answers: read the code and docs, or send a fresh subagent to look. Make conventional, easy-to-reverse choices where evidence is absent. Ask only genuinely hard product, UX, data or risk trade-offs.
 2. **Map a design tree.** Each decision branches into the decisions that hang off it. The **frontier** is every open decision whose prerequisites are settled. A question that depends on another question still open belongs to a later round.
