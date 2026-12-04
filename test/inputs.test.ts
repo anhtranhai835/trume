@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
 	changedInputs,
+	duplicateSourceIds,
 	markBacklogClosed,
 	nextBacklogFeature,
 } from "../src/core/inputs.ts";
@@ -90,6 +91,51 @@ test("picks the next feature from the baseline backlog, skipping passed evaluati
 			"---\nfeature: F002\nverdict: fail\n---\n",
 		);
 		expect(nextBacklogFeature(root)?.id).toBe("F002");
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("the next feature waits for the features it depends on", () => {
+	const root = mkdtempSync(join(tmpdir(), "trume-depends-"));
+	try {
+		mkdirSync(join(root, "trume/00-baseline"), { recursive: true });
+		writeFileSync(
+			join(root, "trume/00-baseline/baseline.md"),
+			[
+				"## Feature Backlog",
+				"",
+				"| ID | Feature | Units | Has screens? | Depends on |",
+				"| --- | --- | --- | --- | --- |",
+				"| F001 | Login | auth | no | F002 |",
+				"| F002 | Accounts | users | no | — |",
+			].join("\n"),
+		);
+		expect(nextBacklogFeature(root)).toEqual({ id: "F002", name: "Accounts" });
+		expect(nextBacklogFeature(root, "F002")).toEqual({
+			id: "F001",
+			name: "Login",
+		});
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("names both rows when two sources share one SRC id", () => {
+	const root = mkdtempSync(join(tmpdir(), "trume-sources-"));
+	try {
+		mkdirSync(join(root, "trume/00-baseline"), { recursive: true });
+		writeFileSync(
+			join(root, "trume/00-baseline/backlog.md"),
+			"- F001 Intake\n",
+		);
+		writeFileSync(
+			join(root, "trume/00-baseline/source-map.md"),
+			"| SRC-1 | requirements.md | Scope | F001 | Intake |\n| SRC-1 | requirements.md | Screens | F001 | Intake |\n",
+		);
+		expect(duplicateSourceIds(root)).toEqual([
+			"SRC-1 is used by more than one row (requirements.md Scope; requirements.md Screens)",
+		]);
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}

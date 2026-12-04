@@ -1,8 +1,8 @@
 // User-facing `trume status`, `trume resume` and `trume doctor`. status and
 // doctor only read; resume records the user-provided direction.
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { effectiveLevels, gates } from "../hooks/gates.ts";
+import { currentLevels, gates } from "../hooks/gates.ts";
 import { overlayAsset, skillIds } from "../overlays/overlay-assets.ts";
 import { savedOverlay } from "../overlays/overlay-store.ts";
 import { agentClashes, clashMessage, driftedAgentFiles } from "./agents.ts";
@@ -27,6 +27,9 @@ import {
 } from "./state.ts";
 import { formatTaskStatus } from "./task.ts";
 import { blockedWorktrees } from "./worktree.ts";
+
+// No state update takes this long, so an older lock was left by a dead hook.
+export const staleLockMs = 60_000;
 
 export function resume(projectRoot: string, givenId?: string): string {
 	const before = readState(stateFilePath(projectRoot));
@@ -164,7 +167,7 @@ function stuckFiles(
 
 export function statusReport(projectRoot: string): string {
 	const config = readProjectConfig(projectRoot);
-	const levels = effectiveLevels(projectRoot, config);
+	const levels = currentLevels(projectRoot, config);
 	const state = readState(stateFilePath(projectRoot));
 	const lines = [formatTaskStatus(state.task)];
 	const feature = featureContextLine(
@@ -201,7 +204,8 @@ export function statusReport(projectRoot: string): string {
 		lines.push(`Unmapped input headings: ${unmapped.join(", ")}.`);
 	lines.push("", "Gate levels:");
 	for (const gate of gates) {
-		const override = state.overrides?.[gate];
+		const override =
+			levels[gate] === "shadow" ? state.overrides?.[gate] : undefined;
 		const until = override
 			? ` (opened by the user ${override.until ? `until ${override.until}` : `until ${override.task} is done`})`
 			: "";
@@ -259,9 +263,11 @@ export function doctor(projectRoot: string): { ok: boolean; lines: string[] } {
 	if (config) lines.push("✓ trume/project.yaml is valid");
 
 	let stuck = stuckFiles(projectRoot, {});
+	let isTaskWorktree = false;
 	try {
 		const state = readState(stateFilePath(projectRoot));
 		stuck = stuckFiles(projectRoot, state);
+		isTaskWorktree = Boolean(state.parent);
 		lines.push("✓ .trume/state.json is valid");
 	} catch {
 		ok = false;
@@ -287,18 +293,39 @@ export function doctor(projectRoot: string): { ok: boolean; lines: string[] } {
 			) && ok;
 	}
 
+	// A hook holds the state lock for one quick update, so only an old lock is
+	// evidence that its holder died.
+	const lock = statSync(`${stateFilePath(projectRoot)}.lock`, {
+		throwIfNoEntry: false,
+	});
+	if (lock && Date.now() - lock.mtimeMs < staleLockMs)
+		lines.push(
+			"… State is busy: another trume command is updating it; run trume doctor again.",
+		);
+	else
+		ok =
+			check(
+				!lock,
+				"No stale state lock",
+				".trume/state.json.lock is left over; if no hook is running, delete it.",
+			) && ok;
+	// In multi execution a blocked task waits in its own worktree.
+	const blocked =
+		config?.execution === "multi" && !isTaskWorktree
+			? blockedWorktrees(projectRoot)
+			: [];
+	const stuckLines = [
+		...(stuck.length
+			? [`${stuck.join(", ")} exists; fix what it says, then run trume resume.`]
+			: []),
+		...blocked.map(
+			(task) =>
+				`Task ${task.taskId} is blocked in ${task.worktree}; read its escalation there, then run trume resume ${task.taskId}.`,
+		),
+	];
 	ok =
-		check(
-			!existsSync(`${stateFilePath(projectRoot)}.lock`),
-			"No stale state lock",
-			".trume/state.json.lock is left over; if no hook is running, delete it.",
-		) && ok;
-	ok =
-		check(
-			stuck.length === 0,
-			"No stuck task",
-			`${stuck.join(", ")} exists; fix what it says, then run trume resume.`,
-		) && ok;
+		check(stuckLines.length === 0, "No stuck task", stuckLines.join("\n✗ ")) &&
+		ok;
 	if (config)
 		lines.push(...skillSignalReport(projectRoot, config.skillSignals));
 	return { ok, lines };

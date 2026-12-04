@@ -9,6 +9,7 @@ import {
 	specProblems,
 	specReqs,
 } from "../src/core/plan.ts";
+import { plannedFilesOverlap } from "../src/core/project.ts";
 import { specSections } from "./fixtures/spec.ts";
 
 const spec = (requirements: string, open = "None.") =>
@@ -125,6 +126,33 @@ describe("plan parser", () => {
 			files: ["src/errors.ts"],
 			depends: ["T01"],
 		});
+	});
+
+	test("a ./ prefix does not hide shared folders or globs", () => {
+		expect(plannedFilesOverlap("./src/auth/**", "src/auth/**")).toBe(true);
+		expect(plannedFilesOverlap("./src/auth/", "src/auth/login.ts")).toBe(true);
+	});
+
+	test("a lowercase dependency still names the task", () => {
+		const lower = plan.replace("- Depends: T01", "- Depends: t01");
+		expect(parsePlan(lower, ["REQ-1", "REQ-2"]).tasks[1]?.depends).toEqual([
+			"T01",
+		]);
+	});
+
+	test("checklists and REQs inside fenced examples are not real", () => {
+		const fenced = plan.replace(
+			"- [ ] return clear errors\n",
+			"- [ ] return clear errors\n```md\n- [ ] Example\n```\n",
+		);
+		expect(parsePlan(fenced, ["REQ-1", "REQ-2"]).tasks[1]?.checkItems).toEqual([
+			"return clear errors",
+		]);
+		const text = spec(
+			"- REQ-1: Start a session.\n```md\n- REQ-99: Example\n```",
+		);
+		expect(specReqs(text)).toEqual(["REQ-1"]);
+		expect(specProblems(text)).toEqual([]);
 	});
 
 	test("flags shared files only between tasks that may run in parallel", () => {
@@ -268,12 +296,26 @@ describe("fenced examples", () => {
 	test("copyTaskBlock keeps the checklist after a fenced sub-heading", () => {
 		const block = (mark: string) =>
 			`### T01 Do\n\`\`\`md\n### Sub\n\`\`\`\n- [${mark}] check\n`;
-		const parent = `# Plan\n${block(" ")}### T02 Next\n`;
+		const parent = `## Tasks\n${block(" ")}### T02 Next\n`;
 		const merged = copyTaskBlock(
 			parent,
-			`# Plan\n${block("x")}### T02 Next\n`,
+			`## Tasks\n${block("x")}### T02 Next\n`,
 			"T01",
 		);
-		expect(merged).toBe(`# Plan\n${block("x")}### T02 Next\n`);
+		expect(merged).toBe(`## Tasks\n${block("x")}### T02 Next\n`);
+	});
+
+	test("copyTaskBlock copies the task in ## Tasks, not a same-named note", () => {
+		const doc = (mark: string) =>
+			`## Notes\n\n### T01 history\n- [ ] old note\n\n## Tasks\n\n### T01 Do\n- [${mark}] check\n`;
+		const merged = copyTaskBlock(doc(" "), doc("x"), "T01");
+		expect(merged).toBe(doc("x"));
+		expect(
+			copyTaskBlock(
+				doc(" "),
+				doc("x").replace("- [ ] old note", "- [x] old note"),
+				"T01",
+			),
+		).toBe(doc("x"));
 	});
 });

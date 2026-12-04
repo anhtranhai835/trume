@@ -7,10 +7,13 @@ import {
 } from "bun:test";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
+	chmodSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
 	rmSync,
+	statSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -183,3 +186,67 @@ test("Stop remembers shared edits made before package tests were configured", as
 	expect(await stop()).toEqual({ type: "allow" });
 	expect(runs()).toEqual(["root"]);
 });
+
+function recorder(folder: string, label: string) {
+	const up = "../".repeat(folder.split("/").length);
+	write(
+		`${folder}/record.cjs`,
+		`require("node:fs").appendFileSync("${up}runs.log", "${label}\\n");\n`,
+	);
+}
+
+function commitSeed() {
+	write(
+		"record.cjs",
+		'require("node:fs").appendFileSync("runs.log", "root\\n");\n',
+	);
+	write(".gitignore", "/runs.log\n/.trume/\n");
+	git("init", "-q");
+	git("add", "-A");
+	git("commit", "-qm", "seed");
+}
+
+test("config test keeps packages whose folder names differ only by a slash", async () => {
+	recorder("apps/web", "apps/web");
+	recorder("apps-web", "apps-web");
+	expect(configTest("apps/web").status).toBe(0);
+	const second = configTest("apps-web");
+	expect(second.stderr).toBe("");
+	expect(second.status).toBe(0);
+	expect(readProjectConfig(root).packages).toEqual({
+		"apps-web": { path: "apps/web", commands: { test: "node record.cjs" } },
+		"apps-web-2": { path: "apps-web", commands: { test: "node record.cjs" } },
+	});
+	commitSeed();
+	baseline();
+	write("apps/web/app.js", "// changed\n");
+	write("apps-web/app.js", "// changed\n");
+	expect(await stop()).toEqual({ type: "allow" });
+	expect(runs()).toEqual(["apps-web", "apps/web"]);
+});
+
+test("a package registered through a symlink runs for changes in its real folder", async () => {
+	recorder("packages/web", "web");
+	symlinkSync(join(root, "packages/web"), join(root, "web-link"), "junction");
+	expect(configTest("web-link").status).toBe(0);
+	expect(readProjectConfig(root).packages).toEqual({
+		"packages-web": {
+			path: "packages/web",
+			commands: { test: "node record.cjs" },
+		},
+	});
+	commitSeed();
+	baseline();
+	write("packages/web/src/app.ts", "// changed\n");
+	expect(await stop()).toEqual({ type: "allow" });
+	expect(runs()).toEqual(["web"]);
+});
+
+test.skipIf(process.platform === "win32")(
+	"config test keeps the permissions of project.yaml",
+	() => {
+		chmodSync(join(root, project), 0o600);
+		expect(configTest("packages/web").status).toBe(0);
+		expect(statSync(join(root, project)).mode & 0o777).toBe(0o600);
+	},
+);

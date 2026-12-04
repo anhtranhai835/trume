@@ -143,7 +143,11 @@ export function recordSpecDesign(
 		const row = `| ${new Date().toISOString().slice(0, 10)} | Record design option ${choice} | User approved the design |\n`;
 		// A spec may end right after the table, without a final newline.
 		const text = /\r?\n$/.test(body) ? body : `${body}\n`;
-		return text.replace(/(^\|[^\r\n]*\r?\n)(?!\|)/m, `$1${row}`);
+		// The spec check trims each row, so an indented table is a table too.
+		return text.replace(
+			/(^([ \t]*)\|[^\r\n]*\r?\n)(?![ \t]*\|)/m,
+			(_, last: string, indent: string) => `${last}${indent}${row}`,
+		);
 	});
 }
 
@@ -155,7 +159,11 @@ export function designEvidence(
 	const grill = readDesignFile(root, designGrill);
 	const documents = [
 		{ file: designGrill, content: grill, sections: ["Answers", "Directions"] },
-		{ file: designDoc, content: designs, sections: ["Options", "UI States"] },
+		{
+			file: designDoc,
+			content: designs,
+			sections: ["Options", "UI States", "UI Review"],
+		},
 	];
 	const problems = documents.flatMap(({ file, content, sections }) => {
 		const bodies = sectionBodies(content);
@@ -166,9 +174,14 @@ export function designEvidence(
 	const fingerprints = options.map((option) => {
 		const file = designOptionFile(option);
 		const html = readDesignFile(root, file);
-		const fingerprint = digest(html);
+		// Line endings do not change a mockup. Older rejections hashed the raw
+		// text, so a raw match still counts as rejected.
+		const fingerprint = digest(html.replace(/\r\n/g, "\n"));
 		if (!html.trim()) problems.push(`${file} is missing or empty`);
-		else if (rejectedOptions.includes(fingerprint))
+		else if (
+			rejectedOptions.includes(fingerprint) ||
+			rejectedOptions.includes(digest(html))
+		)
 			problems.push(`${file} still matches a rejected option`);
 		return fingerprint;
 	});

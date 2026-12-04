@@ -35,6 +35,7 @@ import { foundationProblems } from "./foundation.ts";
 import {
 	backlogItems,
 	digestedFiles,
+	duplicateSourceIds,
 	initialDigestGuide,
 	inputBacklog,
 	inputResearchGuide,
@@ -142,6 +143,7 @@ export function slugify(name: string): string {
 	return slug || "feature";
 }
 
+const awaitingCutover = "Awaiting user approval";
 const hash = (text: string) => createHash("sha256").update(text).digest("hex");
 
 // Required sections that have no text outside guidance comments.
@@ -187,6 +189,7 @@ function docProblems(
 		});
 		for (const id of missingSourceCitations(projectRoot, feature, content))
 			problems.push(`Sources must cite ${id}`);
+		problems.push(...duplicateSourceIds(projectRoot));
 		if (
 			feature.revisionRequired &&
 			feature.specRevision?.hash === hash(content)
@@ -212,10 +215,14 @@ function missingDocSections(
 		doc === "spec" && feature.legacySpec
 			? ["Goal", "Requirements", "Out of Scope"]
 			: featureDocs[doc].sections;
-	// Old research docs have a handoff subsection after Options.
+	// Old research docs have a handoff subsection; it ends at the next
+	// heading of level 1-3 so it never hides a later section.
 	const checked =
 		doc === "research"
-			? content.replace(/^### Questions for GRILL[ \t]*\r?$[\s\S]*/m, "")
+			? content.replace(
+					/^### Questions for GRILL[ \t]*\r?$[\s\S]*?(?=^#{1,3} |(?![\s\S]))/m,
+					"",
+				)
 			: content;
 	return missingSections(checked, required);
 }
@@ -263,19 +270,25 @@ function usedFeatureNumbers(projectRoot: string): Set<number> {
 }
 
 // A named feature takes its unused backlog number, or one the backlog does
-// not reserve. Migration features always map to backlog units, so they keep
-// the next free number.
+// not reserve. A migration feature must be a backlog row: its units follow
+// the row's ID, so another number would carry another feature's units.
 function nextFeatureId(
 	projectRoot: string,
 	used: Set<number>,
 	name: string,
 	mode: ProjectConfig["mode"],
 ) {
-	const items = mode === "migration" ? [] : backlogItems(projectRoot);
+	const items = backlogItems(projectRoot);
 	const listed = items.find(
 		(item) => item.name.trim().toLowerCase() === name.trim().toLowerCase(),
 	);
 	if (listed && !used.has(Number(listed.id.slice(1)))) return listed.id;
+	if (mode === "migration")
+		throw new Error(
+			listed
+				? `${listed.id} ${listed.name} was already started.`
+				: `"${name.trim()}" is not in the migration backlog. Open one of: ${items.map((item) => `${item.id} ${item.name}`).join(", ")}.`,
+		);
 	const max = Math.max(
 		0,
 		...used,
@@ -582,7 +595,13 @@ export function approveDoc(
 			projectRoot,
 			{
 				...feature,
-				approvals: { ...feature.approvals, [doc]: hash(content) },
+				approvals: {
+					...feature.approvals,
+					[doc]: hash(content),
+					...(doc === "spec" && {
+						specReview: specReviewVersion(projectRoot, feature, content),
+					}),
+				},
 				...(doc === "spec" && {
 					specRevision: approvedSpecRevision(content),
 					revisionRequired: undefined,
@@ -670,17 +689,17 @@ function validDesignEvidence(projectRoot: string, feature: Feature) {
 		join(projectRoot, stagePath(feature, "design")),
 		feature.design?.rejectedOptions,
 	);
-	return {
-		...evidence,
-		version: hash(
-			JSON.stringify([
-				feature.approvals?.spec,
-				feature.design?.rejectedOptions ?? [],
-				evidence.version,
-			]),
-		),
-	};
+	return { ...evidence, version: designVersion(feature, evidence.version) };
 }
+
+const designVersion = (feature: Feature, evidenceVersion: string) =>
+	hash(
+		JSON.stringify([
+			feature.approvals?.spec,
+			feature.design?.rejectedOptions ?? [],
+			evidenceVersion,
+		]),
+	);
 
 const designChanged =
 	"The active design changed. Review the current options before choosing.";
@@ -841,6 +860,10 @@ function stopDesign(
 				return false;
 			const spec = readDoc(projectRoot, feature, "spec");
 			if (hash(spec) !== feature.approvals?.spec) return false;
+			// A mockup changed since the check: present the new set instead.
+			const current = designEvidence(root, feature.design?.rejectedOptions);
+			if (designVersion(feature, current.version) !== evidence.version)
+				return false;
 			if (!recordDesignChoice(root, evidence.document, choice)) return false;
 			if (!feature.legacySpec) {
 				const selected = recordSpecDesign(
@@ -853,10 +876,7 @@ function stopDesign(
 					const revision = approvedSpecRevision(selected);
 					next.specRevision = revision;
 					next.approvals = { ...feature.approvals, spec: revision.hash };
-					next.approvals.design = validDesignEvidence(
-						projectRoot,
-						next,
-					).version;
+					next.approvals.design = designVersion(next, current.version);
 					writeAtomic(docPath(projectRoot, feature, "spec"), selected);
 				}
 			}
@@ -1044,8 +1064,16 @@ export function featureStop(
 		);
 	}
 	if (approvalDocs.includes(doc)) {
-		const version = hash(content);
-		if (feature.approvals?.[doc] !== version) {
+		// The review also covers Research, Brainstorm and Grill: a change to
+		// any of them after approval needs a new review. Older approvals
+		// recorded only the spec hash.
+		const reviewed = feature.approvals?.specReview;
+		const current =
+			reviewed && specReviewVersion(projectRoot, feature, content);
+		const reviewStale = Boolean(current && current !== reviewed);
+		// approvalAsked keys the reminder to the version that needs review.
+		const version = reviewStale && current ? current : hash(content);
+		if (feature.approvals?.[doc] !== hash(content) || reviewStale) {
 			if (feature.approvalAsked === version && !explicit)
 				return { type: "allow" };
 			if (
@@ -1435,7 +1463,7 @@ export async function featureTaskStop(
 		? problems.length
 			? "Blocked by evaluation"
 			: needsCutoverApproval
-				? "Awaiting user approval"
+				? awaitingCutover
 				: config.migrationCutover === false &&
 						feature.approvals?.cutover !== cutover.version
 					? "Approved by configuration (approvals.migrationCutover: false)"
@@ -1639,7 +1667,8 @@ function writeEvaluation(
 		"template: feature/evaluation",
 		`feature: ${feature.id}`,
 		`date: ${new Date().toISOString().slice(0, 10)}`,
-		`verdict: ${problems.length ? "fail" : "pass"}`,
+		// A fresh clone treats "pass" as closed: a pending cutover is not.
+		`verdict: ${problems.length ? "fail" : cutoverStatus === awaitingCutover ? "cutover pending" : "pass"}`,
 		"---",
 		"",
 		`# ${feature.id} — Evaluation`,
@@ -1784,13 +1813,19 @@ export function featureContextLine(
 		return `trume: quick fix in progress (skill ${skillName("tdd", install)}): ${feature.name}. Reproduce it with a failing test, then fix it. When verified, run trume done in the user turn or close through the normal Stop checks.`;
 	}
 	if (feature.phase === "design") {
-		const guide = feature.approvalAsked
-			? `Ask the user in plain words to pick A, B, C or reject. When they answer, run trume approve ${feature.id} design with their choice.`
-			: designGuide(
-					feature,
-					install,
-					Boolean(root && readProjectConfig(root).execution === "multi"),
-				);
+		const selected = feature.design?.selected;
+		const guide =
+			selected &&
+			root &&
+			feature.approvals?.design === validDesignEvidence(root, feature).version
+				? `Design ${selected} is selected. Run trume next to continue to Plan.`
+				: feature.approvalAsked
+					? `Ask the user in plain words to pick A, B, C or reject. When they answer, run trume approve ${feature.id} design with their choice.`
+					: designGuide(
+							feature,
+							install,
+							Boolean(root && readProjectConfig(root).execution === "multi"),
+						);
 		return `trume: feature ${feature.id} (${feature.name}) is at step DESIGN. ${guide}`;
 	}
 	const reference = designReference(feature);

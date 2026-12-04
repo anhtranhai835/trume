@@ -5,12 +5,18 @@ import {
 	mkdtempSync,
 	readFileSync,
 	rmSync,
+	utimesSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { syncAgents } from "../src/core/agents.ts";
-import { doctor, resume, statusReport } from "../src/core/commands.ts";
+import {
+	doctor,
+	resume,
+	staleLockMs,
+	statusReport,
+} from "../src/core/commands.ts";
 import { taskEscalation } from "../src/core/layout.ts";
 import { appendLog } from "../src/core/raw-log.ts";
 import { readState, stateFilePath, writeAtomic } from "../src/core/state.ts";
@@ -320,12 +326,58 @@ describe("statusReport", () => {
 		expect(report).toContain("escalation.md");
 	});
 
+	test("shows an expired override as closed without changing state or audit", () => {
+		seedBlocked();
+		setOverride(root, "lock", { ms: 3_600_000 }, "cli", Date.now() - 7_200_000);
+		const files = [stateFilePath(root), join(root, ".trume", "audit.jsonl")];
+		const before = files.map((file) => readFileSync(file));
+		const report = statusReport(root);
+		expect(report).toContain("lock: hard");
+		expect(report).not.toContain("opened by the user");
+		expect(files.map((file) => readFileSync(file))).toEqual(before);
+	});
+
 	test("works on a fresh project", () => {
 		expect(statusReport(root)).toContain("No trume task is open");
 	});
 });
 
 describe("doctor", () => {
+	test("reports a task blocked in its own worktree from the parent checkout", () => {
+		writeFileSync(
+			join(root, "trume", "project.yaml"),
+			"execution: multi\ncommands:\n  test: bun test\n",
+		);
+		syncAgents(root);
+		const worktree = join(root, "wt-T01");
+		mkdirSync(join(worktree, ".trume"), { recursive: true });
+		writeAtomic(
+			join(root, ".trume", "locks.json"),
+			`${JSON.stringify({ T01: { files: [], worktree, branch: "feat/x-T01" } })}\n`,
+		);
+		writeAtomic(
+			stateFilePath(worktree),
+			`${JSON.stringify({
+				attempts: {},
+				parent: { root, branch: "feat/x", task: "T01" },
+				task: {
+					id: "T01",
+					phase: "blocked",
+					blockedFrom: "code",
+					reqs: [],
+					baseTestSnapshots: {},
+					lockedTests: {},
+					reviewAttempts: 3,
+				},
+			})}\n`,
+		);
+		const result = doctor(root);
+		expect(result.ok).toBe(false);
+		expect(result.lines.join("\n")).toContain(
+			`Task T01 is blocked in ${worktree}`,
+		);
+	});
+
 	test("passes on a healthy project with synced agents", () => {
 		syncAgents(root);
 		const result = doctor(root);
@@ -337,6 +389,8 @@ describe("doctor", () => {
 		syncAgents(root);
 		writeFileSync(join(root, ".claude", "agents", "reviewer.md"), "old\n");
 		writeFileSync(`${stateFilePath(root)}.lock`, "");
+		const old = new Date(Date.now() - staleLockMs - 1_000);
+		utimesSync(`${stateFilePath(root)}.lock`, old, old);
 		writeFileSync(escalation(), "# stuck\n");
 		writeFileSync(stateFilePath(root), "{not json");
 		const result = doctor(root);
@@ -346,6 +400,16 @@ describe("doctor", () => {
 		expect(text).toContain("state.json.lock");
 		expect(text).toContain("trume resume");
 		expect(text).toContain("state.json");
+	});
+
+	test("reports a state lock held right now as busy, not stale", () => {
+		syncAgents(root);
+		writeFileSync(`${stateFilePath(root)}.lock`, "");
+		const result = doctor(root);
+		expect(result.ok).toBe(true);
+		const text = result.lines.join("\n");
+		expect(text).toContain("State is busy");
+		expect(text).not.toContain("left over");
 	});
 
 	test("reports a broken project.yaml without throwing", () => {

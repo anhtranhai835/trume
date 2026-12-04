@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import changelog from "../../CHANGELOG.md" with { type: "text" };
+import { markdownLines } from "../core/plan.ts";
 import { skillIds, skillName } from "../core/skill-names.ts";
 import { writeAtomic } from "../core/state.ts";
 import type { HookCli } from "../hooks/types.ts";
@@ -59,9 +60,10 @@ export function changesSince(
 	to: string = trumeVersion,
 ): string {
 	const sections: { version: string; lines: string[] }[] = [];
-	let fenced = false;
-	for (const line of text.split(/\r?\n/)) {
-		if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
+	// A ```` fence may hold ``` lines: only its own closer ends it.
+	for (const entry of markdownLines(text)) {
+		const line = entry.line.replace(/\r$/, "");
+		const fenced = entry.fenced;
 		const heading = fenced ? null : /^## (\S+)/.exec(line);
 		if (heading?.[1]) sections.push({ version: heading[1], lines: [line] });
 		else sections.at(-1)?.lines.push(line);

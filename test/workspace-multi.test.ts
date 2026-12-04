@@ -211,6 +211,30 @@ test("changed files, the review diff and Stop use the child repos in the task wo
 	);
 }, 30_000);
 
+test("keeps the catalog entries a workspace task added, next to entries merged since", () => {
+	const catalog = "trume/component-catalog.md";
+	writeFileSync(join(root, catalog), "# Catalog\n\n### Button\n\nUI.\n");
+	startTaskWorktree(root, "T01");
+	writeFileSync(
+		join(workspace, catalog),
+		"# Catalog\n\n### Button\n\nUI.\n\n### Input\n\nField.\n",
+	);
+	// Another task merged its own entry in the meantime.
+	writeFileSync(
+		join(root, catalog),
+		"# Catalog\n\n### Avatar\n\nImage.\n\n### Button\n\nUI.\n",
+	);
+	writeFileSync(join(workspace, "api", "app.js"), "export const login = 1;\n");
+	expect(
+		mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), task),
+	).toBeUndefined();
+	expect(readFileSync(join(root, catalog), "utf8")).toBe(
+		"# Catalog\n\n### Avatar\n\nImage.\n\n### Button\n\nUI.\n\n### Input\n\nField.\n",
+	);
+	pruneMergedWorktrees(root);
+	expect(readFileSync(join(root, catalog), "utf8")).toContain("### Input");
+}, 30_000);
+
 test("merges only the changed repo and marks the task and lock complete", () => {
 	startTaskWorktree(root, "T01");
 	const web = join(root, "code/web");

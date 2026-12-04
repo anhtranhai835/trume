@@ -192,12 +192,25 @@ export function syncRepoBranches(root: string): string | undefined {
 	const warnings: string[] = [];
 	for (const repo of projectRepos(root, config)) {
 		const known = recorded[repo.key];
-		if (!known) {
-			if (!hasChanges(repo)) continue;
+		const changed = hasChanges(repo);
+		// A watched repo still on its main branch moves with its first change.
+		if (!known || (changed && isDefaultBranch(repo.dir, known.branch))) {
 			const current = text(
 				gitOutput(repo.dir, ["rev-parse", "--abbrev-ref", "HEAD"]),
 			);
 			if (current === undefined) continue;
+			const head = text(gitOutput(repo.dir, ["rev-parse", "HEAD"])) ?? "";
+			if (!changed) {
+				// Watch a clean repo from here: work committed before the next
+				// Stop moves its branch past base, so Delivery still lists it.
+				if (!known)
+					recorded[repo.key] = {
+						branch: current,
+						lastCommit: head,
+						...(head && { base: head }),
+					};
+				continue;
+			}
 			const branch = featureBranch(root, repo, feature, current);
 			if (!branch) {
 				const expected = featureBranchName(feature);
@@ -206,17 +219,21 @@ export function syncRepoBranches(root: string): string | undefined {
 				);
 				continue;
 			}
-			const head = text(gitOutput(repo.dir, ["rev-parse", "HEAD"])) ?? "";
 			// base lets Delivery skip a repo whose changes were never committed.
+			const base = known?.base ?? head;
 			recorded[repo.key] = {
 				branch,
 				lastCommit: head,
-				...(head && { base: head }),
+				...(base && { base }),
 			};
 			continue;
 		}
-		const head = text(gitOutput(repo.dir, ["rev-parse", "HEAD"])) ?? "";
-		if (head === known.lastCommit) continue;
+		// The recorded branch, not the checkout: switching to main for a while
+		// does not drop the feature's commits.
+		const head =
+			text(gitOutput(repo.dir, ["rev-parse", `refs/heads/${known.branch}`])) ??
+			"";
+		if (!head || head === known.lastCommit) continue;
 		const kept =
 			!known.lastCommit ||
 			gitOutput(repo.dir, [

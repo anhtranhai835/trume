@@ -137,36 +137,40 @@ export function packagePathKey(path: string): string {
 	return process.platform === "win32" ? path.toLowerCase() : path;
 }
 
+// The package folder as Git reports it: symlinks inside the project resolved.
+export function realPackageFolder(root: string, path: string): string {
+	const realRoot = realpathSync(root);
+	let existing = join(realRoot, path);
+	while (!lstatSync(existing, { throwIfNoEntry: false }))
+		existing = dirname(existing);
+	const fromRoot = relative(realRoot, realpathSync(existing));
+	if (
+		isAbsolute(fromRoot) ||
+		fromRoot === ".." ||
+		fromRoot.startsWith(`..${sep}`)
+	)
+		throw new Error(
+			`${configPath}: package path ${path} must be inside the project`,
+		);
+	if (!statSync(existing).isDirectory())
+		throw new Error(`${configPath}: package path ${path} must be a folder`);
+	const tail = relative(existing, join(realRoot, path));
+	const folder = join(fromRoot, tail).split(sep).join("/");
+	if (folder === ".")
+		throw new Error(
+			`${configPath}: package path ${path} must be inside the project`,
+		);
+	return folder;
+}
+
 function validatePackageFolders(
 	root: string,
 	packages: ProjectConfig["packages"],
 ): void {
-	if (!packages || !Object.keys(packages).length) return;
-	const realRoot = realpathSync(root);
-	const folders = Object.values(packages).map(({ path }) => {
-		let existing = join(realRoot, path);
-		while (!lstatSync(existing, { throwIfNoEntry: false }))
-			existing = dirname(existing);
-		const fromRoot = relative(realRoot, realpathSync(existing));
-		if (
-			isAbsolute(fromRoot) ||
-			fromRoot === ".." ||
-			fromRoot.startsWith(`..${sep}`)
-		)
-			throw new Error(
-				`${configPath}: package path ${path} must be inside the project`,
-			);
-		if (!statSync(existing).isDirectory())
-			throw new Error(`${configPath}: package path ${path} must be a folder`);
-		const tail = relative(existing, join(realRoot, path));
-		const folder = join(fromRoot, tail).split(sep).join("/");
-		if (folder === ".")
-			throw new Error(
-				`${configPath}: package path ${path} must be inside the project`,
-			);
-		return folder;
-	});
-	validatePackageOverlap(folders);
+	if (!packages) return;
+	for (const pkg of Object.values(packages))
+		pkg.path = realPackageFolder(root, pkg.path);
+	validatePackageOverlap(Object.values(packages).map(({ path }) => path));
 }
 
 function validatePackageOverlap(paths: string[]): void {
@@ -574,7 +578,11 @@ export function matchesAnyGlob(
 export function plannedFile(path: string, files: readonly string[]): boolean {
 	return (
 		matchesAnyGlob(path, files) ||
-		files.some((entry) => entry.endsWith("/") && path.startsWith(entry))
+		files.some(
+			(entry) =>
+				entry.endsWith("/") &&
+				normalizeGlobPath(path).startsWith(normalizeGlobPath(entry)),
+		)
 	);
 }
 
@@ -585,7 +593,9 @@ const fixedPrefix = (entry: string) => entry.split(/[*?[{]/)[0] ?? "";
 // Two Files entries may name the same file. Two folders or globs overlap when
 // one's fixed prefix contains the other's, which may over-report but never
 // misses a shared file.
-export function plannedFilesOverlap(a: string, b: string): boolean {
+export function plannedFilesOverlap(rawA: string, rawB: string): boolean {
+	// "./src/auth/**" and "src/auth/**" name the same files.
+	const [a, b] = [normalizeGlobPath(rawA), normalizeGlobPath(rawB)];
 	if (a === b) return true;
 	if (!openEntry(a) || !openEntry(b))
 		return plannedFile(a, [b]) || plannedFile(b, [a]);

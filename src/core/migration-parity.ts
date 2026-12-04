@@ -232,6 +232,23 @@ function inspectEvidence(
 					`${id} needs a unique approved row for ${unit} with a named approver in ${deviationLog}`,
 				);
 			}
+			// "N/A" or "yesterday" fill the cells but prove no approval.
+			if (
+				row &&
+				/^(?:n\/?a|none|tbd|todo|unknown|-|—)$/i.test(row[5]?.trim() ?? "")
+			)
+				proof.problems.push(
+					`${id} needs a real approver in Approved by, not "${row[5]}"`,
+				);
+			const date = row?.[6]?.trim() ?? "";
+			const parsed = Date.parse(`${date}T00:00:00Z`);
+			if (
+				row &&
+				(!/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+					Number.isNaN(parsed) ||
+					new Date(parsed).toISOString().slice(0, 10) !== date)
+			)
+				proof.problems.push(`${id} needs a Date in YYYY-MM-DD format`);
 		}
 		problems.push(...proof.problems.map((problem) => `${path}: ${problem}`));
 	}

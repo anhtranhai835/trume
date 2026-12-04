@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import JSZip from "jszip";
-import { runDocs } from "../src/core/docs.ts";
+import { plainHeading, runDocs } from "../src/core/docs.ts";
 
 const sourcesPath = "trume/00-baseline/sources";
 const word = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
@@ -244,6 +244,23 @@ test("docs convert resolves explicit paths and separates same-name sources", asy
 	expect(readFileSync(join(folder, "brief.docx.md"), "utf8")).toContain(
 		"# 2.3 Requirements",
 	);
+});
+
+test("docs convert gives a nested extension its own Markdown copy", async () => {
+	const folder = join(root, "specs");
+	mkdirSync(folder, { recursive: true });
+	writeFileSync(join(folder, "spec.pdf"), pdfFixture(["PDF"]));
+	writeFileSync(join(folder, "spec.docx"), await docxFixture());
+	writeFileSync(join(folder, "spec.pdf.docx"), await docxFixture());
+	expect((await convert(["../../specs"], source(".."))).code).toBe(0);
+	for (const name of ["spec.pdf.md", "spec.docx.md", "spec.pdf.docx.md"])
+		expect(existsSync(join(folder, name))).toBe(true);
+});
+
+test("heading lookup keeps underscores inside names", () => {
+	expect(plainHeading("user_id")).not.toBe(plainHeading("userid"));
+	expect(plainHeading("__Requirements__")).toBe("requirements");
+	expect(plainHeading("user\\_id")).toBe("user_id");
 });
 
 test("docs convert reports an empty sources folder", async () => {

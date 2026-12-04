@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { HookDecision } from "../hooks/event.ts";
+import { backlogEntries } from "./inputs.ts";
 import {
 	baselineFile,
 	migrationEvidence,
@@ -58,8 +59,11 @@ export function baselineEvidence(root: string, mode: string) {
 	if (ui === "present" && !design.replace(/<!--[\s\S]*?-->/g, "").trim())
 		problems.push("document the existing UI in DESIGN.md");
 	const backlog = sections.get("Feature Backlog");
-	if (backlog && !/^(?:\s*[-*]\s+|\s*\|\s*)F\d+\b/m.test(backlog))
-		problems.push("list at least one F-numbered feature in Feature Backlog");
+	// The same reader as trume next: approve only entries it can open.
+	if (backlog && !backlogEntries(backlog).length)
+		problems.push(
+			"list at least one F-numbered feature with a name in Feature Backlog",
+		);
 	if (
 		(sections.get("Open Questions") ?? "")
 			.split(/\r?\n/)

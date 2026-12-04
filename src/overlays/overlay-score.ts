@@ -40,9 +40,12 @@ function headings(text: string[]): Set<string> {
 	const result = new Set<string>();
 	for (const { line, fenced } of markdownLines(text.join("\n"))) {
 		if (fenced) continue;
-		const heading = /^ {0,3}#{1,4}[ \t]+(.*)$/.exec(line)?.[1];
-		if (heading !== undefined)
-			result.add(heading.replace(/(?:^|\s+)#+\s*$/, "").trim());
+		// The level counts: ### Recommendation does not fill ## Recommendation.
+		const match = /^ {0,3}(#{1,4})[ \t]+(.*)$/.exec(line);
+		if (match?.[1] && match[2] !== undefined)
+			result.add(
+				`${match[1]} ${match[2].replace(/(?:^|\s+)#+\s*$/, "").trim()}`,
+			);
 	}
 	return result;
 }

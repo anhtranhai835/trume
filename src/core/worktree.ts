@@ -9,6 +9,7 @@ import {
 	readFileSync,
 	rmdirSync,
 	rmSync,
+	writeFileSync,
 } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { z } from "zod";
@@ -247,6 +248,15 @@ function startWorktree(
 		} else {
 			const added = git(root, ["worktree", "add", "-b", branch, path]);
 			if (!added.ok) throw new Error(`git worktree add failed: ${added.out}`);
+			try {
+				seedTaskWorktree(path, feature, task, root, parentBranch ?? "");
+			} catch (error) {
+				// A half-made worktree would block the retry as already running.
+				const removed = git(root, ["worktree", "remove", "--force", path]);
+				if (removed.ok || !existsSync(path))
+					git(root, ["branch", "-D", branch]);
+				throw error;
+			}
 		}
 	} catch (error) {
 		updateLocks(root, (locks) => {
@@ -254,8 +264,6 @@ function startWorktree(
 		});
 		throw error;
 	}
-	if (parentBranch !== undefined)
-		seedTaskWorktree(path, feature, task, root, parentBranch);
 	appendTaskAudit(root, {
 		action: "worktree-start",
 		taskId: `${feature.id}-${taskId}`,
@@ -338,6 +346,42 @@ function seedTaskWorktree(
 }
 
 const copiedDirs = ["trume", ".trume"];
+const catalog = "trume/component-catalog.md";
+const catalogBase = ".trume/catalog-base.md";
+
+// A workspace task edits a copy of the catalog that cleanup deletes. Merge its
+// entries into the parent's catalog, keeping entries other tasks added since.
+function mergeCatalog(
+	taskRoot: string,
+	parentRoot: string,
+): string | undefined {
+	const read = (file: string) =>
+		existsSync(file) ? readFileSync(file, "utf8") : "";
+	const ours = read(join(taskRoot, catalog));
+	const base = read(join(taskRoot, catalogBase));
+	if (ours === base) return undefined;
+	const target = join(parentRoot, catalog);
+	const theirs = read(target);
+	if (theirs === base) {
+		writeAtomic(target, ours);
+		return undefined;
+	}
+	const files = Object.entries({ current: theirs, base, task: ours }).map(
+		([name, text]) => {
+			const file = join(taskRoot, ".trume", `catalog-${name}.tmp`);
+			writeFileSync(file, text);
+			return file;
+		},
+	);
+	// Entries both sides added at the same place are both kept.
+	const merged = spawnSync("git", ["merge-file", "-p", "--union", ...files], {
+		encoding: "utf8",
+	});
+	if (merged.status !== 0)
+		return `could not merge ${catalog}: ${merged.stderr || merged.error?.message}`;
+	writeAtomic(target, merged.stdout);
+	return undefined;
+}
 
 function checkWorkspaceRepoPaths(
 	root: string,
@@ -391,6 +435,10 @@ function addWorkspaceWorktrees(
 			filter: (source) =>
 				!isInstallAsset(relative(root, source).replaceAll("\\", "/")),
 		});
+		// The catalog the task started from, to merge its entries back.
+		mkdirSync(join(path, ".trume"), { recursive: true });
+		const catalogFile = join(root, catalog);
+		if (existsSync(catalogFile)) cpSync(catalogFile, join(path, catalogBase));
 		setupTaskWorkspaceInstall(path, config);
 		for (const repo of repos) {
 			const base = feature.repos?.[repo.key]?.lastCommit;
@@ -505,6 +553,8 @@ export function mergeTaskWorktree(
 					writeAtomic(destination, readFileSync(source));
 				}
 				if (plan !== undefined) writeAtomic(parentPlan, plan);
+				const catalogFailure = mergeCatalog(projectRoot, parent.root);
+				if (catalogFailure) return catalogFailure;
 				markTaskMerged(
 					projectRoot,
 					parent,
@@ -550,7 +600,13 @@ function mergeIntoParent(
 	task: PlanTask,
 	branch: string,
 ): string | undefined {
-	if (readLocks(parent.root)[task.id]?.merged) return undefined;
+	const lock = readLocks(parent.root)[task.id];
+	if (lock?.merged && lock.branch === branch) return undefined;
+	// A closed feature drops its locks; a late worktree must not finish a
+	// task of the same id in the next feature.
+	const main = readState(stateFilePath(parent.root)).feature;
+	if (lock?.branch !== branch || lock.merged || main?.id !== feature.id)
+		return `${task.id} no longer has an active lock for ${feature.id}`;
 	const current = git(parent.root, ["rev-parse", "--abbrev-ref", "HEAD"]);
 	if (current.out !== parent.branch) {
 		return `the main checkout is on branch ${current.out}, not ${parent.branch}`;

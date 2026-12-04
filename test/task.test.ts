@@ -212,6 +212,16 @@ describe("task lifecycle and test locking", () => {
 				["test/login.test.ts"],
 			),
 		).toEqual({ ok: true });
+		// A line reporting the new test as passing does not make it red.
+		expect(
+			classifyRedRun(
+				{ output: "PASS new.test.ts\nFAIL old.test.ts", passed: false },
+				["test/new.test.ts"],
+			),
+		).toEqual({
+			ok: false,
+			reason: expect.stringContaining("does not name the new tests"),
+		});
 		expect(
 			classifyRedRun({
 				output: 'error: Expected ")" but found "}"',

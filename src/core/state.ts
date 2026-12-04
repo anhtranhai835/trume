@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 import {
+	chmodSync,
 	closeSync,
 	existsSync,
 	openSync,
 	readFileSync,
 	renameSync,
 	rmSync,
+	statSync,
 	unlinkSync,
 	writeFileSync,
 } from "node:fs";
@@ -64,6 +66,8 @@ const taskObject = z.strictObject({
 	characterizationSnapshots: z.record(z.string(), fingerprintSchema).optional(),
 	lockedTests: z.record(z.string(), fingerprintSchema),
 	reviewStatus: z.enum(["pending", "approved", "failed"]).optional(),
+	// The checkout the reviewer was given: a pass covers only this version.
+	reviewFingerprint: fingerprintSchema.optional(),
 	reviewerRuns: sessionMap(z.literal(true)).optional(),
 	reviewAttempts: z.number().int().nonnegative().optional(),
 	lastReviewFile: z.string().min(1).optional(),
@@ -124,6 +128,9 @@ const stateSchema = z.strictObject({
 	documentReviewRuns: sessionMap(
 		z.record(z.string(), fingerprintSchema),
 	).optional(),
+	// Debugger run -> the task open when it started, so a late diagnosis is
+	// not filed under the next task.
+	debuggerRuns: sessionMap(z.string().min(1)).optional(),
 	lastPassFingerprint: fingerprintSchema.optional(),
 	// Workspace: the last green fingerprint of each repo, so Stop reruns only
 	// the repos that changed.
@@ -380,6 +387,10 @@ export function writeAtomic(path: string, content: string | Uint8Array): void {
 	const temp = `${path}.${randomUUID()}.tmp`;
 	try {
 		writeFileSync(temp, content, { encoding: "utf8", flag: "wx" });
+		// Keep the replaced file's permissions, such as a user's 0600.
+		const mode = statSync(path, { throwIfNoEntry: false })?.mode;
+		if (mode !== undefined && process.platform !== "win32")
+			chmodSync(temp, mode & 0o7777);
 		renameWithRetry(temp, path);
 	} finally {
 		rmSync(temp, { force: true });

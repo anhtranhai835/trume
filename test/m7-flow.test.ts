@@ -17,6 +17,7 @@ import { nameSkills } from "../src/core/skill-names.ts";
 import {
 	compareOverlay,
 	recordSkillSession,
+	resetSkillSessions,
 } from "../src/core/skill-signals.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import { guard } from "../src/hooks/guard.ts";
@@ -570,6 +571,24 @@ test("an overlay draft reviewed while a task waits in REVIEW does not review the
 		root,
 	);
 	expect(readState(stateFilePath(root)).task?.phase).toBe("done");
+});
+
+test("a damaged pending proposal does not stop other reviews", () => {
+	const draft = draftPath("skill--tdd");
+	mkdirSync(join(root, "trume", "overlay-drafts"), { recursive: true });
+	mkdirSync(join(root, ".trume", "overlays", "pending"), { recursive: true });
+	writeFileSync(draft, "# TDD draft\n");
+	writeFileSync(pendingPath("skill--tdd"), '{"draftHash": "ab');
+	expect(pendingOverlayReviews(root)).toEqual({});
+});
+
+test("an applied overlay lets an open session count again", () => {
+	recordSkillSession(root, "tdd", "s1");
+	expect(readState(stateFilePath(root)).skillSessionsSeen).toContain("s1:tdd");
+	resetSkillSessions(root, "tdd");
+	expect(readState(stateFilePath(root)).skillSessionsSeen).not.toContain(
+		"s1:tdd",
+	);
 });
 
 test("ignores and rejects stale pending overlay drafts for retired skills", () => {

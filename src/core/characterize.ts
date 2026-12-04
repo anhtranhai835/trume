@@ -41,6 +41,11 @@ function fingerprint(root: string, file: string): string | undefined {
 	return hashFile(path);
 }
 
+function committedFingerprint(dir: string, file: string): string | undefined {
+	const blob = gitOutput(dir, ["show", `HEAD:${file}`]);
+	return blob && createHash("sha256").update(blob).digest("hex");
+}
+
 // The inherited files and their hashes. A rerun (the user's `trume init`)
 // takes files that are clean at HEAD as the new baseline, e.g. after a pull;
 // a file with uncommitted edits keeps its old hash so the edit still counts.
@@ -103,8 +108,10 @@ export function renderInheritInventory(
 			if (!relative) continue;
 			const file = `${repo.prefix}${relative}`;
 			if (!isInheritedSource(file, config)) continue;
+			// An edited file keeps its committed version: the first init has no
+			// earlier inventory to take it from.
 			const hash = dirty.has(relative)
-				? previous?.get(file)
+				? (previous?.get(file) ?? committedFingerprint(repo.dir, relative))
 				: fingerprint(root, file);
 			if (hash) entries.set(file, hash);
 		}
@@ -130,7 +137,8 @@ function readInventory(root: string): Map<string, string> | undefined {
 			!file ||
 			file.startsWith("/") ||
 			file.includes("\\") ||
-			file.includes(":") ||
+			// A drive path, not a name like report:v2.ts that Linux allows.
+			/^[a-z]:/i.test(file) ||
 			file.split("/").includes("..")
 		) {
 			throw new Error("The Inherit file inventory is invalid.");
@@ -421,7 +429,8 @@ export async function characterizationStop(
 	const deadline = Date.now() + config.commands.timeout * 1000;
 	for (const { test, command, dir, path } of runs) {
 		if (command === undefined) continue;
-		const budget = Math.floor((deadline - Date.now()) / 1000);
+		// Tenths of a second: 900 ms left still runs the next test.
+		const budget = Math.ceil((deadline - Date.now()) / 100) / 10;
 		if (budget <= 0) break;
 		const invocation = command.replace(
 			/(^|\s)\{test\}(?=\s|$)/g,

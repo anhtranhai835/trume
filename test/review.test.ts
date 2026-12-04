@@ -68,6 +68,14 @@ describe("reviewedDocument", () => {
 			expect(reviewedDocument(`${line}\nVERDICT: pass`)).toBe(path);
 		expect(reviewedDocument("```\nReviewed: x.md\n```")).toBeUndefined();
 	});
+
+	test("prefers the reviewer's own line over a quoted earlier review", () => {
+		expect(
+			reviewedDocument(
+				"Last round:\n> Reviewed: trume/a.md\n> VERDICT: fail\n\nReviewed: trume/b.md\nVERDICT: pass",
+			),
+		).toBe("trume/b.md");
+	});
 });
 
 describe("handleSubagentStop", () => {
@@ -156,7 +164,9 @@ describe("handleSubagentStop", () => {
 					root,
 				),
 			).toEqual({ type: "allow" });
-			expect(readState(statePath)).toEqual(before);
+			expect(readState(statePath)).toEqual(
+				phase ? { ...before, debuggerRuns: { "agent-1": "T01" } } : before,
+			);
 			handleSubagentToolFailure(
 				{
 					cli: "claude",
@@ -173,7 +183,6 @@ describe("handleSubagentStop", () => {
 				},
 				root,
 			);
-			expect(readState(statePath)).toEqual(before);
 			expect(
 				handleSubagentStop(
 					{
@@ -201,6 +210,28 @@ describe("handleSubagentStop", () => {
 			});
 		},
 	);
+
+	test("a late debugger result stays with its task and keeps the open task's advice", () => {
+		seedTask("code");
+		const debuggerEvent = subagentStopEvent({ agentType: "debugger" });
+		handleSubagentStart({ ...debuggerEvent, kind: "subagent-start" }, root);
+		updateState(statePath, (state) => {
+			if (state.task) state.task = { ...state.task, id: "T02" };
+		});
+		const advice = join(root, ".trume", "advice.md");
+		writeFileSync(advice, "T02 advice\n");
+		handleSubagentStop(
+			{ ...debuggerEvent, lastMessage: "## Advice\nFor T01." },
+			root,
+		);
+		expect(readFileSync(advice, "utf8")).toBe("T02 advice\n");
+		expect(readState(statePath).debuggerRuns).toBeUndefined();
+		const audit = readFileSync(join(root, ".trume", "audit.jsonl"), "utf8");
+		expect(JSON.parse(audit)).toMatchObject({
+			action: "advice",
+			taskId: "T01",
+		});
+	});
 
 	test("ignores an empty debugger response", () => {
 		expect(
@@ -364,6 +395,29 @@ describe("handleSubagentStop", () => {
 		expect(reviewDoc).toContain("VERDICT: pass");
 	});
 
+	test("a pass for code that changed during review sends the task back to CODE", () => {
+		seedTask("review");
+		updateState(statePath, (state) => {
+			if (state.task)
+				state.task = { ...state.task, reviewFingerprint: "0".repeat(64) };
+		});
+		expect(
+			handleSubagentStop(
+				subagentStopEvent({
+					lastMessage: "## Summary\nGood.\n\nVERDICT: pass",
+				}),
+				root,
+			),
+		).toMatchObject({
+			type: "continue",
+			reason: expect.stringContaining("code changed"),
+		});
+		const task = readState(statePath).task;
+		expect(task?.phase).toBe("code");
+		expect(task?.reviewAttempts).toBe(0);
+		expect(task?.reviewFingerprint).toBeUndefined();
+	});
+
 	test("bounces back to code on the first failed review and escalates on the second", () => {
 		seedTask("review", 0);
 		for (const attempt of [1]) {
@@ -412,6 +466,46 @@ describe("handleSubagentStop", () => {
 		);
 		expect(escalation).toContain("T01");
 		expect(escalation).toContain("REVIEW");
+	});
+
+	test("keeps every review report after a resumed task passes", () => {
+		const review = (verdict: "pass" | "fail") =>
+			handleSubagentStop(
+				subagentStopEvent({
+					cli: "codex",
+					model: "gpt-6.2-sol",
+					lastMessage: `## Summary
+Checked.
+
+VERDICT: ${verdict}`,
+				}),
+				root,
+			);
+		for (const attempt of [0, 1]) {
+			seedTask("review", attempt);
+			review("fail");
+		}
+		expect(readState(statePath).task?.phase).toBe("blocked");
+		expect(resume(root)).toContain("back at step code");
+		updateState(statePath, (state) => {
+			if (state.task) state.task.phase = "review";
+		});
+		review("pass");
+		const reports = join(root, ".trume", "reviews", "T01");
+		expect(readFileSync(join(reports, "review-1.md"), "utf8")).toContain(
+			"VERDICT: fail",
+		);
+		expect(readFileSync(join(reports, "review-2.md"), "utf8")).toContain(
+			"VERDICT: fail",
+		);
+		expect(readFileSync(join(reports, "review-3.md"), "utf8")).toContain(
+			"VERDICT: pass",
+		);
+		expect(readState(statePath).task).toMatchObject({
+			phase: "done",
+			reviewAttempts: 1,
+			lastReviewFile: ".trume/reviews/T01/review-3.md",
+		});
 	});
 
 	test("records feature task reviews and escalation in the implementation stage", () => {
