@@ -53,7 +53,7 @@ beforeEach(() => {
 describe("UI design", () => {
 	function beginDesign() {
 		startFeature(root, "Login");
-		for (const name of ["research", "grill"] as const) {
+		for (const name of ["research", "brainstorm", "grill"] as const) {
 			fill(doc(name));
 			featureStop(root);
 		}
@@ -658,7 +658,7 @@ describe("tasks from the plan", () => {
 
 	test("a spec edited or re-approved during Plan goes back to spec review", () => {
 		startFeature(root, "Login");
-		for (const name of ["research", "grill"] as const) {
+		for (const name of ["research", "brainstorm", "grill"] as const) {
 			fill(doc(name));
 			featureStop(root);
 		}
