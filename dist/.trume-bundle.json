@@ -1,7 +1,7 @@
 {
   "inputs": {
     "src/cli.ts": {
-      "bytes": 32521,
+      "bytes": 32541,
       "imports": [
         {
           "path": "node:fs",
@@ -808,7 +808,7 @@
       "format": "esm"
     },
     "src/hooks/guard.ts": {
-      "bytes": 38027,
+      "bytes": 38049,
       "imports": [
         {
           "path": "node:os",
@@ -1867,12 +1867,6 @@
       ],
       "format": "esm"
     },
-    "plugin/package.json": {
-      "bytes": 204,
-      "imports": [
-      ],
-      "format": "json"
-    },
     "src/core/layout.ts": {
       "bytes": 3101,
       "imports": [
@@ -1932,213 +1926,11 @@
       ],
       "format": "esm"
     },
-    "node_modules/zod/index.js": {
-      "bytes": 422,
-      "imports": [
-        {
-          "path": "node_modules/zod/v4/classic/external.js",
-          "kind": "import-statement",
-          "original": "./v4/classic/external.js"
-        },
-        {
-          "path": "node_modules/zod/v4/classic/external.js",
-          "kind": "import-statement",
-          "original": "./v4/classic/external.js"
-        }
-      ],
-      "format": "esm"
-    },
-    "src/core/migration-baseline.ts": {
-      "bytes": 6137,
-      "imports": [
-        {
-          "path": "node:crypto",
-          "kind": "import-statement",
-          "external": true
-        },
-        {
-          "path": "node:fs",
-          "kind": "import-statement",
-          "external": true
-        },
-        {
-          "path": "node:path",
-          "kind": "import-statement",
-          "external": true
-        },
-        {
-          "path": "src/core/layout.ts",
-          "kind": "import-statement",
-          "original": "./layout.ts"
-        },
-        {
-          "path": "src/core/plan.ts",
-          "kind": "import-statement",
-          "original": "./plan.ts"
-        },
-        {
-          "path": "src/core/template-assets.ts",
-          "kind": "import-statement",
-          "original": "./template-assets.ts"
-        }
-      ],
-      "format": "esm"
-    },
-    "src/core/template-assets.ts": {
-      "bytes": 1559,
-      "imports": [
-        {
-          "path": "src/overlays/overlay-store.ts",
-          "kind": "import-statement",
-          "original": "../overlays/overlay-store.ts"
-        },
-        {
-          "path": "src/templates/architecture.md",
-          "kind": "import-statement",
-          "original": "../templates/architecture.md",
-          "with": { "type": "text" }
-        },
-        {
-          "path": "src/templates/baseline/inherit.md",
-          "kind": "import-statement",
-          "original": "../templates/baseline/inherit.md",
-          "with": { "type": "text" }
-        },
-        {
-          "path": "src/templates/baseline/migration.md",
-          "kind": "import-statement",
-          "original": "../templates/baseline/migration.md",
-          "with": { "type": "text" }
-        },
-        {
-          "path": "src/templates/feature/04-design/design.md",
-          "kind": "import-statement",
-          "original": "../templates/feature/04-design/design.md",
-          "with": { "type": "text" }
-        },
-        {
-          "path": "src/templates/feature/04-design/grill-ui.md",
-          "kind": "import-statement",
-          "original": "../templates/feature/04-design/grill-ui.md",
-          "with": { "type": "text" }
-        },
-        {
-          "path": "src/templates/migration/deviation-log.md",
-          "kind": "import-statement",
-          "original": "../templates/migration/deviation-log.md",
-          "with": { "type": "text" }
-        },
-        {
-          "path": "src/templates/migration/legacy-semantics.md",
-          "kind": "import-statement",
-          "original": "../templates/migration/legacy-semantics.md",
-          "with": { "type": "text" }
-        },
-        {
-          "path": "src/templates/migration/parity-evidence.md",
-          "kind": "import-statement",
-          "original": "../templates/migration/parity-evidence.md",
-          "with": { "type": "text" }
-        },
-        {
-          "path": "src/templates/migration/unit-map.md",
-          "kind": "import-statement",
-          "original": "../templates/migration/unit-map.md",
-          "with": { "type": "text" }
-        },
-        {
-          "path": "src/templates/workspace-README.md",
-          "kind": "import-statement",
-          "original": "../templates/workspace-README.md",
-          "with": { "type": "text" }
-        }
-      ],
-      "format": "esm"
-    },
-    "src/core/plan.ts": {
-      "bytes": 14558,
-      "imports": [
-        {
-          "path": "node:crypto",
-          "kind": "import-statement",
-          "external": true
-        },
-        {
-          "path": "src/core/project.ts",
-          "kind": "import-statement",
-          "original": "./project.ts"
-        }
-      ],
-      "format": "esm"
-    },
-    "src/templates/WORKFLOW.md": {
-      "bytes": 3583,
-      "imports": [
-      ]
-    },
-    "plugin/hooks/hooks-codex.json": {
-      "bytes": 3100,
+    "plugin/package.json": {
+      "bytes": 204,
       "imports": [
       ],
       "format": "json"
-    },
-    "src/templates/native/trume.rules": {
-      "bytes": 4654,
-      "imports": [
-      ]
-    },
-    "plugin/hooks/hooks-claude.json": {
-      "bytes": 1915,
-      "imports": [
-      ],
-      "format": "json"
-    },
-    "src/templates/native/claude-settings.json": {
-      "bytes": 613,
-      "imports": [
-      ],
-      "format": "json"
-    },
-    "src/core/design.ts": {
-      "bytes": 7979,
-      "imports": [
-        {
-          "path": "node:crypto",
-          "kind": "import-statement",
-          "external": true
-        },
-        {
-          "path": "node:fs",
-          "kind": "import-statement",
-          "external": true
-        },
-        {
-          "path": "node:path",
-          "kind": "import-statement",
-          "external": true
-        },
-        {
-          "path": "src/core/layout.ts",
-          "kind": "import-statement",
-          "original": "./layout.ts"
-        },
-        {
-          "path": "src/core/plan.ts",
-          "kind": "import-statement",
-          "original": "./plan.ts"
-        },
-        {
-          "path": "src/core/state.ts",
-          "kind": "import-statement",
-          "original": "./state.ts"
-        },
-        {
-          "path": "src/core/template-assets.ts",
-          "kind": "import-statement",
-          "original": "./template-assets.ts"
-        }
-      ],
-      "format": "esm"
     },
     "src/core/migration-parity.ts": {
       "bytes": 7793,
@@ -2213,110 +2005,119 @@
       ],
       "format": "esm"
     },
-    "node_modules/unpdf/dist/index.mjs": {
-      "bytes": 23992,
+    "src/core/migration-baseline.ts": {
+      "bytes": 6137,
       "imports": [
         {
-          "path": "./pdfjs.js",
-          "kind": "dynamic-import",
-          "original": "unpdf/pdfjs",
+          "path": "node:crypto",
+          "kind": "import-statement",
           "external": true
         },
         {
-          "path": "node_modules/unpdf/dist/pdfjs-decoders.mjs",
-          "kind": "dynamic-import",
-          "original": "#pdfjs-decoders"
+          "path": "node:fs",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node:path",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "src/core/layout.ts",
+          "kind": "import-statement",
+          "original": "./layout.ts"
+        },
+        {
+          "path": "src/core/plan.ts",
+          "kind": "import-statement",
+          "original": "./plan.ts"
+        },
+        {
+          "path": "src/core/template-assets.ts",
+          "kind": "import-statement",
+          "original": "./template-assets.ts"
         }
       ],
       "format": "esm"
     },
-    "node_modules/mammoth/lib/index.js": {
-      "bytes": 4066,
+    "src/core/design.ts": {
+      "bytes": 7979,
       "imports": [
         {
-          "path": "node_modules/underscore/underscore-node.cjs",
-          "kind": "require-call",
-          "original": "underscore"
+          "path": "node:crypto",
+          "kind": "import-statement",
+          "external": true
         },
         {
-          "path": "node_modules/mammoth/lib/docx/docx-reader.js",
-          "kind": "require-call",
-          "original": "./docx/docx-reader"
+          "path": "node:fs",
+          "kind": "import-statement",
+          "external": true
         },
         {
-          "path": "node_modules/mammoth/lib/docx/style-map.js",
-          "kind": "require-call",
-          "original": "./docx/style-map"
+          "path": "node:path",
+          "kind": "import-statement",
+          "external": true
         },
         {
-          "path": "node_modules/mammoth/lib/document-to-html.js",
-          "kind": "require-call",
-          "original": "./document-to-html"
+          "path": "src/core/layout.ts",
+          "kind": "import-statement",
+          "original": "./layout.ts"
         },
         {
-          "path": "node_modules/mammoth/lib/raw-text.js",
-          "kind": "require-call",
-          "original": "./raw-text"
+          "path": "src/core/plan.ts",
+          "kind": "import-statement",
+          "original": "./plan.ts"
         },
         {
-          "path": "node_modules/mammoth/lib/style-reader.js",
-          "kind": "require-call",
-          "original": "./style-reader"
+          "path": "src/core/state.ts",
+          "kind": "import-statement",
+          "original": "./state.ts"
         },
         {
-          "path": "node_modules/mammoth/lib/options-reader.js",
-          "kind": "require-call",
-          "original": "./options-reader"
-        },
-        {
-          "path": "node_modules/mammoth/lib/promises.js",
-          "kind": "require-call",
-          "original": "./promises"
-        },
-        {
-          "path": "node_modules/mammoth/lib/unzip.js",
-          "kind": "require-call",
-          "original": "./unzip"
-        },
-        {
-          "path": "node_modules/mammoth/lib/results.js",
-          "kind": "require-call",
-          "original": "./results"
-        },
-        {
-          "path": "node_modules/mammoth/lib/images.js",
-          "kind": "require-call",
-          "original": "./images"
-        },
-        {
-          "path": "node_modules/mammoth/lib/transforms.js",
-          "kind": "require-call",
-          "original": "./transforms"
-        },
-        {
-          "path": "node_modules/mammoth/lib/underline.js",
-          "kind": "require-call",
-          "original": "./underline"
+          "path": "src/core/template-assets.ts",
+          "kind": "import-statement",
+          "original": "./template-assets.ts"
         }
       ],
-      "format": "cjs"
+      "format": "esm"
     },
-    "node_modules/turndown/lib/turndown.cjs.js": {
-      "bytes": 24717,
+    "src/core/plan.ts": {
+      "bytes": 14558,
       "imports": [
         {
-          "path": "node_modules/@mixmark-io/domino/lib/index.js",
-          "kind": "require-call",
-          "original": "@mixmark-io/domino"
+          "path": "node:crypto",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "src/core/project.ts",
+          "kind": "import-statement",
+          "original": "./project.ts"
         }
       ],
-      "format": "cjs"
+      "format": "esm"
     },
-    "node_modules/turndown-plugin-gfm/lib/turndown-plugin-gfm.cjs.js": {
-      "bytes": 4183,
+    "node_modules/zod/index.js": {
+      "bytes": 422,
       "imports": [
+        {
+          "path": "node_modules/zod/v4/classic/external.js",
+          "kind": "import-statement",
+          "original": "./v4/classic/external.js"
+        },
+        {
+          "path": "node_modules/zod/v4/classic/external.js",
+          "kind": "import-statement",
+          "original": "./v4/classic/external.js"
+        }
       ],
-      "format": "cjs"
+      "format": "esm"
+    },
+    "src/templates/WORKFLOW.md": {
+      "bytes": 3583,
+      "imports": [
+      ]
     },
     "src/hooks/types.ts": {
       "bytes": 6776,
@@ -2329,10 +2130,110 @@
       ],
       "format": "esm"
     },
-    "src/templates/feature/03-spec.md": {
-      "bytes": 2993,
+    "plugin/hooks/hooks-codex.json": {
+      "bytes": 3100,
+      "imports": [
+      ],
+      "format": "json"
+    },
+    "src/templates/native/trume.rules": {
+      "bytes": 4654,
       "imports": [
       ]
+    },
+    "plugin/hooks/hooks-claude.json": {
+      "bytes": 1915,
+      "imports": [
+      ],
+      "format": "json"
+    },
+    "src/templates/native/claude-settings.json": {
+      "bytes": 613,
+      "imports": [
+      ],
+      "format": "json"
+    },
+    "src/core/template-assets.ts": {
+      "bytes": 1559,
+      "imports": [
+        {
+          "path": "src/overlays/overlay-store.ts",
+          "kind": "import-statement",
+          "original": "../overlays/overlay-store.ts"
+        },
+        {
+          "path": "src/templates/architecture.md",
+          "kind": "import-statement",
+          "original": "../templates/architecture.md",
+          "with": { "type": "text" }
+        },
+        {
+          "path": "src/templates/baseline/inherit.md",
+          "kind": "import-statement",
+          "original": "../templates/baseline/inherit.md",
+          "with": { "type": "text" }
+        },
+        {
+          "path": "src/templates/baseline/migration.md",
+          "kind": "import-statement",
+          "original": "../templates/baseline/migration.md",
+          "with": { "type": "text" }
+        },
+        {
+          "path": "src/templates/feature/04-design/design.md",
+          "kind": "import-statement",
+          "original": "../templates/feature/04-design/design.md",
+          "with": { "type": "text" }
+        },
+        {
+          "path": "src/templates/feature/04-design/grill-ui.md",
+          "kind": "import-statement",
+          "original": "../templates/feature/04-design/grill-ui.md",
+          "with": { "type": "text" }
+        },
+        {
+          "path": "src/templates/migration/deviation-log.md",
+          "kind": "import-statement",
+          "original": "../templates/migration/deviation-log.md",
+          "with": { "type": "text" }
+        },
+        {
+          "path": "src/templates/migration/legacy-semantics.md",
+          "kind": "import-statement",
+          "original": "../templates/migration/legacy-semantics.md",
+          "with": { "type": "text" }
+        },
+        {
+          "path": "src/templates/migration/parity-evidence.md",
+          "kind": "import-statement",
+          "original": "../templates/migration/parity-evidence.md",
+          "with": { "type": "text" }
+        },
+        {
+          "path": "src/templates/migration/unit-map.md",
+          "kind": "import-statement",
+          "original": "../templates/migration/unit-map.md",
+          "with": { "type": "text" }
+        },
+        {
+          "path": "src/templates/workspace-README.md",
+          "kind": "import-statement",
+          "original": "../templates/workspace-README.md",
+          "with": { "type": "text" }
+        }
+      ],
+      "format": "esm"
+    },
+    "src/overlays/overlay-score.ts": {
+      "bytes": 5126,
+      "imports": [
+        {
+          "path": "src/core/plan.ts",
+          "kind": "import-statement",
+          "original": "../core/plan.ts"
+        }
+      ],
+      "format": "esm"
     },
     "src/core/prompt.ts": {
       "bytes": 4438,
@@ -2469,56 +2370,6 @@
       ],
       "format": "esm"
     },
-    "src/templates/migration/deviation-log.md": {
-      "bytes": 718,
-      "imports": [
-      ]
-    },
-    "src/templates/migration/parity-evidence.md": {
-      "bytes": 1302,
-      "imports": [
-      ]
-    },
-    "src/templates/baseline/inherit.md": {
-      "bytes": 1471,
-      "imports": [
-      ]
-    },
-    "src/templates/baseline/migration.md": {
-      "bytes": 968,
-      "imports": [
-      ]
-    },
-    "src/templates/feature/04-design/design.md": {
-      "bytes": 828,
-      "imports": [
-      ]
-    },
-    "src/templates/feature/04-design/grill-ui.md": {
-      "bytes": 792,
-      "imports": [
-      ]
-    },
-    "src/templates/migration/legacy-semantics.md": {
-      "bytes": 735,
-      "imports": [
-      ]
-    },
-    "src/templates/architecture.md": {
-      "bytes": 1201,
-      "imports": [
-      ]
-    },
-    "src/templates/migration/unit-map.md": {
-      "bytes": 499,
-      "imports": [
-      ]
-    },
-    "src/templates/workspace-README.md": {
-      "bytes": 2967,
-      "imports": [
-      ]
-    },
     "node_modules/zod/v4/classic/external.js": {
       "bytes": 1101,
       "imports": [
@@ -2599,11 +2450,6 @@
         }
       ],
       "format": "esm"
-    },
-    "src/templates/project.yaml": {
-      "bytes": 2830,
-      "imports": [
-      ]
     },
     "node_modules/zod/v4/classic/schemas.js": {
       "bytes": 53354,
@@ -2852,18 +2698,200 @@
       ],
       "format": "esm"
     },
-    "CHANGELOG.md": {
-      "bytes": 8312,
+    "src/templates/project.yaml": {
+      "bytes": 2830,
       "imports": [
       ]
     },
-    "src/overlays/overlay-score.ts": {
-      "bytes": 5126,
+    "src/templates/migration/deviation-log.md": {
+      "bytes": 718,
+      "imports": [
+      ]
+    },
+    "src/templates/migration/parity-evidence.md": {
+      "bytes": 1302,
+      "imports": [
+      ]
+    },
+    "src/templates/baseline/inherit.md": {
+      "bytes": 1471,
+      "imports": [
+      ]
+    },
+    "src/templates/baseline/migration.md": {
+      "bytes": 968,
+      "imports": [
+      ]
+    },
+    "src/templates/feature/04-design/design.md": {
+      "bytes": 828,
+      "imports": [
+      ]
+    },
+    "src/templates/feature/04-design/grill-ui.md": {
+      "bytes": 792,
+      "imports": [
+      ]
+    },
+    "src/templates/migration/legacy-semantics.md": {
+      "bytes": 735,
+      "imports": [
+      ]
+    },
+    "src/templates/architecture.md": {
+      "bytes": 1201,
+      "imports": [
+      ]
+    },
+    "src/templates/migration/unit-map.md": {
+      "bytes": 499,
+      "imports": [
+      ]
+    },
+    "src/templates/workspace-README.md": {
+      "bytes": 2967,
+      "imports": [
+      ]
+    },
+    "node_modules/unpdf/dist/index.mjs": {
+      "bytes": 23992,
       "imports": [
         {
-          "path": "src/core/plan.ts",
+          "path": "./pdfjs.js",
+          "kind": "dynamic-import",
+          "original": "unpdf/pdfjs",
+          "external": true
+        },
+        {
+          "path": "node_modules/unpdf/dist/pdfjs-decoders.mjs",
+          "kind": "dynamic-import",
+          "original": "#pdfjs-decoders"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/mammoth/lib/index.js": {
+      "bytes": 4066,
+      "imports": [
+        {
+          "path": "node_modules/underscore/underscore-node.cjs",
+          "kind": "require-call",
+          "original": "underscore"
+        },
+        {
+          "path": "node_modules/mammoth/lib/docx/docx-reader.js",
+          "kind": "require-call",
+          "original": "./docx/docx-reader"
+        },
+        {
+          "path": "node_modules/mammoth/lib/docx/style-map.js",
+          "kind": "require-call",
+          "original": "./docx/style-map"
+        },
+        {
+          "path": "node_modules/mammoth/lib/document-to-html.js",
+          "kind": "require-call",
+          "original": "./document-to-html"
+        },
+        {
+          "path": "node_modules/mammoth/lib/raw-text.js",
+          "kind": "require-call",
+          "original": "./raw-text"
+        },
+        {
+          "path": "node_modules/mammoth/lib/style-reader.js",
+          "kind": "require-call",
+          "original": "./style-reader"
+        },
+        {
+          "path": "node_modules/mammoth/lib/options-reader.js",
+          "kind": "require-call",
+          "original": "./options-reader"
+        },
+        {
+          "path": "node_modules/mammoth/lib/promises.js",
+          "kind": "require-call",
+          "original": "./promises"
+        },
+        {
+          "path": "node_modules/mammoth/lib/unzip.js",
+          "kind": "require-call",
+          "original": "./unzip"
+        },
+        {
+          "path": "node_modules/mammoth/lib/results.js",
+          "kind": "require-call",
+          "original": "./results"
+        },
+        {
+          "path": "node_modules/mammoth/lib/images.js",
+          "kind": "require-call",
+          "original": "./images"
+        },
+        {
+          "path": "node_modules/mammoth/lib/transforms.js",
+          "kind": "require-call",
+          "original": "./transforms"
+        },
+        {
+          "path": "node_modules/mammoth/lib/underline.js",
+          "kind": "require-call",
+          "original": "./underline"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/turndown/lib/turndown.cjs.js": {
+      "bytes": 24717,
+      "imports": [
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/index.js",
+          "kind": "require-call",
+          "original": "@mixmark-io/domino"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/turndown-plugin-gfm/lib/turndown-plugin-gfm.cjs.js": {
+      "bytes": 4183,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
+    "node_modules/zod/v4/core/to-json-schema.js": {
+      "bytes": 29029,
+      "imports": [
+        {
+          "path": "node_modules/zod/v4/core/registries.js",
           "kind": "import-statement",
-          "original": "../core/plan.ts"
+          "original": "./registries.js"
+        },
+        {
+          "path": "node_modules/zod/v4/core/util.js",
+          "kind": "import-statement",
+          "original": "./util.js"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/zod/v4/locales/en.js": {
+      "bytes": 5302,
+      "imports": [
+        {
+          "path": "node_modules/zod/v4/core/util.js",
+          "kind": "import-statement",
+          "original": "../core/util.js"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/zod/v4/core/regexes.js": {
+      "bytes": 11818,
+      "imports": [
+        {
+          "path": "node_modules/zod/v4/core/util.js",
+          "kind": "import-statement",
+          "original": "./util.js"
         }
       ],
       "format": "esm"
@@ -2934,33 +2962,6 @@
           "kind": "import-statement",
           "original": "./schemas.js"
         },
-        {
-          "path": "node_modules/zod/v4/core/util.js",
-          "kind": "import-statement",
-          "original": "./util.js"
-        }
-      ],
-      "format": "esm"
-    },
-    "node_modules/zod/v4/core/to-json-schema.js": {
-      "bytes": 29029,
-      "imports": [
-        {
-          "path": "node_modules/zod/v4/core/registries.js",
-          "kind": "import-statement",
-          "original": "./registries.js"
-        },
-        {
-          "path": "node_modules/zod/v4/core/util.js",
-          "kind": "import-statement",
-          "original": "./util.js"
-        }
-      ],
-      "format": "esm"
-    },
-    "node_modules/zod/v4/core/regexes.js": {
-      "bytes": 11818,
-      "imports": [
         {
           "path": "node_modules/zod/v4/core/util.js",
           "kind": "import-statement",
@@ -3076,11 +3077,47 @@
       ],
       "format": "esm"
     },
+    "src/templates/feature/03-spec.md": {
+      "bytes": 2993,
+      "imports": [
+      ]
+    },
+    "CHANGELOG.md": {
+      "bytes": 8312,
+      "imports": [
+      ]
+    },
     "node_modules/unpdf/dist/pdfjs.mjs": {
       "bytes": 1729344,
       "imports": [
       ],
       "format": "esm"
+    },
+    "node_modules/@mixmark-io/domino/lib/index.js": {
+      "bytes": 2762,
+      "imports": [
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/DOMImplementation.js",
+          "kind": "require-call",
+          "original": "./DOMImplementation"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/HTMLParser.js",
+          "kind": "require-call",
+          "original": "./HTMLParser"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/Window.js",
+          "kind": "require-call",
+          "original": "./Window"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/impl.js",
+          "kind": "require-call",
+          "original": "./impl"
+        }
+      ],
+      "format": "cjs"
     },
     "node_modules/mammoth/lib/raw-text.js": {
       "bytes": 456,
@@ -3385,17 +3422,6 @@
       ],
       "format": "cjs"
     },
-    "node_modules/zod/v4/locales/en.js": {
-      "bytes": 5302,
-      "imports": [
-        {
-          "path": "node_modules/zod/v4/core/util.js",
-          "kind": "import-statement",
-          "original": "../core/util.js"
-        }
-      ],
-      "format": "esm"
-    },
     "node_modules/mammoth/lib/xml/index.js": {
       "bytes": 277,
       "imports": [
@@ -3629,32 +3655,6 @@
       ],
       "format": "cjs"
     },
-    "node_modules/@mixmark-io/domino/lib/index.js": {
-      "bytes": 2762,
-      "imports": [
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/DOMImplementation.js",
-          "kind": "require-call",
-          "original": "./DOMImplementation"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/HTMLParser.js",
-          "kind": "require-call",
-          "original": "./HTMLParser"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/Window.js",
-          "kind": "require-call",
-          "original": "./Window"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/impl.js",
-          "kind": "require-call",
-          "original": "./impl"
-        }
-      ],
-      "format": "cjs"
-    },
     "node_modules/mammoth/lib/styles/html-paths.js": {
       "bytes": 1924,
       "imports": [
@@ -3700,12 +3700,6 @@
           "kind": "require-call",
           "original": "./markdown-writer"
         }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/underscore/underscore-node-f.cjs": {
-      "bytes": 68204,
-      "imports": [
       ],
       "format": "cjs"
     },
@@ -3758,6 +3752,167 @@
           "path": "node_modules/mammoth/lib/xml/nodes.js",
           "kind": "require-call",
           "original": "./nodes"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/mammoth/lib/writers/markdown-writer.js": {
+      "bytes": 4094,
+      "imports": [
+        {
+          "path": "node_modules/underscore/underscore-node.cjs",
+          "kind": "require-call",
+          "original": "underscore"
+        },
+        {
+          "path": "node_modules/mammoth/lib/writers/html-writer.js",
+          "kind": "require-call",
+          "original": "./html-writer"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/mammoth/lib/writers/html-writer.js": {
+      "bytes": 3505,
+      "imports": [
+        {
+          "path": "node_modules/underscore/underscore-node.cjs",
+          "kind": "require-call",
+          "original": "underscore"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/mammoth/lib/html/simplify.js": {
+      "bytes": 2019,
+      "imports": [
+        {
+          "path": "node_modules/underscore/underscore-node.cjs",
+          "kind": "require-call",
+          "original": "underscore"
+        },
+        {
+          "path": "node_modules/mammoth/lib/html/ast.js",
+          "kind": "require-call",
+          "original": "./ast"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/mammoth/lib/html/ast.js": {
+      "bytes": 1082,
+      "imports": [
+        {
+          "path": "node_modules/mammoth/lib/styles/html-paths.js",
+          "kind": "require-call",
+          "original": "../styles/html-paths"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/base64-js/index.js": {
+      "bytes": 3932,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
+    "node_modules/jszip/lib/index.js": {
+      "bytes": 1540,
+      "imports": [
+        {
+          "path": "node_modules/jszip/lib/object.js",
+          "kind": "require-call",
+          "original": "./object"
+        },
+        {
+          "path": "node_modules/jszip/lib/load.js",
+          "kind": "require-call",
+          "original": "./load"
+        },
+        {
+          "path": "node_modules/jszip/lib/support.js",
+          "kind": "require-call",
+          "original": "./support"
+        },
+        {
+          "path": "node_modules/jszip/lib/defaults.js",
+          "kind": "require-call",
+          "original": "./defaults"
+        },
+        {
+          "path": "node_modules/jszip/lib/external.js",
+          "kind": "require-call",
+          "original": "./external"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/mammoth/lib/fs.js": {
+      "bytes": 454,
+      "imports": [
+        {
+          "path": "fs",
+          "kind": "require-call",
+          "external": true
+        },
+        {
+          "path": "node_modules/mammoth/lib/promises.js",
+          "kind": "require-call",
+          "original": "./promises"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/mammoth/lib/docx/uris.js": {
+      "bytes": 596,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
+    "node_modules/dingbat-to-unicode/dist/index.js": {
+      "bytes": 1571,
+      "imports": [
+        {
+          "path": "node_modules/dingbat-to-unicode/dist/dingbats.js",
+          "kind": "require-call",
+          "original": "./dingbats"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/underscore/underscore-node-f.cjs": {
+      "bytes": 68204,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
+    "node_modules/xmlbuilder/lib/index.js": {
+      "bytes": 1463,
+      "imports": [
+        {
+          "path": "node_modules/xmlbuilder/lib/Utility.js",
+          "kind": "require-call",
+          "original": "./Utility"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLDocument.js",
+          "kind": "require-call",
+          "original": "./XMLDocument"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLDocumentCB.js",
+          "kind": "require-call",
+          "original": "./XMLDocumentCB"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLStringWriter.js",
+          "kind": "require-call",
+          "original": "./XMLStringWriter"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLStreamWriter.js",
+          "kind": "require-call",
+          "original": "./XMLStreamWriter"
         }
       ],
       "format": "cjs"
@@ -3821,76 +3976,6 @@
           "path": "node_modules/lop/index.js",
           "kind": "require-call",
           "original": "lop"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/mammoth/lib/fs.js": {
-      "bytes": 454,
-      "imports": [
-        {
-          "path": "fs",
-          "kind": "require-call",
-          "external": true
-        },
-        {
-          "path": "node_modules/mammoth/lib/promises.js",
-          "kind": "require-call",
-          "original": "./promises"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/mammoth/lib/writers/markdown-writer.js": {
-      "bytes": 4094,
-      "imports": [
-        {
-          "path": "node_modules/underscore/underscore-node.cjs",
-          "kind": "require-call",
-          "original": "underscore"
-        },
-        {
-          "path": "node_modules/mammoth/lib/writers/html-writer.js",
-          "kind": "require-call",
-          "original": "./html-writer"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/mammoth/lib/writers/html-writer.js": {
-      "bytes": 3505,
-      "imports": [
-        {
-          "path": "node_modules/underscore/underscore-node.cjs",
-          "kind": "require-call",
-          "original": "underscore"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/mammoth/lib/html/simplify.js": {
-      "bytes": 2019,
-      "imports": [
-        {
-          "path": "node_modules/underscore/underscore-node.cjs",
-          "kind": "require-call",
-          "original": "underscore"
-        },
-        {
-          "path": "node_modules/mammoth/lib/html/ast.js",
-          "kind": "require-call",
-          "original": "./ast"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/mammoth/lib/html/ast.js": {
-      "bytes": 1082,
-      "imports": [
-        {
-          "path": "node_modules/mammoth/lib/styles/html-paths.js",
-          "kind": "require-call",
-          "original": "../styles/html-paths"
         }
       ],
       "format": "cjs"
@@ -4114,367 +4199,6 @@
       ],
       "format": "cjs"
     },
-    "node_modules/base64-js/index.js": {
-      "bytes": 3932,
-      "imports": [
-      ],
-      "format": "cjs"
-    },
-    "node_modules/jszip/lib/index.js": {
-      "bytes": 1540,
-      "imports": [
-        {
-          "path": "node_modules/jszip/lib/object.js",
-          "kind": "require-call",
-          "original": "./object"
-        },
-        {
-          "path": "node_modules/jszip/lib/load.js",
-          "kind": "require-call",
-          "original": "./load"
-        },
-        {
-          "path": "node_modules/jszip/lib/support.js",
-          "kind": "require-call",
-          "original": "./support"
-        },
-        {
-          "path": "node_modules/jszip/lib/defaults.js",
-          "kind": "require-call",
-          "original": "./defaults"
-        },
-        {
-          "path": "node_modules/jszip/lib/external.js",
-          "kind": "require-call",
-          "original": "./external"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/mammoth/lib/docx/uris.js": {
-      "bytes": 596,
-      "imports": [
-      ],
-      "format": "cjs"
-    },
-    "node_modules/dingbat-to-unicode/dist/index.js": {
-      "bytes": 1571,
-      "imports": [
-        {
-          "path": "node_modules/dingbat-to-unicode/dist/dingbats.js",
-          "kind": "require-call",
-          "original": "./dingbats"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/xmlbuilder/lib/index.js": {
-      "bytes": 1463,
-      "imports": [
-        {
-          "path": "node_modules/xmlbuilder/lib/Utility.js",
-          "kind": "require-call",
-          "original": "./Utility"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLDocument.js",
-          "kind": "require-call",
-          "original": "./XMLDocument"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLDocumentCB.js",
-          "kind": "require-call",
-          "original": "./XMLDocumentCB"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLStringWriter.js",
-          "kind": "require-call",
-          "original": "./XMLStringWriter"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLStreamWriter.js",
-          "kind": "require-call",
-          "original": "./XMLStreamWriter"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/xmlbuilder/lib/XMLDocumentCB.js": {
-      "bytes": 13039,
-      "imports": [
-        {
-          "path": "node_modules/xmlbuilder/lib/Utility.js",
-          "kind": "require-call",
-          "original": "./Utility"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLElement.js",
-          "kind": "require-call",
-          "original": "./XMLElement"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLCData.js",
-          "kind": "require-call",
-          "original": "./XMLCData"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLComment.js",
-          "kind": "require-call",
-          "original": "./XMLComment"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLRaw.js",
-          "kind": "require-call",
-          "original": "./XMLRaw"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLText.js",
-          "kind": "require-call",
-          "original": "./XMLText"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLProcessingInstruction.js",
-          "kind": "require-call",
-          "original": "./XMLProcessingInstruction"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLDeclaration.js",
-          "kind": "require-call",
-          "original": "./XMLDeclaration"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLDocType.js",
-          "kind": "require-call",
-          "original": "./XMLDocType"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLDTDAttList.js",
-          "kind": "require-call",
-          "original": "./XMLDTDAttList"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLDTDEntity.js",
-          "kind": "require-call",
-          "original": "./XMLDTDEntity"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLDTDElement.js",
-          "kind": "require-call",
-          "original": "./XMLDTDElement"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLDTDNotation.js",
-          "kind": "require-call",
-          "original": "./XMLDTDNotation"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLAttribute.js",
-          "kind": "require-call",
-          "original": "./XMLAttribute"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLStringifier.js",
-          "kind": "require-call",
-          "original": "./XMLStringifier"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLStringWriter.js",
-          "kind": "require-call",
-          "original": "./XMLStringWriter"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/xmlbuilder/lib/XMLStringWriter.js": {
-      "bytes": 11624,
-      "imports": [
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLDeclaration.js",
-          "kind": "require-call",
-          "original": "./XMLDeclaration"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLDocType.js",
-          "kind": "require-call",
-          "original": "./XMLDocType"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLCData.js",
-          "kind": "require-call",
-          "original": "./XMLCData"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLComment.js",
-          "kind": "require-call",
-          "original": "./XMLComment"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLElement.js",
-          "kind": "require-call",
-          "original": "./XMLElement"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLRaw.js",
-          "kind": "require-call",
-          "original": "./XMLRaw"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLText.js",
-          "kind": "require-call",
-          "original": "./XMLText"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLProcessingInstruction.js",
-          "kind": "require-call",
-          "original": "./XMLProcessingInstruction"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLDummy.js",
-          "kind": "require-call",
-          "original": "./XMLDummy"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLDTDAttList.js",
-          "kind": "require-call",
-          "original": "./XMLDTDAttList"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLDTDElement.js",
-          "kind": "require-call",
-          "original": "./XMLDTDElement"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLDTDEntity.js",
-          "kind": "require-call",
-          "original": "./XMLDTDEntity"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLDTDNotation.js",
-          "kind": "require-call",
-          "original": "./XMLDTDNotation"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLWriterBase.js",
-          "kind": "require-call",
-          "original": "./XMLWriterBase"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/xmlbuilder/lib/XMLStreamWriter.js": {
-      "bytes": 10470,
-      "imports": [
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLDeclaration.js",
-          "kind": "require-call",
-          "original": "./XMLDeclaration"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLDocType.js",
-          "kind": "require-call",
-          "original": "./XMLDocType"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLCData.js",
-          "kind": "require-call",
-          "original": "./XMLCData"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLComment.js",
-          "kind": "require-call",
-          "original": "./XMLComment"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLElement.js",
-          "kind": "require-call",
-          "original": "./XMLElement"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLRaw.js",
-          "kind": "require-call",
-          "original": "./XMLRaw"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLText.js",
-          "kind": "require-call",
-          "original": "./XMLText"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLProcessingInstruction.js",
-          "kind": "require-call",
-          "original": "./XMLProcessingInstruction"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLDummy.js",
-          "kind": "require-call",
-          "original": "./XMLDummy"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLDTDAttList.js",
-          "kind": "require-call",
-          "original": "./XMLDTDAttList"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLDTDElement.js",
-          "kind": "require-call",
-          "original": "./XMLDTDElement"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLDTDEntity.js",
-          "kind": "require-call",
-          "original": "./XMLDTDEntity"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLDTDNotation.js",
-          "kind": "require-call",
-          "original": "./XMLDTDNotation"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLWriterBase.js",
-          "kind": "require-call",
-          "original": "./XMLWriterBase"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/xmlbuilder/lib/Utility.js": {
-      "bytes": 2149,
-      "imports": [
-      ],
-      "format": "cjs"
-    },
-    "node_modules/xmlbuilder/lib/XMLDocument.js": {
-      "bytes": 1591,
-      "imports": [
-        {
-          "path": "node_modules/xmlbuilder/lib/Utility.js",
-          "kind": "require-call",
-          "original": "./Utility"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
-          "kind": "require-call",
-          "original": "./XMLNode"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLStringifier.js",
-          "kind": "require-call",
-          "original": "./XMLStringifier"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLStringWriter.js",
-          "kind": "require-call",
-          "original": "./XMLStringWriter"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/dingbat-to-unicode/dist/dingbats.js": {
-      "bytes": 21263,
-      "imports": [
-      ],
-      "format": "cjs"
-    },
     "node_modules/jszip/lib/defaults.js": {
       "bytes": 284,
       "imports": [
@@ -4591,6 +4315,326 @@
           "path": "node_modules/lie/lib/index.js",
           "kind": "require-call",
           "original": "lie"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/dingbat-to-unicode/dist/dingbats.js": {
+      "bytes": 21263,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
+    "node_modules/mammoth/lib/xml/xmldom.js": {
+      "bytes": 566,
+      "imports": [
+        {
+          "path": "node_modules/@xmldom/xmldom/lib/index.js",
+          "kind": "require-call",
+          "original": "@xmldom/xmldom"
+        },
+        {
+          "path": "node_modules/@xmldom/xmldom/lib/dom.js",
+          "kind": "require-call",
+          "original": "@xmldom/xmldom/lib/dom"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/lie/lib/index.js": {
+      "bytes": 6970,
+      "imports": [
+        {
+          "path": "node_modules/immediate/lib/index.js",
+          "kind": "require-call",
+          "original": "immediate"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/jszip/lib/utils.js": {
+      "bytes": 16926,
+      "imports": [
+        {
+          "path": "node_modules/jszip/lib/support.js",
+          "kind": "require-call",
+          "original": "./support"
+        },
+        {
+          "path": "node_modules/jszip/lib/base64.js",
+          "kind": "require-call",
+          "original": "./base64"
+        },
+        {
+          "path": "node_modules/jszip/lib/nodejsUtils.js",
+          "kind": "require-call",
+          "original": "./nodejsUtils"
+        },
+        {
+          "path": "node_modules/jszip/lib/external.js",
+          "kind": "require-call",
+          "original": "./external"
+        },
+        {
+          "path": "node_modules/setimmediate/setImmediate.js",
+          "kind": "require-call",
+          "original": "setimmediate"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/jszip/lib/stream/GenericWorker.js": {
+      "bytes": 8206,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
+    "node_modules/jszip/lib/nodejs/NodejsStreamInputAdapter.js": {
+      "bytes": 1933,
+      "imports": [
+        {
+          "path": "node_modules/jszip/lib/utils.js",
+          "kind": "require-call",
+          "original": "../utils"
+        },
+        {
+          "path": "node_modules/jszip/lib/stream/GenericWorker.js",
+          "kind": "require-call",
+          "original": "../stream/GenericWorker"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/jszip/lib/generate/index.js": {
+      "bytes": 2035,
+      "imports": [
+        {
+          "path": "node_modules/jszip/lib/compressions.js",
+          "kind": "require-call",
+          "original": "../compressions"
+        },
+        {
+          "path": "node_modules/jszip/lib/generate/ZipFileWorker.js",
+          "kind": "require-call",
+          "original": "./ZipFileWorker"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/jszip/lib/nodejsUtils.js": {
+      "bytes": 1886,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
+    "node_modules/jszip/lib/stream/StreamHelper.js": {
+      "bytes": 6877,
+      "imports": [
+        {
+          "path": "node_modules/jszip/lib/utils.js",
+          "kind": "require-call",
+          "original": "../utils"
+        },
+        {
+          "path": "node_modules/jszip/lib/stream/ConvertWorker.js",
+          "kind": "require-call",
+          "original": "./ConvertWorker"
+        },
+        {
+          "path": "node_modules/jszip/lib/stream/GenericWorker.js",
+          "kind": "require-call",
+          "original": "./GenericWorker"
+        },
+        {
+          "path": "node_modules/jszip/lib/base64.js",
+          "kind": "require-call",
+          "original": "../base64"
+        },
+        {
+          "path": "node_modules/jszip/lib/support.js",
+          "kind": "require-call",
+          "original": "../support"
+        },
+        {
+          "path": "node_modules/jszip/lib/external.js",
+          "kind": "require-call",
+          "original": "../external"
+        },
+        {
+          "path": "node_modules/jszip/lib/nodejs/NodejsStreamOutputAdapter.js",
+          "kind": "require-call",
+          "original": "../nodejs/NodejsStreamOutputAdapter"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/jszip/lib/compressedObject.js": {
+      "bytes": 2890,
+      "imports": [
+        {
+          "path": "node_modules/jszip/lib/external.js",
+          "kind": "require-call",
+          "original": "./external"
+        },
+        {
+          "path": "node_modules/jszip/lib/stream/DataWorker.js",
+          "kind": "require-call",
+          "original": "./stream/DataWorker"
+        },
+        {
+          "path": "node_modules/jszip/lib/stream/Crc32Probe.js",
+          "kind": "require-call",
+          "original": "./stream/Crc32Probe"
+        },
+        {
+          "path": "node_modules/jszip/lib/stream/DataLengthProbe.js",
+          "kind": "require-call",
+          "original": "./stream/DataLengthProbe"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/jszip/lib/zipObject.js": {
+      "bytes": 4528,
+      "imports": [
+        {
+          "path": "node_modules/jszip/lib/stream/StreamHelper.js",
+          "kind": "require-call",
+          "original": "./stream/StreamHelper"
+        },
+        {
+          "path": "node_modules/jszip/lib/stream/DataWorker.js",
+          "kind": "require-call",
+          "original": "./stream/DataWorker"
+        },
+        {
+          "path": "node_modules/jszip/lib/utf8.js",
+          "kind": "require-call",
+          "original": "./utf8"
+        },
+        {
+          "path": "node_modules/jszip/lib/compressedObject.js",
+          "kind": "require-call",
+          "original": "./compressedObject"
+        },
+        {
+          "path": "node_modules/jszip/lib/stream/GenericWorker.js",
+          "kind": "require-call",
+          "original": "./stream/GenericWorker"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/jszip/lib/utf8.js": {
+      "bytes": 8102,
+      "imports": [
+        {
+          "path": "node_modules/jszip/lib/utils.js",
+          "kind": "require-call",
+          "original": "./utils"
+        },
+        {
+          "path": "node_modules/jszip/lib/support.js",
+          "kind": "require-call",
+          "original": "./support"
+        },
+        {
+          "path": "node_modules/jszip/lib/nodejsUtils.js",
+          "kind": "require-call",
+          "original": "./nodejsUtils"
+        },
+        {
+          "path": "node_modules/jszip/lib/stream/GenericWorker.js",
+          "kind": "require-call",
+          "original": "./stream/GenericWorker"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/readable-stream/readable.js": {
+      "bytes": 771,
+      "imports": [
+        {
+          "path": "stream",
+          "kind": "require-call",
+          "external": true
+        },
+        {
+          "path": "node_modules/readable-stream/lib/_stream_readable.js",
+          "kind": "require-call",
+          "original": "./lib/_stream_readable.js"
+        },
+        {
+          "path": "node_modules/readable-stream/lib/_stream_writable.js",
+          "kind": "require-call",
+          "original": "./lib/_stream_writable.js"
+        },
+        {
+          "path": "node_modules/readable-stream/lib/_stream_duplex.js",
+          "kind": "require-call",
+          "original": "./lib/_stream_duplex.js"
+        },
+        {
+          "path": "node_modules/readable-stream/lib/_stream_transform.js",
+          "kind": "require-call",
+          "original": "./lib/_stream_transform.js"
+        },
+        {
+          "path": "node_modules/readable-stream/lib/_stream_passthrough.js",
+          "kind": "require-call",
+          "original": "./lib/_stream_passthrough.js"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/jszip/lib/zipEntries.js": {
+      "bytes": 11867,
+      "imports": [
+        {
+          "path": "node_modules/jszip/lib/reader/readerFor.js",
+          "kind": "require-call",
+          "original": "./reader/readerFor"
+        },
+        {
+          "path": "node_modules/jszip/lib/utils.js",
+          "kind": "require-call",
+          "original": "./utils"
+        },
+        {
+          "path": "node_modules/jszip/lib/signature.js",
+          "kind": "require-call",
+          "original": "./signature"
+        },
+        {
+          "path": "node_modules/jszip/lib/zipEntry.js",
+          "kind": "require-call",
+          "original": "./zipEntry"
+        },
+        {
+          "path": "node_modules/jszip/lib/support.js",
+          "kind": "require-call",
+          "original": "./support"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/jszip/lib/stream/Crc32Probe.js": {
+      "bytes": 599,
+      "imports": [
+        {
+          "path": "node_modules/jszip/lib/stream/GenericWorker.js",
+          "kind": "require-call",
+          "original": "./GenericWorker"
+        },
+        {
+          "path": "node_modules/jszip/lib/crc32.js",
+          "kind": "require-call",
+          "original": "../crc32"
+        },
+        {
+          "path": "node_modules/jszip/lib/utils.js",
+          "kind": "require-call",
+          "original": "../utils"
         }
       ],
       "format": "cjs"
@@ -5169,75 +5213,106 @@
       ],
       "format": "cjs"
     },
-    "node_modules/xmlbuilder/lib/XMLDTDElement.js": {
-      "bytes": 1202,
+    "node_modules/lop/lib/Token.js": {
+      "bytes": 152,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
+    "node_modules/lop/lib/regex-tokeniser.js": {
+      "bytes": 2004,
       "imports": [
         {
-          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
+          "path": "node_modules/lop/lib/Token.js",
           "kind": "require-call",
-          "original": "./XMLNode"
+          "original": "./Token"
+        },
+        {
+          "path": "node_modules/lop/lib/StringSource.js",
+          "kind": "require-call",
+          "original": "./StringSource"
         }
       ],
       "format": "cjs"
     },
-    "node_modules/xmlbuilder/lib/XMLDTDNotation.js": {
-      "bytes": 1381,
+    "node_modules/lop/lib/parser.js": {
+      "bytes": 253,
       "imports": [
         {
-          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
+          "path": "node_modules/lop/lib/TokenIterator.js",
           "kind": "require-call",
-          "original": "./XMLNode"
+          "original": "./TokenIterator"
         }
       ],
       "format": "cjs"
     },
-    "node_modules/xmlbuilder/lib/XMLStringifier.js": {
-      "bytes": 4596,
+    "node_modules/lop/lib/parsing-results.js": {
+      "bytes": 2461,
       "imports": [
       ],
       "format": "cjs"
     },
-    "node_modules/xmlbuilder/lib/XMLRaw.js": {
-      "bytes": 1010,
+    "node_modules/lop/lib/bottom-up.js": {
+      "bytes": 3483,
       "imports": [
         {
-          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
+          "path": "node_modules/lop/lib/rules.js",
           "kind": "require-call",
-          "original": "./XMLNode"
+          "original": "./rules"
+        },
+        {
+          "path": "node_modules/lop/lib/parsing-results.js",
+          "kind": "require-call",
+          "original": "./parsing-results"
         }
       ],
       "format": "cjs"
     },
-    "node_modules/xmlbuilder/lib/XMLCData.js": {
-      "bytes": 1031,
+    "node_modules/lop/lib/StringSource.js": {
+      "bytes": 1736,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
+    "node_modules/lop/lib/errors.js": {
+      "bytes": 621,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
+    "node_modules/lop/lib/rules.js": {
+      "bytes": 9530,
       "imports": [
         {
-          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
+          "path": "node_modules/underscore/underscore-node.cjs",
           "kind": "require-call",
-          "original": "./XMLNode"
+          "original": "underscore"
+        },
+        {
+          "path": "node_modules/option/index.js",
+          "kind": "require-call",
+          "original": "option"
+        },
+        {
+          "path": "node_modules/lop/lib/parsing-results.js",
+          "kind": "require-call",
+          "original": "./parsing-results"
+        },
+        {
+          "path": "node_modules/lop/lib/errors.js",
+          "kind": "require-call",
+          "original": "./errors"
+        },
+        {
+          "path": "node_modules/lop/lib/lazy-iterators.js",
+          "kind": "require-call",
+          "original": "./lazy-iterators"
         }
       ],
       "format": "cjs"
     },
-    "node_modules/xmlbuilder/lib/XMLText.js": {
-      "bytes": 1027,
-      "imports": [
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
-          "kind": "require-call",
-          "original": "./XMLNode"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/xmlbuilder/lib/XMLAttribute.js": {
-      "bytes": 1149,
-      "imports": [
-      ],
-      "format": "cjs"
-    },
-    "node_modules/xmlbuilder/lib/XMLElement.js": {
-      "bytes": 3472,
+    "node_modules/xmlbuilder/lib/XMLDocumentCB.js": {
+      "bytes": 13039,
       "imports": [
         {
           "path": "node_modules/xmlbuilder/lib/Utility.js",
@@ -5245,46 +5320,44 @@
           "original": "./Utility"
         },
         {
-          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
+          "path": "node_modules/xmlbuilder/lib/XMLElement.js",
           "kind": "require-call",
-          "original": "./XMLNode"
+          "original": "./XMLElement"
         },
         {
-          "path": "node_modules/xmlbuilder/lib/XMLAttribute.js",
+          "path": "node_modules/xmlbuilder/lib/XMLCData.js",
           "kind": "require-call",
-          "original": "./XMLAttribute"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/xmlbuilder/lib/XMLDeclaration.js": {
-      "bytes": 1399,
-      "imports": [
-        {
-          "path": "node_modules/xmlbuilder/lib/Utility.js",
-          "kind": "require-call",
-          "original": "./Utility"
+          "original": "./XMLCData"
         },
         {
-          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
+          "path": "node_modules/xmlbuilder/lib/XMLComment.js",
           "kind": "require-call",
-          "original": "./XMLNode"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/xmlbuilder/lib/XMLDocType.js": {
-      "bytes": 3399,
-      "imports": [
-        {
-          "path": "node_modules/xmlbuilder/lib/Utility.js",
-          "kind": "require-call",
-          "original": "./Utility"
+          "original": "./XMLComment"
         },
         {
-          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
+          "path": "node_modules/xmlbuilder/lib/XMLRaw.js",
           "kind": "require-call",
-          "original": "./XMLNode"
+          "original": "./XMLRaw"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLText.js",
+          "kind": "require-call",
+          "original": "./XMLText"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLProcessingInstruction.js",
+          "kind": "require-call",
+          "original": "./XMLProcessingInstruction"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLDeclaration.js",
+          "kind": "require-call",
+          "original": "./XMLDeclaration"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLDocType.js",
+          "kind": "require-call",
+          "original": "./XMLDocType"
         },
         {
           "path": "node_modules/xmlbuilder/lib/XMLDTDAttList.js",
@@ -5305,34 +5378,185 @@
           "path": "node_modules/xmlbuilder/lib/XMLDTDNotation.js",
           "kind": "require-call",
           "original": "./XMLDTDNotation"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLAttribute.js",
+          "kind": "require-call",
+          "original": "./XMLAttribute"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLStringifier.js",
+          "kind": "require-call",
+          "original": "./XMLStringifier"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLStringWriter.js",
+          "kind": "require-call",
+          "original": "./XMLStringWriter"
         }
       ],
       "format": "cjs"
     },
-    "node_modules/xmlbuilder/lib/XMLComment.js": {
-      "bytes": 1053,
+    "node_modules/xmlbuilder/lib/XMLStringWriter.js": {
+      "bytes": 11624,
       "imports": [
         {
-          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
+          "path": "node_modules/xmlbuilder/lib/XMLDeclaration.js",
           "kind": "require-call",
-          "original": "./XMLNode"
+          "original": "./XMLDeclaration"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLDocType.js",
+          "kind": "require-call",
+          "original": "./XMLDocType"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLCData.js",
+          "kind": "require-call",
+          "original": "./XMLCData"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLComment.js",
+          "kind": "require-call",
+          "original": "./XMLComment"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLElement.js",
+          "kind": "require-call",
+          "original": "./XMLElement"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLRaw.js",
+          "kind": "require-call",
+          "original": "./XMLRaw"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLText.js",
+          "kind": "require-call",
+          "original": "./XMLText"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLProcessingInstruction.js",
+          "kind": "require-call",
+          "original": "./XMLProcessingInstruction"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLDummy.js",
+          "kind": "require-call",
+          "original": "./XMLDummy"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLDTDAttList.js",
+          "kind": "require-call",
+          "original": "./XMLDTDAttList"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLDTDElement.js",
+          "kind": "require-call",
+          "original": "./XMLDTDElement"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLDTDEntity.js",
+          "kind": "require-call",
+          "original": "./XMLDTDEntity"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLDTDNotation.js",
+          "kind": "require-call",
+          "original": "./XMLDTDNotation"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLWriterBase.js",
+          "kind": "require-call",
+          "original": "./XMLWriterBase"
         }
       ],
       "format": "cjs"
     },
-    "node_modules/xmlbuilder/lib/XMLDTDAttList.js": {
-      "bytes": 2244,
+    "node_modules/xmlbuilder/lib/XMLStreamWriter.js": {
+      "bytes": 10470,
       "imports": [
         {
-          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
+          "path": "node_modules/xmlbuilder/lib/XMLDeclaration.js",
           "kind": "require-call",
-          "original": "./XMLNode"
+          "original": "./XMLDeclaration"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLDocType.js",
+          "kind": "require-call",
+          "original": "./XMLDocType"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLCData.js",
+          "kind": "require-call",
+          "original": "./XMLCData"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLComment.js",
+          "kind": "require-call",
+          "original": "./XMLComment"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLElement.js",
+          "kind": "require-call",
+          "original": "./XMLElement"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLRaw.js",
+          "kind": "require-call",
+          "original": "./XMLRaw"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLText.js",
+          "kind": "require-call",
+          "original": "./XMLText"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLProcessingInstruction.js",
+          "kind": "require-call",
+          "original": "./XMLProcessingInstruction"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLDummy.js",
+          "kind": "require-call",
+          "original": "./XMLDummy"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLDTDAttList.js",
+          "kind": "require-call",
+          "original": "./XMLDTDAttList"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLDTDElement.js",
+          "kind": "require-call",
+          "original": "./XMLDTDElement"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLDTDEntity.js",
+          "kind": "require-call",
+          "original": "./XMLDTDEntity"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLDTDNotation.js",
+          "kind": "require-call",
+          "original": "./XMLDTDNotation"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLWriterBase.js",
+          "kind": "require-call",
+          "original": "./XMLWriterBase"
         }
       ],
       "format": "cjs"
     },
-    "node_modules/xmlbuilder/lib/XMLDTDEntity.js": {
-      "bytes": 2124,
+    "node_modules/xmlbuilder/lib/Utility.js": {
+      "bytes": 2149,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
+    "node_modules/xmlbuilder/lib/XMLDocument.js": {
+      "bytes": 1591,
       "imports": [
         {
           "path": "node_modules/xmlbuilder/lib/Utility.js",
@@ -5343,17 +5567,43 @@
           "path": "node_modules/xmlbuilder/lib/XMLNode.js",
           "kind": "require-call",
           "original": "./XMLNode"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLStringifier.js",
+          "kind": "require-call",
+          "original": "./XMLStringifier"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLStringWriter.js",
+          "kind": "require-call",
+          "original": "./XMLStringWriter"
         }
       ],
       "format": "cjs"
     },
-    "node_modules/xmlbuilder/lib/XMLProcessingInstruction.js": {
-      "bytes": 1282,
+    "node_modules/@xmldom/xmldom/lib/dom.js": {
+      "bytes": 79146,
       "imports": [
         {
-          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
+          "path": "node_modules/@xmldom/xmldom/lib/conventions.js",
           "kind": "require-call",
-          "original": "./XMLNode"
+          "original": "./conventions"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@xmldom/xmldom/lib/index.js": {
+      "bytes": 173,
+      "imports": [
+        {
+          "path": "node_modules/@xmldom/xmldom/lib/dom.js",
+          "kind": "require-call",
+          "original": "./dom"
+        },
+        {
+          "path": "node_modules/@xmldom/xmldom/lib/dom-parser.js",
+          "kind": "require-call",
+          "original": "./dom-parser"
         }
       ],
       "format": "cjs"
@@ -5587,6 +5837,84 @@
       ],
       "format": "cjs"
     },
+    "node_modules/@mixmark-io/domino/lib/NodeTraversal.js": {
+      "bytes": 2164,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@mixmark-io/domino/lib/URLUtils.js": {
+      "bytes": 7335,
+      "imports": [
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/URL.js",
+          "kind": "require-call",
+          "original": "./URL"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@mixmark-io/domino/lib/LinkedList.js": {
+      "bytes": 1675,
+      "imports": [
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/utils.js",
+          "kind": "require-call",
+          "original": "./utils"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@xmldom/xmldom/lib/dom-parser.js": {
+      "bytes": 10312,
+      "imports": [
+        {
+          "path": "node_modules/@xmldom/xmldom/lib/conventions.js",
+          "kind": "require-call",
+          "original": "./conventions"
+        },
+        {
+          "path": "node_modules/@xmldom/xmldom/lib/dom.js",
+          "kind": "require-call",
+          "original": "./dom"
+        },
+        {
+          "path": "node_modules/@xmldom/xmldom/lib/entities.js",
+          "kind": "require-call",
+          "original": "./entities"
+        },
+        {
+          "path": "node_modules/@xmldom/xmldom/lib/sax.js",
+          "kind": "require-call",
+          "original": "./sax"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@mixmark-io/domino/lib/NodeList.es6.js": {
+      "bytes": 290,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@mixmark-io/domino/lib/NodeList.es5.js": {
+      "bytes": 287,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@xmldom/xmldom/lib/conventions.js": {
+      "bytes": 7352,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
+    "node_modules/xmlbuilder/lib/XMLStringifier.js": {
+      "bytes": 4596,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
     "node_modules/xmlbuilder/lib/XMLNode.js": {
       "bytes": 14628,
       "imports": [
@@ -5643,334 +5971,13 @@
       ],
       "format": "cjs"
     },
-    "node_modules/@mixmark-io/domino/lib/URLUtils.js": {
-      "bytes": 7335,
+    "node_modules/xmlbuilder/lib/XMLProcessingInstruction.js": {
+      "bytes": 1282,
       "imports": [
         {
-          "path": "node_modules/@mixmark-io/domino/lib/URL.js",
+          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
           "kind": "require-call",
-          "original": "./URL"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@mixmark-io/domino/lib/LinkedList.js": {
-      "bytes": 1675,
-      "imports": [
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/utils.js",
-          "kind": "require-call",
-          "original": "./utils"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@mixmark-io/domino/lib/NodeList.es6.js": {
-      "bytes": 290,
-      "imports": [
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@mixmark-io/domino/lib/NodeList.es5.js": {
-      "bytes": 287,
-      "imports": [
-      ],
-      "format": "cjs"
-    },
-    "node_modules/lie/lib/index.js": {
-      "bytes": 6970,
-      "imports": [
-        {
-          "path": "node_modules/immediate/lib/index.js",
-          "kind": "require-call",
-          "original": "immediate"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/jszip/lib/utils.js": {
-      "bytes": 16926,
-      "imports": [
-        {
-          "path": "node_modules/jszip/lib/support.js",
-          "kind": "require-call",
-          "original": "./support"
-        },
-        {
-          "path": "node_modules/jszip/lib/base64.js",
-          "kind": "require-call",
-          "original": "./base64"
-        },
-        {
-          "path": "node_modules/jszip/lib/nodejsUtils.js",
-          "kind": "require-call",
-          "original": "./nodejsUtils"
-        },
-        {
-          "path": "node_modules/jszip/lib/external.js",
-          "kind": "require-call",
-          "original": "./external"
-        },
-        {
-          "path": "node_modules/setimmediate/setImmediate.js",
-          "kind": "require-call",
-          "original": "setimmediate"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/jszip/lib/stream/GenericWorker.js": {
-      "bytes": 8206,
-      "imports": [
-      ],
-      "format": "cjs"
-    },
-    "node_modules/jszip/lib/nodejs/NodejsStreamInputAdapter.js": {
-      "bytes": 1933,
-      "imports": [
-        {
-          "path": "node_modules/jszip/lib/utils.js",
-          "kind": "require-call",
-          "original": "../utils"
-        },
-        {
-          "path": "node_modules/jszip/lib/stream/GenericWorker.js",
-          "kind": "require-call",
-          "original": "../stream/GenericWorker"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/jszip/lib/generate/index.js": {
-      "bytes": 2035,
-      "imports": [
-        {
-          "path": "node_modules/jszip/lib/compressions.js",
-          "kind": "require-call",
-          "original": "../compressions"
-        },
-        {
-          "path": "node_modules/jszip/lib/generate/ZipFileWorker.js",
-          "kind": "require-call",
-          "original": "./ZipFileWorker"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/jszip/lib/nodejsUtils.js": {
-      "bytes": 1886,
-      "imports": [
-      ],
-      "format": "cjs"
-    },
-    "node_modules/jszip/lib/stream/StreamHelper.js": {
-      "bytes": 6877,
-      "imports": [
-        {
-          "path": "node_modules/jszip/lib/utils.js",
-          "kind": "require-call",
-          "original": "../utils"
-        },
-        {
-          "path": "node_modules/jszip/lib/stream/ConvertWorker.js",
-          "kind": "require-call",
-          "original": "./ConvertWorker"
-        },
-        {
-          "path": "node_modules/jszip/lib/stream/GenericWorker.js",
-          "kind": "require-call",
-          "original": "./GenericWorker"
-        },
-        {
-          "path": "node_modules/jszip/lib/base64.js",
-          "kind": "require-call",
-          "original": "../base64"
-        },
-        {
-          "path": "node_modules/jszip/lib/support.js",
-          "kind": "require-call",
-          "original": "../support"
-        },
-        {
-          "path": "node_modules/jszip/lib/external.js",
-          "kind": "require-call",
-          "original": "../external"
-        },
-        {
-          "path": "node_modules/jszip/lib/nodejs/NodejsStreamOutputAdapter.js",
-          "kind": "require-call",
-          "original": "../nodejs/NodejsStreamOutputAdapter"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/jszip/lib/compressedObject.js": {
-      "bytes": 2890,
-      "imports": [
-        {
-          "path": "node_modules/jszip/lib/external.js",
-          "kind": "require-call",
-          "original": "./external"
-        },
-        {
-          "path": "node_modules/jszip/lib/stream/DataWorker.js",
-          "kind": "require-call",
-          "original": "./stream/DataWorker"
-        },
-        {
-          "path": "node_modules/jszip/lib/stream/Crc32Probe.js",
-          "kind": "require-call",
-          "original": "./stream/Crc32Probe"
-        },
-        {
-          "path": "node_modules/jszip/lib/stream/DataLengthProbe.js",
-          "kind": "require-call",
-          "original": "./stream/DataLengthProbe"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/jszip/lib/zipObject.js": {
-      "bytes": 4528,
-      "imports": [
-        {
-          "path": "node_modules/jszip/lib/stream/StreamHelper.js",
-          "kind": "require-call",
-          "original": "./stream/StreamHelper"
-        },
-        {
-          "path": "node_modules/jszip/lib/stream/DataWorker.js",
-          "kind": "require-call",
-          "original": "./stream/DataWorker"
-        },
-        {
-          "path": "node_modules/jszip/lib/utf8.js",
-          "kind": "require-call",
-          "original": "./utf8"
-        },
-        {
-          "path": "node_modules/jszip/lib/compressedObject.js",
-          "kind": "require-call",
-          "original": "./compressedObject"
-        },
-        {
-          "path": "node_modules/jszip/lib/stream/GenericWorker.js",
-          "kind": "require-call",
-          "original": "./stream/GenericWorker"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/jszip/lib/utf8.js": {
-      "bytes": 8102,
-      "imports": [
-        {
-          "path": "node_modules/jszip/lib/utils.js",
-          "kind": "require-call",
-          "original": "./utils"
-        },
-        {
-          "path": "node_modules/jszip/lib/support.js",
-          "kind": "require-call",
-          "original": "./support"
-        },
-        {
-          "path": "node_modules/jszip/lib/nodejsUtils.js",
-          "kind": "require-call",
-          "original": "./nodejsUtils"
-        },
-        {
-          "path": "node_modules/jszip/lib/stream/GenericWorker.js",
-          "kind": "require-call",
-          "original": "./stream/GenericWorker"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/readable-stream/readable.js": {
-      "bytes": 771,
-      "imports": [
-        {
-          "path": "stream",
-          "kind": "require-call",
-          "external": true
-        },
-        {
-          "path": "node_modules/readable-stream/lib/_stream_readable.js",
-          "kind": "require-call",
-          "original": "./lib/_stream_readable.js"
-        },
-        {
-          "path": "node_modules/readable-stream/lib/_stream_writable.js",
-          "kind": "require-call",
-          "original": "./lib/_stream_writable.js"
-        },
-        {
-          "path": "node_modules/readable-stream/lib/_stream_duplex.js",
-          "kind": "require-call",
-          "original": "./lib/_stream_duplex.js"
-        },
-        {
-          "path": "node_modules/readable-stream/lib/_stream_transform.js",
-          "kind": "require-call",
-          "original": "./lib/_stream_transform.js"
-        },
-        {
-          "path": "node_modules/readable-stream/lib/_stream_passthrough.js",
-          "kind": "require-call",
-          "original": "./lib/_stream_passthrough.js"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/jszip/lib/zipEntries.js": {
-      "bytes": 11867,
-      "imports": [
-        {
-          "path": "node_modules/jszip/lib/reader/readerFor.js",
-          "kind": "require-call",
-          "original": "./reader/readerFor"
-        },
-        {
-          "path": "node_modules/jszip/lib/utils.js",
-          "kind": "require-call",
-          "original": "./utils"
-        },
-        {
-          "path": "node_modules/jszip/lib/signature.js",
-          "kind": "require-call",
-          "original": "./signature"
-        },
-        {
-          "path": "node_modules/jszip/lib/zipEntry.js",
-          "kind": "require-call",
-          "original": "./zipEntry"
-        },
-        {
-          "path": "node_modules/jszip/lib/support.js",
-          "kind": "require-call",
-          "original": "./support"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/jszip/lib/stream/Crc32Probe.js": {
-      "bytes": 599,
-      "imports": [
-        {
-          "path": "node_modules/jszip/lib/stream/GenericWorker.js",
-          "kind": "require-call",
-          "original": "./GenericWorker"
-        },
-        {
-          "path": "node_modules/jszip/lib/crc32.js",
-          "kind": "require-call",
-          "original": "../crc32"
-        },
-        {
-          "path": "node_modules/jszip/lib/utils.js",
-          "kind": "require-call",
-          "original": "../utils"
+          "original": "./XMLNode"
         }
       ],
       "format": "cjs"
@@ -5986,21 +5993,175 @@
       ],
       "format": "cjs"
     },
+    "node_modules/xmlbuilder/lib/XMLDTDElement.js": {
+      "bytes": 1202,
+      "imports": [
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
+          "kind": "require-call",
+          "original": "./XMLNode"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/xmlbuilder/lib/XMLDTDNotation.js": {
+      "bytes": 1381,
+      "imports": [
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
+          "kind": "require-call",
+          "original": "./XMLNode"
+        }
+      ],
+      "format": "cjs"
+    },
     "node_modules/xmlbuilder/lib/XMLWriterBase.js": {
       "bytes": 2888,
       "imports": [
       ],
       "format": "cjs"
     },
-    "node_modules/@mixmark-io/domino/lib/NodeTraversal.js": {
-      "bytes": 2164,
+    "node_modules/xmlbuilder/lib/XMLDocType.js": {
+      "bytes": 3399,
       "imports": [
+        {
+          "path": "node_modules/xmlbuilder/lib/Utility.js",
+          "kind": "require-call",
+          "original": "./Utility"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
+          "kind": "require-call",
+          "original": "./XMLNode"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLDTDAttList.js",
+          "kind": "require-call",
+          "original": "./XMLDTDAttList"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLDTDEntity.js",
+          "kind": "require-call",
+          "original": "./XMLDTDEntity"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLDTDElement.js",
+          "kind": "require-call",
+          "original": "./XMLDTDElement"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLDTDNotation.js",
+          "kind": "require-call",
+          "original": "./XMLDTDNotation"
+        }
       ],
       "format": "cjs"
     },
-    "node_modules/immediate/lib/index.js": {
-      "bytes": 1982,
+    "node_modules/xmlbuilder/lib/XMLDeclaration.js": {
+      "bytes": 1399,
       "imports": [
+        {
+          "path": "node_modules/xmlbuilder/lib/Utility.js",
+          "kind": "require-call",
+          "original": "./Utility"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
+          "kind": "require-call",
+          "original": "./XMLNode"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/xmlbuilder/lib/XMLElement.js": {
+      "bytes": 3472,
+      "imports": [
+        {
+          "path": "node_modules/xmlbuilder/lib/Utility.js",
+          "kind": "require-call",
+          "original": "./Utility"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
+          "kind": "require-call",
+          "original": "./XMLNode"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLAttribute.js",
+          "kind": "require-call",
+          "original": "./XMLAttribute"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/xmlbuilder/lib/XMLComment.js": {
+      "bytes": 1053,
+      "imports": [
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
+          "kind": "require-call",
+          "original": "./XMLNode"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/xmlbuilder/lib/XMLRaw.js": {
+      "bytes": 1010,
+      "imports": [
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
+          "kind": "require-call",
+          "original": "./XMLNode"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/xmlbuilder/lib/XMLDTDAttList.js": {
+      "bytes": 2244,
+      "imports": [
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
+          "kind": "require-call",
+          "original": "./XMLNode"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/xmlbuilder/lib/XMLDTDEntity.js": {
+      "bytes": 2124,
+      "imports": [
+        {
+          "path": "node_modules/xmlbuilder/lib/Utility.js",
+          "kind": "require-call",
+          "original": "./Utility"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
+          "kind": "require-call",
+          "original": "./XMLNode"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/xmlbuilder/lib/XMLCData.js": {
+      "bytes": 1031,
+      "imports": [
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
+          "kind": "require-call",
+          "original": "./XMLNode"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/xmlbuilder/lib/XMLText.js": {
+      "bytes": 1027,
+      "imports": [
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
+          "kind": "require-call",
+          "original": "./XMLNode"
+        }
       ],
       "format": "cjs"
     },
@@ -6012,6 +6173,12 @@
           "kind": "require-call",
           "original": "./utils"
         }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/xmlbuilder/lib/XMLAttribute.js": {
+      "bytes": 1149,
+      "imports": [
       ],
       "format": "cjs"
     },
@@ -6300,6 +6467,18 @@
       ],
       "format": "cjs"
     },
+    "node_modules/lop/lib/lazy-iterators.js": {
+      "bytes": 1874,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
+    "node_modules/option/index.js": {
+      "bytes": 1657,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
     "node_modules/jszip/lib/stream/DataWorker.js": {
       "bytes": 2748,
       "imports": [
@@ -6427,244 +6606,41 @@
       ],
       "format": "cjs"
     },
-    "node_modules/setimmediate/setImmediate.js": {
-      "bytes": 6475,
-      "imports": [
-      ],
-      "format": "cjs"
-    },
-    "node_modules/lop/lib/Token.js": {
-      "bytes": 152,
-      "imports": [
-      ],
-      "format": "cjs"
-    },
-    "node_modules/lop/lib/regex-tokeniser.js": {
-      "bytes": 2004,
-      "imports": [
-        {
-          "path": "node_modules/lop/lib/Token.js",
-          "kind": "require-call",
-          "original": "./Token"
-        },
-        {
-          "path": "node_modules/lop/lib/StringSource.js",
-          "kind": "require-call",
-          "original": "./StringSource"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/lop/lib/parser.js": {
-      "bytes": 253,
-      "imports": [
-        {
-          "path": "node_modules/lop/lib/TokenIterator.js",
-          "kind": "require-call",
-          "original": "./TokenIterator"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/lop/lib/parsing-results.js": {
-      "bytes": 2461,
-      "imports": [
-      ],
-      "format": "cjs"
-    },
-    "node_modules/lop/lib/bottom-up.js": {
-      "bytes": 3483,
-      "imports": [
-        {
-          "path": "node_modules/lop/lib/rules.js",
-          "kind": "require-call",
-          "original": "./rules"
-        },
-        {
-          "path": "node_modules/lop/lib/parsing-results.js",
-          "kind": "require-call",
-          "original": "./parsing-results"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/lop/lib/StringSource.js": {
-      "bytes": 1736,
-      "imports": [
-      ],
-      "format": "cjs"
-    },
-    "node_modules/lop/lib/errors.js": {
-      "bytes": 621,
-      "imports": [
-      ],
-      "format": "cjs"
-    },
-    "node_modules/lop/lib/rules.js": {
-      "bytes": 9530,
-      "imports": [
-        {
-          "path": "node_modules/underscore/underscore-node.cjs",
-          "kind": "require-call",
-          "original": "underscore"
-        },
-        {
-          "path": "node_modules/option/index.js",
-          "kind": "require-call",
-          "original": "option"
-        },
-        {
-          "path": "node_modules/lop/lib/parsing-results.js",
-          "kind": "require-call",
-          "original": "./parsing-results"
-        },
-        {
-          "path": "node_modules/lop/lib/errors.js",
-          "kind": "require-call",
-          "original": "./errors"
-        },
-        {
-          "path": "node_modules/lop/lib/lazy-iterators.js",
-          "kind": "require-call",
-          "original": "./lazy-iterators"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/lop/lib/lazy-iterators.js": {
-      "bytes": 1874,
-      "imports": [
-      ],
-      "format": "cjs"
-    },
-    "node_modules/option/index.js": {
-      "bytes": 1657,
-      "imports": [
-      ],
-      "format": "cjs"
-    },
     "node_modules/lop/lib/TokenIterator.js": {
       "bytes": 849,
       "imports": [
       ],
       "format": "cjs"
     },
-    "node_modules/jszip/lib/flate.js": {
-      "bytes": 2365,
+    "node_modules/setimmediate/setImmediate.js": {
+      "bytes": 6475,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@xmldom/xmldom/lib/entities.js": {
+      "bytes": 44465,
       "imports": [
         {
-          "path": "node_modules/pako/index.js",
+          "path": "node_modules/@xmldom/xmldom/lib/conventions.js",
           "kind": "require-call",
-          "original": "pako"
+          "original": "./conventions"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@xmldom/xmldom/lib/sax.js": {
+      "bytes": 20949,
+      "imports": [
+        {
+          "path": "node_modules/@xmldom/xmldom/lib/conventions.js",
+          "kind": "require-call",
+          "original": "./conventions"
         },
         {
-          "path": "node_modules/jszip/lib/utils.js",
+          "path": "node_modules/@xmldom/xmldom/lib/conventions.js",
           "kind": "require-call",
-          "original": "./utils"
-        },
-        {
-          "path": "node_modules/jszip/lib/stream/GenericWorker.js",
-          "kind": "require-call",
-          "original": "./stream/GenericWorker"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/core-util-is/lib/util.js": {
-      "bytes": 3039,
-      "imports": [
-        {
-          "path": "buffer",
-          "kind": "require-call",
-          "external": true
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/inherits/inherits.js": {
-      "bytes": 250,
-      "imports": [
-        {
-          "path": "util",
-          "kind": "require-call",
-          "external": true
-        },
-        {
-          "path": "node_modules/inherits/inherits_browser.js",
-          "kind": "require-call",
-          "original": "./inherits_browser.js"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/process-nextick-args/index.js": {
-      "bytes": 1083,
-      "imports": [
-      ],
-      "format": "cjs"
-    },
-    "node_modules/readable-stream/lib/internal/streams/BufferList.js": {
-      "bytes": 2009,
-      "imports": [
-        {
-          "path": "node_modules/safe-buffer/index.js",
-          "kind": "require-call",
-          "original": "safe-buffer"
-        },
-        {
-          "path": "util",
-          "kind": "require-call",
-          "external": true
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/isarray/index.js": {
-      "bytes": 132,
-      "imports": [
-      ],
-      "format": "cjs"
-    },
-    "node_modules/safe-buffer/index.js": {
-      "bytes": 1529,
-      "imports": [
-        {
-          "path": "buffer",
-          "kind": "require-call",
-          "external": true
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/readable-stream/lib/internal/streams/destroy.js": {
-      "bytes": 2175,
-      "imports": [
-        {
-          "path": "node_modules/process-nextick-args/index.js",
-          "kind": "require-call",
-          "original": "process-nextick-args"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/string_decoder/lib/string_decoder.js": {
-      "bytes": 9465,
-      "imports": [
-        {
-          "path": "node_modules/safe-buffer/index.js",
-          "kind": "require-call",
-          "original": "safe-buffer"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/util-deprecate/node.js": {
-      "bytes": 123,
-      "imports": [
-        {
-          "path": "util",
-          "kind": "require-call",
-          "external": true
+          "original": "./conventions"
         }
       ],
       "format": "cjs"
@@ -6733,9 +6709,140 @@
       ],
       "format": "cjs"
     },
+    "node_modules/jszip/lib/reader/DataReader.js": {
+      "bytes": 3709,
+      "imports": [
+        {
+          "path": "node_modules/jszip/lib/utils.js",
+          "kind": "require-call",
+          "original": "../utils"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/core-util-is/lib/util.js": {
+      "bytes": 3039,
+      "imports": [
+        {
+          "path": "buffer",
+          "kind": "require-call",
+          "external": true
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/inherits/inherits.js": {
+      "bytes": 250,
+      "imports": [
+        {
+          "path": "util",
+          "kind": "require-call",
+          "external": true
+        },
+        {
+          "path": "node_modules/inherits/inherits_browser.js",
+          "kind": "require-call",
+          "original": "./inherits_browser.js"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/util-deprecate/node.js": {
+      "bytes": 123,
+      "imports": [
+        {
+          "path": "util",
+          "kind": "require-call",
+          "external": true
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/safe-buffer/index.js": {
+      "bytes": 1529,
+      "imports": [
+        {
+          "path": "buffer",
+          "kind": "require-call",
+          "external": true
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/process-nextick-args/index.js": {
+      "bytes": 1083,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
+    "node_modules/readable-stream/lib/internal/streams/destroy.js": {
+      "bytes": 2175,
+      "imports": [
+        {
+          "path": "node_modules/process-nextick-args/index.js",
+          "kind": "require-call",
+          "original": "process-nextick-args"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/readable-stream/lib/internal/streams/BufferList.js": {
+      "bytes": 2009,
+      "imports": [
+        {
+          "path": "node_modules/safe-buffer/index.js",
+          "kind": "require-call",
+          "original": "safe-buffer"
+        },
+        {
+          "path": "util",
+          "kind": "require-call",
+          "external": true
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/isarray/index.js": {
+      "bytes": 132,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
+    "node_modules/string_decoder/lib/string_decoder.js": {
+      "bytes": 9465,
+      "imports": [
+        {
+          "path": "node_modules/safe-buffer/index.js",
+          "kind": "require-call",
+          "original": "safe-buffer"
+        }
+      ],
+      "format": "cjs"
+    },
     "node_modules/inherits/inherits_browser.js": {
       "bytes": 753,
       "imports": [
+      ],
+      "format": "cjs"
+    },
+    "node_modules/jszip/lib/flate.js": {
+      "bytes": 2365,
+      "imports": [
+        {
+          "path": "node_modules/pako/index.js",
+          "kind": "require-call",
+          "original": "pako"
+        },
+        {
+          "path": "node_modules/jszip/lib/utils.js",
+          "kind": "require-call",
+          "original": "./utils"
+        },
+        {
+          "path": "node_modules/jszip/lib/stream/GenericWorker.js",
+          "kind": "require-call",
+          "original": "./stream/GenericWorker"
+        }
       ],
       "format": "cjs"
     },
@@ -6761,49 +6868,6 @@
           "path": "node_modules/pako/lib/zlib/constants.js",
           "kind": "require-call",
           "original": "./lib/zlib/constants"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/mammoth/lib/xml/xmldom.js": {
-      "bytes": 566,
-      "imports": [
-        {
-          "path": "node_modules/@xmldom/xmldom/lib/index.js",
-          "kind": "require-call",
-          "original": "@xmldom/xmldom"
-        },
-        {
-          "path": "node_modules/@xmldom/xmldom/lib/dom.js",
-          "kind": "require-call",
-          "original": "@xmldom/xmldom/lib/dom"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@xmldom/xmldom/lib/dom.js": {
-      "bytes": 79146,
-      "imports": [
-        {
-          "path": "node_modules/@xmldom/xmldom/lib/conventions.js",
-          "kind": "require-call",
-          "original": "./conventions"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@xmldom/xmldom/lib/index.js": {
-      "bytes": 173,
-      "imports": [
-        {
-          "path": "node_modules/@xmldom/xmldom/lib/dom.js",
-          "kind": "require-call",
-          "original": "./dom"
-        },
-        {
-          "path": "node_modules/@xmldom/xmldom/lib/dom-parser.js",
-          "kind": "require-call",
-          "original": "./dom-parser"
         }
       ],
       "format": "cjs"
@@ -6892,29 +6956,6 @@
       ],
       "format": "cjs"
     },
-    "node_modules/jszip/lib/reader/DataReader.js": {
-      "bytes": 3709,
-      "imports": [
-        {
-          "path": "node_modules/jszip/lib/utils.js",
-          "kind": "require-call",
-          "original": "../utils"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@xmldom/xmldom/lib/conventions.js": {
-      "bytes": 7352,
-      "imports": [
-      ],
-      "format": "cjs"
-    },
-    "node_modules/pako/lib/zlib/gzheader.js": {
-      "bytes": 2240,
-      "imports": [
-      ],
-      "format": "cjs"
-    },
     "node_modules/pako/lib/zlib/messages.js": {
       "bytes": 1538,
       "imports": [
@@ -6929,43 +6970,6 @@
           "kind": "require-call",
           "original": "./common"
         }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/pako/lib/zlib/inflate.js": {
-      "bytes": 50284,
-      "imports": [
-        {
-          "path": "node_modules/pako/lib/utils/common.js",
-          "kind": "require-call",
-          "original": "../utils/common"
-        },
-        {
-          "path": "node_modules/pako/lib/zlib/adler32.js",
-          "kind": "require-call",
-          "original": "./adler32"
-        },
-        {
-          "path": "node_modules/pako/lib/zlib/crc32.js",
-          "kind": "require-call",
-          "original": "./crc32"
-        },
-        {
-          "path": "node_modules/pako/lib/zlib/inffast.js",
-          "kind": "require-call",
-          "original": "./inffast"
-        },
-        {
-          "path": "node_modules/pako/lib/zlib/inftrees.js",
-          "kind": "require-call",
-          "original": "./inftrees"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/pako/lib/zlib/zstream.js": {
-      "bytes": 1811,
-      "imports": [
       ],
       "format": "cjs"
     },
@@ -7000,67 +7004,57 @@
       ],
       "format": "cjs"
     },
-    "node_modules/@xmldom/xmldom/lib/dom-parser.js": {
-      "bytes": 10312,
+    "node_modules/pako/lib/zlib/zstream.js": {
+      "bytes": 1811,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
+    "node_modules/immediate/lib/index.js": {
+      "bytes": 1982,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
+    "node_modules/pako/lib/zlib/gzheader.js": {
+      "bytes": 2240,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
+    "node_modules/pako/lib/zlib/inflate.js": {
+      "bytes": 50284,
       "imports": [
         {
-          "path": "node_modules/@xmldom/xmldom/lib/conventions.js",
+          "path": "node_modules/pako/lib/utils/common.js",
           "kind": "require-call",
-          "original": "./conventions"
+          "original": "../utils/common"
         },
         {
-          "path": "node_modules/@xmldom/xmldom/lib/dom.js",
+          "path": "node_modules/pako/lib/zlib/adler32.js",
           "kind": "require-call",
-          "original": "./dom"
+          "original": "./adler32"
         },
         {
-          "path": "node_modules/@xmldom/xmldom/lib/entities.js",
+          "path": "node_modules/pako/lib/zlib/crc32.js",
           "kind": "require-call",
-          "original": "./entities"
+          "original": "./crc32"
         },
         {
-          "path": "node_modules/@xmldom/xmldom/lib/sax.js",
+          "path": "node_modules/pako/lib/zlib/inffast.js",
           "kind": "require-call",
-          "original": "./sax"
+          "original": "./inffast"
+        },
+        {
+          "path": "node_modules/pako/lib/zlib/inftrees.js",
+          "kind": "require-call",
+          "original": "./inftrees"
         }
       ],
       "format": "cjs"
     },
-    "node_modules/@xmldom/xmldom/lib/entities.js": {
-      "bytes": 44465,
-      "imports": [
-        {
-          "path": "node_modules/@xmldom/xmldom/lib/conventions.js",
-          "kind": "require-call",
-          "original": "./conventions"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@xmldom/xmldom/lib/sax.js": {
-      "bytes": 20949,
-      "imports": [
-        {
-          "path": "node_modules/@xmldom/xmldom/lib/conventions.js",
-          "kind": "require-call",
-          "original": "./conventions"
-        },
-        {
-          "path": "node_modules/@xmldom/xmldom/lib/conventions.js",
-          "kind": "require-call",
-          "original": "./conventions"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/pako/lib/zlib/inffast.js": {
-      "bytes": 12668,
-      "imports": [
-      ],
-      "format": "cjs"
-    },
-    "node_modules/pako/lib/zlib/inftrees.js": {
-      "bytes": 12500,
+    "node_modules/pako/lib/zlib/trees.js": {
+      "bytes": 39879,
       "imports": [
         {
           "path": "node_modules/pako/lib/utils/common.js",
@@ -7082,8 +7076,14 @@
       ],
       "format": "cjs"
     },
-    "node_modules/pako/lib/zlib/trees.js": {
-      "bytes": 39879,
+    "node_modules/pako/lib/zlib/inffast.js": {
+      "bytes": 12668,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
+    "node_modules/pako/lib/zlib/inftrees.js": {
+      "bytes": 12500,
       "imports": [
         {
           "path": "node_modules/pako/lib/utils/common.js",
@@ -7096,7 +7096,7 @@
   },
   "outputs": {
     "./trume.js": {
-      "bytes": 320360,
+      "bytes": 320386,
       "inputs": {
         "src/hooks/event.ts": {
           "bytesInOutput": 1406
@@ -7285,7 +7285,7 @@
           "bytesInOutput": 16219
         },
         "src/hooks/guard.ts": {
-          "bytesInOutput": 16812
+          "bytesInOutput": 16825
         },
         "src/core/prompt.ts": {
           "bytesInOutput": 1994
@@ -7306,7 +7306,7 @@
           "bytesInOutput": 2609
         },
         "src/cli.ts": {
-          "bytesInOutput": 15172
+          "bytesInOutput": 15185
         }
       },
       "imports": [
