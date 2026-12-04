@@ -338,7 +338,10 @@ describe("fenced examples", () => {
 
 	test("a CRLF plan keeps a fenced example task out of the tasks", () => {
 		const crlf = plan
-			.replace("### T02 Errors\n", "```md\n### T02 Example\n```\n### T02 Errors\n")
+			.replace(
+				"### T02 Errors\n",
+				"```md\n### T02 Example\n```\n### T02 Errors\n",
+			)
 			.replaceAll("\n", "\r\n");
 		const parsed = parsePlan(crlf, ["REQ-1", "REQ-2"]);
 		expect(parsed.problems).toEqual([]);
