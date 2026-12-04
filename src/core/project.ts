@@ -137,36 +137,40 @@ export function packagePathKey(path: string): string {
 	return process.platform === "win32" ? path.toLowerCase() : path;
 }
 
+// The package folder as Git reports it: symlinks inside the project resolved.
+export function realPackageFolder(root: string, path: string): string {
+	const realRoot = realpathSync(root);
+	let existing = join(realRoot, path);
+	while (!lstatSync(existing, { throwIfNoEntry: false }))
+		existing = dirname(existing);
+	const fromRoot = relative(realRoot, realpathSync(existing));
+	if (
+		isAbsolute(fromRoot) ||
+		fromRoot === ".." ||
+		fromRoot.startsWith(`..${sep}`)
+	)
+		throw new Error(
+			`${configPath}: package path ${path} must be inside the project`,
+		);
+	if (!statSync(existing).isDirectory())
+		throw new Error(`${configPath}: package path ${path} must be a folder`);
+	const tail = relative(existing, join(realRoot, path));
+	const folder = join(fromRoot, tail).split(sep).join("/");
+	if (folder === ".")
+		throw new Error(
+			`${configPath}: package path ${path} must be inside the project`,
+		);
+	return folder;
+}
+
 function validatePackageFolders(
 	root: string,
 	packages: ProjectConfig["packages"],
 ): void {
-	if (!packages || !Object.keys(packages).length) return;
-	const realRoot = realpathSync(root);
-	const folders = Object.values(packages).map(({ path }) => {
-		let existing = join(realRoot, path);
-		while (!lstatSync(existing, { throwIfNoEntry: false }))
-			existing = dirname(existing);
-		const fromRoot = relative(realRoot, realpathSync(existing));
-		if (
-			isAbsolute(fromRoot) ||
-			fromRoot === ".." ||
-			fromRoot.startsWith(`..${sep}`)
-		)
-			throw new Error(
-				`${configPath}: package path ${path} must be inside the project`,
-			);
-		if (!statSync(existing).isDirectory())
-			throw new Error(`${configPath}: package path ${path} must be a folder`);
-		const tail = relative(existing, join(realRoot, path));
-		const folder = join(fromRoot, tail).split(sep).join("/");
-		if (folder === ".")
-			throw new Error(
-				`${configPath}: package path ${path} must be inside the project`,
-			);
-		return folder;
-	});
-	validatePackageOverlap(folders);
+	if (!packages) return;
+	for (const pkg of Object.values(packages))
+		pkg.path = realPackageFolder(root, pkg.path);
+	validatePackageOverlap(Object.values(packages).map(({ path }) => path));
 }
 
 function validatePackageOverlap(paths: string[]): void {

@@ -1,9 +1,11 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { sectionBodies } from "./plan.ts";
 import {
 	type ProjectConfig,
 	packagePathKey,
 	parseProjectConfig,
+	realPackageFolder,
 	relativePackagePath,
 	withProjectSetting,
 } from "./project.ts";
@@ -17,6 +19,8 @@ import {
 import { needsUserAnswer } from "./workflow-commands.ts";
 
 export const architectureFile = "trume/architecture.md";
+// The sections src/templates/architecture.md marks REQUIRED.
+const architectureSections = ["Stack", "Structure", "Cross-Cutting Decisions"];
 const configFile = "trume/project.yaml";
 export const testCommandUsage =
 	'trume config test [--repo <name> | --package <path>] "<command>"';
@@ -85,6 +89,14 @@ export function foundationProblems(
 		problems.push(
 			`${architectureFile} is missing or still an unfilled template`,
 		);
+	else {
+		const sections = sectionBodies(text);
+		const empty = architectureSections.filter((name) => !sections.get(name));
+		if (empty.length)
+			problems.push(
+				`${architectureFile} needs these sections filled in: ${empty.join(", ")}`,
+			);
+	}
 	if (!config.commands.test) {
 		const repos = Object.entries(config.repos ?? {});
 		const missing = repos.filter(([, repo]) => !repo.commands.test);
@@ -114,7 +126,19 @@ export function setTestCommand(
 		const path = join(root, configFile);
 		const previous = readFileSync(path, "utf8");
 		const config = parseProjectConfig(previous, root);
-		const oldTest = configuredTestCommand(config, target);
+		let folder: string | undefined;
+		if (target?.kind === "package" && !config.repos) {
+			const relativePath = relativePackagePath(target.name);
+			if (!relativePath)
+				throw new Error(
+					"Package path must be a relative folder inside the project.",
+				);
+			folder = realPackageFolder(root, relativePath);
+		}
+		const oldTest = configuredTestCommand(
+			config,
+			folder ? { kind: "package", name: folder } : target,
+		);
 		let keys = ["commands", "test"];
 		let auditTarget = {};
 		let updated = previous;
@@ -129,17 +153,17 @@ export function setTestCommand(
 		} else if (target?.kind === "package") {
 			if (config.repos)
 				throw new Error(`${configFile}: packages and repos cannot both be set`);
-			const folder = relativePackagePath(target.name);
-			if (!folder)
-				throw new Error(
-					"Package path must be a relative folder inside the project.",
-				);
+			if (!folder) throw new Error("Package path is missing.");
 			const existing = packageName(config, folder);
-			const name = existing ?? folder.replaceAll("/", "-");
-			if (!existing && Object.hasOwn(config.packages ?? {}, name))
-				throw new Error(
-					`Package name ${JSON.stringify(name)} is already used for ${config.packages?.[name]?.path}.`,
-				);
+			const base = folder.replaceAll("/", "-");
+			let name = existing ?? base;
+			// apps/web and apps-web share a base name; number the later one.
+			for (
+				let n = 2;
+				!existing && Object.hasOwn(config.packages ?? {}, name);
+				n++
+			)
+				name = `${base}-${n}`;
 			if (!existing)
 				updated = withProjectSetting(
 					previous,

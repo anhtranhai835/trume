@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { HookDecision, HookEvent } from "../hooks/event.ts";
 import { baselineEvidence, baselineFile } from "./baseline.ts";
@@ -479,7 +479,15 @@ export function handleSubagentStop(
 				return { type: "allow" };
 
 			const attempt = (task.reviewAttempts ?? 0) + 1;
-			const relReviewPath = taskReview(latest.feature, task.id, attempt);
+			// resume resets the attempt count; never overwrite an earlier report.
+			let report = attempt;
+			while (
+				existsSync(
+					join(projectRoot, taskReview(latest.feature, task.id, report)),
+				)
+			)
+				report++;
+			const relReviewPath = taskReview(latest.feature, task.id, report);
 			const absReviewPath = join(projectRoot, relReviewPath);
 			mkdirSync(dirname(absReviewPath), { recursive: true });
 			writeAtomic(

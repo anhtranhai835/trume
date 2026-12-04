@@ -5,12 +5,18 @@ import {
 	mkdtempSync,
 	readFileSync,
 	rmSync,
+	utimesSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { syncAgents } from "../src/core/agents.ts";
-import { doctor, resume, statusReport } from "../src/core/commands.ts";
+import {
+	doctor,
+	resume,
+	staleLockMs,
+	statusReport,
+} from "../src/core/commands.ts";
 import { taskEscalation } from "../src/core/layout.ts";
 import { appendLog } from "../src/core/raw-log.ts";
 import { readState, stateFilePath, writeAtomic } from "../src/core/state.ts";
@@ -337,6 +343,8 @@ describe("doctor", () => {
 		syncAgents(root);
 		writeFileSync(join(root, ".claude", "agents", "reviewer.md"), "old\n");
 		writeFileSync(`${stateFilePath(root)}.lock`, "");
+		const old = new Date(Date.now() - staleLockMs - 1_000);
+		utimesSync(`${stateFilePath(root)}.lock`, old, old);
 		writeFileSync(escalation(), "# stuck\n");
 		writeFileSync(stateFilePath(root), "{not json");
 		const result = doctor(root);
@@ -346,6 +354,16 @@ describe("doctor", () => {
 		expect(text).toContain("state.json.lock");
 		expect(text).toContain("trume resume");
 		expect(text).toContain("state.json");
+	});
+
+	test("reports a state lock held right now as busy, not stale", () => {
+		syncAgents(root);
+		writeFileSync(`${stateFilePath(root)}.lock`, "");
+		const result = doctor(root);
+		expect(result.ok).toBe(true);
+		const text = result.lines.join("\n");
+		expect(text).toContain("State is busy");
+		expect(text).not.toContain("left over");
 	});
 
 	test("reports a broken project.yaml without throwing", () => {

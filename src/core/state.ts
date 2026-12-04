@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 import {
+	chmodSync,
 	closeSync,
 	existsSync,
 	openSync,
 	readFileSync,
 	renameSync,
 	rmSync,
+	statSync,
 	unlinkSync,
 	writeFileSync,
 } from "node:fs";
@@ -385,6 +387,10 @@ export function writeAtomic(path: string, content: string | Uint8Array): void {
 	const temp = `${path}.${randomUUID()}.tmp`;
 	try {
 		writeFileSync(temp, content, { encoding: "utf8", flag: "wx" });
+		// Keep the replaced file's permissions, such as a user's 0600.
+		const mode = statSync(path, { throwIfNoEntry: false })?.mode;
+		if (mode !== undefined && process.platform !== "win32")
+			chmodSync(temp, mode & 0o7777);
 		renameWithRetry(temp, path);
 	} finally {
 		rmSync(temp, { force: true });

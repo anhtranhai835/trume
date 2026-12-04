@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { startFeature } from "../src/core/feature.ts";
 import { foundationProblems } from "../src/core/foundation.ts";
-import { readProjectConfig } from "../src/core/project.ts";
+import { parseProjectConfig, readProjectConfig } from "../src/core/project.ts";
 import { applyUserCommands } from "../src/core/prompt-commands.ts";
 import { findProjectRoot } from "../src/core/raw-log.ts";
 import { syncRepoBranches } from "../src/core/repos.ts";
@@ -24,6 +24,7 @@ import {
 	verifyStop,
 } from "../src/core/verify.ts";
 import { initProject } from "../src/install/init.ts";
+import { completedArchitecture } from "./fixtures/spec.ts";
 
 let root: string;
 const write = (path: string, content: string) => {
@@ -407,4 +408,21 @@ test("a read-only session in a workspace runs no repo tests at Stop", async () =
 		type: "allow",
 	});
 	expect(runs()).toBe("");
+});
+
+test("architecture.md must fill the sections the template requires", () => {
+	const config = parseProjectConfig("commands:\n  test: bun test\n");
+	write("trume/architecture.md", "---\nstatus: done\n---\n# Architecture\n");
+	expect(foundationProblems(root, config)).toEqual([
+		"trume/architecture.md needs these sections filled in: Stack, Structure, Cross-Cutting Decisions",
+	]);
+	write(
+		"trume/architecture.md",
+		"---\nstatus: done\n---\n# Architecture\n\n## Stack <!-- REQUIRED -->\nBun.\n\n## Structure\n<!-- guidance only -->\n",
+	);
+	expect(foundationProblems(root, config)).toEqual([
+		"trume/architecture.md needs these sections filled in: Structure, Cross-Cutting Decisions",
+	]);
+	write("trume/architecture.md", completedArchitecture);
+	expect(foundationProblems(root, config)).toEqual([]);
 });
