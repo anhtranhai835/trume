@@ -281,9 +281,25 @@ export function inputSources(root: string, featureId: string) {
 	};
 }
 
+// One SRC id on two rows makes a citation ambiguous: name both rows.
+export function duplicateSourceIds(root: string): string[] {
+	const byId = new Map<string, string[][]>();
+	for (const row of sourceRows(root)) {
+		const id = row[0]?.toUpperCase() ?? "";
+		byId.set(id, [...(byId.get(id) ?? []), row]);
+	}
+	return [...byId].flatMap(([id, rows]) =>
+		rows.length > 1
+			? [
+					`${id} is used by more than one row (${rows.map(([, file, heading]) => `${file} ${heading}`).join("; ")})`,
+				]
+			: [],
+	);
+}
+
 export function unmappedHeadings(root: string): string[] {
 	const rows = sourceRows(root);
-	return indexedInputs(root).flatMap(([file, , path, date]) => {
+	const unmapped = indexedInputs(root).flatMap(([file, , path, date]) => {
 		if (!file || !validDigestDate(date)) return [];
 		if (
 			path !== `${digestDirectory}/${file}.md` ||
@@ -303,6 +319,7 @@ export function unmappedHeadings(root: string): string[] {
 			)
 			.map((heading) => `${file} ${heading}`);
 	});
+	return [...duplicateSourceIds(root), ...unmapped];
 }
 
 export function inputResearchGuide(): string {

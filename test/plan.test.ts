@@ -127,6 +127,28 @@ describe("plan parser", () => {
 		});
 	});
 
+	test("a lowercase dependency still names the task", () => {
+		const lower = plan.replace("- Depends: T01", "- Depends: t01");
+		expect(parsePlan(lower, ["REQ-1", "REQ-2"]).tasks[1]?.depends).toEqual([
+			"T01",
+		]);
+	});
+
+	test("checklists and REQs inside fenced examples are not real", () => {
+		const fenced = plan.replace(
+			"- [ ] return clear errors\n",
+			"- [ ] return clear errors\n```md\n- [ ] Example\n```\n",
+		);
+		expect(parsePlan(fenced, ["REQ-1", "REQ-2"]).tasks[1]?.checkItems).toEqual([
+			"return clear errors",
+		]);
+		const text = spec(
+			"- REQ-1: Start a session.\n```md\n- REQ-99: Example\n```",
+		);
+		expect(specReqs(text)).toEqual(["REQ-1"]);
+		expect(specProblems(text)).toEqual([]);
+	});
+
 	test("flags shared files only between tasks that may run in parallel", () => {
 		const task = (id: string, files: string[], depends: string[] = []) => ({
 			id,

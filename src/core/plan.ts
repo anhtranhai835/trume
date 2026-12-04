@@ -30,6 +30,13 @@ export function markdownLines(
 	});
 }
 
+// Lines outside fenced examples: an example REQ or checklist is not real.
+function unfencedLines(content: string): string[] {
+	return markdownLines(content).flatMap(({ line, fenced }) =>
+		fenced ? [] : [line.replace(/\r$/, "")],
+	);
+}
+
 // Text after each `marker` heading line (e.g. "## "), like
 // split(/^## +/m).slice(1), but a heading inside a ``` or ~~~ fenced
 // example is part of the text, not a new part.
@@ -101,7 +108,7 @@ const noneLine = /^[-*]?\s*(?:none|n\/a|—|-)?\.?$/i;
 export function specReqs(content: string): string[] {
 	const requirements = sectionBodies(content).get("Requirements") ?? "";
 	const ids: string[] = [];
-	for (const line of requirements.split(/\r?\n/)) {
+	for (const line of unfencedLines(requirements)) {
 		const id = /^\s*[-*]\s*(REQ-\d+)\b/.exec(line)?.[1];
 		if (id) ids.push(id);
 	}
@@ -112,8 +119,7 @@ export function specReqs(content: string): string[] {
 // and no test. Indented bullets are details of the requirement above.
 function untaggedRequirements(content: string): string[] {
 	const requirements = sectionBodies(content).get("Requirements") ?? "";
-	return requirements
-		.split(/\r?\n/)
+	return unfencedLines(requirements)
 		.filter(
 			(line) => /^[-*]\s+\S/.test(line) && !/^[-*]\s*REQ-\d+\b/.test(line),
 		)
@@ -283,10 +289,15 @@ function taskBlocks(content: string): TaskBlock[] {
 				title: (match[2] ?? "").trim(),
 				reqs: req?.match(reqPattern) ?? [],
 				files,
-				depends: depends.match(/\bT\d+\b/g) ?? [],
+				// "t01" still names T01: a lowercase id must not drop the dependency.
+				depends: (depends.match(/\bT\d+\b/gi) ?? []).map((id) =>
+					id.toUpperCase(),
+				),
 				hasReq: Boolean(req?.match(reqPattern)),
 				hasFiles: files.length > 0,
-				checklist: lines.filter((line) => /^\s*-\s*\[[ xX]\]/.test(line)),
+				checklist: unfencedLines(lines.join("\n")).filter((line) =>
+					/^\s*-\s*\[[ xX]\]/.test(line),
+				),
 			},
 		];
 	});

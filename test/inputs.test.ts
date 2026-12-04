@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
 	changedInputs,
+	duplicateSourceIds,
 	markBacklogClosed,
 	nextBacklogFeature,
 } from "../src/core/inputs.ts";
@@ -90,6 +91,26 @@ test("picks the next feature from the baseline backlog, skipping passed evaluati
 			"---\nfeature: F002\nverdict: fail\n---\n",
 		);
 		expect(nextBacklogFeature(root)?.id).toBe("F002");
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("names both rows when two sources share one SRC id", () => {
+	const root = mkdtempSync(join(tmpdir(), "trume-sources-"));
+	try {
+		mkdirSync(join(root, "trume/00-baseline"), { recursive: true });
+		writeFileSync(join(root, "trume/00-baseline/backlog.md"), "- F001 Intake
+");
+		writeFileSync(
+			join(root, "trume/00-baseline/source-map.md"),
+			"| SRC-1 | requirements.md | Scope | F001 | Intake |
+| SRC-1 | requirements.md | Screens | F001 | Intake |
+",
+		);
+		expect(duplicateSourceIds(root)).toEqual([
+			"SRC-1 is used by more than one row (requirements.md Scope; requirements.md Screens)",
+		]);
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}

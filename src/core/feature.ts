@@ -35,6 +35,7 @@ import { foundationProblems } from "./foundation.ts";
 import {
 	backlogItems,
 	digestedFiles,
+	duplicateSourceIds,
 	initialDigestGuide,
 	inputBacklog,
 	inputResearchGuide,
@@ -142,6 +143,7 @@ export function slugify(name: string): string {
 	return slug || "feature";
 }
 
+const awaitingCutover = "Awaiting user approval";
 const hash = (text: string) => createHash("sha256").update(text).digest("hex");
 
 // Required sections that have no text outside guidance comments.
@@ -187,6 +189,7 @@ function docProblems(
 		});
 		for (const id of missingSourceCitations(projectRoot, feature, content))
 			problems.push(`Sources must cite ${id}`);
+		problems.push(...duplicateSourceIds(projectRoot));
 		if (
 			feature.revisionRequired &&
 			feature.specRevision?.hash === hash(content)
@@ -1453,7 +1456,7 @@ export async function featureTaskStop(
 		? problems.length
 			? "Blocked by evaluation"
 			: needsCutoverApproval
-				? "Awaiting user approval"
+				? awaitingCutover
 				: config.migrationCutover === false &&
 						feature.approvals?.cutover !== cutover.version
 					? "Approved by configuration (approvals.migrationCutover: false)"
@@ -1657,7 +1660,8 @@ function writeEvaluation(
 		"template: feature/evaluation",
 		`feature: ${feature.id}`,
 		`date: ${new Date().toISOString().slice(0, 10)}`,
-		`verdict: ${problems.length ? "fail" : "pass"}`,
+		// A fresh clone treats "pass" as closed: a pending cutover is not.
+		`verdict: ${problems.length ? "fail" : cutoverStatus === awaitingCutover ? "cutover pending" : "pass"}`,
 		"---",
 		"",
 		`# ${feature.id} — Evaluation`,
