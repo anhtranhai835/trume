@@ -50,21 +50,16 @@ const stop = {
 } as const;
 
 function cli(args: string[], hook?: object) {
-	return spawnSync(
-		process.execPath,
-		[join(import.meta.dir, "../src/cli.ts"), ...args],
-		{
-			cwd: root,
-			encoding: "utf8",
-			...(hook && {
-				input: JSON.stringify({
-					session_id: "s1",
-					transcript_path: join(root, "session.jsonl"),
-					cwd: root,
-					...hook,
-				}),
+	return runCli(
+		root,
+		args,
+		hook &&
+			JSON.stringify({
+				session_id: "s1",
+				transcript_path: join(root, "session.jsonl"),
+				cwd: root,
+				...hook,
 			}),
-		},
 	);
 }
 
@@ -113,13 +108,13 @@ test("rejects repos outside the workspace", () => {
 	expect(() => readProjectConfig(root)).toThrow("inside the workspace");
 });
 
-test("config test sets a missing repo command and changes it only in the user's turn", () => {
+test("config test sets a missing repo command and changes it only in the user's turn", async () => {
 	write(
 		"trume/project.yaml",
 		"repos:\n  api:\n    path: backend\n    commands: {}\n  web:\n    path: frontend\n    commands:\n      test: node record.cjs\ncommands:\n  test: npm test\n",
 	);
 	const args = ["config", "test", "--repo", "api"];
-	expect(cli([...args, "node record.cjs"]).status).toBe(0);
+	expect((await cli([...args, "node record.cjs"])).code).toBe(0);
 	expect(readProjectConfig(root)).toMatchObject({
 		commands: { test: "npm test" },
 		repos: {
@@ -128,24 +123,28 @@ test("config test sets a missing repo command and changes it only in the user's 
 		},
 	});
 	const change = [...args, "node --test"];
-	const denied = cli(change);
-	expect(denied.status).not.toBe(0);
+	const denied = await cli(change);
+	expect(denied.code).not.toBe(0);
 	expect(denied.stderr).toContain("user's answer");
 	expect(
-		cli(["hook", "claude"], {
-			hook_event_name: "UserPromptSubmit",
-			prompt: "Use node --test for api",
-		}).status,
+		(
+			await cli(["hook", "claude"], {
+				hook_event_name: "UserPromptSubmit",
+				prompt: "Use node --test for api",
+			})
+		).code,
 	).toBe(0);
 	expect(
-		cli(["hook", "claude"], {
-			hook_event_name: "PreToolUse",
-			tool_use_id: "tool1",
-			tool_name: "Bash",
-			tool_input: { command: 'trume config test --repo api "node --test"' },
-		}).status,
+		(
+			await cli(["hook", "claude"], {
+				hook_event_name: "PreToolUse",
+				tool_use_id: "tool1",
+				tool_name: "Bash",
+				tool_input: { command: 'trume config test --repo api "node --test"' },
+			})
+		).code,
 	).toBe(0);
-	expect(cli(change).status).toBe(0);
+	expect((await cli(change)).code).toBe(0);
 	expect(readProjectConfig(root).repos?.api?.commands.test).toBe("node --test");
 	const audit = readFileSync(join(root, ".trume/audit.jsonl"), "utf8")
 		.trim()
@@ -161,13 +160,19 @@ test("config test sets a missing repo command and changes it only in the user's 
 	);
 });
 
-test("unknown repo names and missing repo tests identify the available targets", () => {
+test("unknown repo names and missing repo tests identify the available targets", async () => {
 	write(
 		"trume/project.yaml",
 		"repos:\n  api:\n    path: backend\n  web:\n    path: frontend\n    commands:\n      test: node record.cjs\n",
 	);
-	const unknown = cli(["config", "test", "--repo", "unknown", "node --test"]);
-	expect(unknown.status).not.toBe(0);
+	const unknown = await cli([
+		"config",
+		"test",
+		"--repo",
+		"unknown",
+		"node --test",
+	]);
+	expect(unknown.code).not.toBe(0);
 	expect(unknown.stderr).toMatch(/unknown.*api.*web/i);
 	const problems = foundationProblems(root, readProjectConfig(root)).join("\n");
 	expect(problems).toContain("trume config test --repo api");

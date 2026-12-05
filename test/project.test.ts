@@ -192,7 +192,16 @@ test.each(["false"])("rejects test command %s", (command) => {
 	);
 });
 
-test("rejects commands with the wrong type", () => {
+test("rejects commands and project settings with the wrong type", () => {
+	for (const [input, diagnostic] of [
+		["repos: bogus", "repos must map"],
+		["packages: bogus", "packages must map"],
+		["packages:\n  web:\n    path: ../outside", "relative folder"],
+		["skillSignals:\n  minSessions: 0", "positive integer"],
+		["clis: [claude, claude]", "distinct values"],
+	] as const) {
+		expect(() => parseProjectConfig(input)).toThrow(diagnostic);
+	}
 	writeFileSync(config, "commands: [bun]\n");
 	expect(() => readProjectConfig(root)).toThrow("commands must be a YAML map");
 });

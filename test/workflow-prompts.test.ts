@@ -109,6 +109,7 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 test("question answers provide user context through the end of the turn", () => {
 	expect(check("trume inputs digest").type).toBe("block");
+	recordQuestionAnswer(root, sessionId, "not valid JSON");
 	recordQuestionAnswer(root, sessionId, { answers: { Choice: " " } });
 	expect(check("trume inputs digest").type).toBe("block");
 	const hook = spawnSync(
@@ -272,6 +273,16 @@ test("help flags and stray arguments give the right message", async () => {
 		code: 0,
 		stdout: expect.stringContaining("Usage: trume <command>"),
 	});
+	for (const args of [
+		["init", "--help"],
+		["add", "taste", "--help"],
+	]) {
+		expect(await runCli(root, args)).toMatchObject({
+			code: 0,
+			stdout: expect.stringContaining("Usage: trume"),
+		});
+	}
+	expect((await runCli(root, ["upgrade", "--install", "bogus"])).code).toBe(2);
 	expect((await runCli(root, ["--version"])).stdout).toMatch(/^\d+\.\d+\.\d+/);
 	for (const command of ["feature", "feedback"]) {
 		expect(await runCli(root, [command, "--help"])).toMatchObject({

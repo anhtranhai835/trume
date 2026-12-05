@@ -38,7 +38,8 @@ export function compareVersions(a: string, b: string): number {
 	if (right.pre === undefined) return -1;
 	const leftParts = left.pre.split(".");
 	const rightParts = right.pre.split(".");
-	for (let i = 0; i < Math.max(leftParts.length, rightParts.length); i++) {
+	// Different prereleases eventually differ in a part or end at different lengths.
+	for (let i = 0; ; i++) {
 		const l = leftParts[i];
 		const r = rightParts[i];
 		if (l === undefined) return -1;
@@ -52,7 +53,6 @@ export function compareVersions(a: string, b: string): number {
 		}
 		return l < r ? -1 : 1;
 	}
-	return 0;
 }
 
 // The CHANGELOG.md sections for versions after `from` up to `to`, in file

@@ -275,6 +275,18 @@ test("applies a skill to one project and rollback restores the exact packaged co
 test("uses the effective template for a new feature and keeps existing documents at rollback", async () => {
 	writeFileSync(join(root, "trume", "project.yaml"), "mode: docs\n");
 	const args = ["template", "feature/research"];
+	expect(
+		await cli(root, "overlay", "show", "template", "architecture"),
+	).toMatchObject({
+		code: 0,
+		stdout: expect.stringContaining("## Stack"),
+	});
+	expect(
+		await cli(root, "overlay", "show", "template", "unknown"),
+	).toMatchObject({
+		code: 2,
+		stderr: expect.stringContaining("Unknown template overlay asset"),
+	});
 	const base = await cli(root, "overlay", "show", ...args);
 	expect(base.code).toBe(0);
 	expect(base.stdout).toContain("## Context");

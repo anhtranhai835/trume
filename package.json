@@ -3,7 +3,7 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "ci:suite": "bun test --parallel=2",
+    "ci:suite": "bun test",
     "ci:bundle": "bun run build && bun run ci:smoke",
     "ci:smoke": "bash .github/scripts/check-bundle.sh",
     "build": "node -e \"require('node:fs').rmSync('plugin/dist',{recursive:true,force:true})\" && bun build src/cli.ts --target=node --minify --splitting --outdir plugin/dist --entry-naming trume.js --chunk-naming [name].js --metafile=plugin/dist/.trume-bundle.json --banner=\"#!/usr/bin/env node\""
