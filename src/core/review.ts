@@ -7,6 +7,7 @@ import { type AgentRole, resolveAgentRole } from "./models.ts";
 import { markdownLines } from "./plan.ts";
 import { readProjectConfig } from "./project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
+import { reviewedCodeChanged } from "./review-diff.ts";
 import { skillSignalContext } from "./skill-signals.ts";
 import {
 	maxReviewFailures,
@@ -20,7 +21,6 @@ import {
 } from "./state.ts";
 import { verifyLockedTestHashes } from "./test-lock.ts";
 import { documentReviewVersions } from "./user-turn.ts";
-import { reviewedCodeChanged } from "./verify.ts";
 
 type SubagentStopEvent = Extract<HookEvent, { kind: "subagent-stop" }>;
 type SubagentStopDecision = Extract<

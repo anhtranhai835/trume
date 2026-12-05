@@ -27,7 +27,8 @@ import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
 import { readState, stateFilePath } from "../src/core/state.ts";
 import { startTask } from "../src/core/task.ts";
 import { hashFile } from "../src/core/test-lock.ts";
-import { runTest, verifyStop } from "../src/core/verify.ts";
+import { runTest } from "../src/core/test-runner.ts";
+import { verifyStop } from "../src/core/verify.ts";
 import { guard } from "../src/hooks/guard.ts";
 import { initProject } from "../src/install/init.ts";
 

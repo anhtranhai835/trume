@@ -13,15 +13,12 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { handleSubagentStop } from "../src/core/review.ts";
+import { writeReviewDiff } from "../src/core/review-diff.ts";
 import { readState, updateState, withTask } from "../src/core/state.ts";
 import { startTask } from "../src/core/task.ts";
 import { hashFile } from "../src/core/test-lock.ts";
-import {
-	recordSessionBaseline,
-	trimFailureLog,
-	verifyStop,
-	writeReviewDiff,
-} from "../src/core/verify.ts";
+import { trimFailureLog } from "../src/core/test-runner.ts";
+import { recordSessionBaseline, verifyStop } from "../src/core/verify.ts";
 import type { HookEvent } from "../src/hooks/event.ts";
 
 describe("trimFailureLog", () => {

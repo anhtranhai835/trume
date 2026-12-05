@@ -15,15 +15,12 @@ import { foundationProblems } from "../src/core/foundation.ts";
 import { parseProjectConfig, readProjectConfig } from "../src/core/project.ts";
 import { findProjectRoot } from "../src/core/raw-log.ts";
 import { syncRepoBranches } from "../src/core/repos.ts";
+import { reviewedCodeChanged } from "../src/core/review-diff.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import { startTask } from "../src/core/task.ts";
 import { changedFiles } from "../src/core/task-changes.ts";
-import {
-	recordSessionBaseline,
-	reviewedCodeChanged,
-	stableFullRun,
-	verifyStop,
-} from "../src/core/verify.ts";
+import { stableFullRun } from "../src/core/test-runner.ts";
+import { recordSessionBaseline, verifyStop } from "../src/core/verify.ts";
 import { userCommand } from "../src/core/workflow-actions.ts";
 import { initProject } from "../src/install/init.ts";
 import { completedArchitecture } from "./fixtures/spec.ts";

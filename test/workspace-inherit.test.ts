@@ -28,7 +28,7 @@ import {
 import { stagePath } from "../src/core/layout.ts";
 import { readProjectConfig } from "../src/core/project.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
-import { runTest } from "../src/core/verify.ts";
+import { runTest } from "../src/core/test-runner.ts";
 import { guard } from "../src/hooks/guard.ts";
 import { initProject } from "../src/install/init.ts";
 

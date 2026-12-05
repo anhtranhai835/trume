@@ -95,8 +95,8 @@ import {
 import { discardTask, startTask } from "./task.ts";
 import { type FeatureDoc, featureDocs, renderFeatureDoc } from "./templates.ts";
 import { snapshotTestFiles, verifyLockedTestHashes } from "./test-lock.ts";
+import { stableFullRun, testLabel } from "./test-runner.ts";
 import { type CheckDocumentReview, specReviewVersion } from "./user-turn.ts";
-import { stableFullRun, testLabel } from "./verify.ts";
 import { documentOrder as docOrder } from "./workflow.ts";
 import {
 	dropFeatureLocks,
