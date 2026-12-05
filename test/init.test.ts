@@ -715,7 +715,7 @@ describe("trume init", () => {
 		);
 	}, 30_000);
 
-	test("switching a link project to the plugin rewrites agents and drops skill ignores", async () => {
+	test("switching a link project to the plugin preserves agents and drops skill ignores", async () => {
 		git(root, "init");
 		expect(
 			await runInitCli(
@@ -728,9 +728,9 @@ describe("trume init", () => {
 			0,
 		);
 		expect(read(".gitignore")).not.toContain("skills/trume-*/");
-		expect(read(".claude/agents/reviewer.md")).toContain("trume:review");
+		expect(read(".claude/agents/reviewer.md")).toContain("trume-review");
 		expect(doctor(root).lines.join("\n")).not.toContain(
-			"Agent files differ or are missing",
+			"Agent files are missing",
 		);
 	}, 60_000);
 

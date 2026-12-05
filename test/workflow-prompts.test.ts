@@ -242,21 +242,10 @@ test("a document verdict approves only the version reviewed by the independent r
 	expect(approve().status).toBe(0);
 });
 
-test("a feature that cannot write its agent files leaves no draft and no used ID", () => {
-	// A file where the agents folder should go makes the agent sync fail.
+test("opening a feature leaves native agent configuration alone", () => {
 	write(".claude", "not a folder\n");
-	expect(() => startFeature(root, "Intake")).toThrow();
-	expect(readState(stateFilePath(root)).feature).toBeUndefined();
-	const drafts = (() => {
-		try {
-			return readdirSync(join(root, "trume/01-research"));
-		} catch {
-			return [];
-		}
-	})();
-	expect(drafts).toEqual([]);
-	rmSync(join(root, ".claude"));
 	expect(startFeature(root, "Intake").id).toBe("F001");
+	expect(readFileSync(join(root, ".claude"), "utf8")).toBe("not a folder\n");
 });
 
 test("the CLI routes improve and reject like the prompt lines", () => {

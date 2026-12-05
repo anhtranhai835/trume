@@ -249,7 +249,7 @@ describe("handleSubagentStop", () => {
 		expect(existsSync(join(root, ".trume", "audit.jsonl"))).toBe(false);
 	});
 
-	test("records codeVerifiedBy for implementer using native role model config", () => {
+	test("records the model reported by the implementer hook", () => {
 		seedTask("code");
 		expect(
 			handleSubagentStop(
@@ -280,7 +280,7 @@ describe("handleSubagentStop", () => {
 		).toEqual({ type: "allow" });
 		expect(readState(statePath).task?.codeVerifiedBy).toMatchObject({
 			agentType: "implementer",
-			model: "haiku",
+			model: "unknown",
 		});
 	});
 
