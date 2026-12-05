@@ -7,7 +7,7 @@ export type PromptInput = Readable & {
 	setRawMode?: (enabled: boolean) => unknown;
 };
 export type PromptOutput = Writable & { isTTY?: boolean; columns?: number };
-export type SelectOption = { label: string; hint?: string };
+type SelectOption = { label: string; hint?: string };
 
 export class PromptCancelled extends Error {}
 

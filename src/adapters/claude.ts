@@ -32,21 +32,16 @@ function claudeTool(name: string, raw: unknown): HookTool {
 	if (parsed.kind === "unknown") {
 		return { name, kind: "other", input: raw, writes: [] };
 	}
-	const { input } = parsed;
-	switch (name) {
+	const { input, tool } = parsed;
+	switch (tool) {
 		case "Write":
-		case "Edit": {
-			const path = input.file_path;
-			if (typeof path !== "string") {
-				throw new Error(`Expected a parsed file_path for Claude ${name}`);
-			}
+		case "Edit":
 			return {
 				name,
-				kind: name === "Write" ? "write" : "edit",
+				kind: tool === "Write" ? "write" : "edit",
 				input,
-				writes: [path],
+				writes: [input.file_path],
 			};
-		}
 		case "Bash":
 		case "PowerShell":
 			return { name, kind: "shell", input, writes: [] };

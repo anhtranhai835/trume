@@ -1,17 +1,20 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import changelog from "../../CHANGELOG.md" with { type: "text" };
+import {
+	appliedVersionFile,
+	skillDir,
+	vendorDir,
+} from "../core/install-paths.ts";
 import { markdownLines } from "../core/plan.ts";
 import { skillIds, skillName } from "../core/skill-names.ts";
 import { writeAtomic } from "../core/state.ts";
 import type { HookCli } from "../hooks/types.ts";
 import { readAsset, trumeVersion } from "./install-assets.ts";
-import { skillDir, vendorDir } from "./install-paths.ts";
 
 // Where init and upgrade record the trume version they applied. Session
 // start refreshes linked skills (and their version markers) on its own, so
 // the markers cannot tell what the user has already been told about.
-export const appliedVersionFile = "trume/version";
 const legacyAppliedVersionFile = ".trume/version";
 
 // Semver order: numeric parts compare as numbers and a prerelease

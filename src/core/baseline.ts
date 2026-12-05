@@ -1,5 +1,5 @@
-import { createHash } from "node:crypto";
-import type { HookDecision } from "../hooks/event.ts";
+import type { StopDecision } from "./feature-stop.ts";
+import { sha256 } from "./hash.ts";
 import { backlogEntries } from "./inputs.ts";
 import {
 	baselineFile,
@@ -74,15 +74,13 @@ export function baselineEvidence(root: string, mode: string) {
 	return {
 		problems,
 		targets: ui === "present" ? [baselineFile, designFile] : [baselineFile],
-		version: createHash("sha256")
-			.update(JSON.stringify([content, design]))
-			.digest("hex"),
+		version: sha256(JSON.stringify([content, design])),
 	};
 }
 
 export function approveBaseline(
 	root: string,
-	checkReview?: import("./workflow-commands.ts").CheckDocumentReview,
+	checkReview?: import("./user-turn.ts").CheckDocumentReview,
 ): string {
 	const mode = readProjectConfig(root).mode;
 	if (mode !== "inherit" && mode !== "migration")
@@ -149,7 +147,7 @@ export function baselineContext(
 		: `trume: ${label} BASELINE is ready for review.\nNext: Run the independent reviewer on ${proof.targets.join(" and ")}. Fix and re-review any issues. On a pass, run trume approve baseline and relay its notice.`;
 }
 
-export function baselineStop(root: string): HookDecision | undefined {
+export function baselineStop(root: string): StopDecision | undefined {
 	const state = readState(stateFilePath(root));
 	const proof = pendingBaseline(root, state);
 	if (!proof || proof.problems.length || state.baselineAsked === proof.version)

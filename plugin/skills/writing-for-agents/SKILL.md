@@ -1,6 +1,6 @@
 ---
 name: writing-for-agents
-description: "Writing documents an agent consumes. Use when creating or editing a skill or a project skill overlay, or changing AGENTS.md, CLAUDE.md or trume/WORKFLOW.md."
+description: "Write skills, overlays, and agent-facing project instructions in AGENTS.md, CLAUDE.md, or trume/WORKFLOW.md."
 ---
 
 # Writing for agents (trume)

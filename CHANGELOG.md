@@ -14,11 +14,16 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 
 ### Changed
 
+- TEST and feature evaluation check the `REQ-n` mentions added by the feature's tasks. The evaluation report lists the locked test files that still contain those mentions. Features started before the upgrade keep their repository-wide scan.
+- Older CLI versions cannot read runtime state written by this version.
 - Trume no longer tracks context tokens or writes handoff files. Generated `CLAUDE.md` and `AGENTS.md` ask the agent to suggest a new chat once near 150,000 context tokens.
 - The `trume approve` CLI checks the independent review against the current version of the spec, baseline or overlay draft when it records the approval.
 - The Design step builds its three HTML options with taste-skill (`trume add taste`). The bundled `ui-craft` skill is gone. Another UI skill is used only when you name it in a prompt.
 - The SIMPLIFY step and its `simplify:` setting are gone: a green CODE goes straight to REVIEW. A task saved at SIMPLIFY resumes at CODE.
-- Guard no longer asks about deleting files, destructive Git commands or database resets. Claude Code's `permissions.ask` rules, its auto-mode checks and Codex's `trume.rules` handle those. Guard still protects trume's own files, locked tests and the feature steps, and still asks before Claude Code writes outside the project. On Codex its sandbox blocks outside writes, so Guard no longer asks.
+- Claude Code and Codex handle general filesystem and command permissions. Init and upgrade retire trume's previously installed permission rules and preserve user-owned rules. Trume continues to protect workflow state, test locks, and task phases.
+- Subagent models are configured in the host's agent files. Init and upgrade create missing role files and preserve existing ones. The project YAML model settings and the `trume agents sync` command have been retired.
+- Drive the workflow with plain prompts. The CLI records the user turn when the agent records a decision. Use `init`, `upgrade`, and `doctor` directly. Task status is included in `trume status`, and `trume docs read --markdown` writes document copies.
+- Sessions start with a compact workflow status. Stop shows a bounded test preview and saves the complete captured output in `.trume/last-test.log`. Skill listings and the first input-digest guidance use less context.
 
 ## 0.5.0-beta.4
 

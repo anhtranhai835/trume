@@ -1,19 +1,17 @@
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
+import { appliedVersionFile } from "../core/install-paths.ts";
+import { cliSelection, parseProjectConfig } from "../core/project.ts";
+import { withProjectClis } from "../core/project-yaml.ts";
+import { findProjectRoot } from "../core/raw-log.ts";
+import type { HookCli } from "../hooks/types.ts";
 import {
 	agentChanges,
 	clashMessage,
+	installMissingAgents,
 	legacyAgentFiles,
-	syncAgents,
-} from "../core/agents.ts";
-import {
-	cliSelection,
-	parseProjectConfig,
-	withProjectClis,
-} from "../core/project.ts";
-import { findProjectRoot } from "../core/raw-log.ts";
-import type { HookCli } from "../hooks/types.ts";
-import { appliedVersionFile, installedVersion, whatsNew } from "./changelog.ts";
+} from "./agents.ts";
+import { installedVersion, whatsNew } from "./changelog.ts";
 import { printFilePlan } from "./init-cli.ts";
 import {
 	removeInstallFiles,
@@ -131,17 +129,10 @@ export function runUpgradeCli(
 		const agents = agentChanges(root, next);
 		const legacy = legacyAgentFiles(root, next, dropped);
 		if (dryRun) {
-			const drifted = new Set(agents.drifted);
 			printFilePlan(
 				{
-					write: [...plan.write.keys(), ...agents.drifted],
-					keep: [
-						...plan.keep,
-						...agents.files
-							.map(([path]) => path)
-							.filter((path) => !drifted.has(path)),
-						...agents.clashes,
-					],
+					write: [...plan.write.keys(), ...agents.files.map(([path]) => path)],
+					keep: [...plan.keep, ...agents.existing, ...agents.clashes],
 					remove: [...plan.remove.keys(), ...legacy],
 				},
 				(line) => console.log(line),
@@ -156,17 +147,9 @@ export function runUpgradeCli(
 			if (![vendorManifest, configPath, appliedVersionFile].includes(path))
 				write(path, content);
 		}
-		if (agents.drifted.length || legacy.length) {
-			const drifted = new Set(agents.drifted);
-			syncAgents(
-				root,
-				{
-					...agents,
-					files: agents.files.filter(([path]) => drifted.has(path)),
-				},
-				legacy,
-			);
-			for (const path of agents.drifted) console.log(`✓ wrote ${path}`);
+		if (agents.files.length || legacy.length) {
+			installMissingAgents(root, agents, legacy);
+			for (const [path] of agents.files) console.log(`✓ wrote ${path}`);
 			for (const path of legacy) console.log(`✓ removed ${path}`);
 		}
 		for (const path of removeInstallFiles(root, plan.remove))
@@ -180,7 +163,7 @@ export function runUpgradeCli(
 		if (
 			!plan.write.size &&
 			!plan.remove.size &&
-			!agents.drifted.length &&
+			!agents.files.map(([path]) => path).length &&
 			!legacy.length &&
 			!agents.clashes.length
 		)

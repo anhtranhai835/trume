@@ -116,36 +116,8 @@ const codexPayloadSchema = z.discriminatedUnion("hook_event_name", [
 	}),
 ]);
 
-export type ClaudePayload = z.infer<typeof claudePayloadSchema>;
-export type CodexPayload = z.infer<typeof codexPayloadSchema>;
-
-type ClaudeEvent<Event extends ClaudePayload["hook_event_name"]> = Extract<
-	ClaudePayload,
-	{ hook_event_name: Event }
->;
-type CodexEvent<Event extends CodexPayload["hook_event_name"]> = Extract<
-	CodexPayload,
-	{ hook_event_name: Event }
->;
-
-export type ClaudeSessionStart = ClaudeEvent<"SessionStart">;
-export type ClaudeUserPromptSubmit = ClaudeEvent<"UserPromptSubmit">;
-export type ClaudePreToolUse = ClaudeEvent<"PreToolUse">;
-export type ClaudePostToolUse = ClaudeEvent<"PostToolUse">;
-export type ClaudePostToolUseFailure = ClaudeEvent<"PostToolUseFailure">;
-export type ClaudeStop = ClaudeEvent<"Stop">;
-export type ClaudeSubagentStart = ClaudeEvent<"SubagentStart">;
-export type ClaudeSubagentStop = ClaudeEvent<"SubagentStop">;
-export type ClaudeSessionEnd = ClaudeEvent<"SessionEnd">;
-
-export type CodexSessionStart = CodexEvent<"SessionStart">;
-export type CodexUserPromptSubmit = CodexEvent<"UserPromptSubmit">;
-export type CodexPreToolUse = CodexEvent<"PreToolUse">;
-export type CodexPostToolUse = CodexEvent<"PostToolUse">;
-export type CodexStop = CodexEvent<"Stop">;
-export type CodexSubagentStart = CodexEvent<"SubagentStart">;
-export type CodexSubagentStop = CodexEvent<"SubagentStop">;
-export type CodexSessionEnd = CodexEvent<"SessionEnd">;
+type ClaudePayload = z.infer<typeof claudePayloadSchema>;
+type CodexPayload = z.infer<typeof codexPayloadSchema>;
 
 export function parseHookPayload(
 	cli: "claude",

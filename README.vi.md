@@ -21,7 +21,7 @@ research → brainstorm → grill → spec → [design] → plan → implement �
                                                          test → code → review
 ```
 
-Mọi tài liệu của từng bước nằm trong `trume/`. Hook Stop kiểm tra các thay đổi khi agent dừng, dùng lại kết quả test đã xanh nếu fingerprint trùng khớp, và có thể bỏ qua test ở lượt chỉ đọc nếu xác nhận được project vẫn như đầu phiên. Hook cũng khóa test sau khi viết và chặn những thay đổi đi tắt.
+Mọi tài liệu của từng bước nằm trong `trume/`. Hook Stop kiểm tra các thay đổi khi agent dừng. Khi test lỗi, hook gửi tối đa 20 dòng và lưu toàn bộ đầu ra thu được vào `.trume/last-test.log`. Hook dùng lại kết quả test đã xanh nếu fingerprint trùng khớp, và có thể bỏ qua test ở lượt chỉ đọc nếu xác nhận được project vẫn như đầu phiên. Hook cũng khóa test sau khi viết và chặn những thay đổi đi tắt.
 
 ---
 
@@ -102,11 +102,13 @@ Muốn làm tiếp ở phiên mới, chỉ cần nói "tiếp tục" hoặc "wha
 | Spec | agent viết, `reviewer` duyệt | `trume/03-specs/`: REQ-n, user stories, interface contracts, screens, DoD, changelog |
 | Design (khi có `## Screens`) | `designer` | `trume/04-design/`: các bản HTML A/B/C, bạn chọn một |
 | Plan | `planner` | `trume/05-plans/`: task nhỏ, mỗi task có REQ, file, phụ thuộc và cách kiểm tra |
-| Test | `tester` | Test đỏ nêu rõ REQ, sau đó trume khóa test |
+| Test | `tester` | Test đỏ nêu rõ REQ của task. Trume chặn file test mới hoặc đã sửa nếu có ID ngoài spec của feature |
 | Code | `implementer` | Code cho test xanh, không được sửa test đã khóa |
 | Review | `reviewer` | `trume/06-implementation/`: `VERDICT: pass` hoặc `fail` |
 | Debug | `debugger` | Tìm nguyên nhân khi Stop fail lần hai hoặc review fail |
-| Evaluate | agent | `trume/07-evaluation/`: báo cáo đóng feature |
+| Evaluate | agent | `trume/07-evaluation/` có bảng REQ và các file test tương ứng |
+
+Evaluate chỉ xét các file test do task của feature này thêm hoặc sửa rồi khóa. Bảng ghi — nếu REQ chưa có test. Thiếu test hoặc có ID không được định nghĩa trong spec đều chặn Evaluate.
 
 Ở chế độ One agent, agent chính tự làm các bước này. Riêng `reviewer` và `debugger` vẫn là agent con độc lập. Agent đọc hướng dẫn đầy đủ ở `trume/WORKFLOW.md`.
 
@@ -168,29 +170,25 @@ Upgrade làm mới hướng dẫn, hook, skill và agent theo phiên bản trume
 
 ## Lệnh
 
-Bạn chỉ cần `init` và `upgrade`. Các lệnh còn lại do agent tự chạy trong lúc làm.
+Bạn có thể yêu cầu agent mở feature, sửa lỗi, báo tiến độ, tiếp tục hoặc tạm dừng bằng lời bình thường. Agent tự chạy các lệnh workflow.
 
-| Lệnh | Công dụng |
+| Lệnh terminal | Công dụng |
 | --- | --- |
-| `trume init` | Thiết lập project, hoặc khôi phục file còn thiếu trong bản clone |
-| `trume upgrade [--dry-run] [--cli …] [--install …]` | Cập nhật project lên phiên bản trume đang cài |
-| `trume status` / `trume doctor` | Xem bước hiện tại / kiểm tra cài đặt |
-| `trume feature <tên>` / `trume fix <mô tả>` | Mở feature hoặc bản sửa lỗi |
-| `trume next` | Sang bước tiếp theo khi bước hiện tại đã xong |
-| `trume approve <id> <spec\|design\|…>` | Agent duyệt spec sau khi reviewer cho qua. Với design hoặc cutover cần phê duyệt, agent ghi quyết định trong lượt bạn trả lời. |
-| `trume config test [--repo <tên>\|--package <path>] "<lệnh>"` | Đặt lệnh test |
-| `trume override …` | Tạm nới một gate, chỉ khi bạn yêu cầu |
-| `trume feedback "<ghi chú>"` | Ghi vào `trume/FEEDBACK.md`. Bắt đầu bằng `skill:<skill> \| cue: … \| lesson: … \| evidence: …` để ghi bài học cho một skill: 2 bài học từ 2 feature khác nhau sẽ khiến `status`/`doctor` báo skill cần xem lại |
+| `trume init` | Thiết lập project hoặc khôi phục file còn thiếu trong bản clone |
+| `trume upgrade` | Cập nhật project lên phiên bản trume đang cài |
+| `trume doctor` | Kiểm tra cài đặt khi hook hoặc agent gặp lỗi |
 
 ---
 
 ## Bảo vệ
 
-Hook bảo vệ state của trume, file cấu hình hook, test đã khóa và các file hệ thống trong `trume/`. Lệnh nới gate chỉ chạy được trong lượt bạn vừa nhắn, và được ghi audit kèm câu prompt của bạn. Guard là lưới an toàn: sandbox và quyền của CLI vẫn quan trọng.
+Hook bảo vệ state của trume, tệp cấu hình hook của host còn lại, test đã khóa và các tệp hệ thống trong `trume/`. Mỗi host tự bảo vệ cấu hình hook của mình. Lệnh nới gate chỉ chạy được trong lượt bạn vừa nhắn, và được ghi audit kèm câu prompt của bạn. Claude Code và Codex quản lý quyền truy cập hệ thống tệp. Đặt model cho từng vai trò trong tệp agent của CLI tương ứng dưới `.claude/agents/` hoặc `.codex/agents/`. Init và upgrade tạo tệp trume còn thiếu và giữ các tệp hiện có.
 
 ---
 
 ## Phát triển
+
+Điểm vào CLI là `src/cli.ts`. Xử lý lệnh nằm trong `src/cli/`, còn các hook và bộ Guard nằm trong `src/hooks/`. Cài đặt dự án và agent nằm trong `src/install/`. Các phần xử lý feature, task, kiểm thử và worktree nằm trong `src/core/`.
 
 Mọi bước kiểm tra tự động chạy trên runner do GitHub Actions cung cấp. Push nhánh làm việc và đợi tất cả kiểm tra của đúng commit SHA vừa push thành công. Nhánh phát triển dùng `ci.yml` và mặc định chạy trên Ubuntu. Nhánh `main` dùng `release.yml` để chạy cùng các bước kiểm tra trước khi đóng gói plugin vào nhánh `release`.
 

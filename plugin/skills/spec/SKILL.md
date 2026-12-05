@@ -1,6 +1,6 @@
 ---
 name: spec
-description: "Turn Research, Brainstorm and Grill decisions into trume/03-specs/<Fxxx-slug>.md with numbered REQ-n requirements the agent approves after independent review. Use in the SPEC step."
+description: "Turn Research, Brainstorm, and Grill decisions into numbered requirements for an independent spec review."
 ---
 
 # Spec (trume)

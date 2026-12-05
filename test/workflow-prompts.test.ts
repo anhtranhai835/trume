@@ -12,17 +12,17 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { claudeToEvent } from "../src/adapters/claude.ts";
-import { statusReport } from "../src/core/commands.ts";
-import { closeWork, featureStop, startFeature } from "../src/core/feature.ts";
-import { setTestCommand } from "../src/core/foundation.ts";
+import { closeWork, startFeature } from "../src/core/feature.ts";
+import { featureStop } from "../src/core/feature-stop.ts";
 import {
+	initialDigestGuide,
 	inputChangeLine,
 	pendingInputs,
 	unmappedHeadings,
 } from "../src/core/inputs.ts";
 import { stagePath } from "../src/core/layout.ts";
 import { readProjectConfig } from "../src/core/project.ts";
-import { applyUserCommands, userCommand } from "../src/core/prompt-commands.ts";
+import { statusReport } from "../src/core/project-commands.ts";
 import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import {
@@ -31,10 +31,13 @@ import {
 	recordQuestionAnswer,
 	recordUserPrompt,
 	takeCommandPrompt,
-} from "../src/core/workflow-commands.ts";
+} from "../src/core/user-turn.ts";
+import { userCommand } from "../src/core/workflow-actions.ts";
 import type { HookEvent } from "../src/hooks/event.ts";
 import { guard } from "../src/hooks/guard.ts";
 import claudeQuestion from "./fixtures/claude-code/PostToolUse-AskUserQuestion.json";
+import claudePreTool from "./fixtures/claude-code/PreToolUse-subagent.json";
+import { runCli } from "./fixtures/cli.ts";
 import { completedArchitecture, specSections } from "./fixtures/spec.ts";
 
 let root: string;
@@ -147,7 +150,6 @@ test("agent opens work with no user turn and needs a prompt for design, cutover 
 		"trume override lock",
 		"trume resume",
 		"trume done",
-		"trume agents sync",
 		"trume init --yes",
 		"trume overlay rollback skill tdd",
 	];
@@ -243,91 +245,73 @@ test("a document verdict approves only the version reviewed by the independent r
 	expect(approve().status).toBe(0);
 });
 
-test("a feature that cannot write its agent files leaves no draft and no used ID", () => {
-	// A file where the agents folder should go makes the agent sync fail.
-	write(".claude", "not a folder\n");
-	expect(() => startFeature(root, "Intake")).toThrow();
-	expect(readState(stateFilePath(root)).feature).toBeUndefined();
-	const drafts = (() => {
-		try {
-			return readdirSync(join(root, "trume/01-research"));
-		} catch {
-			return [];
-		}
-	})();
-	expect(drafts).toEqual([]);
-	rmSync(join(root, ".claude"));
-	expect(startFeature(root, "Intake").id).toBe("F001");
-});
-
-test("the CLI routes improve and reject like the prompt lines", () => {
-	const run = (...args: string[]) =>
-		spawnSync(
-			process.execPath,
-			[join(import.meta.dir, "../src/cli.ts"), ...args],
-			{ cwd: root, encoding: "utf8" },
-		);
+test("the CLI shows usage for incomplete improve and reject commands", async () => {
 	for (const args of [["improve"], ["reject", "overlay"]]) {
-		const result = run(...args);
-		expect(result.status).toBe(2);
+		const result = await runCli(root, args);
+		expect(result.code).toBe(2);
 		expect(result.stderr).toContain(`Usage: trume ${args.join(" ")}`);
 	}
 });
 
-test("task options need a real value", () => {
+test("task options need a real value", async () => {
 	for (const args of [
 		["task", "start", "T01", "--req"],
 		["task", "start", "T01", "--req", "--foo"],
 		["task", "start", "T01", "--req="],
 		["task", "reopen-test", "--reason"],
 	]) {
-		const result = spawnSync(
-			process.execPath,
-			[join(import.meta.dir, "../src/cli.ts"), ...args],
-			{ cwd: root, encoding: "utf8" },
-		);
-		expect(result.status).toBe(2);
+		const result = await runCli(root, args);
+		expect(result.code).toBe(2);
 		expect(result.stderr).toContain("needs a value");
 	}
 	expect(readState(stateFilePath(root)).task).toBeUndefined();
 });
 
-test("feature --help prints usage and opens nothing", () => {
-	const result = spawnSync(
-		process.execPath,
-		[join(import.meta.dir, "../src/cli.ts"), "feature", "--help"],
-		{ cwd: root, encoding: "utf8" },
-	);
-	expect(result.status).toBe(0);
-	expect(result.stdout).toContain("Usage: trume feature <name>");
-	expect(readState(stateFilePath(root)).feature).toBeUndefined();
-});
-
-test("help flags and stray arguments give the right message", () => {
-	const run = (...args: string[]) =>
-		spawnSync(
-			process.execPath,
-			[join(import.meta.dir, "../src/cli.ts"), ...args],
-			{ cwd: root, encoding: "utf8" },
-		);
-	expect(run("-h")).toMatchObject({ status: 0 });
-	expect(run("-h").stdout).toContain("Usage: trume <command>");
-	expect(run("feedback", "--help").stdout).toContain("Usage: trume feedback");
+test("help flags and stray arguments give the right message", async () => {
+	expect(await runCli(root, ["-h"])).toMatchObject({
+		code: 0,
+		stdout: expect.stringContaining("Usage: trume <command>"),
+	});
+	expect((await runCli(root, ["--version"])).stdout).toMatch(/^\d+\.\d+\.\d+/);
+	for (const command of ["feature", "feedback"]) {
+		expect(await runCli(root, [command, "--help"])).toMatchObject({
+			code: 0,
+			stdout: expect.stringContaining(`Usage: trume ${command}`),
+		});
+	}
 	expect(existsSync(join(root, "trume", "FEEDBACK.md"))).toBe(false);
+	expect(readState(stateFilePath(root)).feature).toBeUndefined();
 	for (const verb of ["next", "done"])
-		expect(run(verb, "foo").stderr).toContain(
+		expect((await runCli(root, [verb, "foo"])).stderr).toContain(
 			`trume ${verb} takes no argument.`,
 		);
 });
 
-test("a !trume line inside a fenced code block does not run", () => {
-	expect(
-		applyUserCommands(root, "Example:\n```\n!trume feature Quoted\n```\n"),
-	).toEqual([]);
-	expect(readState(stateFilePath(root)).feature).toBeUndefined();
+test("records the prompt without running the old prompt verbs", () => {
+	const prompt = "Please discuss this.\n!trume feature Quoted";
+	const result = spawnSync(
+		process.execPath,
+		[join(import.meta.dir, "../src/cli.ts"), "hook", "claude"],
+		{
+			cwd: root,
+			encoding: "utf8",
+			input: JSON.stringify({
+				hook_event_name: "UserPromptSubmit",
+				session_id: sessionId,
+				transcript_path: join(root, "transcript.jsonl"),
+				permission_mode: "default",
+				cwd: root,
+				prompt,
+			}),
+		},
+	);
+	expect(result.status).toBe(0);
+	const state = readState(stateFilePath(root));
+	expect(state.feature).toBeUndefined();
+	expect(state.userPrompts?.[sessionId]?.text).toBe(prompt);
 });
 
-test("idea advances through Brainstorm and Plan reports missing foundation and input headings", () => {
+test("idea advances through Brainstorm and Plan reports missing foundation and input headings", async () => {
 	write(input, "# Scope\n# Screens\n");
 	const feature = startFeature(root, "Intake");
 	expect(feature.phase).toBe("research");
@@ -403,12 +387,19 @@ test("idea advances through Brainstorm and Plan reports missing foundation and i
 	expect(reason).toContain("requirements.md Screens");
 	write("trume/architecture.md", completedArchitecture);
 	expect(check("trume config test 'bun test'")).toEqual({ type: "allow" });
-	expect(setTestCommand(root, "bun test")).toContain("set commands.test");
+	expect((await runCli(root, ["config", "test"])).code).toBe(2);
+	expect(await runCli(root, ["config", "test", "bun test"])).toMatchObject({
+		code: 0,
+		stdout: expect.stringContaining("set commands.test"),
+	});
 	expect(readFileSync(join(root, projectFile), "utf8")).toContain(
 		'test: "bun test"',
 	);
 	expect(check("trume config test 'npm test'").type).toBe("block");
-	expect(() => setTestCommand(root, "npm test")).toThrow("user's answer");
+	expect(await runCli(root, ["config", "test", "npm test"])).toMatchObject({
+		code: 2,
+		stderr: expect.stringContaining("user's answer"),
+	});
 });
 
 test("an existing feature at Grill can reach Spec without a Brainstorm document", () => {
@@ -546,9 +537,13 @@ test("the first feature still waits for an input that is not digested yet", () =
 	);
 	write("trume/00-inputs/later.md", "# Later idea\n");
 	expect(startFeature(root, "Intake").initialInputFiles).toEqual(["later.md"]);
+	expect(initialDigestGuide(root, "F001")).toContain(
+		"Digest the original inputs",
+	);
+	expect(initialDigestGuide(root, "F001")).toContain("still pending");
 });
 
-test("new and changed originals are announced once and refreshed only in an authorized turn", () => {
+test("new and changed originals are announced once and refreshed only in an authorized turn", async () => {
 	write(input, "# Scope\n");
 	const fingerprint = pendingInputs(root)[0]?.sha256.slice(0, 12);
 	write(digest, "## Source Headings\n- Scope\n");
@@ -566,15 +561,41 @@ test("new and changed originals are announced once and refreshed only in an auth
 	);
 	startFeature(root, "Intake");
 	expect(statusReport(root)).not.toContain("new or changed since");
+	expect((await runCli(root, ["inputs", "changed"])).stdout).toContain(
+		"Input index is current",
+	);
+	expect((await runCli(root, ["inputs", "unknown"])).code).toBe(2);
 	write("trume/00-inputs/new.md", "# Another idea\n");
+	expect((await runCli(root, ["inputs", "changed"])).stdout).toContain(
+		"trume/00-inputs/new.md",
+	);
 	expect(statusReport(root).match(/new or changed since/g)).toHaveLength(1);
 	expect(check("cat < trume/00-inputs/new.md").type).toBe("block");
 	expect(check("trume inputs digest").type).toBe("block");
+	expect((await runCli(root, ["inputs", "digest"])).code).toBe(2);
 	recordUserPrompt(root, sessionId, "Please digest the new input.");
 	expect(check("trume inputs digest")).toEqual({ type: "allow" });
 	expect(check(`cat ${input}`).type).toBe("block");
-	updateState(stateFilePath(root), (state) => {
-		state.inputDigestSession = sessionId;
+	expect(
+		(
+			await runCli(
+				root,
+				["hook", "claude"],
+				JSON.stringify({
+					...claudePreTool,
+					cwd: root,
+					session_id: sessionId,
+					tool_name: "Bash",
+					tool_input: { command: "trume inputs digest" },
+					agent_id: undefined,
+					agent_type: undefined,
+				}),
+			)
+		).code,
+	).toBe(0);
+	expect(await runCli(root, ["inputs", "digest"])).toMatchObject({
+		code: 0,
+		stdout: expect.stringContaining("digest refresh authorized"),
 	});
 	expect(check(`cat ${input}`)).toEqual({ type: "allow" });
 	endUserTurn(root, sessionId);
@@ -624,6 +645,12 @@ test("workflow guidance keeps command entry with the agent", () => {
 	expect(readFileSync(join(repository, "README.md"), "utf8")).not.toContain(
 		"!trume",
 	);
+	for (const dir of readdirSync(skills, { withFileTypes: true })) {
+		if (!dir.isDirectory()) continue;
+		const skill = readFileSync(join(skills, dir.name, "SKILL.md"), "utf8");
+		const description = /^description: "(.*)"$/m.exec(skill)?.[1];
+		expect(description?.length ?? Infinity).toBeLessThanOrEqual(150);
+	}
 	const grill = readFileSync(join(skills, "grill", "SKILL.md"), "utf8");
 	expect(grill).toContain("Ask only genuinely hard");
 	expect(grill).toContain("decided by the agent");

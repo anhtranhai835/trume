@@ -2,12 +2,16 @@
 // doctor only read; resume records the user-provided direction.
 import { existsSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { currentLevels, gates } from "../hooks/gates.ts";
+import {
+	agentClashes,
+	clashMessage,
+	missingAgentFiles,
+} from "../install/agents.ts";
 import { overlayAsset, skillIds } from "../overlays/overlay-assets.ts";
 import { savedOverlay } from "../overlays/overlay-store.ts";
-import { agentClashes, clashMessage, driftedAgentFiles } from "./agents.ts";
-import { featureContextLine } from "./feature.ts";
+import { featureContextLine } from "./feature-documents.ts";
 import { readSkillLessons, skillLessonReport } from "./feedback.ts";
+import { currentLevels, gates } from "./gates.ts";
 import {
 	inputChangeLine,
 	nextBacklogFeature,
@@ -27,7 +31,7 @@ import {
 	updateState,
 } from "./state.ts";
 import { formatTaskStatus } from "./task.ts";
-import { blockedWorktrees, runningTaskCount } from "./worktree.ts";
+import { blockedWorktrees, runningTaskCount } from "./task-locks.ts";
 
 // No state update takes this long, so an older lock was left by a dead hook.
 export const staleLockMs = 60_000;
@@ -297,12 +301,12 @@ export function doctor(projectRoot: string): { ok: boolean; lines: string[] } {
 	}
 
 	if (config) {
-		const drifted = driftedAgentFiles(projectRoot);
+		const missing = missingAgentFiles(projectRoot);
 		ok =
 			check(
-				drifted.length === 0,
-				"Agent files match the models in project.yaml",
-				`Agent files differ or are missing (${drifted.join(", ")}); run trume agents sync.`,
+				missing.length === 0,
+				"Native agent files are present",
+				`Agent files are missing (${missing.join(", ")}); run trume init.`,
 			) && ok;
 		const clashes = agentClashes(projectRoot);
 		ok =

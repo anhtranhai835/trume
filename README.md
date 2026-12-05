@@ -21,7 +21,7 @@ research → brainstorm → grill → spec → [design] → plan → implement �
 
 The trume Stop hook checks project changes when **Claude Code** or **Codex** tries to finish. It can reuse a matching green run, and a read-only turn can skip tests when trume can confirm the project is unchanged. If a test fails, the agent gets the failing output. For a feature, the agent gets an independent spec review, writes failing tests, and lets trume lock those tests while the implementation changes.
 
-trume runs on **Node.js 22 or newer** and activates in projects with `trume/project.yaml`. Its Safety Guard protects trume's state and hook configuration against recognized changes and logs hook events. Treat it as a safety net. Your CLI sandbox and permissions still matter.
+trume runs on **Node.js 22 or newer** and activates in projects with `trume/project.yaml`. Its Safety Guard protects trume's state and the other host's hook configuration against recognized changes and logs hook events. Each host protects its own hook configuration and handles general filesystem permissions. Configure role models in the corresponding host's agent files under `.claude/agents/` or `.codex/agents/`. Init and upgrade create missing trume agent files and preserve existing ones.
 
 ## Quick start
 
@@ -76,6 +76,10 @@ npm install -g ./plugin
 | **Link** (default) | Project hooks that call the global `trume` CLI and local skill copies ignored by Git | Install the CLI globally, then run `trume init` in the clone |
 | **Vendor** | Project hooks, skill copies, and a bundled CLI in `trume/vendor/` | Install Node.js 22 or newer and open the clone |
 
+## Everyday use
+
+Say what you want in chat. For example, ask the agent to build a feature, fix a bug, continue, show the current status, or pause work. Use `trume init` for setup, `trume upgrade` for updates, and `trume doctor` in your terminal if the hooks or installation need troubleshooting.
+
 ## Start a project
 
 Run `trume init` at the project root. Use the arrow keys and Enter to choose the workflow mode (`idea`, `docs`, `inherit`, or `migration`), conversation language, install mode, CLI and execution mode. Choose One agent or Orchestrator. Init previews the files before writing. After setup, it offers to remove any trume plugins it detects for the selected CLIs. If you keep a plugin enabled alongside a project install, update it to a release that supports install modes so it skips duplicate hook calls.
@@ -87,7 +91,7 @@ trume init --yes --install vendor
 
 Use `--mode`, `--lang`, `--install`, `--cli claude|codex|both` and `--execution single|multi` to preset setup. Noninteractive runs default to `idea`, `English`, `link`, both CLIs and `single`. Init saves the CLI selection in `trume/project.yaml` and installs files for the chosen hosts. In a clone, init uses the saved settings and restores missing setup files. Projects without `clis` default to both.
 
-Init creates all the stage folders and generates `trume/WORKFLOW.md` for the project's mode and execution setting. The agent reads it at session start. Features use the same ID and slug in every stage, for example `trume/01-research/F001-login.md`, `trume/03-specs/F001-login.md`, and `trume/05-plans/F001-login.md`. Feature task reviews and escalations are under `trume/06-implementation/<Fxxx-slug>/`.
+Init creates all the stage folders and generates `trume/WORKFLOW.md` for the project's mode and execution setting. The session starts with the current step and the next action. The agent reads the workflow guide as needed. Features use the same ID and slug in every stage, for example `trume/01-research/F001-login.md`, `trume/03-specs/F001-login.md`, and `trume/05-plans/F001-login.md`. Feature task reviews and escalations are under `trume/06-implementation/<Fxxx-slug>/`.
 
 For vendor mode, commit `trume/vendor/` and the files for each selected host with the project configuration. Commit `.claude/` and `CLAUDE.md` for Claude Code, or `.codex/`, `.agents/` and `AGENTS.md` for Codex. If an existing Git ignore rule covers the vendor bundle, add the bundled files explicitly with `git add -f trume/vendor/`. To run a CLI command in a vendor clone, use `node trume/vendor/dist/trume.js <command>` from the project root.
 
@@ -169,7 +173,7 @@ git clone <web-url> web
 trume init --mode idea --yes
 ```
 
-Init shows the detected repo names in its preview and final output, including with `--yes`. Open `trume/project.yaml` and look for both paths under `repos`. Init discovers test commands from `package.json` scripts. For a repo whose command is missing, run `trume config test --repo api "go test ./..."` from the workspace root, using that repo's name and the command you run in its folder. The foundation requires either a top-level `commands.test` for the workspace or a test command for every repo.
+Init shows the detected repo names in its preview and final output, including with `--yes`. Open `trume/project.yaml` and look for both paths under `repos`. Init discovers test commands from `package.json` scripts. For a repo whose command is missing, tell the agent its name and the command it should run in that folder, such as “Use `go test ./...` for the api repo.” The foundation requires either a top-level `commands.test` for the workspace or a test command for every repo.
 
 ```yaml
 repos:
@@ -193,7 +197,7 @@ You can also place the clones one level deeper, such as `code/api` and `code/web
 
 ### Monorepo
 
-Initialize trume at the root of the Git checkout and keep the full suite in `commands.test`. During the stack Grill, register each package test from that root, for example `trume config test --package packages/web "npm test"`. This adds an entry to `trume/project.yaml`.
+Initialize trume at the root of the Git checkout and keep the full suite in `commands.test`. During the stack Grill, tell the agent each package path and test command, for example “Use `npm test` in `packages/web`.” The agent records it in `trume/project.yaml`.
 
 ```yaml
 commands:
@@ -245,32 +249,23 @@ Declare `commands.test` in `trume/project.yaml` so the `Stop` hook can run the t
 
 On an ordinary Stop, the hook skips the run when the Git fingerprint matches the session baseline or a cached green run. It runs checks after edits take the project to a fingerprint without a green result, or when it cannot read a fingerprint. Evaluate runs the full suite even when Stop can skip it.
 
-The first two failures of each session block the stop and return a trimmed log. After the second failed Stop or a failed review, the main agent can call a read-only debugger. Its diagnosis goes to `.trume/advice.md`. The third failed Stop lets the session stop and writes an escalation. For feature tasks, look in `trume/06-implementation/<Fxxx-slug>/` for `<Txx>-escalation.md`. Standalone checks use `.trume/escalation.md`. Give the agent direction in a plain prompt and it resumes work. A code review blocks the task after two failures. The agent explains the failing requirements and continues independent tasks when available.
+The first two failures of each session block the stop and return up to 20 lines of failure output, with up to 200 characters per line. The complete captured output is saved to `.trume/last-test.log`. After the second failed Stop or a failed review, the main agent can call a read-only debugger. Its diagnosis goes to `.trume/advice.md`. The third failed Stop lets the session stop and writes an escalation. For feature tasks, look in `trume/06-implementation/<Fxxx-slug>/` for `<Txx>-escalation.md`. Standalone checks use `.trume/escalation.md`. Give the agent direction in a plain prompt and it resumes work. A code review blocks the task after two failures. The agent explains the failing requirements and continues independent tasks when available.
 
 ## Skill feedback
 
 `trume status` and `trume doctor` flag a skill for review after 3 signals across at least 2 sessions. Set `skillSignals.minSignals` and `skillSignals.minSessions` in `trume/project.yaml` to change those thresholds. The counts come from trume's audit events for the current checkout. A terminal action without a session ID can add to the signal count.
 
-Run `trume feedback "Describe where the workflow got stuck"` to add an entry to the append-only `trume/FEEDBACK.md`. Commit the file with your project so the team can review the feedback.
+Ask the agent to record where the workflow got stuck. It adds the entry to `trume/FEEDBACK.md`. Commit the file with your project so the team can review the feedback.
 
-To record a lesson about one skill, start the text with `skill:` and give every field: `trume feedback "skill:tdd | cue: what to notice | lesson: what to do instead | evidence: where it happened"`. trume adds the time and the open feature, and rejects an unknown skill or a missing field. The agent records one when a shipped feature hit a problem that is likely to repeat. `trume status` and `trume doctor` flag a skill after 2 lessons from 2 different features, counting only lessons recorded since the skill's overlay was last approved. Lessons recorded outside a feature are not counted. `trume overlay evidence` lists every lesson for the skill next to its signals.
+To record a skill lesson, tell the agent what to notice, what to do next time and where it happened. trume adds the time and the open feature, and rejects an unknown skill or a missing field. The agent records one when a shipped feature hit a problem that is likely to repeat. `trume status` and `trume doctor` flag a skill after 2 lessons from 2 different features, counting only lessons recorded since the skill's overlay was last approved. Lessons recorded outside a feature are not counted. Ask the agent to show the lessons and signals for a skill.
 
 ### Project overlays
 
-To change a skill or workflow template for one project, save its current content with `trume overlay show`, edit the copy, and apply it from your terminal. For example, change the research skill with these commands.
-
-```bash
-trume overlay show skill research > research.md
-# Edit research.md
-trume overlay apply skill research research.md
-trume overlay rollback skill research
-```
-
-For a template, use `template feature/research` in place of `skill research`. The feature template IDs are `feature/research`, `feature/brainstorm`, `feature/grill`, `feature/spec`, `feature/plan`, `feature/design`, and `feature/grill-ui`. Project templates also include `architecture`, `workspace-readme`, `baseline/inherit`, `baseline/migration`, and `migration/unit-map`, `migration/legacy-semantics`, `migration/deviation-log`, and `migration/parity-evidence`.
+Ask the agent to customize a skill or workflow template for this project. To undo it, ask the agent to restore the bundled version. The feature template IDs are `feature/research`, `feature/brainstorm`, `feature/grill`, `feature/spec`, `feature/plan`, `feature/design`, and `feature/grill-ui`. Project templates also include `architecture`, `workspace-readme`, `baseline/inherit`, `baseline/migration`, and `migration/unit-map`, `migration/legacy-semantics`, `migration/deviation-log`, and `migration/parity-evidence`.
 
 Overlays live in `.trume/overlays/` and apply to the project and its task worktrees. Rollback restores the bundled content for future uses. Generated documents keep their contents.
 
-The first use after a plugin update rebases each changed asset with Git. A clean merge saves the new base and the merged overlay. A conflict leaves the saved overlay as it was and asks for a decision. Use `trume overlay show skill research --saved`, `--previous-base`, or `--base` to inspect the three versions. Save a copy before editing or forking it. Run `overlay apply` with the file you want to keep, or `overlay rollback` to use the current bundled version.
+The first use after a plugin update rebases each changed asset with Git. A clean merge saves the new base and the merged overlay. A conflict leaves the saved overlay as it was and asks for a decision. Ask the agent to show the three versions before you decide which to keep.
 
 ### Improve a skill
 
@@ -280,40 +275,30 @@ After skill approval, `trume status` shows the before and after signal rates and
 
 ## Per-task test lock (L2)
 
-To make a specific task write its tests before its code:
-
-```bash
-trume task start T01 --req REQ-1
-trume task status
-trume task reopen-test --reason "fix the boundary condition"
-```
+Ask the agent to start the task with its requirement IDs. It can report the current test lock and reopen the tests when an approved requirement changes.
 
 - With no task open, `trume` stays in its lightweight mode for quick fixes.
-- In the **TEST** step, the AI may only create or edit test files (per `paths.tests` in `trume/project.yaml`). When it stops with new tests that are validly red and name enough `REQ` ids, `trume` takes SHA-256 fingerprints, locks the test files and pushes the AI on to the **CODE** step.
+- In the **TEST** step, the AI may only create or edit test files (per `paths.tests` in `trume/project.yaml`). New or edited test files must add mentions of the task's required `REQ-n` IDs. A feature task also blocks if it adds a mention of an ID missing from its spec. When the new tests fail as expected, `trume` takes SHA-256 fingerprints, locks the test files and pushes the AI on to the **CODE** step.
 - In **CODE**, locked test edits and deletions are blocked at `PreToolUse` and checked again by hash at `Stop`. Once the suite is green, the task moves to independent **REVIEW** and finishes when it passes.
 - If a REQ proves wrong during a task, the agent stops and asks you. After you agree, it updates the spec with a Changelog row, gets it reviewed and approved, reopens the tests and makes them red against the new REQ before it changes code.
 
 ## Parallel tasks (`execution: multi`)
 
-With `execution: multi` in `trume/project.yaml`, plan tasks run in parallel, each in its own git worktree and session. In the main checkout (on the feature branch, with everything committed), the AI opens a worktree per ready task:
-
-```bash
-trume task worktree T02
-```
+With `execution: multi` in `trume/project.yaml`, plan tasks run in parallel, each in its own git worktree and session. In the main checkout (on the feature branch, with everything committed), the agent opens a worktree per ready task.
 
 The orchestrator starts a session in the printed folder for each independent ready task, up to `maxParallel` (default 3). The tester, implementer and reviewer take their assigned steps in that workspace. Writing a file another running task owns is blocked (`.trume/locks.json` in the main checkout). When the independent reviewer passes the task, trume commits it and merges its `trume/<feature>-<task>` branch into the feature branch. If there is a conflict, trume aborts the merge and reports the files. The main checkout removes merged worktrees and evaluates the feature once every task is merged.
 
 ## Feature close report
 
-Trume closes the feature after evaluation passes and the agent records delivery under `trume/07-evaluation/`. The report includes what was built, the test command and exit code, assumptions to check, input coverage and the shipped commit, branch, PR and green CI. The PR stays open until you say “merge”. The agent then merges it, deletes its branch and updates the default branch. After closing, say “continue” to start the next unfinished feature in `trume/00-baseline/backlog.md`. To overrule a decision, say what should change. The agent revises the spec and Changelog first, then the tests and code.
+Trume closes the feature after evaluation passes and the agent records delivery under `trume/07-evaluation/`. The report includes what was built, the test command and exit code, assumptions to check, input coverage, and the shipped commit, branch, PR and green CI. Its `REQ | Tests` table lists matching test files for each requirement and shows — for any gap. Evaluation checks the `REQ-n` mentions added by this feature's tasks that still exist in its locked test files. A missing test or an unknown ID in that evidence blocks evaluation. Features started before the upgrade keep their repository-wide requirement scan. The PR stays open until you say “merge”. The agent then merges it, deletes its branch and updates the default branch. After closing, say “continue” to start the next unfinished feature in `trume/00-baseline/backlog.md`. To overrule a decision, say what should change. The agent revises the spec and Changelog first, then the tests and code.
 
-Use `trume done` to pause unfinished feature work. Its backlog entry stays open and “continue” can pick it up again.
+Say “pause this feature” to pause unfinished work. Its backlog entry stays open and “continue” can pick it up again.
 
 In multi execution, each step has a fresh role agent and the orchestrator carries the plan and verdicts. Say “continue” in a new chat to resume open work.
 
 ## Development and CI
 
-Project setup and upgrades live in `src/install/`, hook validation and guards in `src/hooks/`, and skill and template overlays in `src/overlays/`. The feature, task, and workspace workflows live in `src/core/` and the CLI entry point is `src/cli.ts`.
+The CLI entry point is `src/cli.ts`. Command handling lives in `src/cli/` and hook dispatch and guard target collection live in `src/hooks/`. Project setup and native agent files live in `src/install/`. Core workflow modules cover feature approvals and evaluation, task changes and locks, and worktree merging and cleanup. Skill and template overlay code lives in `src/overlays/`.
 
 Run all automated verification on GitHub-hosted Actions runners. Push your working branch and wait for every check on the exact pushed commit SHA to pass. Development branches use `ci.yml` on Ubuntu by default. A push to `main` uses `release.yml` to run the same checks before publishing the plugin. You can follow a branch run from your terminal.
 
@@ -323,7 +308,7 @@ gh run list --commit "$(git rev-parse HEAD)" --workflow ci.yml
 gh run watch <run-id> --exit-status
 ```
 
-CI typechecks, lints, runs the Bun test suite with two workers, and builds the plugin. A Node 22 smoke test checks the bundle inside and outside a trume project. For Windows coverage, open **Actions → CI → Run workflow** and select `windows-latest`.
+CI typechecks, lints, and builds the plugin. It then runs the Bun test suite with two workers and checks the built plugin. A Node 22 smoke test checks the bundle inside and outside a trume project. For Windows coverage, open **Actions → CI → Run workflow** and select `windows-latest`.
 
 ---
 

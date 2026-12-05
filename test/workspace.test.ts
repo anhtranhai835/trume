@@ -13,18 +13,17 @@ import { dirname, join } from "node:path";
 import { startFeature } from "../src/core/feature.ts";
 import { foundationProblems } from "../src/core/foundation.ts";
 import { parseProjectConfig, readProjectConfig } from "../src/core/project.ts";
-import { applyUserCommands } from "../src/core/prompt-commands.ts";
 import { findProjectRoot } from "../src/core/raw-log.ts";
 import { syncRepoBranches } from "../src/core/repos.ts";
+import { reviewedCodeChanged } from "../src/core/review-diff.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
-import { changedFiles, startTask } from "../src/core/task.ts";
-import {
-	recordSessionBaseline,
-	reviewedCodeChanged,
-	stableFullRun,
-	verifyStop,
-} from "../src/core/verify.ts";
+import { startTask } from "../src/core/task.ts";
+import { changedFiles } from "../src/core/task-changes.ts";
+import { stableFullRun } from "../src/core/test-runner.ts";
+import { recordSessionBaseline, verifyStop } from "../src/core/verify.ts";
+import { userCommand } from "../src/core/workflow-actions.ts";
 import { initProject } from "../src/install/init.ts";
+import { runCli } from "./fixtures/cli.ts";
 import { completedArchitecture } from "./fixtures/spec.ts";
 
 let root: string;
@@ -261,48 +260,52 @@ test("work committed between Stops and a later branch switch keep their record",
 	).toBe(head);
 });
 
-test("a Stop that does not pass still reports a rewritten history", async () => {
-	startFeature(root, "Login");
-	// Past the doc steps, so Stop runs the tests.
-	updateState(stateFilePath(root), (state) => {
-		if (state.feature) state.feature.phase = "implement";
-	});
-	write("frontend/src/app.js", "export const login = 1;\n");
-	syncRepoBranches(root);
-	git("frontend", "commit", "-qam", "feat: login");
-	syncRepoBranches(root);
-	git("frontend", "reset", "-q", "--hard", "HEAD~1");
-	write("frontend/record.cjs", "process.exit(1);\n");
+test.each([false, true])(
+	"reports rewritten history at Stop with verification skipped=%s",
+	async (shadow) => {
+		startFeature(root, "Login");
+		// Past the doc steps, so Stop runs the tests.
+		updateState(stateFilePath(root), (state) => {
+			if (state.feature) state.feature.phase = "implement";
+		});
+		write("frontend/src/app.js", "export const login = 1;\n");
+		syncRepoBranches(root);
+		git("frontend", "commit", "-qam", "feat: login");
+		syncRepoBranches(root);
+		git("frontend", "reset", "-q", "--hard", "HEAD~1");
+		write("frontend/record.cjs", "process.exit(1);\n");
 
-	const child = Bun.spawn(
-		[
-			process.execPath,
-			join(import.meta.dir, "../src/cli.ts"),
-			"hook",
-			"claude",
-		],
-		{ cwd: root, stdin: "pipe", stdout: "pipe", stderr: "pipe" },
-	);
-	child.stdin.write(
-		JSON.stringify({
-			session_id: "s1",
-			transcript_path: join(root, "session.jsonl"),
-			cwd: root,
-			hook_event_name: "Stop",
-			stop_hook_active: false,
-		}),
-	);
-	await child.stdin.end();
-	const out = JSON.parse(await new Response(child.stdout).text());
-	// The failing tests and the drift note both reach the agent.
-	expect(out.decision).toBe("block");
-	expect(out.reason).toContain("tests do not pass yet");
-	expect(out.reason).toContain("is no longer in feat/F001-login's history");
-}, 30_000);
+		if (shadow) {
+			const path = "trume/project.yaml";
+			write(
+				path,
+				readFileSync(join(root, path), "utf8") + "\ngates:\n  verify: shadow\n",
+			);
+		}
+		const result = await runCli(
+			root,
+			["hook", "claude"],
+			JSON.stringify({
+				session_id: "s1",
+				transcript_path: join(root, "session.jsonl"),
+				cwd: root,
+				hook_event_name: "Stop",
+				stop_hook_active: false,
+			}),
+		);
+		const out = JSON.parse(result.stdout);
+		// The failing tests and the drift note both reach the agent.
+		expect(out.decision).toBe("block");
+		if (shadow) expect(out.reason).not.toContain("tests do not pass yet");
+		else expect(out.reason).toContain("tests do not pass yet");
+		expect(out.reason).toContain("is no longer in feat/F001-login's history");
+	},
+	30_000,
+);
 
 test("starting a feature warns about repos that already have uncommitted work", () => {
 	write("backend/notes.txt", "local work\n");
-	const [line] = applyUserCommands(root, "!trume feature Login");
+	const line = userCommand(root, "feature", ["Login"])?.();
 	expect(line).toContain("Warning: backend already have uncommitted changes");
 });
 

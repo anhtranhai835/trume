@@ -25,7 +25,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough, Writable } from "node:stream";
 import { stripVTControlCharacters } from "node:util";
-import { doctor } from "../src/core/commands.ts";
 import { appendFeedback } from "../src/core/feedback.ts";
 import { emptyInputIndex } from "../src/core/inputs.ts";
 import {
@@ -35,6 +34,7 @@ import {
 	stages,
 } from "../src/core/layout.ts";
 import { parseProjectConfig, readProjectConfig } from "../src/core/project.ts";
+import { doctor } from "../src/core/project-commands.ts";
 import { documentOrder, renderWorkflow } from "../src/core/workflow.ts";
 import {
 	detectInit,
@@ -48,6 +48,9 @@ import {
 	runInitCli,
 	summarizeFilePlan,
 } from "../src/install/init-cli.ts";
+import legacyCodexRules from "../src/install/legacy-trume.rules" with {
+	type: "text",
+};
 import {
 	refreshLinkSkills,
 	removeTaskWorkspaceInstall,
@@ -224,7 +227,6 @@ describe("trume init", () => {
 		for (const path of [
 			"trume/README.md",
 			"trume/architecture.md",
-			".codex/rules/trume.rules",
 			".claude/agents/reviewer.md",
 		]) {
 			expect(existsSync(join(root, path))).toBe(true);
@@ -327,7 +329,7 @@ describe("trume init", () => {
 		const settings = JSON.parse(read(".claude/settings.json"));
 		expect(settings.model).toBe("opus");
 		expect(settings.permissions.allow).toEqual(["Bash(ls)"]);
-		expect(settings.permissions.ask).toContain("Edit(.trume/**)");
+		expect(settings.permissions.ask).not.toContain("Edit(.trume/**)");
 		expect(
 			settings.permissions.ask.filter((rule: string) => rule === "Bash(rm *)"),
 		).toHaveLength(1);
@@ -713,7 +715,7 @@ describe("trume init", () => {
 		);
 	}, 30_000);
 
-	test("switching a link project to the plugin rewrites agents and drops skill ignores", async () => {
+	test("switching a link project to the plugin preserves agents and drops skill ignores", async () => {
 		git(root, "init");
 		expect(
 			await runInitCli(
@@ -726,9 +728,9 @@ describe("trume init", () => {
 			0,
 		);
 		expect(read(".gitignore")).not.toContain("skills/trume-*/");
-		expect(read(".claude/agents/reviewer.md")).toContain("trume:review");
+		expect(read(".claude/agents/reviewer.md")).toContain("trume-review");
 		expect(doctor(root).lines.join("\n")).not.toContain(
-			"Agent files differ or are missing",
+			"Agent files are missing",
 		);
 	}, 60_000);
 
@@ -833,11 +835,28 @@ describe("trume init", () => {
 			[["--lang", "--yes"], "--lang needs a value"],
 			[["--yes", "--lang"], "--lang needs a value"],
 			[["--yes", "--install", "plugin", "--install=bogus"], "given twice"],
+			[["--mode", "bogus"], "mode"],
+			[["--install", "bogus"], "install"],
+			[["--execution", "bogus"], "execution"],
+			[["--cli", "bogus"], "cli"],
 		] as const) {
 			expect(await runInitCli(args, tty)).toBe(2);
 			expect(tty.errors()).toContain(message);
 		}
 		expect(files(root)).toEqual([]);
+		const cli = spyOn(console, "error").mockImplementation(() => {});
+		try {
+			for (const args of [
+				["--cli", "bogus"],
+				["--install", "bogus"],
+				["--install", "plugin"],
+				[],
+			]) {
+				expect(runUpgradeCli(args, root)).not.toBe(0);
+			}
+		} finally {
+			cli.mockRestore();
+		}
 		expect(await runAddCli(["taste", "--help"], tty)).toBe(0);
 		expect(await runAddCli(["taste", "--yes"], tty)).toBe(2);
 		expect(
@@ -948,7 +967,6 @@ describe("trume init", () => {
 					: [
 							".codex/hooks.json",
 							".codex/agents/tester.toml",
-							".codex/rules/trume.rules",
 							".agents/skills/trume-tdd/SKILL.md",
 							"AGENTS.md",
 						];
@@ -978,10 +996,7 @@ describe("trume init", () => {
 			'prefix_rule(\n    pattern = ["trume", ["approve", "override", "resume", "mode", "upgrade"]],\n    decision = "forbidden",\n    justification = "Only the user may run this command.",\n)\n\nprefix_rule(\n    pattern = ["trume", "task", ["resume", "reopen-test"]],\n    decision = "forbidden",\n    justification = "Only the user may run this command.",\n)\n\n';
 		const mine =
 			'prefix_rule(\n    pattern = ["deploy"],\n    decision = "prompt",\n)\n';
-		write(
-			".codex/rules/trume.rules",
-			`${old}${read(".codex/rules/trume.rules")}${mine}`,
-		);
+		write(".codex/rules/trume.rules", `${old}${legacyCodexRules}${mine}`);
 		const quiet = spyOn(console, "log").mockImplementation(() => {});
 		try {
 			expect(runUpgradeCli([], root)).toBe(0);
@@ -990,7 +1005,7 @@ describe("trume init", () => {
 		}
 		const rules = read(".codex/rules/trume.rules");
 		expect(rules).not.toContain('"trume"');
-		expect(rules).toContain('pattern = ["rm"]');
+		expect(rules).not.toContain('pattern = ["rm"]');
 		expect(rules).toContain('pattern = ["deploy"]');
 	});
 
@@ -1012,11 +1027,11 @@ describe("trume init", () => {
 			expect(read(".claude/agents/debugger.md")).toContain("trume-debug");
 			expect(read(".codex/agents/advisor.toml")).toBe('name = "my-advisor"\n');
 			expect(read(".codex/hooks.json")).toContain("trume hook codex");
-			expect(read(".codex/rules/trume.rules")).toContain("prefix_rule");
+			expect(existsSync(join(root, ".codex/rules/trume.rules"))).toBe(false);
 			write("AGENTS.md", `# My instructions\n\n${read("AGENTS.md")}`);
 			write(".agents/skills/trume-tdd/notes.md", "My test notes\n");
 			const claudeSettings = JSON.parse(read(".claude/settings.json"));
-			claudeSettings.permissions.ask.push("Bash(my-command)");
+			claudeSettings.permissions = { ask: ["Bash(my-command)"] };
 			write(".claude/settings.json", JSON.stringify(claudeSettings));
 			write(
 				"trume/project.yaml",
@@ -1053,10 +1068,12 @@ describe("trume init", () => {
 			"Bash(trume task reopen-test:*)",
 		];
 		const settings = JSON.parse(read(".claude/settings.json"));
-		settings.permissions.deny = [...oldDeny, "Bash(my-deny)"];
+		settings.permissions = {
+			deny: [...oldDeny, "Bash(my-deny)"],
+			ask: ["Edit(.trume/**)", "Bash(my-ask)"],
+		};
 		write(".claude/settings.json", JSON.stringify(settings));
-		const record = JSON.parse(read(".trume/claude-permissions.json"));
-		record.deny = oldDeny;
+		const record = { deny: oldDeny, ask: ["Edit(.trume/**)"] };
 		write(".trume/claude-permissions.json", JSON.stringify(record));
 		const output = spyOn(console, "log").mockImplementation(() => {});
 		try {
@@ -1064,9 +1081,13 @@ describe("trume init", () => {
 		} finally {
 			output.mockRestore();
 		}
-		expect(JSON.parse(read(".claude/settings.json")).permissions.deny).toEqual([
-			"Bash(my-deny)",
-		]);
+		expect(JSON.parse(read(".claude/settings.json")).permissions).toEqual({
+			deny: ["Bash(my-deny)"],
+			ask: ["Bash(my-ask)"],
+		});
+		expect(existsSync(join(root, ".trume/claude-permissions.json"))).toBe(
+			false,
+		);
 	});
 
 	test("init --force regenerates an edited file in an existing project", async () => {
@@ -1366,13 +1387,13 @@ describe("project install with the Node bundle", () => {
 			"name: trume-debug",
 		);
 		const linkStart = started().stdout;
-		expect(linkStart).toContain("trume/WORKFLOW.md");
+		expect(linkStart).toContain("trume: No open work.");
 		expect(linkStart).not.toContain("refreshed project skills");
 		cli("upgrade", "--install", "vendor");
 		expect(read(".gitignore")).not.toContain("/skills/trume-*/");
 		write(marker, "old\n");
 		const vendorStart = started().stdout;
-		expect(vendorStart).toContain("trume/WORKFLOW.md");
+		expect(vendorStart).toContain("trume: No open work.");
 		expect(vendorStart).not.toContain("refreshed project skills");
 		expect(read(marker)).toBe("old\n");
 	});
@@ -1427,13 +1448,17 @@ describe("project install with the Node bundle", () => {
 			"Vietnamese",
 		);
 		const config = read("trume/project.yaml");
-		cli("init", "--yes");
+		const tty = terminal();
+		expect(await runInitCli(["--yes"], tty)).toBe(0);
+		expect(tty.output()).toContain("Commit trume/vendor");
 		expect(read("trume/project.yaml")).toBe(config);
 		expect(read("AGENTS.md")).toContain("reply to the user in Vietnamese");
 	}, 30_000);
 
-	test("previews, upgrades, and switches installs while preserving user files", () => {
-		cli("init", "--yes", "--install", "vendor");
+	test("previews, upgrades, and switches installs while preserving user files", async () => {
+		expect(await runInitCli(["--yes", "--install", "vendor"], terminal())).toBe(
+			0,
+		);
 		const version = cli("--version").trim();
 		const brainstormReadme = "trume/01a-brainstorm/README.md";
 		rmSync(join(root, brainstormReadme));
@@ -1475,11 +1500,17 @@ describe("project install with the Node bundle", () => {
 			"trume/project.yaml",
 			"\uFEFFinstall: vendor # keep this comment\r\nmode: idea\r\n",
 		);
-		const preview = cli("upgrade", "--install", "link", "--dry-run");
-		expect(preview).toContain(`Remove ${entry}`);
-		expect(preview).toContain(`Remove ${skill}`);
-		expect(preview).not.toContain("Remove trume/vendor/user-notes.txt");
-		cli("upgrade", "--install", "link");
+		const output = spyOn(console, "log").mockImplementation(() => {});
+		try {
+			expect(runUpgradeCli(["--install", "link", "--dry-run"], root)).toBe(0);
+			const preview = output.mock.calls.flat().join("\n");
+			expect(preview).toContain(`Remove ${entry}`);
+			expect(preview).toContain(`Remove ${skill}`);
+			expect(preview).not.toContain("Remove trume/vendor/user-notes.txt");
+			expect(runUpgradeCli(["--install", "link"], root)).toBe(0);
+		} finally {
+			output.mockRestore();
+		}
 		expect(readProjectConfig(root).install).toBe("link");
 		expect(read("trume/project.yaml")).toBe(
 			"\uFEFFinstall: link # keep this comment\r\nmode: idea\r\n",

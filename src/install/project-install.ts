@@ -6,14 +6,16 @@ import claudeHooks from "../../plugin/hooks/hooks-claude.json" with {
 import codexHooks from "../../plugin/hooks/hooks-codex.json" with {
 	type: "json",
 };
+import {
+	isProjectSkillPath,
+	skillIgnore,
+	skillIgnores,
+	vendorDir,
+} from "../core/install-paths.ts";
 import type { InstallMode, ProjectConfig } from "../core/project.ts";
 import { writeAtomic } from "../core/state.ts";
 import { renderWorkflow, skillTable, workflowFile } from "../core/workflow.ts";
 import type { HookCli } from "../hooks/types.ts";
-import claudeSettings from "../templates/native/claude-settings.json" with {
-	type: "json",
-};
-import codexRules from "../templates/native/trume.rules" with { type: "text" };
 import {
 	installDigest,
 	linkSkillInventory,
@@ -23,12 +25,10 @@ import {
 	removeInstallFiles,
 	vendorEntry,
 } from "./install-assets.ts";
-import {
-	isProjectSkillPath,
-	skillIgnore,
-	skillIgnores,
-	vendorDir,
-} from "./install-paths.ts";
+import claudeSettings from "./legacy-claude-settings.json" with {
+	type: "json",
+};
+import codexRules from "./legacy-trume.rules" with { type: "text" };
 
 const taskInventory = ".trume/task-install.json";
 const claudePermissionInventory = ".trume/claude-permissions.json";
@@ -37,11 +37,11 @@ const nativeFiles = {
 	codex: {
 		settings: ".codex/hooks.json",
 		guide: "AGENTS.md",
-		rules: ".codex/rules/trume.rules",
 	},
 };
 // Older trume.rules forbade trume's own commands in Codex, so the agent told
 // the user to run them. trume's Guard now decides who may run each one.
+const codexRulesPath = ".codex/rules/trume.rules";
 const userOnlyTrumeRules =
 	/prefix_rule\(\r?\n {4}pattern = \["trume",[^\r\n]*\],\r?\n {4}decision = "forbidden",\r?\n {4}justification = "Only the user may run this command\.",\r?\n\)(?:\r?\n){0,2}/g;
 
@@ -261,7 +261,7 @@ function trumeBlock(language: string, install: InstallMode): string {
 		"<!-- BEGIN trume -->",
 		"## trume",
 		"",
-		"This project uses trume. At the start of every session read `trume/WORKFLOW.md` and run `trume status`, then continue the open step.",
+		"Use the trume session context to continue the open step. Read `trume/WORKFLOW.md` when you need the workflow rules.",
 		"Run trume commands yourself. Ask for user decisions in plain words.",
 		...(cliGuide(install) ? [cliGuide(install)] : []),
 		"",
@@ -341,7 +341,6 @@ export function planProjectInstall(
 	language: string,
 	operation: "init" | "upgrade",
 	dropped: readonly HookCli[] = [],
-	installRules = true,
 ) {
 	const { install, clis } = config;
 	const write = new Map<string, string | Buffer>();
@@ -373,32 +372,20 @@ export function planProjectInstall(
 			HookSettings & { permissions?: Permissions }
 		>(root, settingsPath, operation);
 		const permissions: Permissions = { ...settings.permissions };
-		const desired = claudePermissions(clis);
 		const owned = previousPermissions(permissions);
-		const record: Permissions = {};
 		for (const key of permissionKeys) {
 			const user = (permissions[key] ?? []).filter(
 				(rule) => !owned[key]?.includes(rule) && !retiredClaudeRules.has(rule),
 			);
-			const additions = (desired[key] ?? []).filter(
-				(rule) => !user.includes(rule),
-			);
-			const rules = [...user, ...additions];
-			if (rules.length) permissions[key] = rules;
+			if (user.length) permissions[key] = user;
 			else delete permissions[key];
-			record[key] = additions;
 		}
-		const next = withProjectHooks(
-			{ ...settings, permissions },
-			"claude",
-			install,
-		);
+		const next = withProjectHooks({ ...settings }, "claude", install);
+		if (Object.keys(permissions).length) next.permissions = permissions;
+		else delete next.permissions;
 		add(settingsPath, current, `${JSON.stringify(next, null, 2)}\n`);
-		add(
-			claudePermissionInventory,
-			permissionRecord,
-			`${JSON.stringify(record, null, 2)}\n`,
-		);
+		if (permissionRecord !== undefined)
+			remove.set(claudePermissionInventory, installDigest(permissionRecord));
 	}
 
 	if (clis.includes("codex")) {
@@ -416,16 +403,25 @@ export function planProjectInstall(
 				`${JSON.stringify(withProjectHooks(settings, "codex", install), null, 2)}\n`,
 			);
 	}
-	if (clis.includes("codex") && installRules) {
-		const rules = nativeFiles.codex.rules;
-		const current = readText(localProjectFile(root, rules));
-		add(
-			rules,
-			current,
-			current === undefined
-				? codexRules
-				: current.replace(userOnlyTrumeRules, ""),
-		);
+	if (clis.includes("codex") || dropped.includes("codex")) {
+		const current = readText(localProjectFile(root, codexRulesPath));
+		if (current !== undefined) {
+			const normalized = current.replaceAll("\r\n", "\n");
+			const remaining = normalized.replace(userOnlyTrumeRules, "");
+			const retired = codexRules.replaceAll("\r\n", "\n").trim().split("\n\n");
+			const userRules = retired.reduce(
+				(text, rule) => text.replace(rule, ""),
+				remaining,
+			);
+			if (userRules !== normalized) {
+				if (userRules.trim()) {
+					const text = current.includes("\r\n")
+						? userRules.replaceAll("\n", "\r\n")
+						: userRules;
+					write.set(codexRulesPath, text);
+				} else remove.set(codexRulesPath, installDigest(current));
+			}
+		}
 	}
 
 	const block = trumeBlock(language, install);
@@ -475,15 +471,6 @@ export function planProjectInstall(
 			const rest = text.replace(markedBlock, "");
 			if (rest.trim()) write.set(guide, rest);
 			else remove.set(guide, installDigest(text));
-		}
-		if (cli === "codex") {
-			const rules = nativeFiles.codex.rules;
-			const current = readText(localProjectFile(root, rules));
-			if (
-				current !== undefined &&
-				installDigest(current) === installDigest(codexRules)
-			)
-				remove.set(rules, installDigest(current));
 		}
 	}
 	add(

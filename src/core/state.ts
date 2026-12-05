@@ -63,6 +63,10 @@ const taskObject = z.strictObject({
 	// commits made during CODE stay in the reviewed diff.
 	baseCommits: z.record(z.string(), z.string()).optional(),
 	baseTestSnapshots: z.record(z.string(), fingerprintSchema),
+	baseTestReqs: z
+		.record(z.string(), z.record(z.string(), z.number().int().positive()))
+		.optional(),
+	testReqs: z.record(z.string(), z.array(z.string().min(1))).optional(),
 	characterizationSnapshots: z.record(z.string(), fingerprintSchema).optional(),
 	lockedTests: z.record(z.string(), fingerprintSchema),
 	reviewStatus: z.enum(["pending", "approved", "failed"]).optional(),
@@ -181,7 +185,7 @@ const stateSchema = z.strictObject({
 			system: gateOverride,
 		})
 		.optional(),
-	// The feature (or quick fix) the user started with `!trume feature|fix`.
+	// The feature or quick fix currently tracked by trume.
 	feature: z
 		.strictObject({
 			id: z.string().min(1),
@@ -241,6 +245,8 @@ const stateSchema = z.strictObject({
 					selected: z.enum(["A", "B", "C"]).optional(),
 				})
 				.optional(),
+			// Added REQ IDs by locked test file. Absent on legacy features.
+			testReqs: z.record(z.string(), z.array(z.string().min(1))).optional(),
 			// Tasks parsed from the validated feature plan.
 			tasks: z
 				.array(
@@ -276,6 +282,7 @@ const stateSchema = z.strictObject({
 export type TaskState = z.infer<typeof taskObject>;
 export type TaskPhase = TaskState["phase"];
 export type RuntimeState = z.infer<typeof stateSchema>;
+export type Feature = NonNullable<RuntimeState["feature"]>;
 export type SessionState = NonNullable<RuntimeState["sessions"]>[string];
 
 // A task that passed review but that Stop has not closed yet: its plan task

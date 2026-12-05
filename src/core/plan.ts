@@ -1,7 +1,7 @@
 // Code checks for the spec and the plan (0 tokens): REQ ids, open questions,
 // task structure, REQ coverage and per-task checklists.
-import { createHash } from "node:crypto";
-import { plannedFilesOverlap } from "./project.ts";
+import { plannedFilesOverlap } from "./globs.ts";
+import { sha256 } from "./hash.ts";
 
 // Lines split on "\n" with their offset and whether they sit in a ``` or ~~~
 // fenced block (fence lines included), following CommonMark: a closer uses
@@ -41,7 +41,7 @@ function unfencedLines(content: string): string[] {
 // Text after each `marker` heading line (e.g. "## "), like
 // split(/^## +/m).slice(1), but a heading inside a ``` or ~~~ fenced
 // example is part of the text, not a new part.
-export function headingParts(content: string, marker: string): string[] {
+function headingParts(content: string, marker: string): string[] {
 	const parts: string[][] = [];
 	for (const { line, fenced } of markdownLines(content)) {
 		if (!fenced && line.startsWith(marker)) {
@@ -143,7 +143,7 @@ export function approvedSpecRevision(content: string, hash?: string) {
 			return values?.every(Boolean) ? [JSON.stringify(values)] : [];
 		});
 	return {
-		hash: hash ?? createHash("sha256").update(content).digest("hex"),
+		hash: hash ?? sha256(content),
 		rows,
 	};
 }

@@ -10,23 +10,25 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { clearOverride, setOverride } from "../src/core/gates.ts";
 import { defaultIgnoreGlobs, defaultTestGlobs } from "../src/core/project.ts";
 import { readState, stateFilePath } from "../src/core/state.ts";
 import {
-	changedFiles,
+	formatTaskStatus,
+	startTask,
+	taskContextLine,
+} from "../src/core/task.ts";
+import { changedFiles } from "../src/core/task-changes.ts";
+import {
 	classifyRedRun,
 	findChangedTestFiles,
-	findMissingReqs,
-	formatTaskStatus,
 	hashFile,
 	relockTests,
 	reopenTest,
 	snapshotTestFiles,
-	startTask,
-	taskContextLine,
+	testReqCounts,
 	verifyLockedTestHashes,
-} from "../src/core/task.ts";
-import { clearOverride, setOverride } from "../src/hooks/gates.ts";
+} from "../src/core/test-lock.ts";
 import { commitAll } from "./fixtures/git.ts";
 
 describe("task lifecycle and test locking", () => {
@@ -141,19 +143,16 @@ describe("task lifecycle and test locking", () => {
 		);
 	});
 
-	test("finds missing REQ IDs using whole-token matching", () => {
+	test("counts only whole REQ tokens", () => {
 		mkdirSync(join(root, "test"), { recursive: true });
 		writeFileSync(
 			join(root, "test", "login.test.ts"),
-			'test("REQ-10 handles login", () => {});\n',
+			"// REQ-10 REQ-10 otherREQ-1 REQ-1_suffix\n",
 		);
 
-		expect(findMissingReqs(root, ["test/login.test.ts"], ["REQ-10"])).toEqual(
-			[],
-		);
-		expect(
-			findMissingReqs(root, ["test/login.test.ts"], ["REQ-1", "REQ-10"]),
-		).toEqual(["REQ-1"]);
+		expect(testReqCounts(root, ["test/login.test.ts"])).toEqual({
+			"test/login.test.ts": { "REQ-10": 2 },
+		});
 	});
 
 	test("classifies RED test runs accurately", () => {
@@ -282,6 +281,11 @@ describe("task lifecycle and test locking", () => {
 			"test/a.test.ts",
 			"test/b.test.ts",
 		]);
+		mkdirSync(fileB);
+		expect(verifyLockedTestHashes(root, locked)).toEqual([
+			"test/a.test.ts",
+			"test/b.test.ts",
+		]);
 	});
 
 	test("relocks edited tests while the user has the lock open", () => {
@@ -364,6 +368,10 @@ describe("task lifecycle and test locking", () => {
 	});
 
 	test("starts a task in test phase and reopens locked tests with audit log", () => {
+		expect(() => reopenTest(root, " ")).toThrow("reason");
+		expect(() => reopenTest(root, "adjust requirement")).toThrow(
+			"No task is active",
+		);
 		mkdirSync(join(root, "test"), { recursive: true });
 		writeFileSync(join(root, "test", "base.test.ts"), "base\n");
 		mkdirSync(join(root, ".trume"), { recursive: true });
@@ -440,34 +448,34 @@ describe("task lifecycle and test locking", () => {
 			phase: "code" as const,
 			lockedTests: { "test/a.test.ts": "a".repeat(64) },
 		};
-		const codeLine = taskContextLine(codeTask, { cli: "claude" });
+		const codeLine = taskContextLine(codeTask);
 		expect(codeLine).toContain("CODE");
 		expect(codeLine).toContain("implementer");
 		expect(codeLine).toContain("test/a.test.ts");
 		expect(codeLine).not.toMatch(/^\s*[[{]/);
 		expect(formatTaskStatus(codeTask)).toContain("test/a.test.ts");
 
-		const failedCodeLine = taskContextLine(
-			{
-				...codeTask,
-				reviewStatus: "failed" as const,
-				reviewAttempts: 1,
-				lastReviewFile: ".trume/reviews/T01/review-1.md",
-			},
-			{ cli: "codex" },
+		const failedTask = {
+			...codeTask,
+			reviewStatus: "failed" as const,
+			reviewAttempts: 1,
+			lastReviewFile: ".trume/reviews/T01/review-1.md",
+		};
+		const failedCodeLine = taskContextLine(failedTask);
+		const status = formatTaskStatus(failedTask);
+		expect(status).toContain("Review: failed (attempt 1)");
+		expect(status).toContain(
+			"Latest review record: .trume/reviews/T01/review-1.md",
 		);
 		expect(failedCodeLine).toContain("implementer");
 		expect(failedCodeLine).toContain(".trume/reviews/T01/review-1.md");
 		expect(failedCodeLine).not.toMatch(/^\s*[[{]/);
 
-		const reviewLine = taskContextLine(
-			{
-				...codeTask,
-				phase: "review" as const,
-				reviewStatus: "pending" as const,
-			},
-			{ cli: "claude" },
-		);
+		const reviewLine = taskContextLine({
+			...codeTask,
+			phase: "review" as const,
+			reviewStatus: "pending" as const,
+		});
 		expect(reviewLine).toContain("REVIEW");
 		expect(reviewLine).toContain("reviewer");
 		expect(reviewLine).not.toMatch(/^\s*[[{]/);

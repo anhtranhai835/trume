@@ -992,19 +992,7 @@ export function trumeInvocations(command: string): string[][] {
 	return invocations;
 }
 
-export function isTrumeCommand(
-	command: string,
-	expectedSub: string,
-	action?: string,
-): boolean {
-	return trumeInvocations(command).some(
-		([sub, next]) =>
-			sub?.toLowerCase() === expectedSub &&
-			(action === undefined || next?.toLowerCase() === action),
-	);
-}
-
-export type GhPrAction = {
+type GhPrAction = {
 	subcommand: "create" | "merge";
 	detail: string;
 };

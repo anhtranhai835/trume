@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { claudeToEvent } from "../src/adapters/claude.ts";
 import { codexToEvent } from "../src/adapters/codex.ts";
+import { applyGateLevel } from "../src/core/gates.ts";
 import type { RuntimeState } from "../src/core/state.ts";
-import { applyGateLevel } from "../src/hooks/gates.ts";
 import { type GuardOptions, guard } from "../src/hooks/guard.ts";
 
 const root = "C:/proj";

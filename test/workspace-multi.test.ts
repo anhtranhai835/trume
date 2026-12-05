@@ -10,18 +10,16 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { startNextTask } from "../src/core/feature.ts";
-import { roleModel } from "../src/core/models.ts";
-import { readProjectConfig } from "../src/core/project.ts";
+import { startNextTask } from "../src/core/feature-tasks.ts";
+import { reviewDiffFile } from "../src/core/review-diff.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
-import { changedFiles } from "../src/core/task.ts";
-import { reviewDiffFile, verifyStop } from "../src/core/verify.ts";
-import {
-	mergeTaskWorktree,
-	pruneMergedWorktrees,
-	readLocks,
-	startTaskWorktree,
-} from "../src/core/worktree.ts";
+import { changedFiles } from "../src/core/task-changes.ts";
+import { readLocks } from "../src/core/task-locks.ts";
+import { hashFile } from "../src/core/test-lock.ts";
+import { verifyStop } from "../src/core/verify.ts";
+import { startTaskWorktree } from "../src/core/worktree.ts";
+import { mergeTaskWorktree } from "../src/core/worktree-merge.ts";
+import { pruneMergedWorktrees } from "../src/core/worktree-prune.ts";
 
 let temp: string;
 let root: string;
@@ -75,6 +73,7 @@ beforeEach(() => {
 				phase: "implement",
 				route: "feature",
 				dir: "trume/06-implementation/F001-login",
+				testReqs: {},
 				tasks: [task],
 			},
 		}),
@@ -178,14 +177,13 @@ test("changed files, the review diff and Stop use the child repos in the task wo
 	startTaskWorktree(root, "T01");
 	writeFileSync(join(workspace, "api", "app.js"), "export const login = 1;\n");
 	expect(Object.keys(changedFiles(workspace) ?? {})).toEqual(["api/app.js"]);
-	const config = readProjectConfig(workspace);
 	updateState(stateFilePath(workspace), (state) => {
 		if (!state.task) throw new Error("missing task");
 		state.task.phase = "code";
 		state.task.codeVerifiedBy = {
 			agentId: "impl-1",
 			agentType: "implementer",
-			model: roleModel(config.models, "claude", "implementer"),
+			model: "haiku",
 			at: new Date().toISOString(),
 		};
 	});
@@ -243,8 +241,18 @@ test("merges only the changed repo and marks the task and lock complete", () => 
 	mkdirSync(dirname(join(workspace, review)), { recursive: true });
 	writeFileSync(join(workspace, review), "VERDICT: pass\n");
 	writeFileSync(join(workspace, "api", "app.js"), "export const login = 1;\n");
+	const testFile = "api/login.test.js";
+	const path = join(workspace, testFile);
+	writeFileSync(path, "// REQ-1\n");
+	const childState = stateFilePath(workspace);
+	updateState(childState, (child) => {
+		if (!child.task) throw new Error("Expected a workspace task");
+		child.task.phase = "done";
+		child.task.lockedTests = { [testFile]: hashFile(path) };
+		child.task.testReqs = { [testFile]: ["REQ-1"] };
+	});
 	expect(
-		mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), task),
+		mergeTaskWorktree(workspace, readState(childState), task),
 	).toBeUndefined();
 	const api = join(root, "api");
 	expect(git(api, "log", "-1", "--format=%s")).toBe(
@@ -259,6 +267,7 @@ test("merges only the changed repo and marks the task and lock complete", () => 
 	expect(readState(stateFilePath(root)).feature).toMatchObject({
 		phase: "evaluate",
 		tasks: [{ done: true }],
+		testReqs: { [testFile]: ["REQ-1"] },
 	});
 	expect(readLocks(root).T01?.merged).toBe(true);
 }, 30_000);

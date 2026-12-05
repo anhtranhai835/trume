@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import {
 	existsSync,
 	mkdirSync,
@@ -9,27 +9,34 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { resume } from "../src/core/commands.ts";
 import { recordSpecDesign } from "../src/core/design.ts";
+import * as featureState from "../src/core/feature.ts";
 import {
-	approveDoc,
 	closeWork,
-	featureContextLine,
-	featureStop,
-	featureTaskStop,
-	missingSections,
-	reviseFeature,
 	slugify,
 	startFeature,
 	startFix,
-	startNextTask,
 } from "../src/core/feature.ts";
+import {
+	approveDoc,
+	approveFeature,
+	reviseFeature,
+} from "../src/core/feature-approval.ts";
+import {
+	featureContextLine,
+	missingSections,
+} from "../src/core/feature-documents.ts";
+import { featureStop } from "../src/core/feature-stop.ts";
+import { featureTaskStop, startNextTask } from "../src/core/feature-tasks.ts";
 import { designPath, stagedFeature, stagePath } from "../src/core/layout.ts";
 import { readProjectConfig } from "../src/core/project.ts";
-import { applyUserCommands, userCommand } from "../src/core/prompt-commands.ts";
+import { resume } from "../src/core/project-commands.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import { startTask } from "../src/core/task.ts";
-import { recordUserPrompt } from "../src/core/workflow-commands.ts";
+import { hashFile } from "../src/core/test-lock.ts";
+import { recordUserPrompt } from "../src/core/user-turn.ts";
+import { verifyStop } from "../src/core/verify.ts";
+import { userCommand } from "../src/core/workflow-actions.ts";
 import { commitAll, headCommit } from "./fixtures/git.ts";
 
 import {
@@ -113,7 +120,7 @@ describe("UI design", () => {
 
 	test("requires a user choice on the current evidence before creating the plan", () => {
 		beginDesign();
-		expect(applyUserCommands(root, "!trume approve design A").join()).toContain(
+		expect(() => userCommand(root, "approve", ["design", "A"])?.()).toThrow(
 			"must be ready",
 		);
 		prepareDesign();
@@ -128,19 +135,19 @@ describe("UI design", () => {
 			reason: expect.stringContaining("approve F001 design A"),
 		});
 		expect(featureStop(root)).toEqual({ type: "allow" });
-		expect(
-			applyUserCommands(root, "!trume approve F002 design B").join(),
-		).toContain("not waiting");
-		expect(
-			applyUserCommands(root, "!trume approve F001 design B").join(),
-		).toContain("picked design B");
+		expect(() =>
+			userCommand(root, "approve", ["F002", "design", "B"])?.(),
+		).toThrow("not waiting");
+		expect(userCommand(root, "approve", ["F001", "design", "B"])?.()).toContain(
+			"picked design B",
+		);
 		writeOptions(2);
 		expect(featureStop(root)).toMatchObject({
 			type: "continue",
 			reason: expect.stringContaining("mockups"),
 		});
 		expect(feature()?.phase).toBe("design");
-		applyUserCommands(root, "!trume approve design C");
+		userCommand(root, "approve", ["design", "C"])?.();
 		expect(featureStop(root)).toMatchObject({
 			type: "continue",
 			reason: expect.stringContaining("04-design/F001-login/option-c.html"),
@@ -163,7 +170,7 @@ describe("UI design", () => {
 		beginDesign();
 		prepareDesign();
 		featureStop(root);
-		applyUserCommands(root, "!trume approve design A");
+		userCommand(root, "approve", ["design", "A"])?.();
 		featureStop(root);
 		fill(doc("plan"));
 		const spec = doc("spec");
@@ -180,7 +187,7 @@ describe("UI design", () => {
 		});
 		expect(feature()?.phase).toBe("design");
 		featureStop(root);
-		expect(applyUserCommands(root, "!trume approve design C").join()).toContain(
+		expect(userCommand(root, "approve", ["design", "C"])?.()).toContain(
 			"picked design C",
 		);
 		featureStop(root);
@@ -237,7 +244,7 @@ describe("UI design", () => {
 		beginDesign();
 		prepareDesign();
 		featureStop(root);
-		applyUserCommands(root, "!trume approve design B");
+		userCommand(root, "approve", ["design", "B"])?.();
 		const line = () => featureContextLine(feature(), "plugin", root);
 		expect(line()).toContain("Design B is selected. Run trume next");
 		expect(line()).not.toContain("pick A, B, C");
@@ -249,16 +256,23 @@ describe("UI design", () => {
 		beginDesign();
 		prepareDesign();
 		const path = design("design.md");
+		const ready = readFileSync(path, "utf8");
 		writeFileSync(
 			path,
-			readFileSync(path, "utf8").replace(
-				"## UI Review\n\nNo blockers.\n",
-				"## UI Review\n",
-			),
+			ready.replace("## UI Review\n\nNo blockers.\n", "## UI Review\n"),
 		);
 		expect(featureStop(root)).toMatchObject({
 			type: "continue",
 			reason: expect.stringContaining("design.md needs ## UI Review"),
+		});
+		writeFileSync(path, ready);
+		const firstOption = readFileSync(design("option-a.html"), "utf8");
+		writeFileSync(design("option-b.html"), firstOption);
+		expect(featureStop(root)).toMatchObject({
+			type: "continue",
+			reason: expect.stringContaining(
+				"the three HTML options must be different",
+			),
 		});
 	});
 
@@ -274,7 +288,7 @@ describe("UI design", () => {
 		};
 		save("\n");
 		featureStop(root);
-		applyUserCommands(root, "!trume approve design reject");
+		userCommand(root, "approve", ["design", "reject"])?.();
 		save("\r\n");
 		expect(featureStop(root)).toMatchObject({
 			type: "continue",
@@ -300,7 +314,7 @@ describe("UI design", () => {
 		beginDesign();
 		prepareDesign();
 		featureStop(root);
-		applyUserCommands(root, "!trume approve design reject");
+		userCommand(root, "approve", ["design", "reject"])?.();
 		expect(featureStop(root)).toMatchObject({
 			type: "continue",
 			reason: expect.stringContaining("still matches a rejected option"),
@@ -308,11 +322,11 @@ describe("UI design", () => {
 		for (const round of [2, 3]) {
 			writeOptions(round);
 			featureStop(root);
-			applyUserCommands(root, "!trume approve design reject");
+			userCommand(root, "approve", ["design", "reject"])?.();
 		}
 		expect(featureStop(root)).toEqual({ type: "allow" });
 		expect(existsSync(join(root, ".trume", "escalation.md"))).toBe(true);
-		expect(applyUserCommands(root, "!trume approve design A").join()).toContain(
+		expect(() => userCommand(root, "approve", ["design", "A"])?.()).toThrow(
 			"blocked",
 		);
 		expect(resume(root)).toContain("new round");
@@ -324,7 +338,7 @@ describe("UI design", () => {
 		for (const round of [4, 5, 6]) {
 			writeOptions(round);
 			featureStop(root);
-			applyUserCommands(root, "!trume approve design reject");
+			userCommand(root, "approve", ["design", "reject"])?.();
 		}
 		expect(closeWork(root)).toContain("paused feature");
 		expect(existsSync(join(root, ".trume", "escalation.md"))).toBe(false);
@@ -438,7 +452,14 @@ describe("feature flow", () => {
 	});
 
 	test("spec waits for independent review and approval, which a later edit invalidates", () => {
+		expect(() => approveFeature(root, ["spec"])).toThrow("No feature is open");
+		expect(() => approveFeature(root, ["invalid"])).toThrow(
+			"Usage: trume approve",
+		);
 		startFeature(root, "Login");
+		expect(() => approveFeature(root, ["F002", "spec"])).toThrow(
+			"open feature is F001",
+		);
 		fill(doc("research"));
 		featureStop(root);
 		fill(doc("brainstorm"));
@@ -455,7 +476,7 @@ describe("feature flow", () => {
 		expect(featureStop(root)).toEqual({ type: "allow" });
 		expect(feature()?.phase).toBe("spec");
 
-		approveDoc(root, "F001", "spec");
+		approveFeature(root, ["F001", "spec"]);
 		writeFileSync(
 			doc("spec"),
 			readFileSync(doc("spec"), "utf8").replace("Login.", "Quick login."),
@@ -575,7 +596,7 @@ describe("feature flow", () => {
 
 	test("a revision forgets the closed feature's repo branches", () => {
 		startFeature(root, "Login");
-		for (const stage of ["spec", "plan"] as const) {
+		for (const stage of ["spec", "plan", "evaluation"] as const) {
 			mkdirSync(dirname(doc(stage)), { recursive: true });
 			writeFileSync(doc(stage), "# Doc\n");
 		}
@@ -586,9 +607,16 @@ describe("feature flow", () => {
 				api: { branch: "feat/F001-login", lastCommit: "abc" },
 			};
 		});
+		writeFileSync(
+			doc("evaluation"),
+			"---\nverdict: pass\n---\n\n## Delivery\n\nOld commit.\n\n## Problems\nNone.",
+		);
 		reviseFeature(root);
 		expect(feature()?.phase).toBe("spec");
 		expect(feature()?.repos).toBeUndefined();
+		const revised = readFileSync(doc("evaluation"), "utf8");
+		expect(revised).toContain("verdict: revision pending");
+		expect(revised).not.toContain("Old commit.");
 	});
 
 	test("context line names the phase, the doc and how to approve", () => {
@@ -612,33 +640,6 @@ describe("feature flow", () => {
 		closeWork(root);
 		startFix(root, "fix the logout button");
 		expect(featureContextLine(feature())).toContain("trume:tdd");
-	});
-});
-
-describe("user commands in the prompt", () => {
-	test("start a feature, approve, close, and still open gates", () => {
-		const lines = applyUserCommands(
-			root,
-			"!trume feature Login\n!trume open guard 30m\ngo ahead",
-		);
-		expect(lines.join("\n")).toContain("F001");
-		expect(lines.join("\n")).toContain("guard");
-		expect(feature()?.id).toBe("F001");
-		expect(applyUserCommands(root, "!trume approve spec").join("\n")).toContain(
-			"03-specs/F001-login.md",
-		);
-		expect(applyUserCommands(root, "!trume done").join("\n")).toContain("F001");
-		expect(
-			applyUserCommands(root, "!trume fix fix the filter bug").join("\n"),
-		).toContain("fix the filter bug");
-		// Only the English verbs exist; old Vietnamese ones are unknown.
-		expect(applyUserCommands(root, "!trume tiep").join("\n")).toContain(
-			"unknown command",
-		);
-		expect(applyUserCommands(root, "!trume bay").join("\n")).toContain(
-			"unknown command",
-		);
-		expect(applyUserCommands(root, "no command here")).toEqual([]);
 	});
 });
 
@@ -702,7 +703,7 @@ describe("tasks from the plan", () => {
 		"",
 	].join("\n");
 
-	function toImplement(plan = planText) {
+	function toImplement(plan = planText, extraRequirements = "") {
 		startFeature(root, "Login");
 		for (const name of ["research", "brainstorm", "grill"] as const) {
 			fill(doc(name));
@@ -710,7 +711,9 @@ describe("tasks from the plan", () => {
 		}
 		writeFileSync(
 			doc("spec"),
-			"## Goal\nLogin.\n\n## Requirements\n- REQ-1: Create a session.\n- REQ-2: Show an error.\n\n## Out of Scope\nOAuth.\n\n## Open Questions\nNone.\n\n" +
+			"## Goal\nLogin.\n\n## Requirements\n- REQ-1: Create a session.\n- REQ-2: Show an error.\n" +
+				extraRequirements +
+				"\n## Out of Scope\nOAuth.\n\n## Open Questions\nNone.\n\n" +
 				specSections,
 		);
 		featureStop(root);
@@ -815,6 +818,12 @@ describe("tasks from the plan", () => {
 	test("the next task starts only in a new session unless the user says so", () => {
 		toImplement();
 		expect(startNextTask(root, "plan-session")).toBeUndefined();
+		const custom = join(root, ".claude", "agents", "reviewer.md");
+		mkdirSync(dirname(custom), { recursive: true });
+		writeFileSync(custom, "---\nname: reviewer\n---\nCustom reviewer.\n");
+		expect(startNextTask(root, "session-2")).toContain("cannot start task T01");
+		expect(readState(stateFilePath(root)).task).toBeUndefined();
+		rmSync(custom);
 		const line = startNextTask(root, "session-2") ?? "";
 		expect(line).toContain("T01");
 		expect(readState(stateFilePath(root)).task).toMatchObject({
@@ -829,12 +838,26 @@ describe("tasks from the plan", () => {
 	test("a finished task needs its checklist, then tells the agent to advance", async () => {
 		toImplement();
 		startNextTask(root, "session-2");
-		const state = readState(stateFilePath(root));
-		writeFileSync(
-			stateFilePath(root),
-			`${JSON.stringify({ ...state, task: { ...state.task, phase: "done", reviewStatus: "approved" } })}\n`,
-		);
+		mkdirSync(join(root, "test"));
+		const relative = "test/login.test.ts";
+		const file = join(root, relative);
+		const reviewed = "// REQ-1\n";
+		writeFileSync(file, reviewed);
+		updateState(stateFilePath(root), (state) => {
+			if (!state.task) throw new Error("Expected an active task");
+			state.task.phase = "done";
+			state.task.reviewStatus = "approved";
+			state.task.lockedTests = { [relative]: hashFile(file) };
+		});
 		const config = readProjectConfig(root);
+		expect(startNextTask(root, "session-3")).toContain(
+			"finish the reviewed task checklist",
+		);
+		writeFileSync(file, "// changed after review\n");
+		expect(await featureTaskStop(root, "session-2", config)).toMatchObject({
+			reason: expect.stringContaining("locked test files changed afterwards"),
+		});
+		writeFileSync(file, reviewed);
 		const unticked = await featureTaskStop(root, "session-2", config);
 		expect(unticked?.type).toBe("continue");
 		if (unticked?.type === "continue")
@@ -858,6 +881,192 @@ describe("tasks from the plan", () => {
 		expect(startNextTask(root, "session-2", true)).toContain("T02");
 	});
 
+	test("parks a twice-rejected task and advances independent work", async () => {
+		toImplement(planText.replace("- Depends: T01\n", ""));
+		startNextTask(root, "s2");
+		updateState(stateFilePath(root), (state) => {
+			if (!state.task) throw new Error("Expected an active task");
+			state.task.phase = "blocked";
+			state.task.reviewStatus = "failed";
+			state.task.reviewAttempts = 2;
+			state.task.lastReviewFile = "trume/T01-review-2.md";
+		});
+		const config = readProjectConfig(root);
+		expect(await featureTaskStop(root, "s2", config)).toMatchObject({
+			reason: expect.stringContaining("two failed reviews blocked F001-T01"),
+		});
+		expect(await featureTaskStop(root, "s2", config)).toEqual({
+			type: "allow",
+		});
+		expect(startNextTask(root, "s3")).toContain("starting task T02");
+		const state = readState(stateFilePath(root));
+		expect(state.feature?.tasks?.[0]?.blockedTask?.id).toBe("F001-T01");
+		expect(state.task?.id).toBe("F001-T02");
+	});
+
+	test("a competing feature update wins when a task finishes", async () => {
+		toImplement();
+		startNextTask(root, "s2");
+		updateState(stateFilePath(root), (state) => {
+			if (!state.task) throw new Error("Expected an active task");
+			state.task.phase = "done";
+		});
+		writeFileSync(doc("plan"), planText.replaceAll("- [ ]", "- [x]"));
+		const setFeature = featureState.setFeature;
+		const save = spyOn(featureState, "setFeature").mockImplementation(
+			(...args) => {
+				updateState(stateFilePath(root), (state) => {
+					if (state.feature) state.feature.lastSession = "other";
+				});
+				return setFeature(...args);
+			},
+		);
+		try {
+			const config = readProjectConfig(root);
+			expect(await featureTaskStop(root, "s2", config)).toBeUndefined();
+			expect(save).toHaveBeenCalledTimes(1);
+			expect(feature()?.lastSession).toBe("other");
+			expect(feature()?.tasks?.[0]?.done).toBe(false);
+		} finally {
+			save.mockRestore();
+		}
+	});
+
+	test("legacy evaluation finds requirement tests across the repository", async () => {
+		toImplement();
+		writeFileSync(
+			join(root, "trume", "project.yaml"),
+			'commands:\n  test: node -e "process.exit(0)"\n',
+		);
+		mkdirSync(join(root, "test"));
+		writeFileSync(join(root, "test/prior-task.test.ts"), "// REQ-1 REQ-99\n");
+		writeFileSync(join(root, "test/another.test.ts"), "// REQ-2\n");
+		updateState(stateFilePath(root), (state) => {
+			if (!state.feature) throw new Error("Expected an active feature");
+			delete state.feature.testReqs;
+			state.feature.phase = "evaluate";
+			for (const task of state.feature.tasks ?? []) task.done = true;
+		});
+		commitAll(root);
+		const config = readProjectConfig(root);
+		expect(await featureTaskStop(root, "s2", config)).toMatchObject({
+			reason: expect.stringContaining("ship"),
+		});
+		const report = readFileSync(doc("evaluation"), "utf8");
+		expect(report).toContain("| REQ-1 | test/prior-task.test.ts |");
+		expect(report).toContain("| REQ-2 | test/another.test.ts |");
+		expect(report).not.toContain("REQ-99");
+	});
+
+	test("shared test files count only the requirements a task adds", async () => {
+		toImplement(
+			planText
+				.replace("- REQ: REQ-2", "- REQ: REQ-2, REQ-3")
+				.replace("- REQ: REQ-1", "- REQ: REQ-1, REQ-2"),
+			"- REQ-3: Log an event.\n",
+		);
+		writeFileSync(
+			join(root, "trume", "project.yaml"),
+			"commands:\n  test: node --test test/shared.test.js\n",
+		);
+		mkdirSync(join(root, "test"));
+		const file = join(root, "test/shared.test.js");
+		const previous = "// REQ-1 REQ-5\n";
+		writeFileSync(file, previous);
+		commitAll(root);
+		startNextTask(root, "s2");
+		writeFileSync(
+			file,
+			previous +
+				'require("node:test")("REQ-2", () => { throw Error("red"); });\n',
+		);
+		const stop = {
+			kind: "stop",
+			cli: "claude",
+			cwd: root,
+			sessionId: "s2",
+			stopHookActive: false,
+		} as const;
+		const missing = await verifyStop(stop, root);
+		const reason = missing.type === "continue" ? missing.reason : "";
+		expect(reason).toContain("requirement ids: REQ-1");
+		expect(reason).not.toContain("REQ-5");
+
+		updateState(stateFilePath(root), (state) => {
+			if (!state.task) throw new Error("Expected an active task");
+			state.task.reqs = ["REQ-2"];
+		});
+		expect(await verifyStop(stop, root)).toMatchObject({
+			reason: expect.stringContaining("fail as expected"),
+		});
+		updateState(stateFilePath(root), (state) => {
+			if (!state.feature || !state.task) throw new Error("Expected a task");
+			state.task.phase = "done";
+			state.feature.phase = "evaluate";
+		});
+		await featureTaskStop(root, "s2", readProjectConfig(root));
+		const report = readFileSync(doc("evaluation"), "utf8");
+		expect(report).toContain("| REQ-1 | — |");
+		expect(report).toContain("| REQ-2 | test/shared.test.js |");
+		expect(report).toContain("REQ-1 is not mentioned by this feature's tests");
+		expect(report).not.toContain("REQ-5");
+	});
+
+	test("evaluation checks unknown and missing scoped REQ evidence", async () => {
+		const contents = "// REQ-1 REQ-8 REQ-9 REQ-8";
+		toImplement();
+		writeFileSync(
+			join(root, "trume", "project.yaml"),
+			'commands:\n  test: node -e "process.exit(0)"\n',
+		);
+		mkdirSync(join(root, "test"));
+		writeFileSync(join(root, "test/older.test.ts"), "// REQ-2 REQ-99\n");
+		updateState(stateFilePath(root), (state) => {
+			if (!state.feature) throw new Error("Expected an active feature");
+			state.feature.testReqs = {
+				"test/deleted.test.ts": ["REQ-2"],
+				"test/older.test.ts": ["REQ-7"],
+			};
+		});
+		commitAll(root);
+		const config = readProjectConfig(root);
+
+		for (const [session, relative, source] of [
+			["s2", "test/login.test.ts", contents],
+			["s3", "test/other.test.ts", "// REQ-1 (another test)"],
+		] as const) {
+			startNextTask(root, session);
+			const file = join(root, relative);
+			writeFileSync(file, source);
+			updateState(stateFilePath(root), (state) => {
+				if (!state.task) throw new Error("Expected an active task");
+				state.task.phase = "done";
+				state.task.testReqs = {
+					[relative]: [...new Set(source.match(/REQ-\d+/g))],
+				};
+				state.task.lockedTests = {
+					...state.task.baseTestSnapshots,
+					[relative]: hashFile(file),
+				};
+			});
+			writeFileSync(doc("plan"), planText.replaceAll("- [ ]", "- [x]"));
+			await featureTaskStop(root, session, config);
+		}
+
+		const report = readFileSync(doc("evaluation"), "utf8");
+		expect(report).toContain("verdict: fail");
+		expect(report).toContain("| REQ | Tests |");
+		expect(report).toContain("| REQ-2 | — |");
+		expect(report).toMatch(/\| REQ-1 \| .*login\.test\.ts.*other\.test\.ts/);
+		expect(report).toContain("REQ-2 is not mentioned by this feature's tests");
+		expect(report).not.toMatch(/(?:older|deleted)\.test\.ts|REQ-7|REQ-99/);
+		const unknown = report.match(/^- .*REQ-[89].*$/gm) ?? [];
+		expect(unknown).toEqual([
+			expect.stringMatching(/REQ-8.*test\/login\.test\.ts/),
+			expect.stringMatching(/REQ-9.*test\/login\.test\.ts/),
+		]);
+	});
+
 	test("the last task leads to evaluation, which closes the feature", async () => {
 		toImplement();
 		writeFileSync(
@@ -865,32 +1074,39 @@ describe("tasks from the plan", () => {
 			'commands:\n  test: node -e "process.exit(0)"\n',
 		);
 		mkdirSync(join(root, "test"), { recursive: true });
-		writeFileSync(join(root, "test", "login.test.ts"), "// REQ-1\n");
 		const config = readProjectConfig(root);
-		for (const [index, session] of ["s2", "s3"].entries()) {
+		for (const [session, relative, source] of [
+			["s2", "test/login.test.ts", "// REQ-1\n"],
+			["s3", "test/errors.test.ts", "// REQ-2\n"],
+		] as const) {
 			startNextTask(root, session);
-			const state = readState(stateFilePath(root));
-			writeFileSync(
-				stateFilePath(root),
-				`${JSON.stringify({ ...state, task: { ...state.task, phase: "done" } })}\n`,
-			);
+			const file = join(root, relative);
+			writeFileSync(file, source);
+			updateState(stateFilePath(root), (state) => {
+				if (!state.task) throw new Error("Expected an active task");
+				state.task.phase = "done";
+				state.task.testReqs = { [relative]: state.task.reqs };
+				state.task.lockedTests = {
+					...state.task.baseTestSnapshots,
+					[relative]: hashFile(file),
+				};
+			});
 			writeFileSync(doc("plan"), planText.replaceAll("- [ ]", "- [x]"));
-			const result = await featureTaskStop(root, session, config);
-			if (index === 1) {
-				// REQ-2 has no test yet.
-				expect(result?.type).toBe("continue");
-				if (result?.type === "continue")
-					expect(result.reason).toContain("REQ-2");
-				expect(feature()?.phase).toBe("evaluate");
-			}
+			commitAll(root);
+			const next = session === "s2" ? "trume next" : "ship";
+			expect(await featureTaskStop(root, session, config)).toMatchObject({
+				type: "continue",
+				reason: expect.stringContaining(next),
+			});
 		}
-		writeFileSync(join(root, "test", "errors.test.ts"), "// REQ-2\n");
-		commitAll(root);
-		expect(await featureTaskStop(root, "s3", config)).toMatchObject({
-			type: "continue",
-			reason: expect.stringContaining("ship"),
-		});
 		expect(feature()?.phase).toBe("evaluate");
+		const backlog = join(root, "trume/00-baseline/backlog.md");
+		mkdirSync(dirname(backlog), { recursive: true });
+		writeFileSync(
+			backlog,
+			"| ID | Feature | Status | Inputs |\n| --- | --- | --- | --- |\n| F001 | Login | open | SRC-1 |\n",
+		);
+		commitAll(root);
 		const evaluation = readFileSync(doc("evaluation"), "utf8");
 		// Not delivered yet: a fresh clone must not read it as closed.
 		expect(evaluation).toContain("verdict: delivery pending");
@@ -914,6 +1130,7 @@ describe("tasks from the plan", () => {
 			reason: expect.stringContaining("is closed"),
 		});
 		expect(feature()?.phase).toBe("closed");
+		expect(readFileSync(backlog, "utf8")).toContain("| F001 | Login | done |");
 		expect(readFileSync(doc("evaluation"), "utf8")).toContain("REQ-2");
 		expect(readFileSync(doc("evaluation"), "utf8").trimEnd()).toEndWith(
 			"Say what to build next.",
@@ -921,49 +1138,7 @@ describe("tasks from the plan", () => {
 	});
 });
 
-describe("agent files for plan tasks", () => {
-	test("a session that started without the agent files does not start the task", async () => {
-		startFeature(root, "Login");
-		const { rmSync: remove } = await import("node:fs");
-		remove(join(root, ".claude"), { recursive: true, force: true });
-		remove(join(root, ".codex"), { recursive: true, force: true });
-		writeFileSync(
-			stateFilePath(root),
-			`${JSON.stringify({
-				...readState(stateFilePath(root)),
-				feature: {
-					...feature(),
-					phase: "implement",
-					tasks: [
-						{
-							id: "T01",
-							title: "A",
-							reqs: ["REQ-1"],
-							files: ["a.ts"],
-							depends: [],
-							done: false,
-						},
-					],
-				},
-			})}\n`,
-		);
-		const line = startNextTask(root, "new-session") ?? "";
-		expect(line).toContain("fresh agent session");
-		expect(readState(stateFilePath(root)).task).toBeUndefined();
-		expect(existsSync(join(root, ".claude", "agents", "implementer.md"))).toBe(
-			true,
-		);
-		// The next session has them.
-		expect(startNextTask(root, "later-session")).toContain("T01");
-	});
-
-	test("starting a feature writes the agent files for later sessions", () => {
-		startFeature(root, "Login");
-		expect(existsSync(join(root, ".codex", "agents", "implementer.toml"))).toBe(
-			true,
-		);
-	});
-});
+describe("agent files for plan tasks", () => {});
 
 describe("docs written with other headings", () => {
 	test("an edited doc that misses required headings names them once", () => {

@@ -1,8 +1,6 @@
-// Deletes, destructive Git and database commands are left to the CLI's own
-// permission rules; trume asks only about its own files and, on Claude Code
-// (no OS sandbox by default), writes outside the project.
+// trume only asks about its own workflow files and state.
 export type RiskSummary = {
-	kind: "outside-workspace" | "trume-system";
+	kind: "trume-system";
 	targets: string[];
 	via: string;
 };
@@ -39,22 +37,12 @@ function formatTargets(targets: string[]): string {
 
 function riskCard(risk: RiskSummary): CardParts {
 	const via = cleanInline(risk.via) || "a tool";
-	switch (risk.kind) {
-		case "outside-workspace":
-			return {
-				title: "WRITE / DELETE FILES OUTSIDE THE PROJECT",
-				impact: `the AI wants to touch ${formatTargets(risk.targets)}, OUTSIDE the project folder (via ${via}).`,
-				undo: "it can change or lose other data on this machine that the project's Git does not cover.",
-				check: "check that the target path is really where you want changes.",
-			};
-		case "trume-system":
-			return {
-				title: "EDIT TRUME SYSTEM / CONFIG FILES",
-				impact: `the AI wants to edit ${formatTargets(risk.targets)} (via ${via}) — trume's config or control state.`,
-				undo: "it can change protection rules, the workflow or the record of work.",
-				check: "allow it only if you asked for a trume config change yourself.",
-			};
-	}
+	return {
+		title: "EDIT TRUME SYSTEM / CONFIG FILES",
+		impact: `the AI wants to edit ${formatTargets(risk.targets)} (via ${via}) — trume's config or control state.`,
+		undo: "it can change protection rules, the workflow or the record of work.",
+		check: "allow it only if you asked for a trume config change yourself.",
+	};
 }
 
 export function explainRisk(

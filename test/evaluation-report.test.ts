@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { evaluationReportProblems } from "../src/core/feature.ts";
+import { evaluationReportProblems } from "../src/core/feature-evaluation.ts";
 
 const report = (rows: string[]) =>
 	[

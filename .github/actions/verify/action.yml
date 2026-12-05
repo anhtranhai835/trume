@@ -18,6 +18,9 @@ runs:
     - name: Lint
       shell: bash
       run: bunx biome check
+    - name: Build plugin
+      shell: bash
+      run: bun run build
     - name: Test source and built plugin
       shell: bash
-      run: bun run --parallel ci:suite ci:bundle
+      run: bun run --parallel ci:suite ci:smoke

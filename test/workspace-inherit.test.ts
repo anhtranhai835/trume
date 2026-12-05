@@ -17,18 +17,14 @@ import {
 	characterizationGuard,
 	characterizationStop,
 } from "../src/core/characterize.ts";
-import {
-	approveDoc,
-	approveFeature,
-	featureStop,
-	featureTaskStop,
-	startFeature,
-	startFix,
-} from "../src/core/feature.ts";
+import { startFeature, startFix } from "../src/core/feature.ts";
+import { approveDoc, approveFeature } from "../src/core/feature-approval.ts";
+import { featureStop } from "../src/core/feature-stop.ts";
+import { featureTaskStop } from "../src/core/feature-tasks.ts";
 import { stagePath } from "../src/core/layout.ts";
 import { readProjectConfig } from "../src/core/project.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
-import { runTest } from "../src/core/verify.ts";
+import { runTest } from "../src/core/test-runner.ts";
 import { guard } from "../src/hooks/guard.ts";
 import { initProject } from "../src/install/init.ts";
 
@@ -396,6 +392,7 @@ test("a workspace migration protects the legacy sibling and closes after parity 
 	updateState(stateFilePath(root), (latest) => {
 		if (!latest.feature) throw new Error("Expected an active feature");
 		latest.feature.phase = "evaluate";
+		latest.feature.testReqs = { "api/test/legacy.test.cjs": ["REQ-1"] };
 		latest.feature.tasks = latest.feature.tasks?.map((task) => ({
 			...task,
 			done: true,

@@ -10,8 +10,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { runCli as invokeCli } from "./fixtures/cli.ts";
 
-const cliPath = resolve(import.meta.dir, "../src/cli.ts");
 let cwd: string;
 let logPath: string;
 let errorLogPath: string;
@@ -249,21 +249,12 @@ async function runCli(
 	stdinText: string,
 	workingDirectory = cwd,
 ) {
-	const child = Bun.spawn([process.execPath, cliPath, ...args], {
-		cwd: workingDirectory,
-		stdin: "pipe",
-		stdout: "pipe",
-		stderr: "pipe",
-	});
-	child.stdin.write(stdinText);
-	await child.stdin.end();
-
-	const [exitCode, stdout, stderr] = await Promise.all([
-		child.exited,
-		new Response(child.stdout).text(),
-		new Response(child.stderr).text(),
-	]);
-	return { exitCode, stdout, stderr };
+	const { code, stdout, stderr } = await invokeCli(
+		workingDirectory,
+		args,
+		stdinText,
+	);
+	return { exitCode: code, stdout, stderr };
 }
 
 function enableRawLog() {
@@ -380,6 +371,7 @@ test.each(preToolFixtures)(
 );
 
 test.each([
+	["claude", "claude-code", "UserPromptSubmit", false, "json"],
 	["claude", "claude-code", "Stop", false, "json"],
 	["codex", "codex", "Stop", false, "json"],
 	["claude", "claude-code", "Stop", true, "released"],
@@ -420,10 +412,25 @@ test.each(preToolFixtures)(
 		expect(result.stderr).toBe("");
 		expect(JSON.parse(result.stdout)).toEqual({
 			decision: "block",
-			reason: `trume: VERIFY — tests do not pass yet (attempt 1/3): ${command}\nNext: Find and fix the cause in the output below, then rerun the tests.\nERROR from project test`,
+			reason: `trume: VERIFY — tests do not pass yet (attempt 1/3): ${command}\nNext: Find and fix the cause in the output below, then rerun the tests.\nERROR from project test\nFull test output: .trume/last-test.log.`,
 		});
 	},
 );
+
+test("keeps the reviewer verdict when writing skill activity fails", async () => {
+	mkdirSync(join(cwd, ".trume/skill-sessions.jsonl"), { recursive: true });
+	const fixture = await Bun.file(
+		join(import.meta.dir, "fixtures/codex/SubagentStop.json"),
+	).json();
+	const result = await runCli(
+		["hook", "codex"],
+		JSON.stringify({ ...fixture, cwd, agent_type: "reviewer" }),
+	);
+	expect(result.exitCode).toBe(0);
+	expect(readFileSync(errorLogPath, "utf8")).toContain(
+		"Could not record skill activity",
+	);
+});
 
 test("allows an active Stop when writing the raw log fails", async () => {
 	mkdirSync(logPath, { recursive: true });
@@ -534,9 +541,7 @@ test.each(fixtures)(
 
 		expect(result.exitCode).toBe(0);
 		if (payload.hook_event_name === "SessionStart")
-			expect(result.stdout).toContain(
-				"read trume/WORKFLOW.md and run trume status",
-			);
+			expect(result.stdout).toContain("trume: No open work.");
 		else expect(result.stdout).toBe("");
 		expect(existsSync(errorLogPath)).toBe(false);
 		expect(readEntries()).toEqual([
@@ -585,7 +590,8 @@ test("runs end-to-end L2 CLI task start, context hints, guard blocking, Stop aut
 		expect(startOut.stdout).toContain("trume:");
 		expect(startOut.stdout).toContain("T01");
 		expect(startOut.stdout).toContain("TEST");
-		expect(startOut.stdout).toContain("trume/WORKFLOW.md");
+		expect(startOut.stdout).not.toContain("trume/WORKFLOW.md");
+		expect(startOut.stdout).not.toContain("run trume status");
 		expect(startOut.stdout).toContain("step → skill: TEST → trume:tdd");
 		expect(startOut.stdout).not.toMatch(/^\s*[[{]/);
 
@@ -659,7 +665,7 @@ test("runs end-to-end L2 CLI task start, context hints, guard blocking, Stop aut
 	});
 
 	// 5. Status shows locked test file
-	const status = await runCli(["task", "status"], "");
+	const status = await runCli(["status"], "");
 	expect(status.exitCode).toBe(0);
 	expect(status.stdout).toContain("code");
 	expect(status.stdout).toContain("test/calc.test.cjs");
@@ -667,9 +673,7 @@ test("runs end-to-end L2 CLI task start, context hints, guard blocking, Stop aut
 	const overwrite = await runCli(["task", "start", "T02"], "");
 	expect(overwrite.exitCode).not.toBe(0);
 	expect(overwrite.stderr).toContain("still at step CODE");
-	expect((await runCli(["task", "status"], "")).stdout).toContain(
-		"test/calc.test.cjs",
-	);
+	expect((await runCli(["status"], "")).stdout).toContain("test/calc.test.cjs");
 
 	// 6. PreToolUse hard-blocks editing locked test during code phase on both CLIs
 	for (const [source, dir] of preToolFixtures) {
@@ -698,7 +702,7 @@ test("runs end-to-end L2 CLI task start, context hints, guard blocking, Stop aut
 	);
 	expect(reopened.exitCode).toBe(0);
 	expect(reopened.stdout).toContain("test");
-	const afterReopen = await runCli(["task", "status"], "");
+	const afterReopen = await runCli(["status"], "");
 	expect(afterReopen.stdout).toContain("Current step: test");
 }, 30_000);
 

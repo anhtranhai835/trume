@@ -12,21 +12,20 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { stagePath } from "../src/core/layout.ts";
 import { handleSubagentStop } from "../src/core/review.ts";
+import { writeReviewDiff } from "../src/core/review-diff.ts";
 import { readState, updateState, withTask } from "../src/core/state.ts";
-import { hashFile, startTask } from "../src/core/task.ts";
-import {
-	recordSessionBaseline,
-	trimFailureLog,
-	verifyStop,
-	writeReviewDiff,
-} from "../src/core/verify.ts";
+import { startTask } from "../src/core/task.ts";
+import { hashFile } from "../src/core/test-lock.ts";
+import { trimFailureLog } from "../src/core/test-runner.ts";
+import { recordSessionBaseline, verifyStop } from "../src/core/verify.ts";
 import type { HookEvent } from "../src/hooks/event.ts";
 
 describe("trimFailureLog", () => {
 	const lines = Array.from({ length: 60 }, (_, index) => `line ${index}`);
 
-	test("strips ANSI and keeps up to 40 lines starting at the first failure", () => {
+	test("strips ANSI and keeps up to 20 lines starting at the first failure", () => {
 		const output = [
 			"pass",
 			"\u001b[31m✗ first\u001b[0m",
@@ -36,16 +35,16 @@ describe("trimFailureLog", () => {
 		expect(trimFailureLog(output).split("\n")).toEqual([
 			"✗ first",
 			"failure two",
-			...lines.slice(0, 38),
+			...lines.slice(0, 18),
 		]);
 	});
 
-	test("keeps the last 40 lines when no failure marker matches", () => {
-		expect(trimFailureLog(lines.join("\n"))).toBe(lines.slice(-40).join("\n"));
+	test("keeps the last 20 lines when no failure marker matches", () => {
+		expect(trimFailureLog(lines.join("\n"))).toBe(lines.slice(-20).join("\n"));
 	});
 
 	test("caps line length and supplies a message for blank output", () => {
-		expect(trimFailureLog(`ERROR ${"a".repeat(500)}`)).toHaveLength(300);
+		expect(trimFailureLog(`ERROR ${"a".repeat(500)}`)).toHaveLength(200);
 		expect(trimFailureLog(" \u001b[31m\r\n")).toBe("(no output)");
 	});
 });
@@ -149,17 +148,26 @@ describe("verifyStop", () => {
 		const first = await verifyStop(event, root);
 		expect(first).toMatchObject({
 			type: "continue",
-			reason: `trume: VERIFY — tests do not pass yet (attempt 1/3): ${command}\nNext: Find and fix the cause in the output below, then rerun the tests.\nERROR test failed`,
+			reason: `trume: VERIFY — tests do not pass yet (attempt 1/3): ${command}\nNext: Find and fix the cause in the output below, then rerun the tests.\nERROR test failed\nFull test output: .trume/last-test.log.`,
 		});
+		expect(readFileSync(join(root, ".trume/last-test.log"), "utf8")).toContain(
+			"ERROR test failed",
+		);
 		if (first.type === "continue")
 			expect(first.reason).not.toContain("debugger");
 		const active = { ...event, stopHookActive: true };
+		const log = join(root, ".trume/last-test.log");
+		rmSync(log);
+		mkdirSync(log);
 		expect(
 			await verifyStop({ ...active, sessionId: "session-b" }, root),
 		).toMatchObject({
 			type: "continue",
-			reason: expect.stringContaining("attempt 1/3"),
+			reason: expect.stringMatching(
+				/attempt 1\/3[\s\S]*Could not save the full test output/,
+			),
 		});
+		rmSync(log, { recursive: true });
 		expect(await verifyStop(active, root)).toMatchObject({
 			type: "continue",
 			reason: expect.stringMatching(
@@ -294,11 +302,57 @@ describe("verifyStop", () => {
 			'const fs = require("node:fs"); fs.appendFileSync("app.js", "1");',
 		);
 		initGit();
+		const changed = await verifyStop(event, root);
+		expect(changed.type === "continue" && changed.reason).toContain(
+			"kept changing",
+		);
+		expect(existsSync(state)).toBe(false);
+	});
+
+	test("keeps CODE open for unstable tests, changed locks and incomplete review diffs", async () => {
+		writeFileSync(
+			config,
+			"execution: single\ncommands:\n  test: node edit.cjs\n",
+		);
+		writeFileSync(join(root, "app.js"), "0");
+		mkdirSync(join(root, "test"));
+		const file = join(root, "test/calc.test.cjs");
+		const reviewed = "// REQ-1\n";
+		writeFileSync(file, reviewed);
+		const runner = join(root, "edit.cjs");
+		writeFileSync(runner, 'require("node:fs").appendFileSync("app.js", "1");');
+		initGit();
+		startTask(root, { id: "T01", reqs: ["REQ-1"] });
+		updateState(state, (current) => {
+			if (!current.task) throw new Error("Expected an active task");
+			current.task.phase = "code";
+			current.task.lockedTests = { "test/calc.test.cjs": hashFile(file) };
+		});
 		expect(await verifyStop(event, root)).toMatchObject({
-			type: "continue",
 			reason: expect.stringContaining("kept changing"),
 		});
-		expect(existsSync(state)).toBe(false);
+		writeFileSync(
+			runner,
+			'require("node:fs").appendFileSync("test/calc.test.cjs", "// changed");',
+		);
+		expect(await verifyStop(event, root)).toMatchObject({
+			reason: expect.stringContaining(
+				"locked test files were changed without permission",
+			),
+		});
+		writeFileSync(file, reviewed);
+		writeFileSync(runner, "");
+		updateState(state, (current) => {
+			if (!current.task?.baseCommits) throw new Error("Expected a task base");
+			for (const repo of Object.keys(current.task.baseCommits))
+				current.task.baseCommits[repo] = "missing-review-base";
+			current.attempts = {};
+		});
+		expect(await verifyStop(event, root)).toMatchObject({
+			reason: expect.stringContaining("review diff is incomplete"),
+		});
+		expect(readState(state).task?.phase).toBe("code");
+		expect(readState(state).lastPassFingerprint).toBeUndefined();
 	});
 
 	test("clears only the passing session's retry history", async () => {
@@ -490,6 +544,40 @@ describe("verifyStop", () => {
 		);
 	});
 
+	test("TEST blocks unknown REQs in changed files using the feature spec", async () => {
+		writeFileSync(config, "commands:\n  test: node calc.test.cjs\n");
+		const feature = {
+			id: "F001",
+			name: "Calc",
+			route: "feature",
+			phase: "implement",
+		} as const;
+		mkdirSync(join(root, "trume/03-specs"));
+		writeFileSync(
+			join(root, stagePath(feature, "spec")),
+			"## Requirements\n- REQ-1: Calculate.\n- REQ-2: Show an error.\n",
+		);
+		writeFileSync(join(root, "older.test.cjs"), "// REQ-99\n");
+		startTask(root, { id: "F001-T01", reqs: ["REQ-1"] });
+		updateState(state, (latest) => {
+			latest.feature = { ...feature };
+		});
+		const file = join(root, "calc.test.cjs");
+		writeFileSync(file, "// REQ-1 REQ-2 REQ-8\nprocess.exit(1);\n");
+		expect(await verifyStop(event, root)).toMatchObject({
+			type: "continue",
+			reason: expect.stringMatching(/REQ-8.*calc\.test\.cjs/),
+		});
+		expect(readState(state).task?.phase).toBe("test");
+
+		writeFileSync(file, "// REQ-1 REQ-2\nprocess.exit(1);\n");
+		expect(await verifyStop(event, root)).toMatchObject({
+			type: "continue",
+			reason: expect.stringContaining("CODE step"),
+		});
+		expect(readState(state).task?.phase).toBe("code");
+	});
+
 	test("the CODE step also locks tests written before the task", async () => {
 		mkdirSync(join(root, "test"), { recursive: true });
 		writeFileSync(
@@ -561,10 +649,9 @@ describe("verifyStop", () => {
 
 		// 5. Valid RED (imports missing src/calc.cjs) -> locks hash, transitions to code, resets attempts
 		startTask(root, { id: "T01", reqs: ["REQ-1"] });
-		writeFileSync(
-			testFile,
-			'// REQ-1\nconst { add } = require("../src/calc.cjs");\nif (add(1, 2) !== 3) process.exit(1);\n',
-		);
+		const redTest =
+			'// REQ-1\nconst { add } = require("../src/calc.cjs");\nif (add(1, 2) !== 3) process.exit(1); // REQ-1\n';
+		writeFileSync(testFile, redTest);
 		const expectedHash = hashFile(testFile);
 		const lockedDecision = await verifyStop(event, root);
 		expect(lockedDecision).toMatchObject({
@@ -577,6 +664,9 @@ describe("verifyStop", () => {
 		expect(afterLock.task?.lockedTests).toEqual({
 			"test/calc.test.cjs": expectedHash,
 		});
+		expect(afterLock.task?.testReqs).toEqual({
+			"test/calc.test.cjs": ["REQ-1"],
+		});
 		expect(afterLock.attempts).toEqual({});
 
 		// 6. Layer 2 tamper detection: modifying the locked test file out-of-band is blocked even if tests pass
@@ -588,10 +678,7 @@ describe("verifyStop", () => {
 		expect(readState(state).task?.phase).toBe("code");
 
 		// 7. Restore locked test & implement src/calc.cjs WITHOUT implementer SubagentStop -> fail-closed
-		writeFileSync(
-			testFile,
-			'// REQ-1\nconst { add } = require("../src/calc.cjs");\nif (add(1, 2) !== 3) process.exit(1);\n',
-		);
+		writeFileSync(testFile, redTest);
 		writeFileSync(
 			join(root, "src", "calc.cjs"),
 			"exports.add = (a, b) => a + b;\n",
@@ -855,12 +942,16 @@ describe("verifyStop", () => {
 		}
 	});
 
-	test("code phase requires commands.test instead of silently allowing", async () => {
+	test("TEST and CODE both require a configured test command", async () => {
 		mkdirSync(join(root, "test"), { recursive: true });
 		const testFile = join(root, "test", "calc.test.cjs");
 		writeFileSync(config, "commands:\n  timeout: 10\n");
 		writeFileSync(testFile, "// REQ-1\nprocess.exit(1);\n");
 		startTask(root, { id: "T03", reqs: ["REQ-1"] });
+		expect(await verifyStop(event, root)).toMatchObject({
+			reason: expect.stringContaining("TEST step could not be verified"),
+		});
+		expect(readState(state).task?.phase).toBe("test");
 		const current = readState(state);
 		writeFileSync(
 			state,
@@ -937,7 +1028,7 @@ describe("verifyStop", () => {
 			expect(decision.type).toBe(attempt === 3 ? "allow" : "continue");
 			if (decision.type === "continue") {
 				expect(decision.reason).toContain(
-					"subagent debugger (model sonnet, read-only, fresh context",
+					"subagent debugger (read-only, fresh context",
 				);
 				expect(decision.reason).toContain(".trume/advice.md");
 				expect(decision.reason).toContain(

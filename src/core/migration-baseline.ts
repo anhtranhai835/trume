@@ -1,6 +1,6 @@
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { sha256 } from "./hash.ts";
 import { stageDirectory } from "./layout.ts";
 import { sectionBodies } from "./plan.ts";
 import { projectTemplate } from "./template-assets.ts";
@@ -204,8 +204,6 @@ export function migrationEvidence(root: string) {
 		problems,
 		targets: [baselineFile, unitMap, semantics, deviationLog],
 		// Approved deviations are recorded during implementation. They have a separate cutover review.
-		version: createHash("sha256")
-			.update(JSON.stringify([content, map, rules]))
-			.digest("hex"),
+		version: sha256(JSON.stringify([content, map, rules])),
 	};
 }

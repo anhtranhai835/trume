@@ -1,6 +1,6 @@
 import type { HookCli } from "./types.ts";
 
-export type ToolKind =
+type ToolKind =
 	| "shell"
 	| "write"
 	| "edit"

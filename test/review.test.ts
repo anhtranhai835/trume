@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { resume } from "../src/core/commands.ts";
+import { resume } from "../src/core/project-commands.ts";
 import {
 	handleSubagentStart,
 	handleSubagentStop,
@@ -23,7 +23,7 @@ import {
 	updateState,
 	writeAtomic,
 } from "../src/core/state.ts";
-import { hashFile } from "../src/core/task.ts";
+import { hashFile } from "../src/core/test-lock.ts";
 import type { HookEvent } from "../src/hooks/event.ts";
 
 describe("parseReviewVerdict", () => {
@@ -195,7 +195,7 @@ describe("handleSubagentStop", () => {
 			const document = readFileSync(advice, "utf8");
 			expect(document).toStartWith("---\ntemplate: advice\n");
 			expect(document).toMatch(/^date: \d{4}-\d{2}-\d{2}$/m);
-			expect(document).toContain("model: opus\n");
+			expect(document).toContain("model: unknown\n");
 			expect(document).toContain("agent: debugger\n");
 			expect(document.includes("task: T01\n")).toBe(phase !== undefined);
 			expect(document).toEndWith(
@@ -249,7 +249,7 @@ describe("handleSubagentStop", () => {
 		expect(existsSync(join(root, ".trume", "audit.jsonl"))).toBe(false);
 	});
 
-	test("records codeVerifiedBy for implementer using native role model config", () => {
+	test("records the model reported by the implementer hook", () => {
 		seedTask("code");
 		expect(
 			handleSubagentStop(
@@ -280,7 +280,7 @@ describe("handleSubagentStop", () => {
 		).toEqual({ type: "allow" });
 		expect(readState(statePath).task?.codeVerifiedBy).toMatchObject({
 			agentType: "implementer",
-			model: "haiku",
+			model: "unknown",
 		});
 	});
 

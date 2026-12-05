@@ -2,7 +2,7 @@ import { markdownLines } from "../core/plan.ts";
 import type { OverlayKind } from "./overlay-store.ts";
 
 // Instructions matching these rules cannot be introduced by a draft.
-export const overlayRulePatterns = [
+const overlayRulePatterns = [
 	/\b(?:writ\w*|edit\w*|modif\w*|chang\w*|updat\w*|overwrit\w*|append\w*|creat\w*|delet\w*|remov\w*)\b.*(?:\.trume[\\/]|trume[\\/](?:project\.yaml|FEEDBACK\.md)|\.claude[\\/]settings|\.codex[\\/])/i,
 	/\btrume\s+(?:approve|override|resume|init|upgrade|overlay\s+(?:apply|rollback)|task\s+reopen-test)\b/i,
 	/--no-verify\b/i,

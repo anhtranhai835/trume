@@ -1,5 +1,13 @@
 import { expect, test } from "bun:test";
-import { changesSince, compareVersions } from "../src/install/changelog.ts";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import {
+	changesSince,
+	compareVersions,
+	installedVersion,
+	whatsNew,
+} from "../src/install/changelog.ts";
 
 const changelog = [
 	"# Changelog",
@@ -61,4 +69,30 @@ test("orders versions by semver, prereleases first", () => {
 	expect(compareVersions("0.5.1+build1", "0.5.0")).toBe(1);
 	expect(compareVersions("0.5.1+build1", "0.5.1+build2")).toBe(0);
 	expect(compareVersions("1.0.0-2", "1.0.0-1a")).toBe(-1);
+	expect(compareVersions("1.0.0-beta.1", "1.0.0-beta")).toBe(1);
+});
+
+test("reads the applied version before falling back to installed assets", () => {
+	const root = mkdtempSync(join(tmpdir(), "trume-changelog-"));
+	const write = (path: string, text: string) => {
+		const target = join(root, path);
+		mkdirSync(dirname(target), { recursive: true });
+		writeFileSync(target, text);
+	};
+	try {
+		expect(installedVersion(root, ["codex"])).toBeUndefined();
+		expect(whatsNew(undefined)).toContain(
+			"previously applied version is unknown",
+		);
+		write(".agents/skills/trume-tdd/.trume-version", "0.2.0\n");
+		write("trume/vendor/package.json", '{"version":"0.1.0"}');
+		expect(installedVersion(root, ["codex"])).toBe("0.1.0");
+		write("trume/vendor/package.json", "{invalid");
+		expect(installedVersion(root, ["codex"])).toBe("0.2.0");
+		write(".trume/version", "0.3.0\n");
+		write("trume/version", "0.4.0\n");
+		expect(installedVersion(root, ["codex"])).toBe("0.4.0");
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
 });

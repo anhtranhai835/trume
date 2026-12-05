@@ -1,6 +1,6 @@
 ---
 name: design
-description: "Grill the look and feel, then prepare three distinct UI options for an approved feature spec with a Screens section and help the user choose a reference for implementation. Also holds the UI grill, modern web and UI review rules for building or reviewing any web UI."
+description: "At Design, ask UI questions and prepare three options for a spec with Screens. Use its modern web and UI review rules when building."
 ---
 
 # Design (trume)

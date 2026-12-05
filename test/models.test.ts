@@ -6,9 +6,7 @@ import {
 	agentFilePath,
 	agentMarker,
 	resolveAgentRole,
-	roleModel,
 } from "../src/core/models.ts";
-import { defaultModels } from "../src/core/project.ts";
 
 describe("models & subagent role resolution", () => {
 	let dir: string;
@@ -44,14 +42,5 @@ describe("models & subagent role resolution", () => {
 		expect(resolveAgentRole("reviewer", dir, "codex")).toBe("reviewer");
 		writeFileSync(file, `---\nname: reviewer\n---\n<!-- ${agentMarker} -->\n`);
 		expect(resolveAgentRole("reviewer", dir, "claude")).toBe("reviewer");
-	});
-
-	test("selects each CLI's debugger model tier", () => {
-		const models = {
-			...defaultModels,
-			codex: { ...defaultModels.codex, debugger: "gpt-6.2-astra" },
-		};
-		expect(roleModel(models, "claude", "debugger")).toBe("sonnet");
-		expect(roleModel(models, "codex", "debugger")).toBe("gpt-6.2-astra");
 	});
 });

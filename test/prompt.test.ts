@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { stripVTControlCharacters } from "node:util";
-import { nextIndex, renderSelect } from "../src/core/prompt.ts";
+import { nextIndex, renderSelect } from "../src/cli/select-prompt.ts";
 
 test("wraps up and down and supports k and j", () => {
 	expect(nextIndex(0, "up", 4)).toBe(3);

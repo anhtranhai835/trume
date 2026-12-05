@@ -1,29 +1,29 @@
-import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { dirname } from "node:path";
-import type { HookCli } from "../hooks/types.ts";
-import { localProjectFile } from "../install/install-assets.ts";
 import {
 	type AgentRole,
 	agentFilePath,
 	agentMarker,
 	agentRoles,
-	roleModel,
-} from "./models.ts";
-import { type InstallMode, readProjectConfig } from "./project.ts";
-import { nameSkills, skillName } from "./skill-names.ts";
-import { writeAtomic } from "./state.ts";
+} from "../core/models.ts";
+import { type InstallMode, readProjectConfig } from "../core/project.ts";
+import { nameSkills } from "../core/skill-names.ts";
+import type { HookCli } from "../hooks/types.ts";
+import { localProjectFile } from "./install-assets.ts";
 
 function tomlMultiline(value: string): string {
 	const escaped = value.replaceAll("\\", "\\\\").replaceAll('"""', '\\"""');
 	return `"""\n${escaped}\n"""`;
 }
 
-function yamlScalar(value: string): string {
-	return /^[A-Za-z0-9._-]+$/.test(value) ? value : JSON.stringify(value);
-}
-
 const catalog = "trume/component-catalog.md";
-const markerNote = `${agentMarker}: written by \`trume agents sync\` from the models in trume/project.yaml; edits here are overwritten.`;
+const markerNote = `${agentMarker}: created by trume; configure the model in this agent file.`;
 
 type AgentSpec = {
 	description: string;
@@ -193,26 +193,36 @@ export function agentSkill(
 	return agents[role].skill;
 }
 
-function renderClaude(
+export function claudePreloadsSkill(
+	root: string,
 	role: AgentRole,
-	model: string,
-	install: InstallMode,
-): string {
+	skill: string,
+): boolean {
+	const file = localProjectFile(root, agentFilePath("claude", role));
+	const text = readOrUndefined(file)?.replaceAll("\r\n", "\n");
+	const header = /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(text ?? "")?.[1];
+	const skills = /^skills:\s*\n((?:[ \t]+- [^\n]+\n?)+)/m.exec(
+		header ?? "",
+	)?.[1];
+	return (
+		skills?.split("\n").some((line) => line.trim() === `- ${skill}`) ?? false
+	);
+}
+
+function renderClaude(role: AgentRole, install: InstallMode): string {
 	const spec = agents[role];
 	const tools = spec.readOnly
-		? ["Read", "Grep", "Glob"]
+		? ["Read", "Grep", "Glob", "Skill"]
 		: ["Read", "Edit", "Write", "Bash", "Grep", "Glob"];
 	return [
 		"---",
 		`name: ${role}`,
 		`description: ${spec.description}`,
-		`model: ${yamlScalar(model)}`,
 		"tools:",
 		...tools.map((tool) => `  - ${tool}`),
 		...(spec.readOnly
 			? ["disallowedTools:", "  - Write", "  - Edit", "  - Bash"]
 			: []),
-		...(spec.skill ? ["skills:", `  - ${skillName(spec.skill, install)}`] : []),
 		"---",
 		"",
 		`<!-- ${markerNote} -->`,
@@ -222,19 +232,13 @@ function renderClaude(
 	].join("\n");
 }
 
-function renderCodex(
-	role: AgentRole,
-	model: string,
-	install: InstallMode,
-): string {
+function renderCodex(role: AgentRole, install: InstallMode): string {
 	const spec = agents[role];
 	return [
 		`# ${markerNote}`,
 		`name = ${JSON.stringify(role)}`,
 		`description = ${JSON.stringify(spec.description)}`,
-		`model = ${JSON.stringify(model)}`,
 		`model_reasoning_effort = "${spec.codexEffort}"`,
-		`sandbox_mode = "${spec.readOnly ? "read-only" : "workspace-write"}"`,
 		`developer_instructions = ${tomlMultiline(nameSkills(spec.instructions, install))}`,
 		"",
 	].join("\n");
@@ -254,20 +258,14 @@ legacyFiles.push(
 	".codex/agents/simplifier.toml",
 );
 
-// The agent files trume generates from project.yaml models, as
-// [relative path, content]; `trume doctor` compares them with the disk.
-export function agentFiles(
+function agentFiles(
 	projectRoot: string,
-	{ models, install, clis } = readProjectConfig(projectRoot),
+	{ install, clis } = readProjectConfig(projectRoot),
 ): [string, string][] {
 	return clis.flatMap((cli) =>
 		agentRoles.map((role): [string, string] => [
 			agentFilePath(cli, role),
-			(cli === "claude" ? renderClaude : renderCodex)(
-				role,
-				roleModel(models, cli, role),
-				install,
-			),
+			(cli === "claude" ? renderClaude : renderCodex)(role, install),
 		]),
 	);
 }
@@ -282,10 +280,8 @@ export function agentClashes(projectRoot: string): string[] {
 	return agentChanges(projectRoot).clashes;
 }
 
-// trume's agent files that are missing or differ from project.yaml. CLIs
-// load agents when a session starts, so a fix only helps the next session.
-export function driftedAgentFiles(projectRoot: string): string[] {
-	return agentChanges(projectRoot).drifted;
+export function missingAgentFiles(projectRoot: string): string[] {
+	return agentChanges(projectRoot).files.map(([path]) => path);
 }
 
 export function agentChanges(
@@ -294,19 +290,17 @@ export function agentChanges(
 ) {
 	const files: [string, string][] = [];
 	const clashes: string[] = [];
-	const drifted: string[] = [];
+	const existing: string[] = [];
 	for (const [path, content] of agentFiles(projectRoot, config)) {
 		const current = readOrUndefined(localProjectFile(projectRoot, path));
 		if (current !== undefined && !current.includes(agentMarker)) {
 			clashes.push(path);
 			continue;
 		}
-		files.push([path, content]);
-		// Git with core.autocrlf=true checks the files out with CRLF.
-		if (current?.replaceAll("\r\n", "\n") !== content.replaceAll("\r\n", "\n"))
-			drifted.push(path);
+		if (current === undefined) files.push([path, content]);
+		else existing.push(path);
 	}
-	return { files, clashes, drifted };
+	return { files, clashes, existing };
 }
 
 export function legacyAgentFiles(
@@ -333,19 +327,25 @@ export function legacyAgentFiles(
 }
 
 // Writes trume's agent files, skipping clashes; returns the paths written.
-export function syncAgents(
+export function installMissingAgents(
 	projectRoot: string,
 	{ files } = agentChanges(projectRoot),
 	legacy = legacyAgentFiles(projectRoot),
 ): string[] {
+	const written: string[] = [];
 	for (const [relativePath, content] of files) {
 		const absolutePath = localProjectFile(projectRoot, relativePath);
 		mkdirSync(dirname(absolutePath), { recursive: true });
-		writeAtomic(absolutePath, content);
+		try {
+			writeFileSync(absolutePath, content, { flag: "wx" });
+			written.push(relativePath);
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+		}
 	}
 	for (const path of legacy)
 		rmSync(localProjectFile(projectRoot, path), { force: true });
-	return files.map(([relativePath]) => relativePath);
+	return written;
 }
 
 // Old prefixed agent files had no marker line; trume's own always opened
@@ -361,5 +361,5 @@ function isTrumeLegacyAgent(content: string): boolean {
 }
 
 export function clashMessage(clashes: readonly string[]): string {
-	return `${clashes.join(", ")} already exist without the ${agentMarker} line, so they are your own agents and trume does not overwrite them. Rename or move them, then run trume agents sync.`;
+	return `${clashes.join(", ")} already exist without the ${agentMarker} line, so they are your own agents and trume does not overwrite them. Rename or move them, then run trume init.`;
 }

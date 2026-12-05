@@ -9,6 +9,8 @@ import {
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import { readSkillLessons } from "../core/feedback.ts";
+import { sha256 } from "../core/hash.ts";
+import { trumeCommand } from "../core/install-paths.ts";
 import { taskEscalation } from "../core/layout.ts";
 import { readProjectConfig } from "../core/project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "../core/raw-log.ts";
@@ -20,7 +22,6 @@ import {
 import { readState, stateFilePath, writeAtomic } from "../core/state.ts";
 import { templateAssets } from "../core/template-assets.ts";
 import { featureDocs } from "../core/templates.ts";
-import { trumeCommand } from "../install/install-paths.ts";
 import { overlayAsset, skillIds } from "./overlay-assets.ts";
 import { scoreOverlay } from "./overlay-score.ts";
 import {
@@ -145,7 +146,7 @@ function readRegularFile(path: string): Buffer | undefined {
 }
 
 function hashDraft(bytes: Buffer): string {
-	return createHash("sha256").update(bytes).digest("hex");
+	return sha256(bytes);
 }
 
 function lineChanges(base: string, candidate: string): string {
@@ -271,7 +272,7 @@ export function pendingOverlayReviews(root: string): Record<string, string> {
 export function approveOverlay(
 	root: string,
 	asset: OverlayAsset,
-	checkReview?: import("../core/workflow-commands.ts").CheckDocumentReview,
+	checkReview?: import("../core/user-turn.ts").CheckDocumentReview,
 ): string {
 	return withOverlayLock(root, asset, (overlay) => {
 		const pending = proposalPath(root, asset);

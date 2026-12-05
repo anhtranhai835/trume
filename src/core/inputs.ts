@@ -1,9 +1,10 @@
-import { createHash } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { trumeCommand } from "../install/install-paths.ts";
+import { sha256 } from "./hash.ts";
+import { trumeCommand } from "./install-paths.ts";
 import { inputIndex, inputsDirectory, stageDirectory } from "./layout.ts";
 import { markdownLines, sectionBodies, tableCells } from "./plan.ts";
+import { ensureRuntimeDir } from "./raw-log.ts";
 
 export const emptyInputIndex = [
 	"# Input index",
@@ -39,10 +40,8 @@ function fingerprints(folder: string, subfolder = ""): InputFingerprint[] {
 			if (file === "README.md" || file === "INDEX.md") return [];
 			if (entry.isDirectory()) return fingerprints(folder, file);
 			if (!entry.isFile()) return [];
-			const sha256 = createHash("sha256")
-				.update(readFileSync(join(folder, file)))
-				.digest("hex");
-			return [{ file, sha256 }];
+			const digest = sha256(readFileSync(join(folder, file)));
+			return [{ file, sha256: digest }];
 		},
 	);
 }
@@ -71,7 +70,7 @@ export function runInputs(root: string, args: readonly string[]) {
 	}
 }
 
-export const digestDirectory = `${stageDirectory("baseline")}/inputs`;
+const digestDirectory = `${stageDirectory("baseline")}/inputs`;
 export const inputBacklog = `${stageDirectory("baseline")}/backlog.md`;
 export const sourceMap = `${stageDirectory("baseline")}/source-map.md`;
 const baselineDocument = `${stageDirectory("baseline")}/baseline.md`;
@@ -363,7 +362,15 @@ export function inputResearchGuide(): string {
 	);
 }
 
-export function initialDigestGuide(): string {
+export function initialDigestGuide(root: string, featureId: string): string {
+	const key = sha256(featureId);
+	const marker = join(ensureRuntimeDir(root), `digest-guide-${key}`);
+	try {
+		writeFileSync(marker, "", { flag: "wx" });
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+		return "trume: Initial input digests are still pending. Follow the Research skill’s input digest guide.";
+	}
 	const trume = trumeCommand();
 	return (
 		"Digest the original inputs once at the start of the first feature. Run " +

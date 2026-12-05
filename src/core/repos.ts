@@ -2,8 +2,8 @@
 // with its own checks; a plain project is its own single repo. Paths trume
 // shows and stores are workspace-relative, so a repo's files carry its folder.
 import { join, posix } from "node:path";
-import { installPathspecs } from "../install/install-paths.ts";
 import { git, gitOutput, isDefaultBranch } from "./git.ts";
+import { installPathspecs } from "./install-paths.ts";
 import { featureKey } from "./layout.ts";
 import {
 	type ProjectConfig,
@@ -11,14 +11,13 @@ import {
 	readProjectConfig,
 } from "./project.ts";
 import { appendTaskAudit } from "./raw-log.ts";
+import type { Feature } from "./state.ts";
 import {
 	type RuntimeState,
 	readState,
 	stateFilePath,
 	updateState,
 } from "./state.ts";
-
-type Feature = NonNullable<RuntimeState["feature"]>;
 
 export type Repo = {
 	key: string;

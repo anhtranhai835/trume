@@ -1,6 +1,6 @@
 ---
 name: predict
-description: "trume's risk forecast before a big change: five separate lenses (design, abuse, cost, user, skeptic) read the proposal, then one verdict GO, CAUTION or STOP with the risks for the grill. Use before a major feature, refactor or architecture change; skip it for small or already-decided work."
+description: "Forecast risk before a major feature, refactor, or architecture change. Report a GO, CAUTION, or STOP verdict before Grill."
 ---
 
 # Predict (trume)

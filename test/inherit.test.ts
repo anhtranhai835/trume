@@ -25,8 +25,10 @@ import { closeWork, startFeature, startFix } from "../src/core/feature.ts";
 import { readProjectConfig } from "../src/core/project.ts";
 import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
 import { readState, stateFilePath } from "../src/core/state.ts";
-import { hashFile, startTask } from "../src/core/task.ts";
-import { runTest, verifyStop } from "../src/core/verify.ts";
+import { startTask } from "../src/core/task.ts";
+import { hashFile } from "../src/core/test-lock.ts";
+import { runTest } from "../src/core/test-runner.ts";
+import { verifyStop } from "../src/core/verify.ts";
 import { guard } from "../src/hooks/guard.ts";
 import { initProject } from "../src/install/init.ts";
 
@@ -134,6 +136,23 @@ test("Inherit initializes the baseline and binds approval to the existing UI inv
 	fillBaseline("present");
 	expect(() => approveBaseline(root)).toThrow("DESIGN.md");
 	write("DESIGN.md", "# Existing UI\n\nThe form uses compact labels.\n");
+	const baseline = readFileSync(join(root, baselineFile), "utf8");
+	write(
+		baselineFile,
+		baseline.replace(
+			"## Open Questions",
+			"## Open Questions\n- Pick an owner.",
+		),
+	);
+	expect(() => approveBaseline(root)).toThrow("resolve all Open Questions");
+	write(baselineFile, baseline);
+	const configPath = join(root, "trume/project.yaml");
+	const inheritConfig = readFileSync(configPath, "utf8");
+	writeFileSync(configPath, "mode: idea\n");
+	expect(() => approveBaseline(root)).toThrow(
+		"applies to Inherit and Migration",
+	);
+	writeFileSync(configPath, inheritConfig);
 	expect(baselineStop(root)).toMatchObject({
 		type: "continue",
 		reason: expect.stringContaining("approve baseline"),

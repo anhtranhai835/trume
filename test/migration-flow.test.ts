@@ -9,13 +9,10 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { approveBaseline } from "../src/core/baseline.ts";
-import {
-	approveDoc,
-	approveFeature,
-	featureStop,
-	featureTaskStop,
-	startFeature,
-} from "../src/core/feature.ts";
+import { startFeature } from "../src/core/feature.ts";
+import { approveDoc, approveFeature } from "../src/core/feature-approval.ts";
+import { featureStop } from "../src/core/feature-stop.ts";
+import { featureTaskStop } from "../src/core/feature-tasks.ts";
 import { stagePath } from "../src/core/layout.ts";
 import { legacyEvidence } from "../src/core/migration-parity.ts";
 import { readProjectConfig } from "../src/core/project.ts";
@@ -142,7 +139,7 @@ test("a migration feature needs legacy runs before Implement and the user's cuto
 	const state = readState(stateFilePath(root));
 	writeFileSync(
 		stateFilePath(root),
-		`${JSON.stringify({ ...state, feature: { ...state.feature, phase: "evaluate", tasks: state.feature?.tasks?.map((t) => ({ ...t, done: true })) } })}\n`,
+		`${JSON.stringify({ ...state, feature: { ...state.feature, phase: "evaluate", testReqs: { "test/bill.test.js": ["REQ-1"] }, tasks: state.feature?.tasks?.map((t) => ({ ...t, done: true })) } })}\n`,
 	);
 	write("test/bill.test.js", "// REQ-1\n");
 	const config = readProjectConfig(root);
@@ -246,6 +243,7 @@ test("with cutover confirmation off, a cited deviation still waits for the user"
 			feature: {
 				...state.feature,
 				phase: "evaluate",
+				testReqs: { "test/bill.test.js": ["REQ-1"] },
 				tasks: [],
 				legacyVersion: legacyEvidence(root, started, ["bill"]).version,
 			},
@@ -300,6 +298,7 @@ test("with cutover confirmation off, matching parity closes without asking", asy
 			feature: {
 				...state.feature,
 				phase: "evaluate",
+				testReqs: { "test/bill.test.js": ["REQ-1"] },
 				tasks: [],
 				legacyVersion: legacyEvidence(root, started, ["bill"]).version,
 			},

@@ -10,18 +10,19 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { syncAgents } from "../src/core/agents.ts";
+import { type SkillLesson, skillLessonReport } from "../src/core/feedback.ts";
+import { setOverride } from "../src/core/gates.ts";
+import { taskEscalation } from "../src/core/layout.ts";
 import {
 	doctor,
 	resume,
 	staleLockMs,
 	statusReport,
-} from "../src/core/commands.ts";
-import { type SkillLesson, skillLessonReport } from "../src/core/feedback.ts";
-import { taskEscalation } from "../src/core/layout.ts";
+} from "../src/core/project-commands.ts";
 import { appendLog } from "../src/core/raw-log.ts";
 import { readState, stateFilePath, writeAtomic } from "../src/core/state.ts";
-import { setOverride } from "../src/hooks/gates.ts";
+import { installMissingAgents } from "../src/install/agents.ts";
+import { runCli } from "./fixtures/cli.ts";
 
 let root: string;
 const escalation = () => join(root, ".trume", "escalation.md");
@@ -60,9 +61,12 @@ function seedBlocked() {
 }
 
 describe("resume", () => {
-	test("clears the escalation, retry counters and resumes a blocked task", () => {
+	test("clears the escalation, retry counters and resumes a blocked task", async () => {
 		seedBlocked();
-		expect(resume(root)).toContain("T01");
+		expect(await runCli(root, ["resume"])).toMatchObject({
+			code: 0,
+			stdout: expect.stringContaining("T01"),
+		});
 		const state = readState(stateFilePath(root));
 		expect(existsSync(escalation())).toBe(false);
 		expect(state.attempts).toEqual({});
@@ -259,16 +263,8 @@ describe("resume", () => {
 });
 
 test("feedback CLI appends a single line to an existing project", async () => {
-	const cli = (message: string) =>
-		Bun.spawn(
-			[
-				process.execPath,
-				join(import.meta.dir, "..", "src", "cli.ts"),
-				"feedback",
-				message,
-			],
-			{ cwd: root, stdout: "ignore", stderr: "ignore" },
-		).exited;
+	const cli = async (message: string) =>
+		(await runCli(root, ["feedback", message])).code;
 	expect(await cli("  \n")).toBe(2);
 	const feedback = join(root, "trume", "FEEDBACK.md");
 	expect(existsSync(feedback)).toBe(false);
@@ -307,7 +303,7 @@ describe("statusReport", () => {
 			"Skill tdd should be reviewed (4 signals across 2 sessions).";
 		expect(statusReport(root)).toContain(expected);
 		expect(statusReport(root)).not.toContain("private output");
-		syncAgents(root);
+		installMissingAgents(root);
 		expect(doctor(root)).toMatchObject({ ok: true });
 		expect(doctor(root).lines).toContain(expected);
 		writeFileSync(
@@ -317,14 +313,33 @@ describe("statusReport", () => {
 		expect(statusReport(root)).not.toContain("should be reviewed");
 	});
 
-	test("shows task, gate levels, overrides and escalation", () => {
+	test("shows task, gate levels, overrides and escalation", async () => {
 		seedBlocked();
-		setOverride(root, "lock", { ms: 3_600_000 }, "cli");
+		expect((await runCli(root, ["override", "fake"])).code).toBe(2);
+		expect(
+			(await runCli(root, ["override", "lock", "--for", "bad"])).code,
+		).toBe(2);
+		expect(
+			await runCli(root, ["override", "lock", "--for", "1h"]),
+		).toMatchObject({
+			code: 0,
+			stdout: expect.stringContaining("opened gate lock"),
+		});
 		const report = statusReport(root);
 		expect(report).toContain("T01");
 		expect(report).toContain("lock: shadow");
 		expect(report).toContain("verify: hard");
 		expect(report).toContain("escalation.md");
+		expect(
+			(await runCli(root, ["override", "lock", "--off"])).stdout,
+		).toContain("locked gate lock again");
+		expect(
+			(await runCli(root, ["override", "lock", "--off"])).stdout,
+		).toContain("gate lock is not open");
+		expect(
+			(await runCli(root, ["override", "lock", "--task"])).stdout,
+		).toContain("until task T01 is done");
+		expect((await runCli(root, ["status", "extra"])).code).toBe(2);
 	});
 
 	test("shows an expired override as closed without changing state or audit", () => {
@@ -349,7 +364,7 @@ describe("doctor", () => {
 			join(root, "trume", "project.yaml"),
 			"execution: multi\ncommands:\n  test: bun test\n",
 		);
-		syncAgents(root);
+		installMissingAgents(root);
 		const worktree = join(root, "wt-T01");
 		mkdirSync(join(worktree, ".trume"), { recursive: true });
 		writeAtomic(
@@ -380,14 +395,14 @@ describe("doctor", () => {
 	});
 
 	test("passes on a healthy project with synced agents", () => {
-		syncAgents(root);
+		installMissingAgents(root);
 		const result = doctor(root);
 		expect(result.ok).toBe(true);
 		expect(result.lines.every((line) => !line.startsWith("✗"))).toBe(true);
 	});
 
 	test("reports drifted agents, stale lock, escalation and a bad state file", () => {
-		syncAgents(root);
+		installMissingAgents(root);
 		writeFileSync(join(root, ".claude", "agents", "reviewer.md"), "old\n");
 		writeFileSync(`${stateFilePath(root)}.lock`, "");
 		const old = new Date(Date.now() - staleLockMs - 1_000);
@@ -397,14 +412,14 @@ describe("doctor", () => {
 		const result = doctor(root);
 		expect(result.ok).toBe(false);
 		const text = result.lines.join("\n");
-		expect(text).toContain("trume agents sync");
+		expect(text).toContain("trume init");
 		expect(text).toContain("state.json.lock");
 		expect(text).toContain("trume resume");
 		expect(text).toContain("state.json");
 	});
 
 	test("reports a stale task worktree lock", () => {
-		syncAgents(root);
+		installMissingAgents(root);
 		const lock = join(root, ".trume", "worktrees.lock");
 		writeFileSync(lock, "");
 		const old = new Date(Date.now() - staleLockMs - 1_000);
@@ -415,7 +430,7 @@ describe("doctor", () => {
 	});
 
 	test("reports a state lock held right now as busy, not stale", () => {
-		syncAgents(root);
+		installMissingAgents(root);
 		writeFileSync(`${stateFilePath(root)}.lock`, "");
 		const result = doctor(root);
 		expect(result.ok).toBe(true);

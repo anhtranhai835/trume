@@ -1,6 +1,6 @@
 ---
 name: to-questionnaire
-description: "Turn a decision the user cannot answer alone into a questionnaire for someone else to fill in, saved under trume/questionnaires/. Use when a Grill question needs knowledge another person holds."
+description: "Turn a Grill question into a questionnaire when another person has the answer. Save it under trume/questionnaires/."
 ---
 
 # To questionnaire (trume)

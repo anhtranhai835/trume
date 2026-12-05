@@ -7,7 +7,7 @@ import {
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import type { HookCli } from "../hooks/types.ts";
-import type { SignalContext } from "./skill-signals.ts";
+import type { SignalContext } from "./skill-names.ts";
 import { readState, stateFilePath } from "./state.ts";
 
 export function findProjectRoot(cwd: string): string | undefined {

@@ -1,23 +1,20 @@
-// Gate levels and user overrides. The user is in charge: any gate, including
-// the test lock and trume's own files, can be opened for a while. Only the
-// user can open one (a `!trume` line in their own prompt, or the CLI); the
-// agent cannot, so a failing run or injected text cannot unlock anything.
+// Gate levels and time-limited user overrides for trume's workflow checks.
 
-import type { GateLevel, ProjectConfig } from "../core/project.ts";
-import { appendTaskAudit, ensureRuntimeDir } from "../core/raw-log.ts";
+import type { GuardCategory, GuardDecision } from "../hooks/guard.ts";
+import type { GateLevel, ProjectConfig } from "./project.ts";
+import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
 import {
 	type RuntimeState,
 	readState,
 	stateFilePath,
 	updateState,
-} from "../core/state.ts";
-import { relockTests } from "../core/task.ts";
-import type { GuardCategory, GuardDecision } from "./guard.ts";
+} from "./state.ts";
+import { relockTests } from "./test-lock.ts";
 
 export const gates = ["verify", "tdd", "guard", "lock", "system"] as const;
 export type Gate = (typeof gates)[number];
 type Override = NonNullable<NonNullable<RuntimeState["overrides"]>[Gate]>;
-export type Duration = { ms: number } | "task";
+type Duration = { ms: number } | "task";
 
 const hour = 3_600_000;
 const maxOverrideMs = 24 * hour;
@@ -194,76 +191,4 @@ export function parseDuration(text: string | undefined): Duration | undefined {
 	if (!match || (!match[1] && !match[2])) return undefined;
 	const ms = Number(match[1] ?? 0) * hour + Number(match[2] ?? 0) * 60_000;
 	return ms > 0 ? { ms } : undefined;
-}
-
-type PromptCommand =
-	| { action: "open"; gate: Gate; duration: Duration }
-	| { action: "close"; gate: Gate }
-	| { action: "error"; line: string };
-
-const commandLine = /^\s*!trume\s+(\S+)\s+(\S+)(?:\s+(\S+))?\s*$/i;
-
-const openVerbs = new Set(["open"]);
-const closeVerbs = new Set(["lock", "close"]);
-
-// A `!trume open|lock …` line; other `!trume` verbs belong to other commands.
-export function isGateCommand(line: string): boolean {
-	const verb = /^\s*!trume\s+(\S+)/i.exec(line)?.[1]?.toLowerCase();
-	return verb !== undefined && (openVerbs.has(verb) || closeVerbs.has(verb));
-}
-
-// Only lines starting with `!trume` count; nothing is guessed from prose.
-export function parsePromptCommands(prompt: string): PromptCommand[] {
-	const commands: PromptCommand[] = [];
-	for (const raw of prompt.split(/\r?\n/)) {
-		if (!isGateCommand(raw)) continue;
-		const line = raw.trim();
-		const match = commandLine.exec(raw);
-		const verb = match?.[1]?.toLowerCase();
-		const gate = match?.[2]?.toLowerCase() as Gate | undefined;
-		if (!match || !gate || !gates.includes(gate)) {
-			commands.push({ action: "error", line });
-			continue;
-		}
-		if (verb && openVerbs.has(verb)) {
-			const duration = parseDuration(match[3]);
-			commands.push(
-				duration
-					? { action: "open", gate, duration }
-					: { action: "error", line },
-			);
-		} else if (verb && closeVerbs.has(verb) && match[3] === undefined) {
-			commands.push({ action: "close", gate });
-		} else {
-			commands.push({ action: "error", line });
-		}
-	}
-	return commands;
-}
-
-// Run the user's `!trume` lines and return context lines for the agent.
-export function applyPromptCommands(
-	projectRoot: string,
-	prompt: string,
-): string[] {
-	return parsePromptCommands(prompt).map((command) => {
-		if (command.action === "error") {
-			return `trume: unknown command "${command.line}". Describe which gate should change in plain words. Gates: ${gates.join(", ")}.`;
-		}
-		if (command.action === "close") {
-			clearOverride(projectRoot, command.gate, "prompt");
-			return `trume: the user locked gate ${command.gate} again.`;
-		}
-		try {
-			const override = setOverride(
-				projectRoot,
-				command.gate,
-				command.duration,
-				"prompt",
-			);
-			return `trume: the user opened gate ${command.gate} ${describe(override)}; trume does not block work under this gate, so you may do what the user asked.`;
-		} catch (error) {
-			return `trume: could not open gate ${command.gate}: ${error instanceof Error ? error.message : String(error)}`;
-		}
-	});
 }

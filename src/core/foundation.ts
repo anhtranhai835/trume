@@ -7,8 +7,8 @@ import {
 	parseProjectConfig,
 	realPackageFolder,
 	relativePackagePath,
-	withProjectSetting,
 } from "./project.ts";
+import { withProjectSetting } from "./project-yaml.ts";
 import { appendLog, ensureRuntimeDir } from "./raw-log.ts";
 import {
 	stateFilePath,
@@ -16,9 +16,9 @@ import {
 	updateState,
 	writeAtomic,
 } from "./state.ts";
-import { needsUserAnswer } from "./workflow-commands.ts";
+import { needsUserAnswer } from "./user-turn.ts";
 
-export const architectureFile = "trume/architecture.md";
+const architectureFile = "trume/architecture.md";
 // The sections src/templates/architecture.md marks REQUIRED.
 const architectureSections = ["Stack", "Structure", "Cross-Cutting Decisions"];
 const configFile = "trume/project.yaml";

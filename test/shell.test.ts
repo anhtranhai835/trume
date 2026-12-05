@@ -2,10 +2,10 @@ import { expect, test } from "bun:test";
 import {
 	type DeleteAction,
 	inlineWritePaths,
-	isTrumeCommand,
 	shellDeleteActions,
 	shellGhPrActions,
 	shellWriteTargets,
+	trumeInvocations,
 } from "../src/hooks/shell.ts";
 import type { HookCli } from "../src/hooks/types.ts";
 
@@ -323,32 +323,58 @@ test.each(noDeleteCases)("%s has no shell delete", (command) => {
 });
 
 test.each([
-	["trume task reopen-test --reason fix", true],
-	["trume task start T01 --req REQ-1", true],
-	["echo ok && trume task status", true],
-	['bash -c "trume task reopen-test --reason x"', true],
-	['pwsh -c "trume.exe task start T02"', true],
-	["node plugin/dist/trume.js task reopen-test --reason x", true],
-	["bun src/cli.ts task start T01", true],
-	['rg "trume task" src', false],
-	['echo "trume task reopen-test"', false],
-	["cat src/core/task.ts", false],
-	["bun test test/task.test.ts", false],
-] as const)("isTrumeTaskCommand(%p) === %s", (command, expected) => {
-	expect(isTrumeCommand(command, "task")).toBe(expected);
-});
-
-test.each([
-	["trume agents sync", true],
-	["echo ok && trume agents sync", true],
-	['bash -c "trume agents sync"', true],
-	["node plugin/dist/trume.js agents sync", true],
-	['rg "trume agents" src', false],
-	['echo "trume agents sync"', false],
-	["echo $(trume agents sync)", true],
-	["echo `trume agents sync`", true],
-] as const)("isTrumeAgentsCommand(%p) === %s", (command, expected) => {
-	expect(isTrumeCommand(command, "agents")).toBe(expected);
+	["trume task reopen-test --reason fix", "task", true],
+	["trume task start T01 --req REQ-1", "task", true],
+	["echo ok && trume task status", "task", true],
+	['bash -c "trume task reopen-test --reason x"', "task", true],
+	['pwsh -c "trume.exe task start T02"', "task", true],
+	["node plugin/dist/trume.js task reopen-test --reason x", "task", true],
+	["bun src/cli.ts task start T01", "task", true],
+	['rg "trume task" src', "task", false],
+	['echo "trume task reopen-test"', "task", false],
+	["cat src/core/task.ts", "task", false],
+	["bun test test/task.test.ts", "task", false],
+	["trume agents sync", "agents", true],
+	["echo ok && trume agents sync", "agents", true],
+	['bash -c "trume agents sync"', "agents", true],
+	["node plugin/dist/trume.js agents sync", "agents", true],
+	['rg "trume agents" src', "agents", false],
+	['echo "trume agents sync"', "agents", false],
+	["echo $(trume agents sync)", "agents", true],
+	["echo `trume agents sync`", "agents", true],
+	["trume.ps1 task reopen-test", "task", true],
+	[
+		`node -e "require('child_process').execFileSync('trume', ['override', 'lock', '--task'])"`,
+		"override",
+		"lock",
+	],
+	[
+		`node -e "require('node:child_process').spawnSync('node', ['trume/vendor/dist/trume.js', 'approve', 'F001', 'design', 'A'])"`,
+		"approve",
+		"f001",
+	],
+	[
+		`node -e "require('child_process').execSync('trume task reopen-test --reason x')"`,
+		"task",
+		"reopen-test",
+	],
+	[
+		`python3 -c "import subprocess; subprocess.run(['trume', 'done'])"`,
+		"done",
+		undefined,
+	],
+	[`python3 -c "import os; os.system('trume add taste')"`, "add", "taste"],
+] as const)("%s recognizes trume %s", (command, verb, expected) => {
+	const invocations = trumeInvocations(command);
+	if (typeof expected === "boolean") {
+		expect(invocations.some(([name]) => name === verb)).toBe(expected);
+	} else {
+		expect(
+			invocations.some(
+				([name, action]) => name === verb && action?.toLowerCase() === expected,
+			),
+		).toBe(true);
+	}
 });
 
 test.each([
@@ -406,13 +432,12 @@ test.each([
 	).toContain(target);
 });
 
-test("PowerShell here-strings keep their body and trume.ps1 counts as trume", () => {
+test("PowerShell here-strings keep their body", () => {
 	expect(
 		shellWriteTargets("powershell -Command @'\nRemove-Item src\n'@", true).map(
 			(write) => write.target,
 		),
 	).toContain("src");
-	expect(isTrumeCommand("trume.ps1 task reopen-test", "task")).toBe(true);
 	expect(shellWriteTargets("git checkout -b feature", true)).toEqual([
 		{ target: ".git", via: "git" },
 	]);
@@ -443,34 +468,6 @@ test("Windows trailing-backslash double quotes keep write and delete targets on 
 	expect(shellDeleteActions('rd "C:\\a\\" ".trume"')).toEqual([
 		{ via: "rd", targets: ["C:\\a\\", ".trume"] },
 	]);
-});
-
-test("trumeInvocations spots inline node and python child-process spawns", () => {
-	for (const [command, sub, action] of [
-		[
-			`node -e "require('child_process').execFileSync('trume', ['override', 'lock', '--task'])"`,
-			"override",
-			"lock",
-		],
-		[
-			`node -e "require('node:child_process').spawnSync('node', ['trume/vendor/dist/trume.js', 'approve', 'F001', 'design', 'A'])"`,
-			"approve",
-			"f001",
-		],
-		[
-			`node -e "require('child_process').execSync('trume task reopen-test --reason x')"`,
-			"task",
-			"reopen-test",
-		],
-		[
-			`python3 -c "import subprocess; subprocess.run(['trume', 'done'])"`,
-			"done",
-			undefined,
-		],
-		[`python3 -c "import os; os.system('trume add taste')"`, "add", "taste"],
-	] as const) {
-		expect(isTrumeCommand(command, sub, action)).toBe(true);
-	}
 });
 
 test("gitWorktreePaths reports explicit git clean targets and worktree-mutating commands", () => {

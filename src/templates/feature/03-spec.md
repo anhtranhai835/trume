@@ -24,7 +24,9 @@ title: {feature name}
        IF <unwanted condition>, THEN THE <system> SHALL ... (unwanted behavior)
        WHERE <feature is present>, THE <system> SHALL ...  (optional)
      Avoid words that cannot be measured: fast, friendly, appropriate, reasonable. Give concrete numbers.
-     Every REQ needs at least 1 test that names its ID, e.g. test("REQ-2: locks the account after 5 failed attempts", ...) -->
+     Give every REQ a test that names its ID in a file this feature's tasks add or edit and lock.
+     Prefer the test name, e.g. test("REQ-2: locks the account after 5 failed attempts", ...).
+     Use only IDs defined in this spec in those files. Evaluation lists the files for every REQ. -->
 
 ### Functional
 
@@ -71,7 +73,7 @@ after Design.
 
 ## Definition of Done <!-- REQUIRED -->
 
-- [ ] Every REQ has a passing test.
+- [ ] Every REQ has a passing test from this feature's tasks.
 - [ ] Changed screens match the chosen design (where applicable).
 - [ ] Fixtures use synthetic data.
 

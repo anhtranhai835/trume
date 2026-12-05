@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { renderBanner, useColor } from "../src/core/banner.ts";
+import { renderBanner, useColor } from "../src/cli/banner.ts";
 
 test("renders a compact plain banner with aligned art and a tagline", () => {
 	const banner = renderBanner(false);

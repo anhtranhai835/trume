@@ -23,7 +23,7 @@ export const baselineSources = posix.join(
 	stageDirectory("baseline"),
 	"sources",
 );
-export const runtimeReviews = ".trume/reviews";
+const runtimeReviews = ".trume/reviews";
 export const runtimeEscalation = ".trume/escalation.md";
 export const runtimeState = ".trume/state.json";
 

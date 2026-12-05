@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import JSZip from "jszip";
 import { plainHeading, runDocs } from "../src/core/docs.ts";
+import { runCli } from "./fixtures/cli.ts";
 
 const sourcesPath = "trume/00-baseline/sources";
 const word = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
@@ -92,8 +93,13 @@ const source = (name: string) => join(root, sourcesPath, name);
 const read = (name: string) => readFileSync(source(name), "utf8");
 
 async function convert(args: string[] = [], cwd = root) {
-	const { code, lines } = await runDocs(root, cwd, ["convert", ...args]);
-	return { code, output: lines.join("\n") };
+	const { code, stdout } = await runCli(cwd, [
+		"docs",
+		"read",
+		"--markdown",
+		...args,
+	]);
+	return { code, output: stdout.replace(/\n$/, "") };
 }
 
 beforeEach(() => {
@@ -106,7 +112,7 @@ afterEach(() => {
 	rmSync(root, { recursive: true, force: true });
 });
 
-test("docs convert writes citable Markdown, skips fresh copies and honors --force", async () => {
+test("docs read --markdown writes citable Markdown, skips fresh copies and honors --force", async () => {
 	const docx = await docxFixture();
 	const pdf = pdfFixture(["First page text", "Second page text"]);
 	writeFileSync(source("requirements.docx"), docx);
@@ -126,7 +132,7 @@ test("docs convert writes citable Markdown, skips fresh copies and honors --forc
 	);
 	const docxMarkdown = read("requirements.md");
 	expect(docxMarkdown.split("\n")[0]).toBe(
-		"<!-- Converted from requirements.docx by trume docs convert. Do not edit; rerun the command after changing the source. -->",
+		"<!-- Converted from requirements.docx by trume docs read --markdown. Do not edit; rerun the command after changing the source. -->",
 	);
 	expect(docxMarkdown).toContain("# 2.3 Requirements");
 	expect(docxMarkdown).toContain("Source paragraph.");
@@ -182,14 +188,14 @@ test("reads selected input pages and headings without writing Markdown copies", 
 	expect(existsSync(join(root, inputs, "requirements.md"))).toBe(false);
 });
 
-test("docs convert keeps hand-written Markdown and reads a whole page", async () => {
+test("docs read --markdown keeps hand-written Markdown and reads a whole page", async () => {
 	writeFileSync(source("brief.md"), "# My notes\n");
 	writeFileSync(
 		source("brief.pdf"),
 		pdfFixture(["## Checklist", "Second page text"]),
 	);
 	const skipped = await convert();
-	expect(skipped.output).toContain("was not made by trume docs convert");
+	expect(skipped.output).toContain("was not converted by trume");
 	expect(read("brief.md")).toBe("# My notes\n");
 	// A heading inside a page does not end the page.
 	const page = await runDocs(root, root, [
@@ -202,7 +208,7 @@ test("docs convert keeps hand-written Markdown and reads a whole page", async ()
 	expect(page.lines[0]).not.toContain("Second page text");
 });
 
-test("docs convert continues after a corrupt PDF and exits 1", async () => {
+test("docs read --markdown continues after a corrupt PDF and exits 1", async () => {
 	writeFileSync(source("broken.pdf"), "not a PDF");
 	writeFileSync(source("good.docx"), await docxFixture());
 	const result = await convert(["broken.pdf", "good.docx"], source(""));
@@ -215,7 +221,7 @@ test("docs convert continues after a corrupt PDF and exits 1", async () => {
 	expect(read("good.md")).toContain("# 2.3 Requirements");
 });
 
-test("docs convert resolves explicit paths and separates same-name sources", async () => {
+test("docs read --markdown resolves explicit paths and separates same-name sources", async () => {
 	const folder = join(root, "input");
 	mkdirSync(join(folder, "nested"), { recursive: true });
 	writeFileSync(join(folder, "brief.docx"), await docxFixture());
@@ -246,7 +252,7 @@ test("docs convert resolves explicit paths and separates same-name sources", asy
 	);
 });
 
-test("docs convert gives a nested extension its own Markdown copy", async () => {
+test("docs read --markdown gives a nested extension its own Markdown copy", async () => {
 	const folder = join(root, "specs");
 	mkdirSync(folder, { recursive: true });
 	writeFileSync(join(folder, "spec.pdf"), pdfFixture(["PDF"]));
@@ -257,7 +263,7 @@ test("docs convert gives a nested extension its own Markdown copy", async () => 
 		expect(existsSync(join(folder, name))).toBe(true);
 });
 
-test("docs convert redoes a copy made from a replaced source of the same name", async () => {
+test("docs read --markdown redoes a copy made from a replaced source of the same name", async () => {
 	writeFileSync(source("spec.docx"), await docxFixture());
 	expect((await convert()).code).toBe(0);
 	rmSync(source("spec.docx"));
@@ -277,14 +283,14 @@ test("heading lookup keeps underscores inside names", () => {
 	expect(plainHeading("user\\_id")).toBe("user_id");
 });
 
-test("docs convert reports an empty sources folder", async () => {
+test("docs read --markdown reports an empty sources folder", async () => {
 	expect(await convert()).toEqual({
 		code: 0,
 		output: `– no .docx or .pdf files in ${sourcesPath}`,
 	});
 });
 
-test("docs convert preserves merged DOCX table cells", async () => {
+test("docs read --markdown preserves merged DOCX table cells", async () => {
 	writeFileSync(source("merged.docx"), await docxFixture(true));
 	expect((await convert()).code).toBe(0);
 	expect(read("merged.md")).toContain(
@@ -292,7 +298,7 @@ test("docs convert preserves merged DOCX table cells", async () => {
 	);
 });
 
-test("docs convert refuses unknown flags and files it cannot convert", async () => {
+test("docs read --markdown refuses unknown flags and files it cannot convert", async () => {
 	expect((await convert(["--dry-run"])).code).toBe(2);
 	writeFileSync(join(root, "spec.doc"), "old Word file");
 	const result = await convert(["spec.doc"]);

@@ -2,12 +2,11 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { matchesAnyGlob, matchesGlob } from "../src/core/globs.ts";
 import {
 	defaultIgnoreGlobs,
-	defaultModels,
 	defaultTestGlobs,
-	matchesAnyGlob,
-	matchesGlob,
+	parseProjectConfig,
 	readProjectConfig,
 } from "../src/core/project.ts";
 import { initProject } from "../src/install/init.ts";
@@ -49,7 +48,6 @@ test("reads the project file trume init writes from the template", () => {
 			ignore: [...defaultIgnoreGlobs],
 			source: ["src/**"],
 		},
-		models: defaultModels,
 		execution: "single",
 		maxParallel: 3,
 		ui: { mockups: "browser" },
@@ -80,7 +78,6 @@ test("defaults timeout, paths, and leaves verification disabled without a test c
 			tests: [...defaultTestGlobs],
 			ignore: [...defaultIgnoreGlobs],
 		},
-		models: defaultModels,
 		execution: "single",
 		maxParallel: 3,
 		ui: { mockups: "browser" },
@@ -102,7 +99,6 @@ test("defaults timeout, paths, and leaves verification disabled without a test c
 			tests: ["spec/**/*.spec.ts"],
 			ignore: ["docs/**"],
 		},
-		models: defaultModels,
 		execution: "single",
 		maxParallel: 3,
 		ui: { mockups: "browser" },
@@ -143,7 +139,6 @@ test("parses quotes, comments, nested maps, and inline string lists", () => {
 			tests: [...defaultTestGlobs],
 			ignore: [...defaultIgnoreGlobs],
 		},
-		models: defaultModels,
 		execution: "single",
 		maxParallel: 3,
 		ui: { mockups: "browser" },
@@ -299,50 +294,8 @@ test("matches POSIX and Windows paths against glob patterns", () => {
 	expect(matchesAnyGlob("src\\core\\guard.ts", defaultTestGlobs)).toBe(false);
 });
 
-test("reads full and partial models overrides for claude and codex", () => {
-	writeFileSync(
-		config,
-		[
-			"models:",
-			"  claude:",
-			"    strong: opus",
-			"    small: haiku",
-			"    advisor: opus",
-			"  codex:",
-			"    strong: gpt-6.2-sol",
-			"    small: gpt-5.6-luna",
-		].join("\n"),
-	);
-	expect(readProjectConfig(root).models).toEqual({
-		claude: { strong: "opus", small: "haiku", debugger: "opus" },
-		codex: {
-			strong: "gpt-6.2-sol",
-			small: "gpt-5.6-luna",
-		},
-	});
-
-	writeFileSync(config, "models:\n  codex:\n    small: gpt-6-luna\n");
-	expect(readProjectConfig(root).models).toEqual({
-		claude: defaultModels.claude,
-		codex: { ...defaultModels.codex, small: "gpt-6-luna" },
-	});
-});
-
-test.each([
-	["models: bad\n", "trume/project.yaml: models"],
-	["models:\n  claude: bad\n", "trume/project.yaml: models.claude"],
-	["models:\n  codex: []\n", "trume/project.yaml: models.codex"],
-	[
-		'models:\n  claude:\n    strong: ""\n',
-		"trume/project.yaml: models.claude.strong",
-	],
-	[
-		'models:\n  codex:\n    small: "  "\n',
-		"trume/project.yaml: models.codex.small",
-	],
-] as const)("rejects invalid models entry %p", (yaml, message) => {
-	writeFileSync(config, yaml);
-	expect(() => readProjectConfig(root)).toThrow(message);
+test("ignores legacy model settings in project YAML", () => {
+	expect(parseProjectConfig("models: legacy\n")).not.toHaveProperty("models");
 });
 
 test("a map key left empty falls back to its defaults and mode must be known", () => {

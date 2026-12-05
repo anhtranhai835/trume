@@ -1,6 +1,6 @@
-import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, posix } from "node:path";
+import { sha256 } from "./hash.ts";
 import {
 	designDoc,
 	designGrill,
@@ -50,8 +50,7 @@ function readDesignFile(root: string, file: string): string {
 	}
 }
 
-const digest = (text: string) =>
-	createHash("sha256").update(text).digest("hex");
+const digest = (text: string) => sha256(text);
 const metadataPattern = /^---\r?\n[\s\S]*?^---\r?$/m;
 const chosenPattern = /^chosen:[^\r\n]*/m;
 
@@ -210,9 +209,6 @@ export function designChoice(
 	if (value?.toLowerCase() === "reject") return "reject";
 	return options.find((option) => option === value?.toUpperCase());
 }
-
-export const designQuestion = (id: string, version: string) =>
-	`Which design should trume use for ${id} (${version.slice(0, 12)})?`;
 
 const presentation: Record<ProjectConfig["ui"]["mockups"], string> = {
 	ask: "Ask the user how they want to see the options (ASCII, browser, or artifact), then use that format.",

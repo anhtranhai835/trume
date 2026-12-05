@@ -1,13 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readdirSync } from "node:fs";
 import { basename, join, posix, relative, sep } from "node:path";
-import {
-	agentChanges,
-	clashMessage,
-	legacyAgentFiles,
-	syncAgents,
-} from "../core/agents.ts";
 import { baselineFile, renderInheritBaseline } from "../core/baseline.ts";
 import {
 	forgetRebaselinedProofs,
@@ -16,23 +9,29 @@ import {
 } from "../core/characterize.ts";
 import { ensureFeedbackFile, feedbackFile } from "../core/feedback.ts";
 import { gitOutput } from "../core/git.ts";
+import { sha256 } from "../core/hash.ts";
+import { appliedVersionFile } from "../core/install-paths.ts";
 import { migrationTemplates } from "../core/migration-baseline.ts";
 import {
 	defaultClis,
 	type InstallMode,
 	parseProjectConfig,
-	withProjectClis,
-	withProjectSetting,
 } from "../core/project.ts";
+import { withProjectClis, withProjectSetting } from "../core/project-yaml.ts";
 import { ensureRuntimeDir } from "../core/raw-log.ts";
 import { projectRepos } from "../core/repos.ts";
 import { projectTemplate } from "../core/template-assets.ts";
 import type { HookCli } from "../hooks/types.ts";
-import codexRules from "../templates/native/trume.rules" with { type: "text" };
 import projectConfigTemplate from "../templates/project.yaml" with {
 	type: "text",
 };
-import { appliedVersionFile, recordAppliedVersion } from "./changelog.ts";
+import {
+	agentChanges,
+	clashMessage,
+	installMissingAgents,
+	legacyAgentFiles,
+} from "./agents.ts";
+import { recordAppliedVersion } from "./changelog.ts";
 import { removeInstallFiles } from "./install-assets.ts";
 import {
 	installedMode,
@@ -61,7 +60,6 @@ export type InitPlan = {
 };
 
 const manifestPath = ".trume/init.json";
-const hash = (text: string) => createHash("sha256").update(text).digest("hex");
 
 function packageJson(root: string): {
 	name?: string;
@@ -335,14 +333,14 @@ export function initProject(
 		}
 		const content = typeof template === "string" ? template : template();
 		if (current === content) {
-			manifest[path] = hash(content);
+			manifest[path] = sha256(content);
 			plan.keep.push(path);
 			return content;
 		}
 		if (
 			current !== undefined &&
 			!options.force &&
-			manifest[path] !== hash(current)
+			manifest[path] !== sha256(current)
 		) {
 			lines.push(
 				otherMode
@@ -353,7 +351,7 @@ export function initProject(
 			return current;
 		}
 		schedule(path, content);
-		manifest[path] = hash(content);
+		manifest[path] = sha256(content);
 		lines.push(`✓ ${current === undefined ? "created" : "updated"} ${path}`);
 		return content;
 	};
@@ -407,8 +405,8 @@ export function initProject(
 	);
 	if (reuseConfig) {
 		if (selectedConfig !== undefined && selectedConfig !== currentConfig) {
-			if (manifest[configPath] === hash(currentConfig))
-				manifest[configPath] = hash(selectedConfig);
+			if (manifest[configPath] === sha256(currentConfig))
+				manifest[configPath] = sha256(selectedConfig);
 			lines.push(`✓ updated ${configPath}`);
 		} else plan.keep.push(configPath);
 	}
@@ -454,7 +452,6 @@ export function initProject(
 		reuseConfig ? (config.language ?? "English") : language,
 		"init",
 		dropped,
-		false,
 	);
 	// Inherit and Migration share baselineFile with different templates.
 	const switchedFrom =
@@ -536,9 +533,6 @@ export function initProject(
 			.replace("{YYYY-MM-DD}", today)
 			.replace("{project name}", () => name),
 	);
-	if (config.clis.includes("codex"))
-		generate(".codex/rules/trume.rules", codexRules);
-
 	// The install may rewrite .gitignore too: add the repo lines to its text.
 	const installIgnore = installation.write.get(".gitignore");
 	const ignore = repoPaths.length
@@ -560,28 +554,14 @@ export function initProject(
 				lines.push(`✓ removed ${path}`);
 		});
 	const agents = agentChanges(root, config);
-	// A re-run keeps agent files the user may have edited, unless --force or a
-	// new install mode changes the skill names they point to.
-	const drifted = new Set(
-		agents.drifted.filter(
-			(path) =>
-				!reuseConfig ||
-				options.force ||
-				config.install !== previousInstall ||
-				!existsSync(join(root, path)),
-		),
-	);
-	const files = agents.files.filter(([path]) => drifted.has(path));
 	const legacy = legacyAgentFiles(root, config, dropped);
-	plan.keep.push(
-		...agents.files.map(([path]) => path).filter((path) => !drifted.has(path)),
-		...agents.clashes,
-	);
-	if (files.length || legacy.length) {
+	plan.keep.push(...agents.existing, ...agents.clashes);
+	if (agents.files.length || legacy.length) {
 		plan.remove.push(...legacy);
-		plan.write.push(...drifted);
-		actions.push(() => syncAgents(root, { ...agents, files }, legacy));
-		if (drifted.size) lines.push(`✓ agents: ${[...drifted].join(", ")}`);
+		const added = agents.files.map(([path]) => path);
+		plan.write.push(...added);
+		actions.push(() => installMissingAgents(root, agents, legacy));
+		if (added.length) lines.push(`✓ agents: ${added.join(", ")}`);
 		for (const path of legacy) lines.push(`✓ removed ${path}`);
 	}
 	if (agents.clashes.length)

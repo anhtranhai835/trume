@@ -1,5 +1,4 @@
 import { isUtf8 } from "node:buffer";
-import { createHash } from "node:crypto";
 import {
 	lstatSync,
 	readdirSync,
@@ -10,16 +9,17 @@ import {
 import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import pluginPackage from "../../plugin/package.json" with { type: "json" };
-import type { InstallMode } from "../core/project.ts";
-import { nameSkills, skillIds, skillName } from "../core/skill-names.ts";
-import type { HookCli } from "../hooks/types.ts";
-import { bundledSkills } from "../overlays/overlay-assets.ts";
+import { sha256 } from "../core/hash.ts";
 import {
 	isInstallAsset,
 	isProjectSkillPath,
 	skillDir,
 	vendorDir,
-} from "./install-paths.ts";
+} from "../core/install-paths.ts";
+import type { InstallMode } from "../core/project.ts";
+import { nameSkills, skillIds, skillName } from "../core/skill-names.ts";
+import type { HookCli } from "../hooks/types.ts";
+import { bundledSkills } from "../overlays/overlay-assets.ts";
 
 export const trumeVersion = pluginPackage.version;
 export const vendorEntry = `${vendorDir}/dist/trume.js`;
@@ -38,20 +38,15 @@ const legacySkillDigests: Record<string, string> = {
 };
 export const installDigest = (content: string | Buffer) => {
 	const bytes = typeof content === "string" ? Buffer.from(content) : content;
-	return (
-		createHash("sha256")
-			// Git may check out the same text with CRLF on Windows.
-			.update(
-				isUtf8(bytes) ? bytes.toString("utf8").replaceAll("\r\n", "\n") : bytes,
-			)
-			.digest("hex")
+	return sha256(
+		isUtf8(bytes) ? bytes.toString("utf8").replaceAll("\r\n", "\n") : bytes,
 	);
 };
 
 type Assets = Map<string, Buffer>;
 type Inventory = Record<string, string>;
 
-export type AssetPlan = {
+type AssetPlan = {
 	write: Assets;
 	keep: string[];
 	remove: Map<string, string>;
