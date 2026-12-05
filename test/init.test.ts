@@ -844,8 +844,9 @@ describe("trume init", () => {
 		try {
 			Object.defineProperty(process, "platform", { value: "win32" });
 			process.env.PATH = [join(root, "missing"), `"${root}"`].join(delimiter);
-			process.env.PATHEXT = ".TXT;.EXE;.CMD";
-			expect(await runAddCli(["taste", "--cli", "claude"], tty)).toBe(0);
+			process.env.PATHEXT = ".TXT;.EXE;.cmd";
+			const status = await runAddCli(["taste", "--cli", "claude"], tty);
+			expect(status, tty.output()).toBe(0);
 			expect(exec).toHaveBeenCalledWith(
 				process.env.ComSpec ?? "cmd.exe",
 				[
