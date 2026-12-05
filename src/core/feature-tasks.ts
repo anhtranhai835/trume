@@ -270,8 +270,8 @@ export async function featureTaskStop(
 	if (!state.parent) pruneMergedWorktrees(projectRoot, left);
 	const cleanup = left.length ? `\n${left.join("\n")}` : "";
 
-	const evaluation = await evaluationProblems(projectRoot, feature, config);
-	const { problems } = evaluation;
+	const evaluated = await evaluationProblems(projectRoot, feature, config);
+	const { problems } = evaluated;
 	const cutover = feature.migrationUnits
 		? cutoverEvidence(projectRoot, feature)
 		: undefined;
@@ -295,7 +295,7 @@ export async function featureTaskStop(
 	const report = writeEvaluation(
 		projectRoot,
 		feature,
-		evaluation,
+		evaluated,
 		cutoverStatus,
 	);
 	if (problems.length) {
