@@ -12,13 +12,16 @@ hook-enforced spec + TDD for Claude Code and Codex
 
 [English](README.md) · **Tiếng Việt**
 
-> Harness spec + TDD cho Claude Code và Codex, có hook giữ đúng luồng. Bạn có thể yêu cầu agent mở feature, sửa lỗi, báo tiến độ, tiếp tục hoặc tạm dừng bằng lời bình thường. Agent tự chạy các lệnh workflow.
+> Harness spec + TDD cho Claude Code và Codex, có hook giữ đúng luồng. Bạn chỉ cần prompt, AI làm hết.
 
-| Lệnh terminal | Công dụng |
-| --- | --- |
-| `trume init` | Thiết lập project hoặc khôi phục file còn thiếu trong bản clone |
-| `trume upgrade` | Cập nhật project lên phiên bản trume đang cài |
-| `trume doctor` | Kiểm tra cài đặt khi hook hoặc agent gặp lỗi |
+trume đưa một ý tưởng, bộ tài liệu hoặc code có sẵn qua một luồng có kiểm tra:
+
+```text
+research → brainstorm → grill → spec → [design] → plan → implement → evaluate → close
+                                                         test → code → review
+```
+
+Mọi tài liệu của từng bước nằm trong `trume/`. Hook Stop kiểm tra các thay đổi khi agent dừng, dùng lại kết quả test đã xanh nếu fingerprint trùng khớp, và có thể bỏ qua test ở lượt chỉ đọc nếu xác nhận được project vẫn như đầu phiên. Hook cũng khóa test sau khi viết và chặn những thay đổi đi tắt.
 
 ---
 
@@ -165,19 +168,13 @@ Upgrade làm mới hướng dẫn, hook, skill và agent theo phiên bản trume
 
 ## Lệnh
 
-Bạn chỉ cần `init` và `upgrade`. Các lệnh còn lại do agent tự chạy trong lúc làm.
+Bạn có thể yêu cầu agent mở feature, sửa lỗi, báo tiến độ, tiếp tục hoặc tạm dừng bằng lời bình thường. Agent tự chạy các lệnh workflow.
 
-| Lệnh | Công dụng |
+| Lệnh terminal | Công dụng |
 | --- | --- |
-| `trume init` | Thiết lập project, hoặc khôi phục file còn thiếu trong bản clone |
-| `trume upgrade [--dry-run] [--cli …] [--install …]` | Cập nhật project lên phiên bản trume đang cài |
-| `trume status` / `trume doctor` | Xem bước hiện tại / kiểm tra cài đặt |
-| `trume feature <tên>` / `trume fix <mô tả>` | Mở feature hoặc bản sửa lỗi |
-| `trume next` | Sang bước tiếp theo khi bước hiện tại đã xong |
-| `trume approve <id> <spec\|design\|…>` | Agent duyệt spec sau khi reviewer cho qua. Với design hoặc cutover cần phê duyệt, agent ghi quyết định trong lượt bạn trả lời. |
-| `trume config test [--repo <tên>\|--package <path>] "<lệnh>"` | Đặt lệnh test |
-| `trume override …` | Tạm nới một gate, chỉ khi bạn yêu cầu |
-| `trume feedback "<ghi chú>"` | Ghi vào `trume/FEEDBACK.md`. Bắt đầu bằng `skill:<skill> \| cue: … \| lesson: … \| evidence: …` để ghi bài học cho một skill: 2 bài học từ 2 feature khác nhau sẽ khiến `status`/`doctor` báo skill cần xem lại |
+| `trume init` | Thiết lập project hoặc khôi phục file còn thiếu trong bản clone |
+| `trume upgrade` | Cập nhật project lên phiên bản trume đang cài |
+| `trume doctor` | Kiểm tra cài đặt khi hook hoặc agent gặp lỗi |
 
 ---
 
