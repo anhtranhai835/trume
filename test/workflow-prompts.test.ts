@@ -334,6 +334,7 @@ test("help flags and stray arguments give the right message", async () => {
 	expect((await runCli(root, ["done"])).stdout).toContain(
 		"no feature or fix is open",
 	);
+	mkdirSync(join(root, ".trume"), { recursive: true });
 	updateState(stateFilePath(root), (state) => {
 		state.task = {
 			id: "T01",
