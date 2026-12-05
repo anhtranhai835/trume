@@ -446,12 +446,18 @@ describe("task lifecycle and test locking", () => {
 		expect(codeLine).not.toMatch(/^\s*[[{]/);
 		expect(formatTaskStatus(codeTask)).toContain("test/a.test.ts");
 
-		const failedCodeLine = taskContextLine({
+		const failedTask = {
 			...codeTask,
 			reviewStatus: "failed" as const,
 			reviewAttempts: 1,
 			lastReviewFile: ".trume/reviews/T01/review-1.md",
-		});
+		};
+		const failedCodeLine = taskContextLine(failedTask);
+		const status = formatTaskStatus(failedTask);
+		expect(status).toContain("Review: failed (attempt 1)");
+		expect(status).toContain(
+			"Latest review record: .trume/reviews/T01/review-1.md",
+		);
 		expect(failedCodeLine).toContain("implementer");
 		expect(failedCodeLine).toContain(".trume/reviews/T01/review-1.md");
 		expect(failedCodeLine).not.toMatch(/^\s*[[{]/);

@@ -252,16 +252,23 @@ describe("UI design", () => {
 		beginDesign();
 		prepareDesign();
 		const path = design("design.md");
+		const ready = readFileSync(path, "utf8");
 		writeFileSync(
 			path,
-			readFileSync(path, "utf8").replace(
-				"## UI Review\n\nNo blockers.\n",
-				"## UI Review\n",
-			),
+			ready.replace("## UI Review\n\nNo blockers.\n", "## UI Review\n"),
 		);
 		expect(featureStop(root)).toMatchObject({
 			type: "continue",
 			reason: expect.stringContaining("design.md needs ## UI Review"),
+		});
+		writeFileSync(path, ready);
+		const firstOption = readFileSync(design("option-a.html"), "utf8");
+		writeFileSync(design("option-b.html"), firstOption);
+		expect(featureStop(root)).toMatchObject({
+			type: "continue",
+			reason: expect.stringContaining(
+				"the three HTML options must be different",
+			),
 		});
 	});
 

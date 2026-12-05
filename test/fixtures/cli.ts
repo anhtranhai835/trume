@@ -1,5 +1,5 @@
 import { spyOn } from "bun:test";
-import { runCommand } from "../../src/cli/user-commands.ts";
+import { runMain } from "../../src/cli/main.ts";
 
 export async function runCli(
 	cwd: string,
@@ -29,9 +29,7 @@ export async function runCli(
 	try {
 		process.chdir(cwd);
 		process.exitCode = 0;
-		const [command, ...rest] = args;
-		if (!command) throw new Error("A CLI command is required");
-		await runCommand(command, rest, input);
+		await runMain(args, input);
 		code = Number(process.exitCode ?? 0);
 	} catch (error) {
 		if (error !== exit) throw error;

@@ -50,6 +50,11 @@ describe("spec validator", () => {
 		expect(specProblems(spec("- REQ-1: a", "- Use OAuth?"))).toEqual([
 			"Open Questions still has unsettled questions",
 		]);
+		expect(
+			specProblems(spec("- REQ-1: a").replace("### Required from others", "")),
+		).toContain(
+			"Interface Contracts needs exposed and required interfaces, or None for either",
+		);
 	});
 
 	test("requires each approved spec revision to append a changelog row", () => {
@@ -131,6 +136,11 @@ describe("plan parser", () => {
 	test("a ./ prefix does not hide shared folders or globs", () => {
 		expect(plannedFilesOverlap("./src/auth/**", "src/auth/**")).toBe(true);
 		expect(plannedFilesOverlap("./src/auth/", "src/auth/login.ts")).toBe(true);
+		expect(plannedFilesOverlap("src/deep/login.ts", "src/**/login.ts")).toBe(
+			true,
+		);
+		expect(plannedFilesOverlap("src/auth/**", "src/**/login.ts")).toBe(true);
+		expect(plannedFilesOverlap("src/auth/**", "test/**/login.ts")).toBe(false);
 	});
 
 	test("a lowercase dependency still names the task", () => {

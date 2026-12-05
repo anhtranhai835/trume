@@ -37,6 +37,7 @@ import { userCommand } from "../src/core/workflow-actions.ts";
 import type { HookEvent } from "../src/hooks/event.ts";
 import { guard } from "../src/hooks/guard.ts";
 import claudeQuestion from "./fixtures/claude-code/PostToolUse-AskUserQuestion.json";
+import { runCli } from "./fixtures/cli.ts";
 import { completedArchitecture, specSections } from "./fixtures/spec.ts";
 
 let root: string;
@@ -244,62 +245,44 @@ test("a document verdict approves only the version reviewed by the independent r
 	expect(approve().status).toBe(0);
 });
 
-test("the CLI shows usage for incomplete improve and reject commands", () => {
-	const run = (...args: string[]) =>
-		spawnSync(
-			process.execPath,
-			[join(import.meta.dir, "../src/cli.ts"), ...args],
-			{ cwd: root, encoding: "utf8" },
-		);
+test("the CLI shows usage for incomplete improve and reject commands", async () => {
 	for (const args of [["improve"], ["reject", "overlay"]]) {
-		const result = run(...args);
-		expect(result.status).toBe(2);
+		const result = await runCli(root, args);
+		expect(result.code).toBe(2);
 		expect(result.stderr).toContain(`Usage: trume ${args.join(" ")}`);
 	}
 });
 
-test("task options need a real value", () => {
+test("task options need a real value", async () => {
 	for (const args of [
 		["task", "start", "T01", "--req"],
 		["task", "start", "T01", "--req", "--foo"],
 		["task", "start", "T01", "--req="],
 		["task", "reopen-test", "--reason"],
 	]) {
-		const result = spawnSync(
-			process.execPath,
-			[join(import.meta.dir, "../src/cli.ts"), ...args],
-			{ cwd: root, encoding: "utf8" },
-		);
-		expect(result.status).toBe(2);
+		const result = await runCli(root, args);
+		expect(result.code).toBe(2);
 		expect(result.stderr).toContain("needs a value");
 	}
 	expect(readState(stateFilePath(root)).task).toBeUndefined();
 });
 
-test("feature --help prints usage and opens nothing", () => {
-	const result = spawnSync(
-		process.execPath,
-		[join(import.meta.dir, "../src/cli.ts"), "feature", "--help"],
-		{ cwd: root, encoding: "utf8" },
-	);
-	expect(result.status).toBe(0);
-	expect(result.stdout).toContain("Usage: trume feature <name>");
-	expect(readState(stateFilePath(root)).feature).toBeUndefined();
-});
-
-test("help flags and stray arguments give the right message", () => {
-	const run = (...args: string[]) =>
-		spawnSync(
-			process.execPath,
-			[join(import.meta.dir, "../src/cli.ts"), ...args],
-			{ cwd: root, encoding: "utf8" },
-		);
-	expect(run("-h")).toMatchObject({ status: 0 });
-	expect(run("-h").stdout).toContain("Usage: trume <command>");
-	expect(run("feedback", "--help").stdout).toContain("Usage: trume feedback");
+test("help flags and stray arguments give the right message", async () => {
+	expect(await runCli(root, ["-h"])).toMatchObject({
+		code: 0,
+		stdout: expect.stringContaining("Usage: trume <command>"),
+	});
+	expect((await runCli(root, ["--version"])).stdout).toMatch(/^\d+\.\d+\.\d+/);
+	for (const command of ["feature", "feedback"]) {
+		expect(await runCli(root, [command, "--help"])).toMatchObject({
+			code: 0,
+			stdout: expect.stringContaining(`Usage: trume ${command}`),
+		});
+	}
 	expect(existsSync(join(root, "trume", "FEEDBACK.md"))).toBe(false);
+	expect(readState(stateFilePath(root)).feature).toBeUndefined();
 	for (const verb of ["next", "done"])
-		expect(run(verb, "foo").stderr).toContain(
+		expect((await runCli(root, [verb, "foo"])).stderr).toContain(
 			`trume ${verb} takes no argument.`,
 		);
 });

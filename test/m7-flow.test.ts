@@ -35,6 +35,7 @@ import {
 	savedOverlay,
 } from "../src/overlays/overlay-store.ts";
 import claudeStop from "./fixtures/claude-code/Stop.json";
+import { runCli } from "./fixtures/cli.ts";
 import codexStop from "./fixtures/codex/Stop.json";
 import codexSubagentStop from "./fixtures/codex/SubagentStop.json";
 
@@ -69,18 +70,7 @@ function session(ts: string, sessionId: string, skill = "tdd") {
 }
 
 async function cli(args: string[], input?: object) {
-	const child = Bun.spawn(
-		[process.execPath, join(import.meta.dir, "..", "src", "cli.ts"), ...args],
-		{ cwd: root, stdin: "pipe", stdout: "pipe", stderr: "pipe" },
-	);
-	if (input) child.stdin.write(JSON.stringify({ ...input, cwd: root }));
-	await child.stdin.end();
-	const [code, stdout, stderr] = await Promise.all([
-		child.exited,
-		new Response(child.stdout).text(),
-		new Response(child.stderr).text(),
-	]);
-	return { code, stdout, stderr };
+	return runCli(root, args, input && JSON.stringify({ ...input, cwd: root }));
 }
 
 test("reviews and approves a scored skill draft, rebases it and compares activity", () => {

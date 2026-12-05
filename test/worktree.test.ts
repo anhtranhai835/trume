@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startNextTask } from "../src/core/feature-tasks.ts";
-import { resume } from "../src/core/project-commands.ts";
+import { resume, statusReport } from "../src/core/project-commands.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import {
 	blockedWorktrees,
@@ -372,6 +372,8 @@ test("a worktree stuck in TEST or CODE waits for resume, and its commit leaves o
 		}),
 	);
 	expect(blockedWorktrees(root).map(({ taskId }) => taskId)).toEqual(["T01"]);
+	expect(statusReport(root)).toContain("Blocked workspace task T01 (REQ-1)");
+	expect(resume(root, "T01")).toContain("T01");
 
 	writeFileSync(path, JSON.stringify(state));
 	writeFileSync(join(t01.path, "src", "a.js"), "export const a = 1;\n");
