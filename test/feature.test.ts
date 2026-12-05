@@ -1130,9 +1130,7 @@ describe("tasks from the plan", () => {
 			reason: expect.stringContaining("is closed"),
 		});
 		expect(feature()?.phase).toBe("closed");
-		expect(readFileSync(backlog, "utf8")).toContain(
-			"| F001 | Login | done |",
-		);
+		expect(readFileSync(backlog, "utf8")).toContain("| F001 | Login | done |");
 		expect(readFileSync(doc("evaluation"), "utf8")).toContain("REQ-2");
 		expect(readFileSync(doc("evaluation"), "utf8").trimEnd()).toEndWith(
 			"Say what to build next.",
