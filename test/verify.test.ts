@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { stagePath } from "../src/core/layout.ts";
 import { handleSubagentStop } from "../src/core/review.ts";
 import { writeReviewDiff } from "../src/core/review-diff.ts";
 import { readState, updateState, withTask } from "../src/core/state.ts";
@@ -489,6 +490,40 @@ describe("verifyStop", () => {
 		expect(decision.type === "continue" ? decision.reason : "").not.toContain(
 			"changed without permission",
 		);
+	});
+
+	test("TEST blocks unknown REQs in changed files using the feature spec", async () => {
+		writeFileSync(config, "commands:\n  test: node calc.test.cjs\n");
+		const feature = {
+			id: "F001",
+			name: "Calc",
+			route: "feature",
+			phase: "implement",
+		} as const;
+		mkdirSync(join(root, "trume/03-specs"));
+		writeFileSync(
+			join(root, stagePath(feature, "spec")),
+			"## Requirements\n- REQ-1: Calculate.\n- REQ-2: Show an error.\n",
+		);
+		updateState(state, (latest) => {
+			latest.feature = { ...feature };
+		});
+		writeFileSync(join(root, "older.test.cjs"), "// REQ-99\n");
+		startTask(root, { id: "F001-T01", reqs: ["REQ-1"] });
+		const file = join(root, "calc.test.cjs");
+		writeFileSync(file, "// REQ-1 REQ-2 REQ-8\nprocess.exit(1);\n");
+		expect(await verifyStop(event, root)).toMatchObject({
+			type: "continue",
+			reason: expect.stringMatching(/REQ-8.*calc\.test\.cjs/),
+		});
+		expect(readState(state).task?.phase).toBe("test");
+
+		writeFileSync(file, "// REQ-1 REQ-2\nprocess.exit(1);\n");
+		expect(await verifyStop(event, root)).toMatchObject({
+			type: "continue",
+			reason: expect.stringContaining("CODE step"),
+		});
+		expect(readState(state).task?.phase).toBe("code");
 	});
 
 	test("the CODE step also locks tests written before the task", async () => {

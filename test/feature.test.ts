@@ -28,6 +28,7 @@ import { readProjectConfig } from "../src/core/project.ts";
 import { resume } from "../src/core/project-commands.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import { startTask } from "../src/core/task.ts";
+import { hashFile } from "../src/core/test-lock.ts";
 import { recordUserPrompt } from "../src/core/user-turn.ts";
 import { userCommand } from "../src/core/workflow-actions.ts";
 import { commitAll, headCommit } from "./fixtures/git.ts";
@@ -829,6 +830,57 @@ describe("tasks from the plan", () => {
 		);
 		expect(startNextTask(root, "session-2")).toBeUndefined();
 		expect(startNextTask(root, "session-2", true)).toContain("T02");
+	});
+
+	test.each([
+		["an unscoped test cannot cover another feature's REQ", "// REQ-1"],
+		["evaluation reports unknown scoped REQs", "// REQ-1 REQ-8 REQ-9 REQ-8"],
+	])("%s", async (_description, contents) => {
+		toImplement();
+		writeFileSync(
+			join(root, "trume", "project.yaml"),
+			'commands:\n  test: node -e "process.exit(0)"\n',
+		);
+		mkdirSync(join(root, "test"));
+		writeFileSync(join(root, "test/older.test.ts"), "// REQ-2 REQ-99\n");
+		commitAll(root);
+		const config = readProjectConfig(root);
+
+		for (const [session, relative, source] of [
+			["s2", "test/login.test.ts", contents],
+			["s3", "test/other.test.ts", "// REQ-1 (another test)"],
+		] as const) {
+			startNextTask(root, session);
+			const file = join(root, relative);
+			writeFileSync(file, source);
+			updateState(stateFilePath(root), (state) => {
+				if (!state.task) throw new Error("Expected an active task");
+				state.task.phase = "done";
+				state.task.lockedTests = {
+					...state.task.baseTestSnapshots,
+					[relative]: hashFile(file),
+				};
+			});
+			writeFileSync(doc("plan"), planText.replaceAll("- [ ]", "- [x]"));
+			await featureTaskStop(root, session, config);
+		}
+
+		const report = readFileSync(doc("evaluation"), "utf8");
+		expect(report).toContain("verdict: fail");
+		expect(report).toContain("| REQ | Tests |");
+		expect(report).toContain("| REQ-2 | — |");
+		expect(report).toMatch(/\| REQ-1 \| .*login\.test\.ts.*other\.test\.ts/);
+		expect(report).toContain("REQ-2 is not mentioned by any test");
+		expect(report).not.toMatch(/older\.test\.ts|REQ-99/);
+		const unknown = report.match(/^- .*REQ-[89].*$/gm) ?? [];
+		expect(unknown).toHaveLength(contents.includes("REQ-8") ? 2 : 0);
+		if (unknown.length) {
+			expect(unknown[0]).toMatch(/REQ-8/);
+			expect(unknown[1]).toMatch(/REQ-9/);
+			for (const problem of unknown) {
+				expect(problem).toContain("test/login.test.ts");
+			}
+		}
 	});
 
 	test("the last task leads to evaluation, which closes the feature", async () => {
