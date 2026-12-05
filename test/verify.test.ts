@@ -597,10 +597,9 @@ describe("verifyStop", () => {
 
 		// 5. Valid RED (imports missing src/calc.cjs) -> locks hash, transitions to code, resets attempts
 		startTask(root, { id: "T01", reqs: ["REQ-1"] });
-		writeFileSync(
-			testFile,
-			'// REQ-1\nconst { add } = require("../src/calc.cjs");\nif (add(1, 2) !== 3) process.exit(1);\n',
-		);
+		const redTest =
+			'// REQ-1\nconst { add } = require("../src/calc.cjs");\nif (add(1, 2) !== 3) process.exit(1); // REQ-1\n';
+		writeFileSync(testFile, redTest);
 		const expectedHash = hashFile(testFile);
 		const lockedDecision = await verifyStop(event, root);
 		expect(lockedDecision).toMatchObject({
@@ -613,6 +612,9 @@ describe("verifyStop", () => {
 		expect(afterLock.task?.lockedTests).toEqual({
 			"test/calc.test.cjs": expectedHash,
 		});
+		expect(afterLock.task?.testReqs).toEqual({
+			"test/calc.test.cjs": ["REQ-1"],
+		});
 		expect(afterLock.attempts).toEqual({});
 
 		// 6. Layer 2 tamper detection: modifying the locked test file out-of-band is blocked even if tests pass
@@ -624,10 +626,7 @@ describe("verifyStop", () => {
 		expect(readState(state).task?.phase).toBe("code");
 
 		// 7. Restore locked test & implement src/calc.cjs WITHOUT implementer SubagentStop -> fail-closed
-		writeFileSync(
-			testFile,
-			'// REQ-1\nconst { add } = require("../src/calc.cjs");\nif (add(1, 2) !== 3) process.exit(1);\n',
-		);
+		writeFileSync(testFile, redTest);
 		writeFileSync(
 			join(root, "src", "calc.cjs"),
 			"exports.add = (a, b) => a + b;\n",

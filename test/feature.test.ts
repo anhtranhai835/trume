@@ -920,11 +920,9 @@ describe("tasks from the plan", () => {
 			stopHookActive: false,
 		} as const;
 		const missing = await verifyStop(stop, root);
-		expect(missing).toMatchObject({
-			reason: expect.stringContaining("requirement ids: REQ-1"),
-		});
-		if (missing.type === "continue")
-			expect(missing.reason).not.toContain("REQ-5");
+		const reason = missing.type === "continue" ? missing.reason : "";
+		expect(reason).toContain("requirement ids: REQ-1");
+		expect(reason).not.toContain("REQ-5");
 
 		updateState(stateFilePath(root), (state) => {
 			if (!state.task) throw new Error("Expected an active task");
