@@ -17,21 +17,21 @@ import {
 	startFeature,
 	startFix,
 } from "../src/core/feature.ts";
+import { approveDoc, approveFeature } from "../src/core/feature-approval.ts";
 import {
-	approveDoc,
-	approveFeature,
-	reviseFeature,
-} from "../src/core/feature-approval.ts";
-import {
+	ensureDoc,
 	featureContextLine,
 	missingSections,
+	missingSourceCitations,
 } from "../src/core/feature-documents.ts";
+import { evaluationProblems } from "../src/core/feature-evaluation.ts";
 import { featureStop } from "../src/core/feature-stop.ts";
 import { featureTaskStop, startNextTask } from "../src/core/feature-tasks.ts";
+import { inputBacklog, sourceMap } from "../src/core/inputs.ts";
 import { designPath, stagedFeature, stagePath } from "../src/core/layout.ts";
 import { readProjectConfig } from "../src/core/project.ts";
 import { resume } from "../src/core/project-commands.ts";
-import { readState, stateFilePath, updateState } from "../src/core/state.ts";
+import * as runtimeState from "../src/core/state.ts";
 import { startTask } from "../src/core/task.ts";
 import { hashFile } from "../src/core/test-lock.ts";
 import { recordUserPrompt } from "../src/core/user-turn.ts";
@@ -46,6 +46,7 @@ import {
 	specSections,
 } from "./fixtures/spec.ts";
 
+const { readState, stateFilePath, updateState } = runtimeState;
 let root: string;
 
 beforeEach(() => {
@@ -254,6 +255,7 @@ describe("UI design", () => {
 
 	test("presents no mockups until the UI Review is filled", () => {
 		beginDesign();
+		expect(featureContextLine(feature(), "link", root)).toContain("DESIGN");
 		prepareDesign();
 		const path = design("design.md");
 		const ready = readFileSync(path, "utf8");
@@ -484,6 +486,14 @@ describe("feature flow", () => {
 		expect(featureStop(root)).toEqual({ type: "allow" });
 		expect(feature()?.phase).toBe("spec");
 
+		const save = spyOn(featureState, "setFeature").mockReturnValueOnce(false);
+		try {
+			expect(() => approveFeature(root, ["F001", "spec"])).toThrow(
+				"The active feature changed",
+			);
+		} finally {
+			save.mockRestore();
+		}
 		approveFeature(root, ["F001", "spec"]);
 		writeFileSync(
 			doc("spec"),
@@ -536,6 +546,18 @@ describe("feature flow", () => {
 			featureStop(root);
 		}
 		approveDoc(root, "F001", "spec");
+		updateState(stateFilePath(root), (state) => {
+			if (state.feature) state.feature.initialInputFiles = ["brief.md"];
+		});
+		expect(featureStop(root)).toMatchObject({
+			reason: expect.stringContaining(
+				"Digest these inputs before Plan: brief.md",
+			),
+		});
+		expect(feature()?.phase).toBe("spec");
+		updateState(stateFilePath(root), (state) => {
+			if (state.feature) delete state.feature.initialInputFiles;
+		});
 		featureStop(root);
 		fill(doc("plan"));
 		expect(featureStop(root)?.type).toBe("continue");
@@ -546,6 +568,20 @@ describe("feature flow", () => {
 
 	test("closeWork ends a fix or a feature", () => {
 		startFix(root, "fix the logout button");
+		const save = spyOn(runtimeState, "updateState").mockImplementationOnce(
+			<T>(path: string, operation: (state: runtimeState.RuntimeState) => T) => {
+				updateState(path, (state) => {
+					if (state.feature) state.feature.lastSession = "another turn";
+				});
+				return updateState(path, operation);
+			},
+		);
+		try {
+			expect(() => closeWork(root)).toThrow("the active feature changed");
+			expect(feature()?.lastSession).toBe("another turn");
+		} finally {
+			save.mockRestore();
+		}
 		expect(closeWork(root)).toContain("fix");
 		expect(feature()).toBeUndefined();
 		expect(closeWork(root)).toContain("no feature or fix is open");
@@ -619,7 +655,11 @@ describe("feature flow", () => {
 			doc("evaluation"),
 			"---\nverdict: pass\n---\n\n## Delivery\n\nOld commit.\n\n## Problems\nNone.",
 		);
-		reviseFeature(root);
+		fill(doc("spec"));
+		expect(userCommand(root, "revise", [])?.()).toContain("reopened F001");
+		expect(() => approveDoc(root, "F001", "spec")).toThrow(
+			"Update the spec and append a Changelog row",
+		);
 		expect(feature()?.phase).toBe("spec");
 		expect(feature()?.repos).toBeUndefined();
 		const revised = readFileSync(doc("evaluation"), "utf8");
@@ -674,6 +714,25 @@ describe("spec and plan validation", () => {
 		expect(template).toContain("Fixtures use synthetic data.");
 		expect(template).toContain("Changed screens match the chosen design");
 		expect(missingSections(template, ["Screens"])).toEqual(["Screens"]);
+	});
+
+	test("legacy Grill-first work fills Research before the existing Grill", () => {
+		startFeature(root, "Login");
+		rmSync(doc("research"));
+		updateState(stateFilePath(root), (state) => {
+			if (!state.feature) throw new Error("Expected a feature");
+			state.feature.grillFirst = true;
+			state.feature.phase = "grill";
+		});
+		const legacy = feature();
+		if (!legacy) throw new Error("Expected a feature");
+		ensureDoc(root, legacy, "grill");
+		fill(doc("grill"));
+		expect(featureStop(root)?.type).toBe("continue");
+		expect(feature()?.phase).toBe("research");
+		fill(doc("research"));
+		expect(featureStop(root)?.type).toBe("continue");
+		expect(feature()?.phase).toBe("grill");
 	});
 
 	test("an invalid spec gets its problems once per version and cannot be approved", () => {
@@ -924,10 +983,42 @@ describe("tasks from the plan", () => {
 		expect(await featureTaskStop(root, "s2", config)).toEqual({
 			type: "allow",
 		});
+		const setFeature = featureState.setFeature;
+		const save = spyOn(featureState, "setFeature").mockImplementationOnce(
+			(...args) => {
+				updateState(stateFilePath(root), (state) => {
+					if (state.task) state.task.phase = "code";
+				});
+				return setFeature(...args);
+			},
+		);
+		try {
+			expect(() => startNextTask(root, "s3")).toThrow(
+				"The blocked task changed",
+			);
+		} finally {
+			save.mockRestore();
+		}
+		updateState(stateFilePath(root), (state) => {
+			if (state.task) state.task.phase = "blocked";
+		});
 		expect(startNextTask(root, "s3")).toContain("starting task T02");
 		const state = readState(stateFilePath(root));
 		expect(state.feature?.tasks?.[0]?.blockedTask?.id).toBe("F001-T01");
 		expect(state.task?.id).toBe("F001-T02");
+		if (!state.feature) throw new Error("Expected a feature");
+		const parked = state.feature.tasks?.[0]?.blockedTask;
+		if (!parked) throw new Error("Expected a parked task");
+		const file = "test/parked.test.ts";
+		mkdirSync(dirname(join(root, file)), { recursive: true });
+		writeFileSync(join(root, file), "// REQ-1\n");
+		parked.lockedTests = { [file]: hashFile(join(root, file)) };
+		writeFileSync(join(root, file), "// Edited\n");
+		const evaluation = await evaluationProblems(root, state.feature, {
+			...config,
+			commands: { timeout: 300 },
+		});
+		expect(evaluation.problems).toContain(`Locked tests changed: ${file}`);
 	});
 
 	test("a competing feature update wins when a task finishes", async () => {
@@ -967,6 +1058,20 @@ describe("tasks from the plan", () => {
 		mkdirSync(join(root, "test"));
 		writeFileSync(join(root, "test/prior-task.test.ts"), "// REQ-1 REQ-99\n");
 		writeFileSync(join(root, "test/another.test.ts"), "// REQ-2\n");
+		mkdirSync(dirname(join(root, sourceMap)), { recursive: true });
+		writeFileSync(join(root, inputBacklog), "- F001 Login\n");
+		writeFileSync(
+			join(root, sourceMap),
+			"| SRC-1 | brief.md | Login | F001 | |\n" +
+				"| SRC-2 | brief.md | Billing | Out of scope | Separate feature |\n",
+		);
+		const spec = readFileSync(doc("spec"), "utf8");
+		const currentSpec = feature();
+		if (!currentSpec) throw new Error("Expected a feature");
+		expect(missingSourceCitations(root, currentSpec, spec)).toEqual(["SRC-1"]);
+		expect(
+			missingSourceCitations(root, currentSpec, "## Sources\n- src-1\n"),
+		).toEqual([]);
 		updateState(stateFilePath(root), (state) => {
 			if (!state.feature) throw new Error("Expected an active feature");
 			delete state.feature.testReqs;
@@ -980,6 +1085,22 @@ describe("tasks from the plan", () => {
 		});
 		const report = readFileSync(doc("evaluation"), "utf8");
 		expect(report).toContain("| REQ-1 | test/prior-task.test.ts |");
+		expect(report).toContain("- SRC-1 brief.md §Login");
+		expect(report).toContain(
+			"- SRC-2 brief.md §Billing (Out of scope — Separate feature)",
+		);
+
+		const current = feature();
+		if (!current) throw new Error("Expected a feature");
+		writeFileSync(doc("spec"), "# Changed after approval\n");
+		const result = await evaluationProblems(root, current, {
+			...config,
+			commands: { timeout: 300 },
+		});
+		expect(result.problems).toEqual([
+			"trume/project.yaml has no commands.test",
+			expect.stringContaining("differs from the approved spec"),
+		]);
 		expect(report).toContain("| REQ-2 | test/another.test.ts |");
 		expect(report).not.toContain("REQ-99");
 	});

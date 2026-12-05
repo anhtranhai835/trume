@@ -18,13 +18,18 @@ import {
 	baselineStop,
 } from "../src/core/baseline.ts";
 import {
+	carryCharacterizationProofs,
 	characterizationGuard,
 	characterizationStop,
 } from "../src/core/characterize.ts";
 import { closeWork, startFeature, startFix } from "../src/core/feature.ts";
 import { readProjectConfig } from "../src/core/project.ts";
 import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
-import { readState, stateFilePath } from "../src/core/state.ts";
+import {
+	type RuntimeState,
+	readState,
+	stateFilePath,
+} from "../src/core/state.ts";
 import { startTask } from "../src/core/task.ts";
 import { hashFile } from "../src/core/test-lock.ts";
 import { runTest } from "../src/core/test-runner.ts";
@@ -288,6 +293,10 @@ test("an inventory path with a colon stays readable", () => {
 	);
 	expect(() => initProject(root, settings)).not.toThrow();
 	expect(Object.keys(JSON.parse(readFileSync(path, "utf8")))).toContain(source);
+	writeFileSync(path, JSON.stringify({ "../outside.cjs": "a".repeat(64) }));
+	expect(() => characterizationGuard(root, config(), state())(source)).toThrow(
+		"The Inherit file inventory is invalid",
+	);
 });
 
 test("baseline approval accepts exactly the backlog entries trume next can open", () => {
@@ -327,10 +336,23 @@ test("a linked test reruns after a runner failure without repeating the message"
 		reason: expect.stringContaining("characterization verified"),
 	});
 	expect(calls).toBe(2);
+	const proofs = state().characterized;
+	const parent: RuntimeState = { attempts: {} };
+	carryCharacterizationProofs(root, parent, proofs);
+	expect(parent.characterized?.[source]?.[testFile]).toBeString();
+	write(testFile, `${originalTest}\n// Edited after running.\n`);
+	const other: RuntimeState = { attempts: {} };
+	carryCharacterizationProofs(root, other, proofs);
+	expect(other.characterized).toBeUndefined();
 });
 
 test("Stop spots unverified edits and does not accept tests on changed source", async () => {
 	write(source, "module.exports = (value) => value.toUpperCase();\n");
+	expect(await characterizationStop(root, config(), runTest)).toMatchObject({
+		reason: expect.stringContaining(
+			"inherited files changed without valid evidence",
+		),
+	});
 	write(testFile, originalTest);
 	expect(await characterizationStop(root, config(), runTest)).toMatchObject({
 		type: "continue",

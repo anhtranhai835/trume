@@ -10,7 +10,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { shippedRepos } from "../src/core/feature-evaluation.ts";
 import { startNextTask } from "../src/core/feature-tasks.ts";
+import { readProjectConfig } from "../src/core/project.ts";
 import { reviewDiffFile } from "../src/core/review-diff.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import { changedFiles } from "../src/core/task-changes.ts";
@@ -264,12 +266,16 @@ test("merges only the changed repo and marks the task and lock complete", () => 
 	expect(git(api, "show", "HEAD:app.js")).toBe("export const login = 1;");
 	expect(git(web, "rev-parse", "HEAD")).toBe(before);
 	expect(readFileSync(join(root, review), "utf8")).toBe("VERDICT: pass\n");
-	expect(readState(stateFilePath(root)).feature).toMatchObject({
+	const feature = readState(stateFilePath(root)).feature;
+	expect(feature).toMatchObject({
 		phase: "evaluate",
 		tasks: [{ done: true }],
 		testReqs: { [testFile]: ["REQ-1"] },
 	});
 	expect(readLocks(root).T01?.merged).toBe(true);
+	if (!feature) throw new Error("Expected a feature");
+	expect(shippedRepos(root, readProjectConfig(root), feature)).toEqual(["api"]);
+	expect(startNextTask(root, "s2", true)).toBeUndefined();
 }, 30_000);
 
 test.each(["conflict", "wrong branch", "commit failure"] as const)(
