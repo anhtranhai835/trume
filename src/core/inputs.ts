@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { trumeCommand } from "../install/install-paths.ts";
 import { inputIndex, inputsDirectory, stageDirectory } from "./layout.ts";
 import { markdownLines, sectionBodies, tableCells } from "./plan.ts";
+import { ensureRuntimeDir } from "./raw-log.ts";
 
 export const emptyInputIndex = [
 	"# Input index",
@@ -363,7 +364,15 @@ export function inputResearchGuide(): string {
 	);
 }
 
-export function initialDigestGuide(): string {
+export function initialDigestGuide(root: string, featureId: string): string {
+	const key = createHash("sha256").update(featureId).digest("hex");
+	const marker = join(ensureRuntimeDir(root), `digest-guide-${key}`);
+	try {
+		writeFileSync(marker, "", { flag: "wx" });
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+		return "trume: Initial input digests are still pending. Follow the Research skill’s input digest guide.";
+	}
 	const trume = trumeCommand();
 	return (
 		"Digest the original inputs once at the start of the first feature. Run " +

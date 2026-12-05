@@ -38,7 +38,6 @@ const agents: Record<AgentRole, AgentSpec> = {
 		description:
 			"Writes research, brainstorm, grill or spec documents assigned by the trume orchestrator.",
 		readOnly: false,
-		skill: "research",
 		codexEffort: "medium",
 		instructions: [
 			"Take the assigned Research, Brainstorm, Grill or Spec step in a fresh context.",
@@ -190,7 +189,23 @@ export function agentSkill(
 		(phase === "brainstorm" || phase === "grill" || phase === "spec")
 	)
 		return phase;
-	return agents[role].skill;
+	return role === "researcher" ? "research" : agents[role].skill;
+}
+
+export function claudePreloadsSkill(
+	root: string,
+	role: AgentRole,
+	skill: string,
+): boolean {
+	const file = localProjectFile(root, agentFilePath("claude", role));
+	const text = readOrUndefined(file)?.replaceAll("\r\n", "\n");
+	const header = /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(text ?? "")?.[1];
+	const skills = /^skills:\s*\n((?:[ \t]+- [^\n]+\n?)+)/m.exec(
+		header ?? "",
+	)?.[1];
+	return (
+		skills?.split("\n").some((line) => line.trim() === `- ${skill}`) ?? false
+	);
 }
 
 function renderClaude(role: AgentRole, install: InstallMode): string {
@@ -207,7 +222,6 @@ function renderClaude(role: AgentRole, install: InstallMode): string {
 		...(spec.readOnly
 			? ["disallowedTools:", "  - Write", "  - Edit", "  - Bash"]
 			: []),
-		...(spec.skill ? ["skills:", `  - ${skillName(spec.skill, install)}`] : []),
 		"---",
 		"",
 		`<!-- ${markerNote} -->`,

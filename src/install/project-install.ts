@@ -261,7 +261,7 @@ function trumeBlock(language: string, install: InstallMode): string {
 		"<!-- BEGIN trume -->",
 		"## trume",
 		"",
-		"This project uses trume. At the start of every session read `trume/WORKFLOW.md` and run `trume status`, then continue the open step.",
+		"Use the trume session context to continue the open step. Read `trume/WORKFLOW.md` when you need the workflow rules.",
 		"Run trume commands yourself. Ask for user decisions in plain words.",
 		...(cliGuide(install) ? [cliGuide(install)] : []),
 		"",

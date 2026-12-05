@@ -151,6 +151,9 @@ describe("verifyStop", () => {
 			type: "continue",
 			reason: `trume: VERIFY — tests do not pass yet (attempt 1/3): ${command}\nNext: Find and fix the cause in the output below, then rerun the tests.\nERROR test failed\nFull test output: .trume/last-test.log.`,
 		});
+		expect(readFileSync(join(root, ".trume/last-test.log"), "utf8")).toContain(
+			"ERROR test failed",
+		);
 		if (first.type === "continue")
 			expect(first.reason).not.toContain("debugger");
 		const active = { ...event, stopHookActive: true };

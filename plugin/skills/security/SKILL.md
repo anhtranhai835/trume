@@ -1,6 +1,6 @@
 ---
 name: security
-description: "trume's read-only security check: secrets, dependency audit and risky code patterns, each finding rated CRITICAL, HIGH, MEDIUM or LOW with a fix. Use when the reviewer checks a task that touches auth, user input, files, shell, network or secrets, before a release, or when the user asks for a security scan."
+description: "Review security risks in auth, input, files, shell, networking, secrets, or dependencies. Rate each finding and suggest a fix."
 ---
 
 # Security check (trume)

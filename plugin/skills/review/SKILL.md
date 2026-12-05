@@ -1,6 +1,6 @@
 ---
 name: review
-description: "trume's independent read-only review: check the diff on two axes, Spec (does it do what the REQs ask) and Standards (does it follow the repo's rules), and end with VERDICT: pass or VERDICT: fail."
+description: "Review the diff against requirements and repo standards in a read-only context. End with VERDICT: pass or VERDICT: fail."
 ---
 
 # Independent review (trume)

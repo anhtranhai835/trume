@@ -413,11 +413,23 @@ export function trimFailureLog(output: string): string {
 	const lines = plain.split(/\r\n|\r|\n/);
 	const firstFailure = lines.findIndex((line) => /fail|error|✗|×/i.test(line));
 	const start =
-		firstFailure < 0 ? Math.max(0, lines.length - 40) : firstFailure;
+		firstFailure < 0 ? Math.max(0, lines.length - 20) : firstFailure;
 	return lines
-		.slice(start, start + 40)
-		.map((line) => line.slice(0, 300))
+		.slice(start, start + 20)
+		.map((line) => line.slice(0, 200))
 		.join("\n");
+}
+
+function failurePreview(projectRoot: string, output: string): string {
+	const path = ".trume/last-test.log";
+	const preview = trimFailureLog(output);
+	try {
+		ensureRuntimeDir(projectRoot);
+		writeAtomic(join(projectRoot, path), output);
+		return `${preview}\nFull test output: ${path}.`;
+	} catch {
+		return `${preview}\nCould not save the full test output to ${path}.`;
+	}
 }
 
 function fingerprint(cwd: string, command: string): string | undefined {
@@ -852,7 +864,7 @@ export async function verifyStop(
 		const result = await runSuite(projectRoot, config);
 		const red = classifyRedRun(result, changedPaths);
 		if (!red.ok) {
-			const log = trimFailureLog(result.output);
+			const log = failurePreview(projectRoot, result.output);
 			const details = `${red.reason}\n${log}`;
 			return updateState(statePath, (state) => {
 				if (existsSync(escalationPath)) return allow;
@@ -1082,7 +1094,7 @@ export async function verifyStop(
 			if (state.task?.phase === "code") {
 				state.task = withTask(state.task, { codeVerifiedBy: undefined });
 			}
-			const log = trimFailureLog(result.output);
+			const log = failurePreview(projectRoot, result.output);
 			const details = result.problem ? `${result.problem}\n${log}` : log;
 			return recordFailure(
 				state,
@@ -1189,7 +1201,7 @@ export async function verifyStop(
 			rmSync(adviceFilePath(projectRoot), { force: true });
 			return allow;
 		}
-		const log = trimFailureLog(result.output);
+		const log = failurePreview(projectRoot, result.output);
 		const details = result.problem ? `${result.problem}\n${log}` : log;
 		return recordFailure(
 			state,

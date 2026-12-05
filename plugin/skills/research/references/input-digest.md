@@ -1,0 +1,5 @@
+# Input digest
+
+For a digest, run trume inputs changed for hash prefixes. Read the listed originals once. For PDF and DOCX use trume docs read <path>, optionally with --page or --heading. To generate citable copies of baseline sources, run trume docs read --markdown. Write one digest to trume/00-baseline/inputs/<file>.md with requirements and rules, screens and data, open questions, citations to pages and headings, and a complete ## Source Headings bullet list. Use a page identifier or Whole document for unheaded material.
+
+Write or update trume/00-baseline/backlog.md with an ID | Feature | Status | Inputs table. Keep F-numbered IDs and list features in the order to start them. In trume/00-baseline/source-map.md use ID | File | Heading | Target | Reason. Give every heading its own SRC-n row and a backlog feature ID or out of scope with a reason. Update trume/00-inputs/INDEX.md last. Each row has the source's relative path, first 12 SHA-256 characters, digest path and digested: YYYY-MM-DD. Escape Markdown pipes in cells.

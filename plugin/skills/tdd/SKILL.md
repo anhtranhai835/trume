@@ -1,6 +1,6 @@
 ---
 name: tdd
-description: "trume's TDD discipline: the TEST step writes red tests that name the REQs; the CODE step only edits product code until the tests pass and never touches locked tests. Use in the TEST and CODE steps and for quick fixes."
+description: "Write red requirement tests in TEST. Change product code in CODE while keeping locked tests intact. Use for tasks and quick fixes."
 ---
 
 # TDD (trume)

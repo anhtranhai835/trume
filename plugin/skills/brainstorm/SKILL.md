@@ -1,6 +1,6 @@
 ---
 name: brainstorm
-description: "Compare approaches for a feature after Research and prepare the decisions Grill needs to settle. Use in the BRAINSTORM step."
+description: "Compare approaches after Research and prepare the decisions Grill needs to settle."
 ---
 
 # Brainstorm (trume)

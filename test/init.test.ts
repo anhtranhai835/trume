@@ -1370,13 +1370,13 @@ describe("project install with the Node bundle", () => {
 			"name: trume-debug",
 		);
 		const linkStart = started().stdout;
-		expect(linkStart).toContain("trume/WORKFLOW.md");
+		expect(linkStart).toContain("trume: No open work.");
 		expect(linkStart).not.toContain("refreshed project skills");
 		cli("upgrade", "--install", "vendor");
 		expect(read(".gitignore")).not.toContain("/skills/trume-*/");
 		write(marker, "old\n");
 		const vendorStart = started().stdout;
-		expect(vendorStart).toContain("trume/WORKFLOW.md");
+		expect(vendorStart).toContain("trume: No open work.");
 		expect(vendorStart).not.toContain("refreshed project skills");
 		expect(read(marker)).toBe("old\n");
 	});

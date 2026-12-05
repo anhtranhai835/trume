@@ -1,6 +1,6 @@
 ---
 name: codebase-design
-description: "Shared vocabulary for designing deep modules. Use when designing or improving a module's interface, deciding where a seam goes, writing Interface Contracts or a plan's file map, making code more testable, or when another skill needs the deep-module vocabulary."
+description: "Design deep modules, interfaces, and seams. Use for interface contracts, plan file maps, and opportunities to improve testability."
 ---
 
 # Codebase design (trume)

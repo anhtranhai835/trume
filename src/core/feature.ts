@@ -33,7 +33,6 @@ import {
 	backlogItems,
 	digestedFiles,
 	duplicateSourceIds,
-	initialDigestGuide,
 	inputBacklog,
 	inputResearchGuide,
 	inputSources,
@@ -946,8 +945,7 @@ function planEntryProblem(root: string, feature: Feature): string | undefined {
 	const digest = undigested.length
 		? "Digest these inputs before Plan: " +
 			undigested.join(", ") +
-			". " +
-			initialDigestGuide()
+			". Follow the Research skill’s input digest guide."
 		: undefined;
 	const problems = [
 		...(missing.length

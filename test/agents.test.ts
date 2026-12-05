@@ -70,7 +70,7 @@ describe("installMissingAgents", () => {
 		);
 		expect(claudeImpl).toContain("name: implementer");
 		expect(claudeImpl).not.toContain("model:");
-		expect(claudeImpl).toContain("skills:");
+		expect(claudeImpl).not.toContain("skills:");
 		expect(claudeImpl).toContain("trume:tdd");
 		expect(claudeImpl).toContain("Write");
 
@@ -163,13 +163,8 @@ describe("installMissingAgents", () => {
 				join(root, `.codex/agents/${role}.toml`),
 				"utf8",
 			);
-			if (skill) {
-				expect(claude).toContain(`  - trume:${skill}`);
-				expect(codex).toContain(`trume:${skill}`);
-			} else {
-				expect(claude).not.toContain("skills:");
-				expect(codex).not.toContain("trume:");
-			}
+			expect(claude).not.toContain("skills:");
+			expect(codex).toContain(`trume:${skill}`);
 		}
 	});
 

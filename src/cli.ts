@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { claudeResponse, claudeToEvent } from "./adapters/claude.ts";
 import { codexResponse, codexToEvent } from "./adapters/codex.ts";
-import { agentSkill } from "./core/agents.ts";
+import { agentSkill, claudePreloadsSkill } from "./core/agents.ts";
 import { renderBanner, useColor } from "./core/banner.ts";
 import { baselineContext, baselineStop } from "./core/baseline.ts";
 import {
@@ -62,7 +62,6 @@ import {
 	taskContextLine,
 } from "./core/task.ts";
 import { recordSessionBaseline, runTest, verifyStop } from "./core/verify.ts";
-import { workflowFile } from "./core/workflow.ts";
 import {
 	allowPromptCommands,
 	endUserTurn,
@@ -264,10 +263,14 @@ function projectSkillHint(
 	root: string,
 	skill: string | undefined,
 	inlineFor?: HookCli,
+	includeBundled = false,
 ): string | undefined {
 	if (!skill) return undefined;
+	const asset = overlayAsset("skill", skill);
+	let hasOverlay: boolean;
 	try {
-		if (!activeOverlay(root, overlayAsset("skill", skill))) return undefined;
+		hasOverlay = Boolean(activeOverlay(root, asset));
+		if (!hasOverlay && !includeBundled) return undefined;
 	} catch (error) {
 		if (!(error instanceof OverlayConflict)) throw error;
 		return `trume: ${error.message} Ask the user to resolve the conflict before continuing this step.`;
@@ -279,7 +282,10 @@ function projectSkillHint(
 			install === "plugin"
 				? "Use the installed skill's directory for relative references."
 				: `Resolve relative references from ${skillDir[inlineFor]}/${name}. Use the installed trume- directory names for sibling skills.`;
-		return `trume: this project has an overlay for ${name}. ${references} Follow these instructions instead of its SKILL.md:\n\n${nameSkills(effectiveOverlay(root, overlayAsset("skill", skill)), install)}`;
+		const introduction = hasOverlay
+			? `trume: this project has an overlay for ${name}.`
+			: `trume: use these ${name} instructions.`;
+		return `${introduction} ${references}\n\n${nameSkills(effectiveOverlay(root, asset), install)}`;
 	}
 	return `trume: this project has an overlay for ${name}. Read the effective instructions with \`${trumeCommand()} overlay show skill ${skill}\`. Use the skill's directory for relative references.`;
 }
@@ -658,18 +664,21 @@ async function main(source: HookCli, projectHook: boolean): Promise<void> {
 			);
 			const phase = readState(stateFilePath(projectRoot)).feature?.phase;
 			const skill = role && agentSkill(role, phase);
-			if (decision.type === "allow" && skill) {
+			if (decision.type === "allow" && role && skill) {
+				const name = skillName(skill, config.install);
+				const preloaded =
+					source === "claude" && claudePreloadsSkill(projectRoot, role, name);
+				const readOnly = role === "reviewer" || role === "debugger";
 				const hint = projectSkillHint(
 					projectRoot,
 					skill,
-					role === "reviewer" || role === "debugger" ? source : undefined,
+					readOnly ? source : undefined,
+					readOnly && source === "claude" && !preloaded,
 				);
-				if (hint || source === "codex" || agentSkill(role) !== skill)
+				if (hint || !preloaded)
 					decision = {
 						type: "context",
-						text:
-							hint ??
-							`trume: use ${skillName(skill, config.install)} for the assigned ${role} work.`,
+						text: hint ?? `trume: use ${name} for the assigned ${role} work.`,
 					};
 			}
 		} else if (event.kind === "subagent-stop") {
@@ -708,9 +717,9 @@ async function main(source: HookCli, projectHook: boolean): Promise<void> {
 				skillSignalContext(state).skill ??
 				(step === "baseline" ? "research" : undefined);
 			const workId = openTask?.id ?? active?.id;
-			const { changed, firstStart } =
+			const { changed } =
 				event.agentId || event.agentType
-					? { changed: false, firstStart: false }
+					? { changed: false }
 					: workflowAnnouncement(
 							projectRoot,
 							event.sessionId,
@@ -734,9 +743,17 @@ async function main(source: HookCli, projectHook: boolean): Promise<void> {
 					: undefined,
 				event.kind === "session-start" ? taskStart : undefined,
 				startup
-					? `trume: read ${workflowFile} and run trume status.${step ? ` Current step: ${step.toUpperCase()}${workId ? ` (${workId})` : ""}.` : ""} Use ${skillName("next", config.install)} to resume open work.`
+					? step
+						? `trume: ${workId ?? "Project"} · ${step.toUpperCase()}.`
+						: "trume: No open work. Ask what to build or continue from the backlog."
 					: undefined,
-				firstStart && skill
+				startup && Object.values(levels).some((level) => level !== "hard")
+					? `trume: Gates: ${Object.entries(levels)
+							.filter(([, level]) => level !== "hard")
+							.map(([gate, level]) => `${gate}=${level}`)
+							.join(", ")}.`
+					: undefined,
+				startup && skill
 					? `trume: step → skill: ${step.toUpperCase()} → ${skillName(skill, config.install)}.`
 					: undefined,
 				(startup || changed) &&
@@ -752,10 +769,10 @@ async function main(source: HookCli, projectHook: boolean): Promise<void> {
 							(file) => !indexedInputs?.has(file),
 						) &&
 						["research", "brainstorm", "grill"].includes(state.feature.phase)
-						? initialDigestGuide()
+						? initialDigestGuide(projectRoot, state.feature.id)
 						: inputChangeLine(projectRoot)
 					: undefined,
-				!startup && changed && active
+				(startup || changed) && active && !openTask
 					? featureContextLine(active, config.install, projectRoot)
 					: undefined,
 				hint,

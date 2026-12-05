@@ -1,6 +1,6 @@
 ---
 name: research
-description: "Investigate the codebase, inputs and primary sources and record cited findings in trume/01-research/<Fxxx-slug>.md. Use in RESEARCH, BASELINE or whenever facts must be gathered before deciding."
+description: "Investigate code, inputs, and primary sources. Record cited findings during Research or Baseline."
 ---
 
 # Research (trume)
@@ -11,9 +11,7 @@ Start every feature here. In multi mode the main agent delegates Research to a f
 
 Use trume/00-baseline/inputs/ digests, backlog.md and source-map.md. Use the terms of `trume/glossary.md` and respect the decisions in `trume/adr/` if they exist. Read originals only to create the first digest at the start of the first feature, or when the user explicitly asks for a refresh in plain words. On a refresh, run trume inputs digest in the user turn before opening originals. A new or changed input reported by status is a prompt to ask whether to digest it.
 
-For a digest, run trume inputs changed for hash prefixes. Read the listed originals once. For PDF and DOCX use trume docs read <path>, optionally with --page or --heading. To generate citable copies of baseline sources, run trume docs read --markdown. Write one digest to trume/00-baseline/inputs/<file>.md with requirements and rules, screens and data, open questions, citations to pages and headings, and a complete ## Source Headings bullet list. Use a page identifier or Whole document for unheaded material.
-
-Write or update trume/00-baseline/backlog.md with an ID | Feature | Status | Inputs table. Keep F-numbered IDs and list features in the order to start them. In trume/00-baseline/source-map.md use ID | File | Heading | Target | Reason. Give every heading its own SRC-n row and a backlog feature ID or out of scope with a reason. Update trume/00-inputs/INDEX.md last. Each row has the source's relative path, first 12 SHA-256 characters, digest path and digested: YYYY-MM-DD. Escape Markdown pipes in cells.
+Follow [the digest procedure](references/input-digest.md) when preparing or refreshing digests. Cite each source and update the input index last.
 
 ## Feature research
 

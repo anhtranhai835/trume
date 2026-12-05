@@ -23,6 +23,8 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 
 - Drive the workflow with plain prompts. The CLI records the user turn when the agent records a decision. Use `init`, `upgrade`, and `doctor` directly. Task status is included in `trume status`, and `trume docs read --markdown` writes document copies.
 
+- Sessions start with a compact workflow status. Stop shows a bounded test preview and saves the complete captured output in `.trume/last-test.log`. Skill listings and the first input-digest guidance use less context.
+
 ## 0.5.0-beta.4
 
 ### New

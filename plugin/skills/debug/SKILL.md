@@ -1,13 +1,13 @@
 ---
 name: debug
-description: "trume's root-cause debugging: find the cause before any fix. Use on any test failure, bug or unexpected behavior, and always from the second failed attempt on."
+description: "Diagnose test failures, bugs, and unexpected behavior. Establish the root cause before any fix, especially after a second failure."
 ---
 
 # Debug (trume)
 
 **No fix without a root-cause investigation first.** A symptom fix is a failure, even when the tests go green.
 
-After the second failed Stop or a failed review, the main thread calls a fresh read-only debugger with the task, failure output and prior attempts. The debugger follows the investigation steps and returns the cause, evidence and smallest fix. trume saves the diagnosis to `.trume/advice.md`. The main thread or implementer follows the fix steps.
+After the second failed Stop or a failed review, the main thread calls a fresh read-only debugger with the task, failure output and prior attempts. Read the full captured test output from `.trume/last-test.log` when the Stop preview is incomplete. The debugger follows the investigation steps and returns the cause, evidence and smallest fix. trume saves the diagnosis to `.trume/advice.md`. The main thread or implementer follows the fix steps.
 
 1. **Investigate.**
    - Read the whole error and stack trace: file paths, line numbers, codes.

@@ -57,7 +57,7 @@ export function userCommand(
 				: "";
 			const config = readProjectConfig(projectRoot);
 			const digest = feature.initialInputFiles?.length
-				? initialDigestGuide()
+				? initialDigestGuide(projectRoot, feature.id)
 				: undefined;
 			return [
 				digest,
@@ -85,7 +85,7 @@ export function userCommand(
 			return feature
 				? [
 						feature.initialInputFiles?.length
-							? initialDigestGuide()
+							? initialDigestGuide(projectRoot, feature.id)
 							: undefined,
 						featureContextLine(
 							feature,

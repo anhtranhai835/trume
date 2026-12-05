@@ -1,6 +1,6 @@
 # trume workflow
 
-Read this file and run `trume status` at session start. Use `{skill:next}` to resume an open step.
+Session context gives the current step. Use `{skill:next}` to resume work.
 {cli}
 
 The user says what to build, answers Grill questions and picks the UI. Ask in plain words and run every trume command yourself. Ask for production cutover during migration evaluation.
