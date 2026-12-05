@@ -215,6 +215,13 @@ test("a repo gets the feature branch when it first changes, and drift is reporte
 	expect(git("frontend", "branch", "--show-current")).toBe("main");
 
 	write("frontend/src/app.js", "export const login = 1;\n");
+	const elsewhere = join(root, "linked-checkout");
+	git("frontend", "worktree", "add", "-qb", "feat/F001-login", elsewhere);
+	expect(syncRepoBranches(root)).toContain(
+		"frontend: could not switch to feat/F001-login; the changes stay on main",
+	);
+	expect(git("frontend", "branch", "--show-current")).toBe("main");
+	git("frontend", "worktree", "remove", elsewhere);
 	expect(syncRepoBranches(root)).toBeUndefined();
 	expect(git("frontend", "branch", "--show-current")).toBe("feat/F001-login");
 	expect(git("backend", "branch", "--show-current")).toBe("main");

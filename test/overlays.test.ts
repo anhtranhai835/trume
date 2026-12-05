@@ -83,6 +83,9 @@ test("reports a conflict and keeps the saved overlay byte-for-byte", () => {
 	expect(() => effectiveOverlay(root, updated)).toThrow(
 		"Overlay conflict for template feature/research",
 	);
+	expect(() =>
+		effectiveOverlay(root, { ...updated, base: "Invalid\0text" }),
+	).toThrow("Could not rebase template feature/research with git merge-file");
 	expect(readFileSync(record)).toEqual(saved);
 	expect(readdirSync(recordsDirectory())).toEqual([file]);
 });

@@ -109,6 +109,9 @@ test("requires legacy observations for every mapped unit before implementation",
 	rmSync(join(root, file));
 	expect(legacy().problems).toContain(`missing ${file}`);
 	expect(proof().problems).toContain(`missing ${file}`);
+	expect(() =>
+		legacyEvidence(root, { ...feature, dir: "x".repeat(5_000) }, units),
+	).toThrow();
 });
 
 test("binds the tests, rollback and grill to approval and checks evidence and environment", () => {

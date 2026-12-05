@@ -18,7 +18,7 @@ import {
 	startTask,
 	taskContextLine,
 } from "../src/core/task.ts";
-import { changedFiles } from "../src/core/task-changes.ts";
+import { changedFiles, snapshotFiles } from "../src/core/task-changes.ts";
 import {
 	classifyRedRun,
 	findChangedTestFiles,
@@ -494,6 +494,19 @@ describe("task lifecycle and test locking", () => {
 
 		expect(taskContextLine({ ...codeTask, phase: "done" })).toBeUndefined();
 		expect(taskContextLine({ ...codeTask, phase: "blocked" })).toBeUndefined();
+	});
+
+	test("snapshots files inside an untracked child repo even with invalid project YAML", () => {
+		commitAll(root);
+		const nested = join(root, "nested");
+		mkdirSync(nested);
+		const file = join(nested, "notes.txt");
+		writeFileSync(file, "A tracked note\n");
+		commitAll(nested);
+		writeFileSync(join(root, "trume", "project.yaml"), "repos: invalid\n");
+		expect(snapshotFiles(root, (file) => file.endsWith(".txt"))).toEqual({
+			"nested/notes.txt": hashFile(file),
+		});
 	});
 
 	test("reads an empty legacy {} state.json as default attempts map", () => {

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import {
 	existsSync,
@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { featureTaskStop, startNextTask } from "../src/core/feature-tasks.ts";
+import * as gitCommands from "../src/core/git.ts";
 import { stagePath } from "../src/core/layout.ts";
 import { readProjectConfig } from "../src/core/project.ts";
 import { resume, statusReport } from "../src/core/project-commands.ts";
@@ -21,6 +22,7 @@ import {
 	filesOfOtherTasks,
 	multiTaskLine,
 	readLocks,
+	updateLocks,
 } from "../src/core/task-locks.ts";
 import { startTaskWorktree } from "../src/core/worktree.ts";
 import { mergeTaskWorktree } from "../src/core/worktree-merge.ts";
@@ -127,6 +129,7 @@ test("runs tasks in their own worktrees, locks their files and merges them back"
 	});
 	// A worktree never starts another task.
 	expect(startNextTask(t01.path, "s2", true)).toBeUndefined();
+	expect(() => startTaskWorktree(root, "T01")).toThrow("already running");
 	expect(() => startTaskWorktree(root, "T03")).toThrow("src/a.js (T01)");
 	const feature = readState(stateFilePath(root)).feature;
 	if (!feature) throw new Error("missing feature");
@@ -237,6 +240,15 @@ test("a failed task setup leaves no lock or worktree, so a retry starts clean", 
 test("refuses a worktree from the main branch, so tasks never merge into it", () => {
 	git(root, "branch", "-m", "main");
 	expect(() => startTaskWorktree(root, "T01")).toThrow("never into main");
+	git(root, "switch", "--detach", "--quiet");
+	expect(() => startTaskWorktree(root, "T01")).toThrow("must be on a branch");
+	updateState(stateFilePath(root), (state) => {
+		if (!state.feature) throw new Error("Expected a feature");
+		state.feature.phase = "plan";
+	});
+	expect(() => startTaskWorktree(root, "T01")).toThrow(
+		"No feature is at the Implement step",
+	);
 	expect(readLocks(root)).toEqual({});
 });
 
@@ -256,6 +268,12 @@ test("the worktree keeps the chosen mockup for the task hints", () => {
 }, 30_000);
 
 test("refuses a worktree while the main checkout has uncommitted changes", () => {
+	updateState(stateFilePath(root), (state) => {
+		const second = state.feature?.tasks?.[1];
+		if (!second) throw new Error("Expected T02");
+		second.depends = ["T01"];
+	});
+	expect(() => startTaskWorktree(root, "T02")).toThrow("waiting for T01");
 	writeFileSync(join(root, "src", "a.js"), "dirty\n");
 	expect(() => startTaskWorktree(root, "T01")).toThrow("Commit first");
 });
@@ -280,6 +298,22 @@ test("never touches the user's merge, a switched branch or unmerged files", () =
 	);
 	expect(existsSync(join(root, ".git", "MERGE_HEAD"))).toBe(true);
 	git(root, "merge", "--abort");
+	git(root, "switch", "--quiet", "side");
+	expect(mergeTaskWorktree(t01.path, inside, planT01)).toContain(
+		"the main checkout is on branch side",
+	);
+	git(root, "branch", "-m", "feat", "main");
+	git(root, "switch", "--quiet", "main");
+	const parent = inside.parent;
+	if (!parent) throw new Error("Expected a parent branch");
+	expect(
+		mergeTaskWorktree(
+			t01.path,
+			{ ...inside, parent: { ...parent, branch: "main" } },
+			planT01,
+		),
+	).toContain("main is the main branch");
+	git(root, "branch", "-m", "feat");
 
 	// The task worktree was switched to another branch.
 	git(t01.path, "switch", "--quiet", "-c", "elsewhere");
@@ -287,6 +321,26 @@ test("never touches the user's merge, a switched branch or unmerged files", () =
 		"must be on trume/F001-T01",
 	);
 	git(t01.path, "switch", "--quiet", "trume/F001-T01");
+
+	const lockFile = join(root, ".trume", "locks.json");
+	const savedLocks = readFileSync(lockFile, "utf8");
+	writeFileSync(lockFile, "{invalid");
+	expect(mergeTaskWorktree(t01.path, inside, planT01)).toBeString();
+	writeFileSync(lockFile, savedLocks);
+
+	const realGit = gitCommands.git;
+	const merge = spyOn(gitCommands, "git").mockImplementation((dir, args) =>
+		args[0] === "merge" && args.includes("--no-ff")
+			? { ok: false, out: "index cannot be written" }
+			: realGit(dir, args),
+	);
+	try {
+		expect(mergeTaskWorktree(t01.path, inside, planT01)).toContain(
+			"git merge failed: index cannot be written",
+		);
+	} finally {
+		merge.mockRestore();
+	}
 
 	// Merged, then a new file appears: cleanup keeps the worktree.
 	expect(mergeTaskWorktree(t01.path, inside, planT01)).toBeUndefined();
@@ -352,6 +406,17 @@ test("a reopened task reattaches its kept worktree and branch", () => {
 	updateState(stateFilePath(root), (state) => {
 		for (const planTask of state.feature?.tasks ?? []) planTask.done = false;
 	});
+	git(t01.path, "switch", "-qc", "saved");
+	expect(() => startTaskWorktree(root, "T01")).toThrow("is not on");
+	git(t01.path, "switch", "--quiet", t01.branch);
+	const mergedTip = git(t01.path, "rev-parse", "HEAD");
+	writeFileSync(join(t01.path, "src", "a.js"), "export const a = 2;\n");
+	git(t01.path, "commit", "-qam", "worktree-only change");
+	expect(() => startTaskWorktree(root, "T01")).toThrow(
+		"has commits that are not in feat",
+	);
+	expect(readLocks(root).T01?.merged).toBe(true);
+	git(t01.path, "reset", "--hard", mergedTip);
 	expect(startTaskWorktree(root, "T01").path).toBe(t01.path);
 	expect(existsSync(join(t01.path, ".env.local"))).toBe(true);
 	expect(git(t01.path, "rev-parse", "HEAD")).toBe(
@@ -359,6 +424,14 @@ test("a reopened task reattaches its kept worktree and branch", () => {
 	);
 	expect(readLocks(root).T01?.merged).toBeUndefined();
 	expect(readState(stateFilePath(t01.path)).task?.phase).toBe("test");
+
+	rmSync(join(t01.path, ".env.local"));
+	git(root, "worktree", "remove", "--force", t01.path);
+	updateLocks(root, (locks) => {
+		if (locks.T01) locks.T01.merged = true;
+	});
+	expect(startTaskWorktree(root, "T01").path).toBe(t01.path);
+	expect(git(t01.path, "branch", "--show-current")).toBe(t01.branch);
 }, 30_000);
 
 test.if(process.platform === "win32")(
@@ -394,6 +467,11 @@ test("a worktree stuck in TEST or CODE waits for resume, and its commit leaves o
 			task: { ...state.task, phase: "blocked", blockedFrom: "code" },
 		}),
 	);
+	const locks = join(root, ".trume", "locks.json");
+	const validLocks = readFileSync(locks, "utf8");
+	writeFileSync(locks, "{incomplete");
+	expect(filesOfOtherTasks(t01.path, state)).toEqual({});
+	writeFileSync(locks, validLocks);
 	expect(blockedWorktrees(root).map(({ taskId }) => taskId)).toEqual(["T01"]);
 	expect(statusReport(root)).toContain("Blocked workspace task T01 (REQ-1)");
 	expect(resume(root, "T01")).toContain("T01");
@@ -425,6 +503,9 @@ test("resuming a blocked worktree respects the parallel limit", () => {
 		}),
 	);
 	const t02 = startTaskWorktree(root, "T02");
+	expect(() => startTaskWorktree(root, "T03")).toThrow(
+		"The maximum of 1 parallel tasks is already running",
+	);
 	expect(startNextTask(root, "s1", true)).toContain(
 		"no more tasks can start yet",
 	);

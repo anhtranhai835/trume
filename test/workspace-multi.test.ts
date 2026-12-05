@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import {
 	existsSync,
@@ -15,17 +15,22 @@ import {
 	staleDeliveryRows,
 } from "../src/core/feature-evaluation.ts";
 import { startNextTask } from "../src/core/feature-tasks.ts";
+import * as gitCommands from "../src/core/git.ts";
 import { readProjectConfig } from "../src/core/project.ts";
 import { reviewDiffFile } from "../src/core/review-diff.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import { changedFiles } from "../src/core/task-changes.ts";
-import { readLocks } from "../src/core/task-locks.ts";
+import * as locks from "../src/core/task-locks.ts";
 import { hashFile } from "../src/core/test-lock.ts";
 import { verifyStop } from "../src/core/verify.ts";
-import { startTaskWorktree } from "../src/core/worktree.ts";
+import {
+	checkWorkspaceRepoPaths,
+	startTaskWorktree,
+} from "../src/core/worktree.ts";
 import { mergeTaskWorktree } from "../src/core/worktree-merge.ts";
 import { pruneMergedWorktrees } from "../src/core/worktree-prune.ts";
 
+const { readLocks } = locks;
 let temp: string;
 let root: string;
 let workspace: string;
@@ -150,6 +155,36 @@ test("a dirty child repo stops startup before branches, worktrees or locks are c
 	}
 	expect(readLocks(root)).toEqual({});
 	expect(existsSync(workspace)).toBe(false);
+
+	const config = readProjectConfig(root);
+	expect(() =>
+		checkWorkspaceRepoPaths(
+			root,
+			[
+				{
+					key: "skills",
+					dir: join(root, ".claude", "skills", "custom"),
+					prefix: ".claude/skills/custom/",
+					commands: {},
+				},
+			],
+			{ ...config, install: "link" },
+		),
+	).toThrow("overlaps another task workspace directory");
+
+	rmSync(join(root, "code/web", "notes.txt"));
+	const competing = join(temp, "competing");
+	git(
+		join(root, "code/web"),
+		"worktree",
+		"add",
+		"-qb",
+		featureBranch,
+		competing,
+	);
+	expect(() => startTaskWorktree(root, "T01")).toThrow(
+		"web: could not switch from main to the feature branch",
+	);
 }, 30_000);
 
 test("a failed child worktree add rolls back the earlier worktree and the lock", () => {
@@ -228,9 +263,21 @@ test("keeps the catalog entries a workspace task added, next to entries merged s
 		"# Catalog\n\n### Avatar\n\nImage.\n\n### Button\n\nUI.\n",
 	);
 	writeFileSync(join(workspace, "api", "app.js"), "export const login = 1;\n");
-	expect(
-		mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), task),
-	).toBeUndefined();
+	const child = readState(stateFilePath(workspace));
+	const lock = spyOn(locks, "withWorkspaceWorktrees").mockImplementationOnce(
+		() => {
+			throw new Error("could not lock worktrees");
+		},
+	);
+	try {
+		expect(mergeTaskWorktree(workspace, child, task)).toBe(
+			"could not lock worktrees",
+		);
+		expect(readLocks(root).T01?.merged).toBeUndefined();
+	} finally {
+		lock.mockRestore();
+	}
+	expect(mergeTaskWorktree(workspace, child, task)).toBeUndefined();
 	expect(readFileSync(join(root, catalog), "utf8")).toBe(
 		"# Catalog\n\n### Avatar\n\nImage.\n\n### Button\n\nUI.\n\n### Input\n\nField.\n",
 	);
@@ -397,6 +444,19 @@ test("prune keeps ignored user files in a child worktree", () => {
 	expect(readLocks(root).T01?.merged).toBe(true);
 
 	rmSync(settings);
+	const realGit = gitCommands.git;
+	const remove = spyOn(gitCommands, "git").mockImplementation((cwd, args) =>
+		cwd === api && args[0] === "worktree" && args[1] === "remove"
+			? { ok: false, out: "worktree in use" }
+			: realGit(cwd, args),
+	);
+	try {
+		expect(pruneMergedWorktrees(root)).toEqual([]);
+		expect(existsSync(apiTask)).toBe(true);
+		expect(readLocks(root).T01?.merged).toBe(true);
+	} finally {
+		remove.mockRestore();
+	}
 	expect(pruneMergedWorktrees(root)).toEqual(["T01"]);
 	expect(existsSync(workspace)).toBe(false);
 }, 30_000);
