@@ -156,12 +156,18 @@ describe("verifyStop", () => {
 		if (first.type === "continue")
 			expect(first.reason).not.toContain("debugger");
 		const active = { ...event, stopHookActive: true };
+		const log = join(root, ".trume/last-test.log");
+		rmSync(log);
+		mkdirSync(log);
 		expect(
 			await verifyStop({ ...active, sessionId: "session-b" }, root),
 		).toMatchObject({
 			type: "continue",
-			reason: expect.stringContaining("attempt 1/3"),
+			reason: expect.stringMatching(
+				/attempt 1\/3[\s\S]*Could not save the full test output/,
+			),
 		});
+		rmSync(log, { recursive: true });
 		expect(await verifyStop(active, root)).toMatchObject({
 			type: "continue",
 			reason: expect.stringMatching(

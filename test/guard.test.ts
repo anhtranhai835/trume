@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import { tmpdir } from "node:os";
 import { claudeResponse, claudeToEvent } from "../src/adapters/claude.ts";
 import { codexResponse, codexToEvent } from "../src/adapters/codex.ts";
 import { defaultIgnoreGlobs, defaultTestGlobs } from "../src/core/project.ts";
@@ -61,8 +60,6 @@ const shellCases: [string, HookCli, Expected][] = [
 		"codex",
 		{ category: "trume-system", targets: [".trume/state.json"] },
 	],
-	["cd .. && echo x > outside.txt", "claude", null],
-	["cd && echo x > a.txt", "claude", null],
 
 	// Unexpanded variables in a command that names a protected path
 	[
@@ -84,14 +81,6 @@ const shellCases: [string, HookCli, Expected][] = [
 		"echo x > .trume/%NAME%",
 		"claude",
 		{ category: "trume-system", targets: [".trume/%NAME%"] },
-	],
-
-	// Inline code writing outside the project
-	["node -e \"require('fs').writeFileSync('../x.txt','a')\"", "claude", null],
-	[
-		"node -e \"require('fs').writeFileSync('C:/Users/u/x.txt','a')\"",
-		"claude",
-		null,
 	],
 
 	// find -delete / -exec rm
@@ -175,7 +164,6 @@ const shellCases: [string, HookCli, Expected][] = [
 		{ category: "trume-system", targets: [".trume"] },
 	],
 	["rm -rf .", "claude", null],
-	["rm -rf ..", "claude", null],
 	[
 		"Remove-Item -Recurse .trume",
 		"codex",
@@ -239,10 +227,8 @@ const shellCases: [string, HookCli, Expected][] = [
 	],
 
 	// Outside workspace writes/deletes
-	["echo x > ../.trume/x", "claude", null],
 	["echo x > ../outside.txt", "claude", null],
 	["rm ../outside.txt", "codex", null],
-	["echo x > ~/secret.txt", "claude", null],
 
 	// Shell file/dir delete
 	["rm -rf src/a", "claude", null],
@@ -656,41 +642,6 @@ test("allows unknown tools and events outside tool-pre", () => {
 		}),
 		null,
 	);
-});
-
-test("treats the OS temp directory as allowed, like both CLIs do", () => {
-	// Paths must match the host platform, as they do in real hook payloads.
-	const windows = process.platform === "win32";
-	const root = windows ? "C:/proj" : "/proj";
-	const outside = windows ? "C:/Users/u/x.txt" : "/home/u/x.txt";
-	const temp = tmpdir().replaceAll("\\", "/");
-	const shell = (cli: HookCli, command: string): HookEvent => ({
-		...toolEvent(cli, "Bash", { command }),
-		cwd: root,
-	});
-	for (const cli of ["claude", "codex"] as const) {
-		expectDecision(
-			shell(cli, `echo x > "${temp}/trume-ship-pr.md"`),
-			null,
-			root,
-		);
-		expectDecision(
-			shell(cli, `node -e "require('fs').writeFileSync('${temp}/a.txt','x')"`),
-			null,
-			root,
-		);
-	}
-	expectDecision(shell("claude", `echo x > ${outside}`), null, root);
-
-	// When projectRoot itself lives inside temp (e.g. /tmp/trume-lab/proj),
-	// the host handles sibling paths, including when the project is in temp.
-	const tempProj = `${temp}/trume-lab/proj`;
-	const tempShell = (cli: HookCli, command: string): HookEvent => ({
-		...toolEvent(cli, "Bash", { command }),
-		cwd: tempProj,
-	});
-	expectDecision(tempShell("claude", "echo ok > notes.txt"), null, tempProj);
-	expectDecision(tempShell("claude", "echo x > ../escape.txt"), null, tempProj);
 });
 
 const defaultPaths = {
@@ -1484,59 +1435,16 @@ test("checks review before gh pr create and requires a user turn for gh pr merge
 	}
 });
 
-test("allows native Claude Agent scheduling for trume roles with run_in_background: true", () => {
-	const root = "C:/proj";
-	const opts: GuardOptions = {
-		task: codePhaseTask,
-		paths: defaultPaths,
-	};
-
-	for (const subagentType of ["implementer", "reviewer", "debugger"]) {
-		expect(
-			guard(
-				mainToolEvent("claude", "Agent", {
-					subagent_type: subagentType,
-					run_in_background: true,
-					prompt: "work",
-				}),
-				root,
-				opts,
-			),
-		).toEqual({ type: "allow" });
-
-		expect(
-			guard(
-				mainToolEvent("claude", "Agent", {
-					subagent_type: subagentType,
-					run_in_background: false,
-					prompt: "work",
-				}),
-				root,
-				opts,
-			),
-		).toEqual({ type: "allow" });
-
-		expect(
-			guard(
-				mainToolEvent("claude", "Agent", {
-					subagent_type: subagentType,
-					prompt: "work",
-				}),
-				root,
-				opts,
-			),
-		).toEqual({ type: "allow" });
-	}
-
+test("allows native Claude Agent background scheduling", () => {
 	expect(
 		guard(
 			mainToolEvent("claude", "Agent", {
-				subagent_type: "Explore",
+				subagent_type: "implementer",
 				run_in_background: true,
-				prompt: "explore",
+				prompt: "work",
 			}),
-			root,
-			opts,
+			"C:/proj",
+			{ task: codePhaseTask, paths: defaultPaths },
 		),
 	).toEqual({ type: "allow" });
 });

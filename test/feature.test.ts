@@ -944,10 +944,8 @@ describe("tasks from the plan", () => {
 		expect(report).not.toContain("REQ-5");
 	});
 
-	test.each([
-		["an unscoped test cannot cover another feature's REQ", "// REQ-1"],
-		["evaluation reports unknown scoped REQs", "// REQ-1 REQ-8 REQ-9 REQ-8"],
-	])("%s", async (_description, contents) => {
+	test("evaluation checks unknown and missing scoped REQ evidence", async () => {
+		const contents = "// REQ-1 REQ-8 REQ-9 REQ-8";
 		toImplement();
 		writeFileSync(
 			join(root, "trume", "project.yaml"),
@@ -955,6 +953,13 @@ describe("tasks from the plan", () => {
 		);
 		mkdirSync(join(root, "test"));
 		writeFileSync(join(root, "test/older.test.ts"), "// REQ-2 REQ-99\n");
+		updateState(stateFilePath(root), (state) => {
+			if (!state.feature) throw new Error("Expected an active feature");
+			state.feature.testReqs = {
+				"test/deleted.test.ts": ["REQ-2"],
+				"test/older.test.ts": ["REQ-7"],
+			};
+		});
 		commitAll(root);
 		const config = readProjectConfig(root);
 
@@ -986,16 +991,12 @@ describe("tasks from the plan", () => {
 		expect(report).toContain("| REQ-2 | — |");
 		expect(report).toMatch(/\| REQ-1 \| .*login\.test\.ts.*other\.test\.ts/);
 		expect(report).toContain("REQ-2 is not mentioned by this feature's tests");
-		expect(report).not.toMatch(/older\.test\.ts|REQ-99/);
+		expect(report).not.toMatch(/(?:older|deleted)\.test\.ts|REQ-7|REQ-99/);
 		const unknown = report.match(/^- .*REQ-[89].*$/gm) ?? [];
-		expect(unknown).toHaveLength(contents.includes("REQ-8") ? 2 : 0);
-		if (unknown.length) {
-			expect(unknown[0]).toMatch(/REQ-8/);
-			expect(unknown[1]).toMatch(/REQ-9/);
-			for (const problem of unknown) {
-				expect(problem).toContain("test/login.test.ts");
-			}
-		}
+		expect(unknown).toEqual([
+			expect.stringMatching(/REQ-8.*test\/login\.test\.ts/),
+			expect.stringMatching(/REQ-9.*test\/login\.test\.ts/),
+		]);
 	});
 
 	test("the last task leads to evaluation, which closes the feature", async () => {

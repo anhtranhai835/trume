@@ -92,7 +92,6 @@ describe("gate levels", () => {
 		expect(categoryGate("reviewer-readonly")).toBe("tdd");
 		expect(categoryGate("pr-review-gate")).toBe("tdd");
 		expect(categoryGate("gh-pr-merge")).toBe("guard");
-		expect(categoryGate("gh-pr-merge")).toBe("guard");
 	});
 });
 

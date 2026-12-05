@@ -91,7 +91,9 @@ function failurePreview(projectRoot: string, output: string): string {
 		ensureRuntimeDir(projectRoot);
 		writeAtomic(join(projectRoot, path), output);
 		return `${preview}\nFull test output: ${path}.`;
-	} catch {
+	} catch (error) {
+		if (typeof (error as NodeJS.ErrnoException)?.errno !== "number")
+			throw error;
 		return `${preview}\nCould not save the full test output to ${path}.`;
 	}
 }

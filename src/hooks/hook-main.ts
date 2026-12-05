@@ -107,12 +107,6 @@ function projectSkillHint(
 	return `trume: this project has an overlay for ${name}. Read the effective instructions with \`${trumeCommand()} overlay show skill ${skill}\`. Use the skill's directory for relative references.`;
 }
 
-let envelope:
-	| { hook_event_name: unknown; stop_hook_active?: unknown }
-	| undefined;
-
-let projectRoot: string | undefined;
-
 function logHookError(root: string, cli: HookCli, event: string, error: Error) {
 	try {
 		appendHookError(root, {
@@ -130,9 +124,14 @@ function logHookError(root: string, cli: HookCli, event: string, error: Error) {
 export async function runHook(
 	source: HookCli,
 	projectHook: boolean,
+	input?: string,
 ): Promise<void> {
+	let envelope:
+		| { hook_event_name: unknown; stop_hook_active?: unknown }
+		| undefined;
+	let projectRoot: string | undefined;
 	try {
-		const payload: unknown = JSON.parse(readFileSync(0, "utf8"));
+		const payload: unknown = JSON.parse(input ?? readFileSync(0, "utf8"));
 		if (
 			typeof payload === "object" &&
 			payload !== null &&

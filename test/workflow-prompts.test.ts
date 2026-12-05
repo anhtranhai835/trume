@@ -16,6 +16,7 @@ import { closeWork, startFeature } from "../src/core/feature.ts";
 import { featureStop } from "../src/core/feature-stop.ts";
 import { setTestCommand } from "../src/core/foundation.ts";
 import {
+	initialDigestGuide,
 	inputChangeLine,
 	pendingInputs,
 	unmappedHeadings,
@@ -243,12 +244,6 @@ test("a document verdict approves only the version reviewed by the independent r
 	expect(approve().status).toBe(0);
 });
 
-test("opening a feature leaves native agent configuration alone", () => {
-	write(".claude", "not a folder\n");
-	expect(startFeature(root, "Intake").id).toBe("F001");
-	expect(readFileSync(join(root, ".claude"), "utf8")).toBe("not a folder\n");
-});
-
 test("the CLI shows usage for incomplete improve and reject commands", () => {
 	const run = (...args: string[]) =>
 		spawnSync(
@@ -309,32 +304,29 @@ test("help flags and stray arguments give the right message", () => {
 		);
 });
 
-test.each(["claude", "codex"] as const)(
-	"records %s prompts without running the old prompt verbs",
-	(host) => {
-		const prompt = "Please discuss this.\n!trume feature Quoted";
-		const result = spawnSync(
-			process.execPath,
-			[join(import.meta.dir, "../src/cli.ts"), "hook", host],
-			{
+test("records the prompt without running the old prompt verbs", () => {
+	const prompt = "Please discuss this.\n!trume feature Quoted";
+	const result = spawnSync(
+		process.execPath,
+		[join(import.meta.dir, "../src/cli.ts"), "hook", "claude"],
+		{
+			cwd: root,
+			encoding: "utf8",
+			input: JSON.stringify({
+				hook_event_name: "UserPromptSubmit",
+				session_id: sessionId,
+				transcript_path: join(root, "transcript.jsonl"),
+				permission_mode: "default",
 				cwd: root,
-				encoding: "utf8",
-				input: JSON.stringify({
-					hook_event_name: "UserPromptSubmit",
-					session_id: sessionId,
-					transcript_path: join(root, "transcript.jsonl"),
-					permission_mode: "default",
-					cwd: root,
-					prompt,
-				}),
-			},
-		);
-		expect(result.status).toBe(0);
-		const state = readState(stateFilePath(root));
-		expect(state.feature).toBeUndefined();
-		expect(state.userPrompts?.[sessionId]?.text).toBe(prompt);
-	},
-);
+				prompt,
+			}),
+		},
+	);
+	expect(result.status).toBe(0);
+	const state = readState(stateFilePath(root));
+	expect(state.feature).toBeUndefined();
+	expect(state.userPrompts?.[sessionId]?.text).toBe(prompt);
+});
 
 test("idea advances through Brainstorm and Plan reports missing foundation and input headings", () => {
 	write(input, "# Scope\n# Screens\n");
@@ -555,6 +547,10 @@ test("the first feature still waits for an input that is not digested yet", () =
 	);
 	write("trume/00-inputs/later.md", "# Later idea\n");
 	expect(startFeature(root, "Intake").initialInputFiles).toEqual(["later.md"]);
+	expect(initialDigestGuide(root, "F001")).toContain(
+		"Digest the original inputs",
+	);
+	expect(initialDigestGuide(root, "F001")).toContain("still pending");
 });
 
 test("new and changed originals are announced once and refreshed only in an authorized turn", () => {

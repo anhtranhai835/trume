@@ -357,6 +357,7 @@ const workflowUsage: Record<string, string> = {
 export async function runCommand(
 	command: string,
 	commandArgs: string[],
+	hookInput?: string,
 ): Promise<void> {
 	// Help never reaches the workflow: `feature --help` must not open F001.
 	const usage = workflowUsage[command];
@@ -430,5 +431,5 @@ export async function runCommand(
 		console.error("Usage: trume hook <claude|codex> [--from project]");
 		process.exit(2);
 	}
-	await runHook(source, projectHook);
+	await runHook(source, projectHook, hookInput);
 }

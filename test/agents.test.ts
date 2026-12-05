@@ -12,6 +12,8 @@ import { join } from "node:path";
 import { agentMarker } from "../src/core/models.ts";
 import {
 	agentClashes,
+	agentSkill,
+	claudePreloadsSkill,
 	installMissingAgents,
 	missingAgentFiles,
 } from "../src/install/agents.ts";
@@ -28,22 +30,7 @@ describe("installMissingAgents", () => {
 		rmSync(root, { recursive: true, force: true });
 	});
 
-	test("preserves native model edits in existing trume agent files", () => {
-		writeFileSync(join(root, "trume", "project.yaml"), "schemaVersion: 1\n");
-		installMissingAgents(root);
-		const path = join(root, ".claude", "agents", "reviewer.md");
-		const updated = readFileSync(path, "utf8").replace(
-			"---\n",
-			"---\nmodel: inherit\n",
-		);
-		writeFileSync(path, updated);
-
-		installMissingAgents(root);
-
-		expect(readFileSync(path, "utf8")).toBe(updated);
-	});
-
-	test("generates native agent definitions with inherited models", () => {
+	test("generates native agent definitions and preserves native configuration edits", () => {
 		writeFileSync(join(root, "trume", "project.yaml"), "schemaVersion: 1\n");
 
 		const written = installMissingAgents(root);
@@ -166,6 +153,18 @@ describe("installMissingAgents", () => {
 			expect(claude).not.toContain("skills:");
 			expect(codex).toContain(`trume:${skill}`);
 		}
+		expect(agentSkill("researcher", "grill")).toBe("grill");
+		expect(agentSkill("researcher", "spec")).toBe("spec");
+		expect(claudePreloadsSkill(root, "reviewer", "trume:review")).toBe(false);
+		const path = join(root, ".claude", "agents", "reviewer.md");
+		const updated = claudeRev.replace(
+			"---\n",
+			"---\nmodel: inherit\nskills:\n  - trume:review\n",
+		);
+		writeFileSync(path, updated);
+		installMissingAgents(root);
+		expect(readFileSync(path, "utf8")).toBe(updated);
+		expect(claudePreloadsSkill(root, "reviewer", "trume:review")).toBe(true);
 	});
 
 	test("marks its files, keeps the user's same-name agent and drops the old names", () => {

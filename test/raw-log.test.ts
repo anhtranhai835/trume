@@ -10,8 +10,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { runCli as invokeCli } from "./fixtures/cli.ts";
 
-const cliPath = resolve(import.meta.dir, "../src/cli.ts");
 let cwd: string;
 let logPath: string;
 let errorLogPath: string;
@@ -249,21 +249,12 @@ async function runCli(
 	stdinText: string,
 	workingDirectory = cwd,
 ) {
-	const child = Bun.spawn([process.execPath, cliPath, ...args], {
-		cwd: workingDirectory,
-		stdin: "pipe",
-		stdout: "pipe",
-		stderr: "pipe",
-	});
-	child.stdin.write(stdinText);
-	await child.stdin.end();
-
-	const [exitCode, stdout, stderr] = await Promise.all([
-		child.exited,
-		new Response(child.stdout).text(),
-		new Response(child.stderr).text(),
-	]);
-	return { exitCode, stdout, stderr };
+	const { code, stdout, stderr } = await invokeCli(
+		workingDirectory,
+		args,
+		stdinText,
+	);
+	return { exitCode: code, stdout, stderr };
 }
 
 function enableRawLog() {
