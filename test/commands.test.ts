@@ -22,6 +22,7 @@ import {
 import { appendLog } from "../src/core/raw-log.ts";
 import { readState, stateFilePath, writeAtomic } from "../src/core/state.ts";
 import { installMissingAgents } from "../src/install/agents.ts";
+import { runCli } from "./fixtures/cli.ts";
 
 let root: string;
 const escalation = () => join(root, ".trume", "escalation.md");
@@ -60,9 +61,12 @@ function seedBlocked() {
 }
 
 describe("resume", () => {
-	test("clears the escalation, retry counters and resumes a blocked task", () => {
+	test("clears the escalation, retry counters and resumes a blocked task", async () => {
 		seedBlocked();
-		expect(resume(root)).toContain("T01");
+		expect(await runCli(root, ["resume"])).toMatchObject({
+			code: 0,
+			stdout: expect.stringContaining("T01"),
+		});
 		const state = readState(stateFilePath(root));
 		expect(existsSync(escalation())).toBe(false);
 		expect(state.attempts).toEqual({});
@@ -259,16 +263,8 @@ describe("resume", () => {
 });
 
 test("feedback CLI appends a single line to an existing project", async () => {
-	const cli = (message: string) =>
-		Bun.spawn(
-			[
-				process.execPath,
-				join(import.meta.dir, "..", "src", "cli.ts"),
-				"feedback",
-				message,
-			],
-			{ cwd: root, stdout: "ignore", stderr: "ignore" },
-		).exited;
+	const cli = async (message: string) =>
+		(await runCli(root, ["feedback", message])).code;
 	expect(await cli("  \n")).toBe(2);
 	const feedback = join(root, "trume", "FEEDBACK.md");
 	expect(existsSync(feedback)).toBe(false);
@@ -317,14 +313,33 @@ describe("statusReport", () => {
 		expect(statusReport(root)).not.toContain("should be reviewed");
 	});
 
-	test("shows task, gate levels, overrides and escalation", () => {
+	test("shows task, gate levels, overrides and escalation", async () => {
 		seedBlocked();
-		setOverride(root, "lock", { ms: 3_600_000 }, "cli");
+		expect((await runCli(root, ["override", "fake"])).code).toBe(2);
+		expect(
+			(await runCli(root, ["override", "lock", "--for", "bad"])).code,
+		).toBe(2);
+		expect(
+			await runCli(root, ["override", "lock", "--for", "1h"]),
+		).toMatchObject({
+			code: 0,
+			stdout: expect.stringContaining("opened gate lock"),
+		});
 		const report = statusReport(root);
 		expect(report).toContain("T01");
 		expect(report).toContain("lock: shadow");
 		expect(report).toContain("verify: hard");
 		expect(report).toContain("escalation.md");
+		expect(
+			(await runCli(root, ["override", "lock", "--off"])).stdout,
+		).toContain("locked gate lock again");
+		expect(
+			(await runCli(root, ["override", "lock", "--off"])).stdout,
+		).toContain("gate lock is not open");
+		expect(
+			(await runCli(root, ["override", "lock", "--task"])).stdout,
+		).toContain("until task T01 is done");
+		expect((await runCli(root, ["status", "extra"])).code).toBe(2);
 	});
 
 	test("shows an expired override as closed without changing state or audit", () => {

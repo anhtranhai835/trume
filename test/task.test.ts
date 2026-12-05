@@ -363,6 +363,10 @@ describe("task lifecycle and test locking", () => {
 	});
 
 	test("starts a task in test phase and reopens locked tests with audit log", () => {
+		expect(() => reopenTest(root, " ")).toThrow("reason");
+		expect(() => reopenTest(root, "adjust requirement")).toThrow(
+			"No task is active",
+		);
 		mkdirSync(join(root, "test"), { recursive: true });
 		writeFileSync(join(root, "test", "base.test.ts"), "base\n");
 		mkdirSync(join(root, ".trume"), { recursive: true });

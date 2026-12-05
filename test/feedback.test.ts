@@ -5,6 +5,7 @@ import {
 	mkdtempSync,
 	readFileSync,
 	rmSync,
+	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -55,6 +56,14 @@ test("omits feature when none is open", () => {
 	appendFeedback(root, "skill:tdd | cue: a | lesson: b | evidence: c");
 	expect(lastLine()).toContain(" skill:tdd | cue: a");
 	expect(lastLine()).not.toContain("feature:");
+	writeFileSync(stateFilePath(root), "invalid JSON");
+	appendFeedback(root, "skill:tdd | cue: a | lesson: b | evidence: c");
+	expect(lastLine()).not.toContain("feature:");
+	rmSync(file());
+	mkdirSync(file());
+	expect(() => appendFeedback(root, "Plain note.")).toThrow(
+		"must be a regular file",
+	);
 });
 
 test("rejects unknown skill and missing fields", () => {

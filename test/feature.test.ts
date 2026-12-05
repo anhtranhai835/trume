@@ -800,6 +800,12 @@ describe("tasks from the plan", () => {
 	test("the next task starts only in a new session unless the user says so", () => {
 		toImplement();
 		expect(startNextTask(root, "plan-session")).toBeUndefined();
+		const custom = join(root, ".claude", "agents", "reviewer.md");
+		mkdirSync(dirname(custom), { recursive: true });
+		writeFileSync(custom, "---\nname: reviewer\n---\nCustom reviewer.\n");
+		expect(startNextTask(root, "session-2")).toContain("cannot start task T01");
+		expect(readState(stateFilePath(root)).task).toBeUndefined();
+		rmSync(custom);
 		const line = startNextTask(root, "session-2") ?? "";
 		expect(line).toContain("T01");
 		expect(readState(stateFilePath(root)).task).toMatchObject({
@@ -814,12 +820,26 @@ describe("tasks from the plan", () => {
 	test("a finished task needs its checklist, then tells the agent to advance", async () => {
 		toImplement();
 		startNextTask(root, "session-2");
-		const state = readState(stateFilePath(root));
-		writeFileSync(
-			stateFilePath(root),
-			`${JSON.stringify({ ...state, task: { ...state.task, phase: "done", reviewStatus: "approved" } })}\n`,
-		);
+		mkdirSync(join(root, "test"));
+		const relative = "test/login.test.ts";
+		const file = join(root, relative);
+		const reviewed = "// REQ-1\n";
+		writeFileSync(file, reviewed);
+		updateState(stateFilePath(root), (state) => {
+			if (!state.task) throw new Error("Expected an active task");
+			state.task.phase = "done";
+			state.task.reviewStatus = "approved";
+			state.task.lockedTests = { [relative]: hashFile(file) };
+		});
 		const config = readProjectConfig(root);
+		expect(startNextTask(root, "session-3")).toContain(
+			"finish the reviewed task checklist",
+		);
+		writeFileSync(file, "// changed after review\n");
+		expect(await featureTaskStop(root, "session-2", config)).toMatchObject({
+			reason: expect.stringContaining("locked test files changed afterwards"),
+		});
+		writeFileSync(file, reviewed);
 		const unticked = await featureTaskStop(root, "session-2", config);
 		expect(unticked?.type).toBe("continue");
 		if (unticked?.type === "continue")
@@ -841,6 +861,29 @@ describe("tasks from the plan", () => {
 		);
 		expect(startNextTask(root, "session-2")).toBeUndefined();
 		expect(startNextTask(root, "session-2", true)).toContain("T02");
+	});
+
+	test("parks a twice-rejected task and advances independent work", async () => {
+		toImplement(planText.replace("- Depends: T01\n", ""));
+		startNextTask(root, "s2");
+		updateState(stateFilePath(root), (state) => {
+			if (!state.task) throw new Error("Expected an active task");
+			state.task.phase = "blocked";
+			state.task.reviewStatus = "failed";
+			state.task.reviewAttempts = 2;
+			state.task.lastReviewFile = "trume/T01-review-2.md";
+		});
+		const config = readProjectConfig(root);
+		expect(await featureTaskStop(root, "s2", config)).toMatchObject({
+			reason: expect.stringContaining("two failed reviews blocked F001-T01"),
+		});
+		expect(await featureTaskStop(root, "s2", config)).toEqual({
+			type: "allow",
+		});
+		expect(startNextTask(root, "s3")).toContain("starting task T02");
+		const state = readState(stateFilePath(root));
+		expect(state.feature?.tasks?.[0]?.blockedTask?.id).toBe("F001-T01");
+		expect(state.task?.id).toBe("F001-T02");
 	});
 
 	test("a competing feature update wins when a task finishes", async () => {

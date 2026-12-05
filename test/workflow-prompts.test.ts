@@ -14,7 +14,6 @@ import { dirname, join } from "node:path";
 import { claudeToEvent } from "../src/adapters/claude.ts";
 import { closeWork, startFeature } from "../src/core/feature.ts";
 import { featureStop } from "../src/core/feature-stop.ts";
-import { setTestCommand } from "../src/core/foundation.ts";
 import {
 	initialDigestGuide,
 	inputChangeLine,
@@ -311,7 +310,7 @@ test("records the prompt without running the old prompt verbs", () => {
 	expect(state.userPrompts?.[sessionId]?.text).toBe(prompt);
 });
 
-test("idea advances through Brainstorm and Plan reports missing foundation and input headings", () => {
+test("idea advances through Brainstorm and Plan reports missing foundation and input headings", async () => {
 	write(input, "# Scope\n# Screens\n");
 	const feature = startFeature(root, "Intake");
 	expect(feature.phase).toBe("research");
@@ -387,12 +386,19 @@ test("idea advances through Brainstorm and Plan reports missing foundation and i
 	expect(reason).toContain("requirements.md Screens");
 	write("trume/architecture.md", completedArchitecture);
 	expect(check("trume config test 'bun test'")).toEqual({ type: "allow" });
-	expect(setTestCommand(root, "bun test")).toContain("set commands.test");
+	expect((await runCli(root, ["config", "test"])).code).toBe(2);
+	expect(await runCli(root, ["config", "test", "bun test"])).toMatchObject({
+		code: 0,
+		stdout: expect.stringContaining("set commands.test"),
+	});
 	expect(readFileSync(join(root, projectFile), "utf8")).toContain(
 		'test: "bun test"',
 	);
 	expect(check("trume config test 'npm test'").type).toBe("block");
-	expect(() => setTestCommand(root, "npm test")).toThrow("user's answer");
+	expect(await runCli(root, ["config", "test", "npm test"])).toMatchObject({
+		code: 2,
+		stderr: expect.stringContaining("user's answer"),
+	});
 });
 
 test("an existing feature at Grill can reach Spec without a Brainstorm document", () => {
@@ -536,7 +542,7 @@ test("the first feature still waits for an input that is not digested yet", () =
 	expect(initialDigestGuide(root, "F001")).toContain("still pending");
 });
 
-test("new and changed originals are announced once and refreshed only in an authorized turn", () => {
+test("new and changed originals are announced once and refreshed only in an authorized turn", async () => {
 	write(input, "# Scope\n");
 	const fingerprint = pendingInputs(root)[0]?.sha256.slice(0, 12);
 	write(digest, "## Source Headings\n- Scope\n");
@@ -554,15 +560,25 @@ test("new and changed originals are announced once and refreshed only in an auth
 	);
 	startFeature(root, "Intake");
 	expect(statusReport(root)).not.toContain("new or changed since");
+	expect((await runCli(root, ["inputs", "changed"])).stdout).toContain(
+		"Input index is current",
+	);
+	expect((await runCli(root, ["inputs", "unknown"])).code).toBe(2);
 	write("trume/00-inputs/new.md", "# Another idea\n");
+	expect((await runCli(root, ["inputs", "changed"])).stdout).toContain(
+		"trume/00-inputs/new.md",
+	);
 	expect(statusReport(root).match(/new or changed since/g)).toHaveLength(1);
 	expect(check("cat < trume/00-inputs/new.md").type).toBe("block");
 	expect(check("trume inputs digest").type).toBe("block");
+	expect((await runCli(root, ["inputs", "digest"])).code).toBe(2);
 	recordUserPrompt(root, sessionId, "Please digest the new input.");
 	expect(check("trume inputs digest")).toEqual({ type: "allow" });
 	expect(check(`cat ${input}`).type).toBe("block");
-	updateState(stateFilePath(root), (state) => {
-		state.inputDigestSession = sessionId;
+	allowPromptCommands(root, sessionId, [["inputs", "digest"]]);
+	expect(await runCli(root, ["inputs", "digest"])).toMatchObject({
+		code: 0,
+		stdout: expect.stringContaining("digest refresh authorized"),
 	});
 	expect(check(`cat ${input}`)).toEqual({ type: "allow" });
 	endUserTurn(root, sessionId);

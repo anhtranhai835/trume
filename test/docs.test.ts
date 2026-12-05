@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import JSZip from "jszip";
 import { plainHeading, runDocs } from "../src/core/docs.ts";
+import { runCli } from "./fixtures/cli.ts";
 
 const sourcesPath = "trume/00-baseline/sources";
 const word = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
@@ -92,12 +93,13 @@ const source = (name: string) => join(root, sourcesPath, name);
 const read = (name: string) => readFileSync(source(name), "utf8");
 
 async function convert(args: string[] = [], cwd = root) {
-	const { code, lines } = await runDocs(root, cwd, [
+	const { code, stdout } = await runCli(cwd, [
+		"docs",
 		"read",
 		"--markdown",
 		...args,
 	]);
-	return { code, output: lines.join("\n") };
+	return { code, output: stdout.replace(/\n$/, "") };
 }
 
 beforeEach(() => {

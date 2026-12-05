@@ -896,12 +896,16 @@ describe("verifyStop", () => {
 		}
 	});
 
-	test("code phase requires commands.test instead of silently allowing", async () => {
+	test("TEST and CODE both require a configured test command", async () => {
 		mkdirSync(join(root, "test"), { recursive: true });
 		const testFile = join(root, "test", "calc.test.cjs");
 		writeFileSync(config, "commands:\n  timeout: 10\n");
 		writeFileSync(testFile, "// REQ-1\nprocess.exit(1);\n");
 		startTask(root, { id: "T03", reqs: ["REQ-1"] });
+		expect(await verifyStop(event, root)).toMatchObject({
+			reason: expect.stringContaining("TEST step could not be verified"),
+		});
+		expect(readState(state).task?.phase).toBe("test");
 		const current = readState(state);
 		writeFileSync(
 			state,
