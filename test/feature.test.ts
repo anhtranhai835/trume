@@ -1,12 +1,5 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import {
-	existsSync,
-	mkdirSync,
-	mkdtempSync,
-	readFileSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
+import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { recordSpecDesign } from "../src/core/design.ts";
@@ -46,6 +39,14 @@ import {
 	specSections,
 } from "./fixtures/spec.ts";
 
+const {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} = fs;
 const { readState, stateFilePath, updateState } = runtimeState;
 let root: string;
 
@@ -442,10 +443,16 @@ describe("feature flow", () => {
 	});
 
 	test("does not overwrite a doc that already exists", () => {
-		startFeature(root, "Login");
+		const feature = startFeature(root, "Login");
 		mkdirSync(dirname(doc("research")), { recursive: true });
 		writeFileSync(doc("research"), "mine\n");
 		featureStop(root);
+		const exists = spyOn(fs, "existsSync").mockReturnValueOnce(false);
+		try {
+			ensureDoc(root, feature, "research");
+		} finally {
+			exists.mockRestore();
+		}
 		expect(readFileSync(doc("research"), "utf8")).toBe("mine\n");
 	});
 

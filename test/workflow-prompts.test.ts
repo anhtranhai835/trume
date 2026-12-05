@@ -331,6 +331,19 @@ test("help flags and stray arguments give the right message", async () => {
 	expect((await runCli(root, ["feature"])).stderr).toContain(
 		"trume feature needs an argument.",
 	);
+	expect((await runCli(root, ["done"])).stdout).toContain(
+		"no feature or fix is open",
+	);
+	updateState(stateFilePath(root), (state) => {
+		state.task = {
+			id: "T01",
+			phase: "done",
+			reqs: [],
+			baseTestSnapshots: {},
+			lockedTests: {},
+		};
+	});
+	expect((await runCli(root, ["next"])).stdout).toContain("no task is ready");
 	rmSync(join(root, projectFile));
 	for (const args of [["task", "start", "T01"], ["status"], ["docs", "read"]]) {
 		expect(await runCli(root, args)).toMatchObject({

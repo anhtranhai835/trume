@@ -274,8 +274,16 @@ test("refuses a worktree while the main checkout has uncommitted changes", () =>
 		second.depends = ["T01"];
 	});
 	expect(() => startTaskWorktree(root, "T02")).toThrow("waiting for T01");
+	expect(startNextTask(root, "planning", true)).not.toContain("T01, T02");
 	writeFileSync(join(root, "src", "a.js"), "dirty\n");
 	expect(() => startTaskWorktree(root, "T01")).toThrow("Commit first");
+	git(root, "restore", "src/a.js");
+	updateState(stateFilePath(root), (state) => {
+		const first = state.feature?.tasks?.[0];
+		if (!first) throw new Error("Expected T01");
+		first.done = true;
+	});
+	expect(startTaskWorktree(root, "T02").branch).toBe("trume/F001-T02");
 });
 
 test("never touches the user's merge, a switched branch or unmerged files", () => {

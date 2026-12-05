@@ -620,6 +620,7 @@ describe("verifyStop", () => {
 				}),
 			);
 		seed(false);
+		expect(await verifyStop(event, root)).toEqual({ type: "allow" });
 		writeFileSync(file, "// v2\n");
 		expect(await verifyStop(event, root)).toMatchObject({
 			reason: expect.stringContaining("changed without permission"),

@@ -1266,6 +1266,7 @@ test("review phase freezes workspace writes and enforces read-only reviewer", ()
 
 	for (const command of [
 		"echo output > cheat.txt",
+		"rm cheat.txt",
 		"node -e \"require('node:fs').writeFileSync('cheat.txt', 'x')\"",
 	]) {
 		expect(

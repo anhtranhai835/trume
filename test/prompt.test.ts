@@ -1,4 +1,5 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
+import * as readline from "node:readline";
 import { PassThrough } from "node:stream";
 import { stripVTControlCharacters } from "node:util";
 import {
@@ -71,21 +72,22 @@ test("rejects text input on a stream error and closes the prompt", async () => {
 	}
 });
 
-test("cancels text input with Escape or Ctrl+C", async () => {
-	for (const key of [{ name: "escape" }, { name: "c", ctrl: true }]) {
-		const input = Object.assign(new PassThrough(), {
-			isTTY: true,
-			setRawMode: () => input,
-		});
-		const output = Object.assign(new PassThrough(), { isTTY: true });
+test("cancels text input with Escape or SIGINT", async () => {
+	for (const event of ["escape", "SIGINT"]) {
+		const input = new PassThrough();
+		const output = new PassThrough();
+		const rl = readline.createInterface({ input, output });
+		const create = spyOn(readline, "createInterface").mockReturnValue(rl);
 		try {
 			const answer = createPrompts(input, output, false).input("Name", "Demo");
 			const outcome = answer.catch((error: unknown) => error);
-			input.emit("keypress", undefined, key);
-			input.end();
-			expect(await outcome).toBeInstanceOf(PromptCancelled);
+			if (event === "SIGINT") rl.emit(event);
+			else input.emit("keypress", undefined, { name: event });
 			expect(input.listenerCount("keypress")).toBe(0);
+			expect(await outcome).toBeInstanceOf(PromptCancelled);
 		} finally {
+			create.mockRestore();
+			rl.close();
 			input.destroy();
 			output.destroy();
 		}

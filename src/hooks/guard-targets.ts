@@ -39,7 +39,7 @@ const featureDocSteps = new Set<string>(featureOrder);
 function featureWriteReason(
 	path: string,
 	feature: RuntimeState["feature"],
-	fold: (value: string) => string = (value) => value,
+	fold: (value: string) => string,
 ): "outside" | "stray" | undefined {
 	if (feature?.route !== "feature") return undefined;
 	const rel = fold(path);

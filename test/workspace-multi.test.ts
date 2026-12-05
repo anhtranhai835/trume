@@ -5,6 +5,7 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
+	renameSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
@@ -292,6 +293,8 @@ test("merges only the changed repo and marks the task and lock complete", () => 
 	const review = "trume/06-implementation/F001-login/T01-review.md";
 	mkdirSync(dirname(join(workspace, review)), { recursive: true });
 	writeFileSync(join(workspace, review), "VERDICT: pass\n");
+	const catalog = "trume/component-catalog.md";
+	writeFileSync(join(workspace, catalog), "# Catalog\n\n### New input\n");
 	writeFileSync(join(workspace, "api", "app.js"), "export const login = 1;\n");
 	const testFile = "api/login.test.js";
 	const path = join(workspace, testFile);
@@ -316,6 +319,7 @@ test("merges only the changed repo and marks the task and lock complete", () => 
 	expect(git(api, "show", "HEAD:app.js")).toBe("export const login = 1;");
 	expect(git(web, "rev-parse", "HEAD")).toBe(before);
 	expect(readFileSync(join(root, review), "utf8")).toBe("VERDICT: pass\n");
+	expect(readFileSync(join(root, catalog), "utf8")).toContain("### New input");
 	const feature = readState(stateFilePath(root)).feature;
 	expect(feature).toMatchObject({
 		phase: "evaluate",
@@ -444,6 +448,13 @@ test("prune keeps ignored user files in a child worktree", () => {
 	expect(readLocks(root).T01?.merged).toBe(true);
 
 	rmSync(settings);
+	const moved = join(temp, "saved-api");
+	renameSync(apiTask, moved);
+	writeFileSync(apiTask, "Keep this user file.\n");
+	expect(pruneMergedWorktrees(root)).toEqual([]);
+	expect(readFileSync(apiTask, "utf8")).toBe("Keep this user file.\n");
+	rmSync(apiTask);
+	renameSync(moved, apiTask);
 	const realGit = gitCommands.git;
 	const remove = spyOn(gitCommands, "git").mockImplementation((cwd, args) =>
 		cwd === api && args[0] === "worktree" && args[1] === "remove"
