@@ -505,11 +505,11 @@ describe("verifyStop", () => {
 			join(root, stagePath(feature, "spec")),
 			"## Requirements\n- REQ-1: Calculate.\n- REQ-2: Show an error.\n",
 		);
+		writeFileSync(join(root, "older.test.cjs"), "// REQ-99\n");
+		startTask(root, { id: "F001-T01", reqs: ["REQ-1"] });
 		updateState(state, (latest) => {
 			latest.feature = { ...feature };
 		});
-		writeFileSync(join(root, "older.test.cjs"), "// REQ-99\n");
-		startTask(root, { id: "F001-T01", reqs: ["REQ-1"] });
 		const file = join(root, "calc.test.cjs");
 		writeFileSync(file, "// REQ-1 REQ-2 REQ-8\nprocess.exit(1);\n");
 		expect(await verifyStop(event, root)).toMatchObject({

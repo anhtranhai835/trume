@@ -15,6 +15,7 @@ import { reviewDiffFile } from "../src/core/review-diff.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import { changedFiles } from "../src/core/task-changes.ts";
 import { readLocks } from "../src/core/task-locks.ts";
+import { hashFile } from "../src/core/test-lock.ts";
 import { verifyStop } from "../src/core/verify.ts";
 import { startTaskWorktree } from "../src/core/worktree.ts";
 import { mergeTaskWorktree } from "../src/core/worktree-merge.ts";
@@ -239,9 +240,13 @@ test("merges only the changed repo and marks the task and lock complete", () => 
 	mkdirSync(dirname(join(workspace, review)), { recursive: true });
 	writeFileSync(join(workspace, review), "VERDICT: pass\n");
 	writeFileSync(join(workspace, "api", "app.js"), "export const login = 1;\n");
-	expect(
-		mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), task),
-	).toBeUndefined();
+	const testFile = "api/login.test.js";
+	const path = join(workspace, testFile);
+	writeFileSync(path, "// REQ-1\n");
+	const child = readState(stateFilePath(workspace));
+	if (!child.task) throw new Error("Expected a workspace task");
+	child.task.lockedTests = { [testFile]: hashFile(path) };
+	expect(mergeTaskWorktree(workspace, child, task)).toBeUndefined();
 	const api = join(root, "api");
 	expect(git(api, "log", "-1", "--format=%s")).toBe(
 		`Merge T01 (F001) into ${featureBranch}`,
@@ -255,6 +260,7 @@ test("merges only the changed repo and marks the task and lock complete", () => 
 	expect(readState(stateFilePath(root)).feature).toMatchObject({
 		phase: "evaluate",
 		tasks: [{ done: true }],
+		testFiles: [testFile],
 	});
 	expect(readLocks(root).T01?.merged).toBe(true);
 }, 30_000);
