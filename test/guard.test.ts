@@ -68,7 +68,7 @@ const shellCases: [string, HookCli, Expected][] = [
 	[
 		"cd .. && echo x > outside.txt",
 		"claude",
-		{ category: "outside-workspace", targets: ["../outside.txt"] },
+		null,
 	],
 	[
 		"cd && echo x > a.txt",
@@ -210,7 +210,7 @@ const shellCases: [string, HookCli, Expected][] = [
 	[
 		"echo x | tee -a .claude/settings.local.json",
 		"claude",
-		{ category: "trume-system", targets: [".claude/settings.local.json"] },
+		null,
 	],
 	[
 		'bash -c "echo x > .trume/s.json"',

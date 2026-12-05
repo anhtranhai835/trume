@@ -28,6 +28,21 @@ describe("syncAgents", () => {
 		rmSync(root, { recursive: true, force: true });
 	});
 
+	test("preserves native model edits in existing trume agent files", () => {
+		writeFileSync(join(root, "trume", "project.yaml"), "schemaVersion: 1\n");
+		syncAgents(root);
+		const path = join(root, ".claude", "agents", "reviewer.md");
+		const updated = readFileSync(path, "utf8").replace(
+			/^model: .*$/m,
+			"model: inherit",
+		);
+		writeFileSync(path, updated);
+
+		syncAgents(root);
+
+		expect(readFileSync(path, "utf8")).toBe(updated);
+	});
+
 	test("generates Claude and Codex agent definitions from trume/project.yaml models", () => {
 		writeFileSync(
 			join(root, "trume", "project.yaml"),
