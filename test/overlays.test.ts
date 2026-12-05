@@ -304,6 +304,15 @@ test("uses the effective template for a new feature and keeps existing documents
 		base.stdout,
 	);
 	expect(readFileSync(path, "utf8")).toBe(generated);
+	expect(() =>
+		applyOverlay(root, { kind: "template", id: "../bad", base: "" }, "draft"),
+	).toThrow("Invalid overlay asset ID");
+	const store = recordsDirectory();
+	rmSync(store, { recursive: true });
+	writeFileSync(store, "not a directory");
+	expect(() =>
+		effectiveOverlay(root, overlayAsset("template", "feature/research")),
+	).toThrow("overlay store must be a local directory");
 });
 
 test("a pending proposal whose draft is a folder does not stop other reviews", () => {

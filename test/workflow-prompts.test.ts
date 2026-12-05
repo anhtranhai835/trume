@@ -175,6 +175,13 @@ test("agent opens work with no user turn and needs a prompt for design, cutover 
 	allowPromptCommands(root, sessionId, [argv]);
 	expect(takeCommandPrompt(root, argv)).toEqual(prompt);
 	expect(takeCommandPrompt(root, argv)).toBeUndefined();
+	recordUserPrompt(root, "another", "I choose B too.");
+	allowPromptCommands(root, sessionId, [argv]);
+	allowPromptCommands(root, "another", [argv]);
+	expect(() => takeCommandPrompt(root, argv)).toThrow(
+		"Multiple sessions authorized this command",
+	);
+	endUserTurn(root, "another");
 	// Two tool calls in one turn: the second does not drop the first's command.
 	const other = ["approve", "F001", "spec"];
 	allowPromptCommands(root, sessionId, [argv]);
@@ -266,6 +273,24 @@ test("task options need a real value", async () => {
 		expect(result.stderr).toContain("needs a value");
 	}
 	expect(readState(stateFilePath(root)).task).toBeUndefined();
+	expect((await runCli(root, ["task", "start"])).stderr).toContain(
+		"Give a task id",
+	);
+	expect(
+		(await runCli(root, ["task", "start", "T01", "--extra"])).stderr,
+	).toContain("Invalid argument");
+	expect((await runCli(root, ["task", "worktree"])).stderr).toContain(
+		"Usage: trume task worktree",
+	);
+	expect((await runCli(root, ["hook", "claude", "--extra"])).stderr).toContain(
+		"Usage: trume hook",
+	);
+	expect(
+		await runCli(root, ["task", "start", "T01", "--req=REQ-1"]),
+	).toMatchObject({
+		code: 0,
+		stdout: expect.stringContaining("Requirements: REQ-1"),
+	});
 });
 
 test("help flags and stray arguments give the right message", async () => {

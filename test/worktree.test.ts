@@ -418,8 +418,16 @@ test("resuming a blocked worktree respects the parallel limit", () => {
 			task: { ...state.task, phase: "blocked", blockedFrom: "code" },
 		}),
 	);
-	startTaskWorktree(root, "T02");
+	const t02 = startTaskWorktree(root, "T02");
 	expect(() => resume(root, "T01")).toThrow("maximum of 1 parallel tasks");
+	updateState(stateFilePath(t02.path), (state) => {
+		if (!state.task) throw new Error("Expected a task");
+		state.task.phase = "blocked";
+		state.task.blockedFrom = "test";
+	});
+	expect(() => resume(root)).toThrow(
+		"Choose which blocked task to resume: T01, T02",
+	);
 }, 30_000);
 
 test("a kept worktree of a closed feature does not block the next feature's T01", () => {

@@ -464,6 +464,9 @@ describe("skill lessons", () => {
 		);
 		expect(statusReport(root)).toContain(flag);
 		expect(doctor(root).lines).toContain(flag);
+		mkdirSync(join(root, ".trume/overlays"));
+		writeFileSync(join(root, ".trume/overlays/skill--tdd.json"), "{invalid");
+		expect(doctor(root).lines).toContain(flag);
 	});
 
 	test("does not flag lessons from one feature or without a feature", () => {

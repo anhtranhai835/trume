@@ -274,6 +274,14 @@ describe("UI design", () => {
 				"the three HTML options must be different",
 			),
 		});
+		writeFileSync(
+			doc("spec"),
+			readFileSync(doc("spec"), "utf8") + "\nA changed spec.\n",
+		);
+		expect(featureStop(root)).toMatchObject({
+			reason: expect.stringContaining("spec changed during Design"),
+		});
+		expect(feature()?.phase).toBe("spec");
 	});
 
 	test("a rejected set saved with CRLF line endings is still rejected", () => {
@@ -824,6 +832,24 @@ describe("tasks from the plan", () => {
 		expect(startNextTask(root, "session-2")).toContain("cannot start task T01");
 		expect(readState(stateFilePath(root)).task).toBeUndefined();
 		rmSync(custom);
+		const setFeature = featureState.setFeature;
+		const save = spyOn(featureState, "setFeature").mockImplementation(
+			(...args) => {
+				updateState(stateFilePath(root), (state) => {
+					if (state.feature) state.feature.lastSession = "other-session";
+				});
+				return setFeature(...args);
+			},
+		);
+		try {
+			expect(startNextTask(root, "session-2")).toContain(
+				"feature changed while its next task",
+			);
+			expect(readState(stateFilePath(root)).task).toBeUndefined();
+			expect(feature()?.lastSession).toBe("other-session");
+		} finally {
+			save.mockRestore();
+		}
 		const line = startNextTask(root, "session-2") ?? "";
 		expect(line).toContain("T01");
 		expect(readState(stateFilePath(root)).task).toMatchObject({

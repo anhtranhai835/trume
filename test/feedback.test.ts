@@ -64,6 +64,11 @@ test("omits feature when none is open", () => {
 	expect(() => appendFeedback(root, "Plain note.")).toThrow(
 		"must be a regular file",
 	);
+	rmSync(join(root, "trume"), { recursive: true });
+	writeFileSync(join(root, "trume"), "old file");
+	expect(() => appendFeedback(root, "Plain note.")).toThrow(
+		"trume folder must be a directory",
+	);
 });
 
 test("rejects unknown skill and missing fields", () => {

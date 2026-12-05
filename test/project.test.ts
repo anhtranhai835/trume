@@ -9,6 +9,7 @@ import {
 	parseProjectConfig,
 	readProjectConfig,
 } from "../src/core/project.ts";
+import { parseProjectYaml, withProjectClis } from "../src/core/project-yaml.ts";
 import { initProject } from "../src/install/init.ts";
 
 let root: string;
@@ -56,6 +57,14 @@ test("reads the project file trume init writes from the template", () => {
 		skillSignals: { minSignals: 3, minSessions: 2 },
 		gates: { verify: "hard", tdd: "hard", guard: "hard" },
 	});
+});
+
+test("updates a block CLI list while preserving comments and line endings", () => {
+	const original =
+		"\uFEFFclis: # selected\r\n  - claude\r\n  # keep this\r\n\r\nmode: idea\r\n";
+	expect(withProjectClis(original, ["codex"])).toBe(
+		"\uFEFFclis: [codex] # selected\r\n  # keep this\r\n\r\nmode: idea\r\n",
+	);
 });
 
 test("supports the four mockup presentation modes and rejects unknown modes", () => {
@@ -193,6 +202,15 @@ test.each(["false"])("rejects test command %s", (command) => {
 });
 
 test("rejects commands and project settings with the wrong type", () => {
+	for (const [input, diagnostic] of [
+		["mode: 'idea", "invalid single-quoted string"],
+		['mode: "idea', "invalid double-quoted string"],
+		["clis: [true]", "must be strings"],
+		["clis: [claude", "missing ]"],
+		["clis:\n  - claude\n  codex: true", "expected a list item"],
+	] as const) {
+		expect(() => parseProjectYaml(input)).toThrow(diagnostic);
+	}
 	for (const [input, diagnostic] of [
 		["repos: bogus", "repos must map"],
 		["packages: bogus", "packages must map"],
