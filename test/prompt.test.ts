@@ -4,6 +4,7 @@ import { stripVTControlCharacters } from "node:util";
 import {
 	createPrompts,
 	nextIndex,
+	PromptCancelled,
 	renderSelect,
 } from "../src/cli/select-prompt.ts";
 
@@ -67,5 +68,26 @@ test("rejects text input on a stream error and closes the prompt", async () => {
 	} finally {
 		input.destroy();
 		output.destroy();
+	}
+});
+
+test("cancels text input with Escape or Ctrl+C", async () => {
+	for (const key of [{ name: "escape" }, { name: "c", ctrl: true }]) {
+		const input = Object.assign(new PassThrough(), {
+			isTTY: true,
+			setRawMode: () => input,
+		});
+		const output = Object.assign(new PassThrough(), { isTTY: true });
+		try {
+			const answer = createPrompts(input, output, false).input("Name", "Demo");
+			const outcome = answer.catch((error: unknown) => error);
+			input.emit("keypress", undefined, key);
+			input.end();
+			expect(await outcome).toBeInstanceOf(PromptCancelled);
+			expect(input.listenerCount("keypress")).toBe(0);
+		} finally {
+			input.destroy();
+			output.destroy();
+		}
 	}
 });

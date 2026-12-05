@@ -279,6 +279,12 @@ test("task options need a real value", async () => {
 	expect(
 		(await runCli(root, ["task", "start", "T01", "--extra"])).stderr,
 	).toContain("Invalid argument");
+	expect((await runCli(root, ["task", "bogus"])).stderr).toContain(
+		"task needs a subcommand",
+	);
+	expect(
+		(await runCli(root, ["task", "reopen-test", "--bogus"])).stderr,
+	).toContain("Invalid argument");
 	expect((await runCli(root, ["task", "worktree"])).stderr).toContain(
 		"Usage: trume task worktree",
 	);
@@ -321,6 +327,16 @@ test("help flags and stray arguments give the right message", async () => {
 		expect((await runCli(root, [verb, "foo"])).stderr).toContain(
 			`trume ${verb} takes no argument.`,
 		);
+	expect((await runCli(root, ["feature"])).stderr).toContain(
+		"trume feature needs an argument.",
+	);
+	rmSync(join(root, projectFile));
+	for (const args of [["task", "start", "T01"], ["status"], ["docs", "read"]]) {
+		expect(await runCli(root, args)).toMatchObject({
+			code: 2,
+			stderr: expect.stringContaining("trume/project.yaml"),
+		});
+	}
 });
 
 test("records the prompt without running the old prompt verbs", () => {
@@ -606,6 +622,8 @@ test("new and changed originals are announced once and refreshed only in an auth
 		"trume/00-inputs/new.md",
 	);
 	expect(statusReport(root).match(/new or changed since/g)).toHaveLength(1);
+	write("trume/00-inputs/another.md", "# Another input\n");
+	expect(statusReport(root)).toContain("2 input files are new or changed");
 	expect(check("cat < trume/00-inputs/new.md").type).toBe("block");
 	expect(check("trume inputs digest").type).toBe("block");
 	expect((await runCli(root, ["inputs", "digest"])).code).toBe(2);
@@ -636,6 +654,14 @@ test("new and changed originals are announced once and refreshed only in an auth
 	expect(check(`cat ${input}`)).toEqual({ type: "allow" });
 	endUserTurn(root, sessionId);
 	expect(check(`cat ${input}`).type).toBe("block");
+
+	const index = join(root, "trume/00-inputs/INDEX.md");
+	rmSync(index);
+	mkdirSync(index);
+	expect(await runCli(root, ["inputs", "changed"])).toMatchObject({
+		code: 1,
+		stdout: expect.stringContaining("trume inputs:"),
+	});
 });
 
 test("PowerShell here-strings and Bash heredocs only expose actual write destinations to Guard", () => {

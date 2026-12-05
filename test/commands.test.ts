@@ -398,11 +398,12 @@ describe("doctor", () => {
 		);
 	});
 
-	test("passes on a healthy project with synced agents", () => {
+	test("passes on a healthy project with synced agents", async () => {
 		installMissingAgents(root);
 		const result = doctor(root);
 		expect(result.ok).toBe(true);
 		expect(result.lines.every((line) => !line.startsWith("✗"))).toBe(true);
+		expect((await runCli(root, ["doctor"])).code).toBe(0);
 	});
 
 	test("reports drifted agents, stale lock, escalation and a bad state file", () => {
@@ -443,11 +444,12 @@ describe("doctor", () => {
 		expect(text).not.toContain("left over");
 	});
 
-	test("reports a broken project.yaml without throwing", () => {
+	test("reports a broken project.yaml without throwing", async () => {
 		writeFileSync(join(root, "trume", "project.yaml"), "gates:\n  tdd: off\n");
 		const result = doctor(root);
 		expect(result.ok).toBe(false);
 		expect(result.lines.join("\n")).toContain("gates.tdd");
+		expect((await runCli(root, ["doctor"])).code).toBe(1);
 	});
 });
 
@@ -465,8 +467,16 @@ describe("skill lessons", () => {
 		writeLessons(
 			lessonLine("2026-01-01T00:00:00.000Z", "tdd", "F001"),
 			lessonLine("2026-01-02T00:00:00.000Z", "tdd", "F002"),
+			lessonLine("2026-01-01T00:00:00.000Z", "review", "F001"),
+			lessonLine("2026-01-02T00:00:00.000Z", "review", "F002"),
 		);
 		expect(statusReport(root)).toContain(flag);
+		expect(
+			doctor(root).lines.filter((line) => line.includes("lessons across")),
+		).toEqual([
+			"Skill review should be reviewed (2 lessons across 2 features).",
+			flag,
+		]);
 		expect(doctor(root).lines).toContain(flag);
 		mkdirSync(join(root, ".trume/overlays"));
 		writeFileSync(join(root, ".trume/overlays/skill--tdd.json"), "{invalid");

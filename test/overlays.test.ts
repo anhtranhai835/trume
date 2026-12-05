@@ -241,6 +241,12 @@ test.each([
 
 test("applies a skill to one project and rollback restores the exact packaged content", async () => {
 	const args = ["skill", "research"];
+	expect(
+		await cli(root, "overlay", "show", ...args, "--unknown"),
+	).toMatchObject({
+		code: 2,
+		stderr: expect.stringContaining("Usage: trume overlay"),
+	});
 	const base = readFileSync(
 		join(import.meta.dir, "..", "plugin", "skills", "research", "SKILL.md"),
 		"utf8",

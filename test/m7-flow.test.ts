@@ -73,7 +73,7 @@ async function cli(args: string[], input?: object) {
 	return runCli(root, args, input && JSON.stringify({ ...input, cwd: root }));
 }
 
-test("reviews and approves a scored skill draft, rebases it and compares activity", () => {
+test("reviews and approves a scored skill draft, rebases it and compares activity", async () => {
 	signal(older, "one");
 	signal(older, "one");
 	signal(older, "two");
@@ -100,11 +100,11 @@ test("reviews and approves a scored skill draft, rebases it and compares activit
 	const approve = () =>
 		userCommand(root, "approve", ["overlay", "skill", "tdd"])?.();
 	writeFileSync(path, draft);
-	const proposed = propose();
+	const proposed = await cli(["overlay", "propose", "skill", "tdd"]);
 	expect(proposed.code).toBe(0);
-	expect(proposed.text).toContain("better");
-	expect(proposed.text).toContain("+1/-1 lines");
-	expect(proposed.text).toContain("Run the independent reviewer");
+	expect(proposed.stdout).toContain("better");
+	expect(proposed.stdout).toContain("+1/-1 lines");
+	expect(proposed.stdout).toContain("Run the independent reviewer");
 	expect(JSON.parse(readFileSync(pending, "utf8"))).toMatchObject({
 		draftHash: expect.stringMatching(/^[a-f0-9]{64}$/),
 		score: "better",
@@ -112,6 +112,16 @@ test("reviews and approves a scored skill draft, rebases it and compares activit
 		proposedAt: expect.any(String),
 	});
 	expect(effectiveOverlay(root, asset)).toBe(asset.base);
+	const scored = readFileSync(pending, "utf8");
+	writeFileSync(pending, "{}");
+	expect(approve).toThrow("pending overlay proposal for skill tdd is damaged");
+	writeFileSync(pending, scored);
+	applyOverlay(root, asset, `${asset.base}\nLocal review guidance.\n`);
+	expect(approve).toThrow(
+		"the active overlay changed after the draft was scored",
+	);
+	rollbackOverlay(root, asset);
+	writeFileSync(pending, scored);
 
 	for (const cli of ["claude", "codex"] as const) {
 		for (const command of [

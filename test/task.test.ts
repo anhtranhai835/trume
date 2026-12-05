@@ -29,6 +29,7 @@ import {
 	testReqCounts,
 	verifyLockedTestHashes,
 } from "../src/core/test-lock.ts";
+import { runCli } from "./fixtures/cli.ts";
 import { commitAll } from "./fixtures/git.ts";
 
 describe("task lifecycle and test locking", () => {
@@ -367,7 +368,7 @@ describe("task lifecycle and test locking", () => {
 		).toBe(hashFile(file));
 	});
 
-	test("starts a task in test phase and reopens locked tests with audit log", () => {
+	test("starts a task in test phase and reopens locked tests with audit log", async () => {
 		expect(() => reopenTest(root, " ")).toThrow("reason");
 		expect(() => reopenTest(root, "adjust requirement")).toThrow(
 			"No task is active",
@@ -412,7 +413,15 @@ describe("task lifecycle and test locking", () => {
 		);
 
 		writeFileSync(advice, "old\n");
-		const reopened = reopenTest(root, "the test has the wrong boundary");
+		expect(
+			await runCli(root, [
+				"task",
+				"reopen-test",
+				"--reason=the test has the wrong boundary",
+			]),
+		).toMatchObject({ code: 0, stdout: expect.stringContaining("TEST") });
+		const reopened = readState(statePath).task;
+		if (!reopened) throw new Error("Expected the reopened task");
 		expect(existsSync(advice)).toBe(false);
 		expect(reopened.phase).toBe("test");
 		expect(reopened.baseCommits).toEqual({ default: "a".repeat(40) });

@@ -25,6 +25,7 @@ import {
 import { startTaskWorktree } from "../src/core/worktree.ts";
 import { mergeTaskWorktree } from "../src/core/worktree-merge.ts";
 import { pruneMergedWorktrees } from "../src/core/worktree-prune.ts";
+import { runCli } from "./fixtures/cli.ts";
 
 let temp: string;
 let root: string;
@@ -110,8 +111,13 @@ test("runs tasks in their own worktrees, locks their files and merges them back"
 	// T03 shares src/a.js with T01, so it waits.
 	expect(startNextTask(root, "s1")).toContain("tasks ready now: T01, T02.");
 
-	const t01 = startTaskWorktree(root, "T01");
-	expect(t01.branch).toBe("trume/F001-T01");
+	expect(await runCli(root, ["task", "worktree", "T01"])).toMatchObject({
+		code: 0,
+		stdout: expect.stringContaining("branch trume/F001-T01"),
+	});
+	const lock = readLocks(root).T01;
+	if (!lock) throw new Error("Expected a worktree lock for T01");
+	const t01 = { path: lock.worktree };
 	const inside = readState(stateFilePath(t01.path));
 	expect(inside.parent).toEqual({ root, branch: "feat", task: "T01" });
 	expect(inside.task).toMatchObject({
@@ -419,6 +425,10 @@ test("resuming a blocked worktree respects the parallel limit", () => {
 		}),
 	);
 	const t02 = startTaskWorktree(root, "T02");
+	expect(startNextTask(root, "s1", true)).toContain(
+		"no more tasks can start yet",
+	);
+	expect(startNextTask(root, "s1", true)).toContain("Blocked: T01");
 	expect(() => resume(root, "T01")).toThrow("maximum of 1 parallel tasks");
 	updateState(stateFilePath(t02.path), (state) => {
 		if (!state.task) throw new Error("Expected a task");

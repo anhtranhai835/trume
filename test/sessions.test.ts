@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -7,9 +7,15 @@ import {
 	takeNextInvocation,
 	workflowAnnouncement,
 } from "../src/core/sessions.ts";
-import { readState, stateFilePath, writeAtomic } from "../src/core/state.ts";
+import {
+	readState,
+	stateFilePath,
+	withFileLock,
+	writeAtomic,
+} from "../src/core/state.ts";
 import { encodeHookResponse } from "../src/hooks/event.ts";
 
+const { mkdirSync, mkdtempSync, rmSync } = fs;
 let root: string;
 
 beforeEach(() => {
@@ -58,6 +64,29 @@ test("retains workflow state written before context tracking was retired", () =>
 	expect(state).not.toHaveProperty("handoffLoaded");
 });
 
+test("retries a busy replacement and leaves state untouched under a held lock", () => {
+	mkdirSync(join(root, ".trume"));
+	const location = stateFilePath(root);
+	const rename = spyOn(fs, "renameSync").mockImplementationOnce(() => {
+		throw Object.assign(new Error("file is busy"), { code: "EBUSY" });
+	});
+	try {
+		writeAtomic(location, '{"attempts":{}}\n');
+		expect(rename).toHaveBeenCalledTimes(2);
+	} finally {
+		rename.mockRestore();
+	}
+	expect(readState(location).attempts).toEqual({});
+	fs.writeFileSync(`${location}.lock`, "");
+	expect(() =>
+		withFileLock(location, "state", () => writeAtomic(location, "bad"), 20),
+	).toThrow("could not lock state");
+	expect(readState(location).attempts).toEqual({});
+	expect(() =>
+		withFileLock(join(root, "missing", "state.json"), "state", () => {}),
+	).toThrow("ENOENT");
+});
+
 test("a Claude subagent gets its context as SubagentStart additionalContext", () => {
 	const decision = { type: "context", text: "skills\n" } as const;
 	const claude = encodeHookResponse(
@@ -74,4 +103,16 @@ test("a Claude subagent gets its context as SubagentStart additionalContext", ()
 		encodeHookResponse({ cli: "codex", kind: "subagent-start" }, decision)
 			.stdout,
 	).toBe("skills\n");
+});
+
+test("rejects hook decisions that the recipient event cannot encode", () => {
+	const event = { cli: "codex", kind: "session-end" } as const;
+	for (const type of ["ask", "block", "continue"] as const) {
+		expect(() =>
+			encodeHookResponse(event, { type, reason: "details" }),
+		).toThrow(`Cannot encode ${type} for codex session-end hooks`);
+	}
+	expect(() =>
+		encodeHookResponse(event, { type: "context", text: "skills" }),
+	).toThrow("Cannot encode context for codex session-end hooks");
 });

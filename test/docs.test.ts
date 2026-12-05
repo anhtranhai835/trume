@@ -16,6 +16,8 @@ import { runCli } from "./fixtures/cli.ts";
 
 const sourcesPath = "trume/00-baseline/sources";
 const word = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+const relationship =
+	"http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
 async function docxFixture(merged = false, appendix = false): Promise<Buffer> {
 	const zip = new JSZip();
@@ -31,16 +33,28 @@ async function docxFixture(merged = false, appendix = false): Promise<Buffer> {
 		"[Content_Types].xml",
 		`<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
 			<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+			<Default Extension="png" ContentType="image/png"/>
 			<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
 			<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>
 		</Types>`,
 	);
-	const rels = (type: string, target: string) =>
+	const rels = (...targets: [type: string, target: string][]) =>
 		`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-			<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${type}" Target="${target}"/>
+			${targets.map(([type, target], index) => `<Relationship Id="rId${index + 1}" Type="${relationship}/${type}" Target="${target}"/>`).join("")}
 		</Relationships>`;
-	zip.file("_rels/.rels", rels("officeDocument", "word/document.xml"));
-	zip.file("word/_rels/document.xml.rels", rels("numbering", "numbering.xml"));
+	zip.file("_rels/.rels", rels(["officeDocument", "word/document.xml"]));
+	zip.file(
+		"word/_rels/document.xml.rels",
+		rels(["numbering", "numbering.xml"], ["image", "media/diagram.png"]),
+	);
+	if (appendix)
+		zip.file(
+			"word/media/diagram.png",
+			Buffer.from(
+				"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN1sAAAAASUVORK5CYII=",
+				"base64",
+			),
+		);
 	zip.file(
 		"word/numbering.xml",
 		`<w:numbering xmlns:w="${word}">
@@ -52,9 +66,10 @@ async function docxFixture(merged = false, appendix = false): Promise<Buffer> {
 	);
 	zip.file(
 		"word/document.xml",
-		`<w:document xmlns:w="${word}"><w:body>
+		`<w:document xmlns:w="${word}" xmlns:r="${relationship}" xmlns:v="urn:schemas-microsoft-com:vml"><w:body>
 			${paragraph("2.3 Requirements", '<w:pPr><w:pStyle w:val="Heading1"/></w:pPr>')}
 			${paragraph("Source paragraph.")}
+			${appendix ? '<w:p><w:r><w:pict><v:imagedata r:id="rId2"/></w:pict></w:r></w:p>' : ""}
 			<w:tbl>${table}</w:tbl>
 			${paragraph("First item", '<w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>')}
 			${appendix ? paragraph("Appendix", '<w:pPr><w:pStyle w:val="Heading1"/></w:pPr>') : ""}
@@ -184,6 +199,7 @@ test("reads selected input pages and headings without writing Markdown copies", 
 	]);
 	expect(heading.code).toBe(0);
 	expect(heading.lines[0]).toContain("Source paragraph.");
+	expect(heading.lines[0]).toContain("[image]");
 	expect(heading.lines[0]).not.toContain("Appendix");
 	expect((await convert([pdf], root)).code).toBe(1);
 	expect(existsSync(join(root, inputs, "brief.md"))).toBe(false);
