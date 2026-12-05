@@ -420,7 +420,7 @@ test.each(preToolFixtures)(
 		expect(result.stderr).toBe("");
 		expect(JSON.parse(result.stdout)).toEqual({
 			decision: "block",
-			reason: `trume: VERIFY — tests do not pass yet (attempt 1/3): ${command}\nNext: Find and fix the cause in the output below, then rerun the tests.\nERROR from project test`,
+			reason: `trume: VERIFY — tests do not pass yet (attempt 1/3): ${command}\nNext: Find and fix the cause in the output below, then rerun the tests.\nERROR from project test\nFull test output: .trume/last-test.log.`,
 		});
 	},
 );

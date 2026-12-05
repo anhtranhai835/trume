@@ -15,7 +15,7 @@ import {
 	agentRoles,
 } from "./models.ts";
 import { type InstallMode, readProjectConfig } from "./project.ts";
-import { nameSkills, skillName } from "./skill-names.ts";
+import { nameSkills } from "./skill-names.ts";
 
 function tomlMultiline(value: string): string {
 	const escaped = value.replaceAll("\\", "\\\\").replaceAll('"""', '\\"""');
