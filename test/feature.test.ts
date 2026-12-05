@@ -921,49 +921,7 @@ describe("tasks from the plan", () => {
 	});
 });
 
-describe("agent files for plan tasks", () => {
-	test("a session that started without the agent files does not start the task", async () => {
-		startFeature(root, "Login");
-		const { rmSync: remove } = await import("node:fs");
-		remove(join(root, ".claude"), { recursive: true, force: true });
-		remove(join(root, ".codex"), { recursive: true, force: true });
-		writeFileSync(
-			stateFilePath(root),
-			`${JSON.stringify({
-				...readState(stateFilePath(root)),
-				feature: {
-					...feature(),
-					phase: "implement",
-					tasks: [
-						{
-							id: "T01",
-							title: "A",
-							reqs: ["REQ-1"],
-							files: ["a.ts"],
-							depends: [],
-							done: false,
-						},
-					],
-				},
-			})}\n`,
-		);
-		const line = startNextTask(root, "new-session") ?? "";
-		expect(line).toContain("fresh agent session");
-		expect(readState(stateFilePath(root)).task).toBeUndefined();
-		expect(existsSync(join(root, ".claude", "agents", "implementer.md"))).toBe(
-			true,
-		);
-		// The next session has them.
-		expect(startNextTask(root, "later-session")).toContain("T01");
-	});
-
-	test("starting a feature writes the agent files for later sessions", () => {
-		startFeature(root, "Login");
-		expect(existsSync(join(root, ".codex", "agents", "implementer.toml"))).toBe(
-			true,
-		);
-	});
-});
+describe("agent files for plan tasks", () => {});
 
 describe("docs written with other headings", () => {
 	test("an edited doc that misses required headings names them once", () => {

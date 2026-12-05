@@ -3,11 +3,6 @@ import { explainRisk, type RiskSummary } from "../src/hooks/explain.ts";
 
 const sampleRisks: [string, RiskSummary, RegExp][] = [
 	[
-		"outside-workspace",
-		{ kind: "outside-workspace", targets: ["../outside.txt"], via: "redirect" },
-		/OUTSIDE the project folder/,
-	],
-	[
 		"trume-system",
 		{ kind: "trume-system", targets: [".trume/state.json"], via: "Edit" },
 		/\.trume\/state\.json/,
@@ -52,7 +47,7 @@ test("adds fallbackDeny guidance for CLIs without hook ask support", () => {
 
 test("truncates target lists longer than 3 items", () => {
 	const message = explainRisk({
-		kind: "outside-workspace",
+		kind: "trume-system",
 		targets: ["a.ts", "b.ts", "c.ts", "d.ts", "e.ts"],
 		via: "redirect",
 	});

@@ -20,25 +20,6 @@ export const defaultTestGlobs = [
 ] as const;
 export const defaultIgnoreGlobs = ["trume/**", ".trume/**", "**/*.md"] as const;
 
-export type CliModelTiers = {
-	strong: string;
-	small: string;
-	debugger?: string;
-};
-
-export type ModelsConfig = {
-	claude: CliModelTiers;
-	codex: CliModelTiers;
-};
-
-export const defaultModels: ModelsConfig = {
-	claude: { strong: "sonnet", small: "haiku" },
-	codex: {
-		strong: "gpt-6.2-sol",
-		small: "gpt-6-luna",
-	},
-};
-
 export const gateLevels = ["shadow", "soft", "hard"] as const;
 export type GateLevel = (typeof gateLevels)[number];
 const gateLevel = z.enum(gateLevels);
@@ -59,28 +40,6 @@ const testCommand = z.preprocess(
 const characterizeCommand = nonBlankString
 	.refine((command) => /(?:^|\s)\{test\}(?:\s|$)/.test(command))
 	.optional();
-// z.object (not looseObject) drops unknown keys, so the parsed value already
-// has the ModelsConfig shape.
-const cliModelsSchema = (defaults: CliModelTiers) =>
-	z
-		.object({
-			strong: nonBlankString.default(defaults.strong),
-			small: nonBlankString.default(defaults.small),
-			debugger: nonBlankString.optional(),
-			advisor: nonBlankString.optional(),
-		})
-		.transform(
-			({ strong, small, debugger: debuggerModel, advisor }): CliModelTiers => {
-				const model = debuggerModel ?? advisor;
-				return {
-					strong,
-					small,
-					...(model !== undefined && { debugger: model }),
-				};
-			},
-		)
-		.default(defaults);
-
 // A workspace: child git repos, each with its own checks. Paths stay inside
 // the workspace so every file has one workspace-relative name.
 const repoSchema = z.object({
@@ -234,12 +193,6 @@ const projectSchema = z.looseObject({
 			tests: [...defaultTestGlobs],
 			ignore: [...defaultIgnoreGlobs],
 		}),
-	models: z
-		.object({
-			claude: cliModelsSchema(defaultModels.claude),
-			codex: cliModelsSchema(defaultModels.codex),
-		})
-		.default(defaultModels),
 	// single: tasks run one after another; multi: tasks may run in parallel.
 	execution: z.enum(["single", "multi"]).default("single"),
 	maxParallel: z.number().int().positive().default(3),
@@ -290,7 +243,6 @@ export type ProjectConfig = {
 		timeout: number;
 	};
 	paths: { tests: string[]; ignore: string[]; source?: string[] };
-	models: ModelsConfig;
 	execution: "single" | "multi";
 	maxParallel: number;
 	ui: { mockups: "ask" | "ascii" | "browser" | "artifact" };
@@ -666,9 +618,7 @@ export function parseProjectConfig(
 			field === "commands.test" ||
 			field === "commands.typecheck" ||
 			field === "commands.lint" ||
-			field === "commands.build" ||
-			field?.startsWith("models.claude.") ||
-			field?.startsWith("models.codex.")
+			field === "commands.build"
 				? "must be a non-empty string"
 				: field === "advisor" ||
 						field === "debugger" ||
@@ -728,7 +678,6 @@ export function parseProjectConfig(
 			timeout,
 		},
 		paths: { tests, ignore, ...(source !== undefined && { source }) },
-		models: result.data.models,
 		execution: result.data.execution,
 		maxParallel: result.data.maxParallel,
 		ui: { mockups: result.data.ui.mockups },

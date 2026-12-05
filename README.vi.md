@@ -186,7 +186,7 @@ Bạn chỉ cần `init` và `upgrade`. Các lệnh còn lại do agent tự ch�
 
 ## Bảo vệ
 
-Hook bảo vệ state của trume, file cấu hình hook, test đã khóa và các file hệ thống trong `trume/`. Lệnh nới gate chỉ chạy được trong lượt bạn vừa nhắn, và được ghi audit kèm câu prompt của bạn. Guard là lưới an toàn: sandbox và quyền của CLI vẫn quan trọng.
+Hook bảo vệ state của trume, file cấu hình hook, test đã khóa và các file hệ thống trong `trume/`. Lệnh nới gate chỉ chạy được trong lượt bạn vừa nhắn, và được ghi audit kèm câu prompt của bạn. Claude Code và Codex quản lý quyền truy cập hệ thống tệp. Đặt model cho từng vai trò trong tệp agent của CLI tương ứng dưới `.claude/agents/` hoặc `.codex/agents/`. Init và upgrade tạo tệp trume còn thiếu và giữ các tệp hiện có.
 
 ---
 

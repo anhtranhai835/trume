@@ -26,7 +26,7 @@ import {
 	removeTaskWorkspaceInstall,
 	setupTaskWorkspaceInstall,
 } from "../install/project-install.ts";
-import { syncAgents } from "./agents.ts";
+import { installMissingAgents } from "./agents.ts";
 import { carryCharacterizationProofs } from "./characterize.ts";
 import { git, isDefaultBranch } from "./git.ts";
 import { stagePath, taskReview } from "./layout.ts";
@@ -356,7 +356,7 @@ function seedTaskWorktree(
 		reqs: task.reqs,
 		files: task.files,
 	});
-	syncAgents(path);
+	installMissingAgents(path);
 }
 
 const copiedDirs = ["trume", ".trume"];

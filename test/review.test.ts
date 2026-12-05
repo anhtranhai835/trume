@@ -195,7 +195,7 @@ describe("handleSubagentStop", () => {
 			const document = readFileSync(advice, "utf8");
 			expect(document).toStartWith("---\ntemplate: advice\n");
 			expect(document).toMatch(/^date: \d{4}-\d{2}-\d{2}$/m);
-			expect(document).toContain("model: opus\n");
+			expect(document).toContain("model: unknown\n");
 			expect(document).toContain("agent: debugger\n");
 			expect(document.includes("task: T01\n")).toBe(phase !== undefined);
 			expect(document).toEndWith(

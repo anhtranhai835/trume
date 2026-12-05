@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import type { HookDecision, HookEvent } from "../hooks/event.ts";
 import { baselineEvidence, baselineFile } from "./baseline.ts";
 import { taskEscalation, taskReview } from "./layout.ts";
-import { type AgentRole, resolveAgentRole, roleModel } from "./models.ts";
+import { type AgentRole, resolveAgentRole } from "./models.ts";
 import { markdownLines } from "./plan.ts";
 import { readProjectConfig } from "./project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
@@ -218,9 +218,7 @@ function saveDiagnosis(event: SubagentStopEvent, projectRoot: string): void {
 			if (!Object.keys(latest.debuggerRuns ?? {}).length)
 				delete latest.debuggerRuns;
 		});
-	const config = readProjectConfig(projectRoot);
-	const model =
-		event.model?.trim() || roleModel(config.models, event.cli, "debugger");
+	const model = event.model?.trim() || "unknown";
 	const body = event.lastMessage?.trim();
 	if (!body) return;
 	ensureRuntimeDir(projectRoot);
@@ -284,8 +282,7 @@ function finishDocumentReview(
 ): SubagentStopDecision {
 	const agent = event.agentId ?? event.sessionId;
 	const config = readProjectConfig(root);
-	const model =
-		event.model?.trim() || roleModel(config.models, event.cli, "reviewer");
+	const model = event.model?.trim() || "unknown";
 	const verdict = parseReviewVerdict(event.lastMessage);
 	const reviewed = reviewedDocument(event.lastMessage);
 	const path = stateFilePath(root);
@@ -391,8 +388,7 @@ export function handleSubagentStop(
 		return { type: "allow" };
 
 	const config = readProjectConfig(projectRoot);
-	const model =
-		event.model?.trim() || roleModel(config.models, event.cli, role);
+	const model = event.model?.trim() || "unknown";
 
 	ensureRuntimeDir(projectRoot);
 

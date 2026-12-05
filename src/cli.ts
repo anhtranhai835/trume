@@ -1,12 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { claudeResponse, claudeToEvent } from "./adapters/claude.ts";
 import { codexResponse, codexToEvent } from "./adapters/codex.ts";
-import {
-	agentClashes,
-	agentSkill,
-	clashMessage,
-	syncAgents,
-} from "./core/agents.ts";
+import { agentSkill } from "./core/agents.ts";
 import { renderBanner, useColor } from "./core/banner.ts";
 import { baselineContext, baselineStop } from "./core/baseline.ts";
 import {
@@ -167,9 +162,7 @@ function runTaskCli(args: readonly string[]): void {
 					`Task ${open.id} is still at step ${open.phase.toUpperCase()}. Finish it first.`,
 				);
 			const task = startTask(root, { id, reqs });
-			const synced = syncAgents(root);
 			console.log(formatTaskStatus(task));
-			console.log(`Synced ${synced.length} agent files.`);
 			return;
 		}
 		if (subcommand === "worktree") {
@@ -203,37 +196,6 @@ function runTaskCli(args: readonly string[]): void {
 			'task needs a subcommand: "start", "status", "worktree" or "reopen-test".',
 		);
 		process.exit(2);
-	} catch (error) {
-		const message = error instanceof Error ? error.message : String(error);
-		console.error(`trume: ${message}`);
-		process.exit(2);
-	}
-}
-
-function runAgentsCli(args: readonly string[]): void {
-	const [subcommand] = args;
-	const root = findProjectRoot(process.cwd());
-	if (!root) {
-		console.error("trume/project.yaml not found in the current folder.");
-		process.exit(2);
-	}
-	if (subcommand !== "sync" || args.length !== 1) {
-		console.error('agents needs a subcommand: "sync".');
-		process.exit(2);
-	}
-	try {
-		const prompt = takeCommandPrompt(root, ["agents", ...args]);
-		const synced = syncAgents(root);
-		console.log(`Synced ${synced.length} agent files:\n${synced.join("\n")}`);
-		const clashes = agentClashes(root);
-		if (clashes.length) {
-			console.error(`trume: ${clashMessage(clashes)}`);
-			process.exit(1);
-		}
-		if (prompt)
-			console.log(
-				promptNotice(root, "agents sync", "trume: synced agent files", prompt),
-			);
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
 		console.error(`trume: ${message}`);
@@ -551,14 +513,9 @@ async function runCommand(
 		process.exit(result.code);
 	}
 
-	if (command === "agents") {
-		runAgentsCli(commandArgs);
-		process.exit(0);
-	}
-
 	if (command !== "hook") {
 		console.error(
-			'Expected the "hook", "init", "upgrade", "docs", "inputs", "task", "agents", "status", "resume", "override", "doctor", "feedback", or "overlay" subcommand.',
+			'Expected the "hook", "init", "upgrade", "docs", "inputs", "task", "status", "resume", "override", "doctor", "feedback", or "overlay" subcommand.',
 		);
 		process.exit(2);
 	}
@@ -717,12 +674,13 @@ async function main(source: HookCli, projectHook: boolean): Promise<void> {
 					skill,
 					role === "reviewer" || role === "debugger" ? source : undefined,
 				);
-				decision = {
-					type: "context",
-					text:
-						hint ??
-						`trume: use ${skillName(skill, config.install)} for the assigned ${role} work.`,
-				};
+				if (hint || source === "codex" || agentSkill(role) !== skill)
+					decision = {
+						type: "context",
+						text:
+							hint ??
+							`trume: use ${skillName(skill, config.install)} for the assigned ${role} work.`,
+					};
 			}
 		} else if (event.kind === "subagent-stop") {
 			if (
@@ -773,8 +731,6 @@ async function main(source: HookCli, projectHook: boolean): Promise<void> {
 				(startup || changed) && !event.agentId && !event.agentType
 					? taskContextLine(task, {
 							mainImplements: config.execution === "single",
-							cli: source,
-							models: config.models,
 							install: config.install,
 							execution: config.execution,
 							debugger: config.debugger,
@@ -854,7 +810,6 @@ async function main(source: HookCli, projectHook: boolean): Promise<void> {
 				}),
 				paths: config.paths,
 				readOnly: config.readOnly ?? [],
-				models: config.models,
 			});
 			const gated = applyGateLevel(guardDecision, levels);
 			decision = gated;
@@ -968,7 +923,7 @@ if (
 			"  upgrade [--install link|vendor] [--cli claude|codex|both] [--dry-run]",
 			"  add taste [--cli claude|codex|both]   Install the taste-skill website design plugin",
 			"  feature, fix, next, done, approve, revise   Run workflow commands",
-			"  task, agents, docs            Manage tasks, agents, and documents",
+			"  task, docs                    Manage tasks and documents",
 			"  inputs changed|digest         Inspect or authorize input digest refresh",
 			`  ${testCommandUsage.slice("trume ".length)}`,
 			"  status, doctor, resume        Inspect or resume a project",

@@ -14,12 +14,7 @@ import {
 import { dirname, join } from "node:path";
 import type { HookDecision } from "../hooks/event.ts";
 import { installPathspecs } from "../install/install-paths.ts";
-import {
-	agentClashes,
-	clashMessage,
-	driftedAgentFiles,
-	syncAgents,
-} from "./agents.ts";
+import { agentClashes, clashMessage } from "./agents.ts";
 import { approveBaseline, requireBaseline } from "./baseline.ts";
 import { isInheritedSource } from "./characterize.ts";
 import {
@@ -428,9 +423,6 @@ function openNewFeature(
 				...(initialInputFiles.length && { initialInputFiles }),
 				...(units && { migrationUnits: units }),
 			};
-			// CLIs need the agent definitions before new task sessions start.
-			// Sync first: a write failure then leaves no draft and no used ID.
-			syncAgents(projectRoot);
 			if (units) ensureParityDocuments(projectRoot, feature, units);
 			ensureDoc(projectRoot, feature, phase);
 			state.feature = feature;
@@ -1196,7 +1188,6 @@ export function featureStop(
 		)
 	)
 		return { type: "allow" };
-	syncAgents(projectRoot);
 	// Only parallel runs can clash on a shared file; single mode runs in order.
 	const overlaps =
 		readProjectConfig(projectRoot).execution === "multi"
@@ -1299,10 +1290,6 @@ export function startNextTask(
 	);
 	if (clashes.length) {
 		return `trume: cannot start task ${next.id}: ${clashMessage(clashes)} Tell the user, then stop.`;
-	}
-	if (driftedAgentFiles(projectRoot).length) {
-		syncAgents(projectRoot);
-		return `trume: trume's agent files were just created or updated, and this session has not loaded them. Start a fresh agent session for task ${next.id} if the host needs one to load the agents, then continue.`;
 	}
 	if (blocked) {
 		const parked = tasks.map((task) =>

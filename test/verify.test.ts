@@ -937,7 +937,7 @@ describe("verifyStop", () => {
 			expect(decision.type).toBe(attempt === 3 ? "allow" : "continue");
 			if (decision.type === "continue") {
 				expect(decision.reason).toContain(
-					"subagent debugger (model sonnet, read-only, fresh context",
+					"subagent debugger (read-only, fresh context",
 				);
 				expect(decision.reason).toContain(".trume/advice.md");
 				expect(decision.reason).toContain(

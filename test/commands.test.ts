@@ -397,7 +397,7 @@ describe("doctor", () => {
 		const result = doctor(root);
 		expect(result.ok).toBe(false);
 		const text = result.lines.join("\n");
-		expect(text).toContain("trume agents sync");
+		expect(text).toContain("trume init");
 		expect(text).toContain("state.json.lock");
 		expect(text).toContain("trume resume");
 		expect(text).toContain("state.json");

@@ -5,8 +5,8 @@ import { basename, join, posix, relative, sep } from "node:path";
 import {
 	agentChanges,
 	clashMessage,
+	installMissingAgents,
 	legacyAgentFiles,
-	syncAgents,
 } from "../core/agents.ts";
 import { baselineFile, renderInheritBaseline } from "../core/baseline.ts";
 import {
@@ -28,7 +28,6 @@ import { ensureRuntimeDir } from "../core/raw-log.ts";
 import { projectRepos } from "../core/repos.ts";
 import { projectTemplate } from "../core/template-assets.ts";
 import type { HookCli } from "../hooks/types.ts";
-import codexRules from "../templates/native/trume.rules" with { type: "text" };
 import projectConfigTemplate from "../templates/project.yaml" with {
 	type: "text",
 };
@@ -454,7 +453,6 @@ export function initProject(
 		reuseConfig ? (config.language ?? "English") : language,
 		"init",
 		dropped,
-		false,
 	);
 	// Inherit and Migration share baselineFile with different templates.
 	const switchedFrom =
@@ -536,9 +534,6 @@ export function initProject(
 			.replace("{YYYY-MM-DD}", today)
 			.replace("{project name}", () => name),
 	);
-	if (config.clis.includes("codex"))
-		generate(".codex/rules/trume.rules", codexRules);
-
 	// The install may rewrite .gitignore too: add the repo lines to its text.
 	const installIgnore = installation.write.get(".gitignore");
 	const ignore = repoPaths.length
@@ -560,28 +555,14 @@ export function initProject(
 				lines.push(`✓ removed ${path}`);
 		});
 	const agents = agentChanges(root, config);
-	// A re-run keeps agent files the user may have edited, unless --force or a
-	// new install mode changes the skill names they point to.
-	const drifted = new Set(
-		agents.drifted.filter(
-			(path) =>
-				!reuseConfig ||
-				options.force ||
-				config.install !== previousInstall ||
-				!existsSync(join(root, path)),
-		),
-	);
-	const files = agents.files.filter(([path]) => drifted.has(path));
 	const legacy = legacyAgentFiles(root, config, dropped);
-	plan.keep.push(
-		...agents.files.map(([path]) => path).filter((path) => !drifted.has(path)),
-		...agents.clashes,
-	);
-	if (files.length || legacy.length) {
+	plan.keep.push(...agents.existing, ...agents.clashes);
+	if (agents.files.length || legacy.length) {
 		plan.remove.push(...legacy);
-		plan.write.push(...drifted);
-		actions.push(() => syncAgents(root, { ...agents, files }, legacy));
-		if (drifted.size) lines.push(`✓ agents: ${[...drifted].join(", ")}`);
+		const added = agents.files.map(([path]) => path);
+		plan.write.push(...added);
+		actions.push(() => installMissingAgents(root, agents, legacy));
+		if (added.length) lines.push(`✓ agents: ${added.join(", ")}`);
 		for (const path of legacy) lines.push(`✓ removed ${path}`);
 	}
 	if (agents.clashes.length)

@@ -2,11 +2,7 @@ import { expect, test } from "bun:test";
 import { tmpdir } from "node:os";
 import { claudeResponse, claudeToEvent } from "../src/adapters/claude.ts";
 import { codexResponse, codexToEvent } from "../src/adapters/codex.ts";
-import {
-	defaultIgnoreGlobs,
-	defaultModels,
-	defaultTestGlobs,
-} from "../src/core/project.ts";
+import { defaultIgnoreGlobs, defaultTestGlobs } from "../src/core/project.ts";
 import type { TaskState } from "../src/core/state.ts";
 import type { HookEvent } from "../src/hooks/event.ts";
 import type { RiskSummary } from "../src/hooks/explain.ts";
@@ -66,11 +62,7 @@ const shellCases: [string, HookCli, Expected][] = [
 		{ category: "trume-system", targets: [".trume/state.json"] },
 	],
 	["cd .. && echo x > outside.txt", "claude", null],
-	[
-		"cd && echo x > a.txt",
-		"claude",
-		{ category: "outside-workspace", targets: ["~/a.txt"] },
-	],
+	["cd && echo x > a.txt", "claude", null],
 
 	// Unexpanded variables in a command that names a protected path
 	[
@@ -95,15 +87,11 @@ const shellCases: [string, HookCli, Expected][] = [
 	],
 
 	// Inline code writing outside the project
-	[
-		"node -e \"require('fs').writeFileSync('../x.txt','a')\"",
-		"claude",
-		{ category: "outside-workspace", targets: ["C:/x.txt"] },
-	],
+	["node -e \"require('fs').writeFileSync('../x.txt','a')\"", "claude", null],
 	[
 		"node -e \"require('fs').writeFileSync('C:/Users/u/x.txt','a')\"",
 		"claude",
-		{ category: "outside-workspace", targets: ["C:/Users/u/x.txt"] },
+		null,
 	],
 
 	// find -delete / -exec rm
@@ -187,7 +175,7 @@ const shellCases: [string, HookCli, Expected][] = [
 		{ category: "trume-system", targets: [".trume"] },
 	],
 	["rm -rf .", "claude", null],
-	["rm -rf ..", "claude", { category: "outside-workspace", targets: [".."] }],
+	["rm -rf ..", "claude", null],
 	[
 		"Remove-Item -Recurse .trume",
 		"codex",
@@ -246,27 +234,15 @@ const shellCases: [string, HookCli, Expected][] = [
 		"claude",
 		{
 			category: "trume-system",
-			targets: [".trume/a", ".claude/settings.json"],
+			targets: [".trume/a"],
 		},
 	],
 
 	// Outside workspace writes/deletes
-	[
-		"echo x > ../.trume/x",
-		"claude",
-		{ category: "outside-workspace", targets: ["../.trume/x"] },
-	],
-	[
-		"echo x > ../outside.txt",
-		"claude",
-		{ category: "outside-workspace", targets: ["../outside.txt"] },
-	],
+	["echo x > ../.trume/x", "claude", null],
+	["echo x > ../outside.txt", "claude", null],
 	["rm ../outside.txt", "codex", null],
-	[
-		"echo x > ~/secret.txt",
-		"claude",
-		{ category: "outside-workspace", targets: ["~/secret.txt"] },
-	],
+	["echo x > ~/secret.txt", "claude", null],
 
 	// Shell file/dir delete
 	["rm -rf src/a", "claude", null],
@@ -329,18 +305,14 @@ const shellCases: [string, HookCli, Expected][] = [
 	[
 		"python -c \"from pathlib import Path; Path('../x.py').write_text('ok')\"",
 		"claude",
-		{ category: "outside-workspace", targets: ["C:/x.py"] },
+		null,
 	],
 	[
 		"python -c \"from pathlib import Path; Path('a.py').write_text('../ok')\"",
 		"claude",
 		null,
 	],
-	[
-		"node -e \"require('fs').cpSync('a', '../b')\"",
-		"claude",
-		{ category: "outside-workspace", targets: ["C:/b"] },
-	],
+	["node -e \"require('fs').cpSync('a', '../b')\"", "claude", null],
 ];
 
 function toolEvent(
@@ -499,11 +471,7 @@ test.each([
 );
 
 const patches: [string, HookCli, Expected][] = [
-	[
-		"*** Update File: .codex/hooks.json",
-		"codex",
-		{ category: "trume-system", targets: [".codex/hooks.json"] },
-	],
+	["*** Update File: .codex/hooks.json", "codex", null],
 	["*** Add File: src/x.ts", "codex", null],
 	["*** Update File: src/a.ts", "codex", null],
 	["*** Delete File: src/old.ts", "codex", null],
@@ -712,25 +680,17 @@ test("treats the OS temp directory as allowed, like both CLIs do", () => {
 			root,
 		);
 	}
-	expectDecision(
-		shell("claude", `echo x > ${outside}`),
-		{ category: "outside-workspace", targets: [outside] },
-		root,
-	);
+	expectDecision(shell("claude", `echo x > ${outside}`), null, root);
 
 	// When projectRoot itself lives inside temp (e.g. /tmp/trume-lab/proj),
-	// escaping via ../sibling.txt must still be flagged as outside-workspace.
+	// the host handles sibling paths, including when the project is in temp.
 	const tempProj = `${temp}/trume-lab/proj`;
 	const tempShell = (cli: HookCli, command: string): HookEvent => ({
 		...toolEvent(cli, "Bash", { command }),
 		cwd: tempProj,
 	});
 	expectDecision(tempShell("claude", "echo ok > notes.txt"), null, tempProj);
-	expectDecision(
-		tempShell("claude", "echo x > ../escape.txt"),
-		{ category: "outside-workspace", targets: ["../escape.txt"] },
-		tempProj,
-	);
+	expectDecision(tempShell("claude", "echo x > ../escape.txt"), null, tempProj);
 });
 
 const defaultPaths = {
@@ -864,7 +824,6 @@ test("blocked task keeps its locked tests protected until the user resumes it", 
 	const opts: GuardOptions = {
 		task: { ...codePhaseTask, phase: "blocked", blockedFrom: "code" },
 		paths: defaultPaths,
-		models: defaultModels,
 	};
 	expect(
 		guard(
@@ -911,7 +870,6 @@ test("a parked or just-reviewed task keeps its locked tests without an open task
 			],
 		},
 		paths: defaultPaths,
-		models: defaultModels,
 	} as unknown as GuardOptions;
 	expect(guard(edit, "C:/proj", parked)).toMatchObject({
 		type: "block",
@@ -926,7 +884,6 @@ test("a parked or just-reviewed task keeps its locked tests without an open task
 				tasks: [{ id: "T01", done: planDone }],
 			},
 			paths: defaultPaths,
-			models: defaultModels,
 		}) as unknown as GuardOptions;
 	// Passed review, not closed by Stop yet: still locked.
 	expect(guard(edit, "C:/proj", finished(false))).toMatchObject({
@@ -943,7 +900,6 @@ test("subshells, groups, call operators and wrappers do not hide commands", () =
 	const options: GuardOptions = {
 		task: codePhaseTask,
 		paths: defaultPaths,
-		models: defaultModels,
 	};
 	const run = (command: string) =>
 		guard(mainToolEvent("claude", "Bash", { command }), "C:/proj", options);
@@ -990,7 +946,6 @@ test("code phase allows the implementer to edit production code and blocks other
 	const opts: GuardOptions = {
 		task: codePhaseTask,
 		paths: defaultPaths,
-		models: defaultModels,
 	};
 
 	// Reading locked test files stays allowed.
@@ -1294,7 +1249,6 @@ test("review phase freezes workspace writes and enforces read-only reviewer", ()
 	const opts: GuardOptions = {
 		task: reviewTask,
 		paths: defaultPaths,
-		models: defaultModels,
 	};
 
 	// Main thread and implementer cannot write code or forge reviews during review phase.
@@ -1355,7 +1309,7 @@ test("review phase freezes workspace writes and enforces read-only reviewer", ()
 			root,
 			opts,
 		),
-	).toMatchObject({ type: "block", category: "reviewer-readonly" });
+	).toMatchObject({ type: "block", category: "task-guard" });
 
 	// Read-only commands stay allowed for reviewer; native agent configs own model choice.
 	expect(
@@ -1421,14 +1375,19 @@ test("enforces debugger read-only without an active task", () => {
 			{
 				command: "*** Begin Patch\n*** Add File: cheat.txt\n+x\n*** End Patch",
 			},
-			defaultModels.codex.strong,
+			"gpt-6.2-sol",
 		),
 		subagentToolEvent("claude", "debugger", "Bash", {
 			command: "echo x > cheat.txt",
 		}),
 	];
 	for (const event of events) {
-		expect(guard(event, "C:/proj")).toMatchObject({
+		const decision = guard(event, "C:/proj");
+		if (event.cli === "claude") {
+			expect(decision).toEqual({ type: "allow" });
+			continue;
+		}
+		expect(decision).toMatchObject({
 			type: "block",
 			category: "reviewer-readonly",
 			reason: expect.stringContaining("subagent debugger"),
@@ -1436,32 +1395,11 @@ test("enforces debugger read-only without an active task", () => {
 	}
 });
 
-test("protects .claude/agents and trume agents sync command", () => {
-	const root = "C:/proj";
-	expect(
-		guard(
-			mainToolEvent("claude", "Edit", {
-				file_path: "C:/proj/.claude/agents/reviewer.md",
-				old_string: "sonnet",
-				new_string: "haiku",
-			}),
-			root,
-		),
-	).toMatchObject({ type: "ask", category: "trume-system" });
-	expect(
-		guard(
-			mainToolEvent("claude", "Bash", { command: "trume agents sync" }),
-			root,
-		),
-	).toMatchObject({ type: "block", category: "trume-command" });
-});
-
 test("checks review before gh pr create and requires a user turn for gh pr merge", () => {
 	const root = "C:/proj";
 	const optsWith = (task?: TaskState): GuardOptions => ({
 		task,
 		paths: defaultPaths,
-		models: defaultModels,
 	});
 
 	for (const task of [
@@ -1546,12 +1484,11 @@ test("checks review before gh pr create and requires a user turn for gh pr merge
 	}
 });
 
-test("blocks Claude Agent tool spawning trume roles with run_in_background: true", () => {
+test("allows native Claude Agent scheduling for trume roles with run_in_background: true", () => {
 	const root = "C:/proj";
 	const opts: GuardOptions = {
 		task: codePhaseTask,
 		paths: defaultPaths,
-		models: defaultModels,
 	};
 
 	for (const subagentType of ["implementer", "reviewer", "debugger"]) {
@@ -1565,7 +1502,7 @@ test("blocks Claude Agent tool spawning trume roles with run_in_background: true
 				root,
 				opts,
 			),
-		).toMatchObject({ type: "block", category: "task-guard" });
+		).toEqual({ type: "allow" });
 
 		expect(
 			guard(
@@ -1608,7 +1545,6 @@ test("review freeze lets the main thread write overlay drafts", () => {
 	const opts: GuardOptions = {
 		task: { ...codePhaseTask, phase: "review" },
 		paths: defaultPaths,
-		models: defaultModels,
 	};
 	const write = (file: string) =>
 		mainToolEvent("claude", "Write", {

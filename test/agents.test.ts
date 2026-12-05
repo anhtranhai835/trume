@@ -11,12 +11,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
 	agentClashes,
-	driftedAgentFiles,
-	syncAgents,
+	installMissingAgents,
+	missingAgentFiles,
 } from "../src/core/agents.ts";
 import { agentMarker } from "../src/core/models.ts";
 
-describe("syncAgents", () => {
+describe("installMissingAgents", () => {
 	let root: string;
 
 	beforeEach(() => {
@@ -30,37 +30,23 @@ describe("syncAgents", () => {
 
 	test("preserves native model edits in existing trume agent files", () => {
 		writeFileSync(join(root, "trume", "project.yaml"), "schemaVersion: 1\n");
-		syncAgents(root);
+		installMissingAgents(root);
 		const path = join(root, ".claude", "agents", "reviewer.md");
 		const updated = readFileSync(path, "utf8").replace(
-			/^model: .*$/m,
-			"model: inherit",
+			"---\n",
+			"---\nmodel: inherit\n",
 		);
 		writeFileSync(path, updated);
 
-		syncAgents(root);
+		installMissingAgents(root);
 
 		expect(readFileSync(path, "utf8")).toBe(updated);
 	});
 
-	test("generates Claude and Codex agent definitions from trume/project.yaml models", () => {
-		writeFileSync(
-			join(root, "trume", "project.yaml"),
-			[
-				"schemaVersion: 1",
-				"models:",
-				"  claude:",
-				"    strong: opus",
-				"    small: haiku",
-				"    debugger: opus",
-				"  codex:",
-				"    strong: gpt-6.2-sol",
-				"    small: gpt-6-luna",
-				"    debugger: gpt-6.2-sol",
-			].join("\n"),
-		);
+	test("generates native agent definitions with inherited models", () => {
+		writeFileSync(join(root, "trume", "project.yaml"), "schemaVersion: 1\n");
 
-		const written = syncAgents(root);
+		const written = installMissingAgents(root);
 		expect(written).toEqual([
 			".claude/agents/implementer.md",
 			".claude/agents/reviewer.md",
@@ -83,7 +69,7 @@ describe("syncAgents", () => {
 			"utf8",
 		);
 		expect(claudeImpl).toContain("name: implementer");
-		expect(claudeImpl).toContain("model: haiku");
+		expect(claudeImpl).not.toContain("model:");
 		expect(claudeImpl).toContain("skills:");
 		expect(claudeImpl).toContain("trume:tdd");
 		expect(claudeImpl).toContain("Write");
@@ -93,7 +79,7 @@ describe("syncAgents", () => {
 			"utf8",
 		);
 		expect(claudeRev).toContain("name: reviewer");
-		expect(claudeRev).toContain("model: opus");
+		expect(claudeRev).not.toContain("model:");
 		expect(claudeRev).toContain("trume:review");
 		expect(claudeRev).toContain("disallowedTools:");
 		expect(claudeRev).toContain("VERDICT: pass");
@@ -104,8 +90,8 @@ describe("syncAgents", () => {
 			"utf8",
 		);
 		expect(codexImpl).toContain('name = "implementer"');
-		expect(codexImpl).toContain('model = "gpt-6-luna"');
-		expect(codexImpl).toContain('sandbox_mode = "workspace-write"');
+		expect(codexImpl).not.toContain("model =");
+		expect(codexImpl).not.toContain("sandbox_mode");
 		expect(codexImpl).toContain("developer_instructions =");
 
 		const codexRev = readFileSync(
@@ -113,8 +99,8 @@ describe("syncAgents", () => {
 			"utf8",
 		);
 		expect(codexRev).toContain('name = "reviewer"');
-		expect(codexRev).toContain('model = "gpt-6.2-sol"');
-		expect(codexRev).toContain('sandbox_mode = "read-only"');
+		expect(codexRev).not.toContain("model =");
+		expect(codexRev).not.toContain("sandbox_mode");
 		expect(codexRev).toContain("VERDICT: pass");
 		expect(codexRev).toContain("VERDICT: fail");
 
@@ -123,26 +109,26 @@ describe("syncAgents", () => {
 			join(root, ".claude", "agents", "debugger.md"),
 			"utf8",
 		);
-		expect(claudeDebugger).toContain("model: opus");
+		expect(claudeDebugger).not.toContain("model:");
 		expect(claudeDebugger).toContain("disallowedTools:");
 		const codexDebugger = readFileSync(
 			join(root, ".codex", "agents", "debugger.toml"),
 			"utf8",
 		);
-		expect(codexDebugger).toContain('model = "gpt-6.2-sol"');
-		expect(codexDebugger).toContain('sandbox_mode = "read-only"');
+		expect(codexDebugger).not.toContain("model =");
+		expect(codexDebugger).not.toContain("sandbox_mode");
 		const claudeDesigner = readFileSync(
 			join(root, ".claude/agents/designer.md"),
 			"utf8",
 		);
-		expect(claudeDesigner).toContain("model: opus");
+		expect(claudeDesigner).not.toContain("model:");
 		expect(claudeDesigner).toContain("trume:design");
 		const codexDesigner = readFileSync(
 			join(root, ".codex/agents/designer.toml"),
 			"utf8",
 		);
-		expect(codexDesigner).toContain('model = "gpt-6.2-sol"');
-		expect(codexDesigner).toContain('sandbox_mode = "workspace-write"');
+		expect(codexDesigner).not.toContain("model =");
+		expect(codexDesigner).not.toContain("sandbox_mode");
 		for (const implementer of [claudeImpl, codexImpl]) {
 			expect(implementer).toContain("State assumptions");
 			expect(implementer).toContain("nothing speculative");
@@ -164,10 +150,10 @@ describe("syncAgents", () => {
 			expect(designer).toContain("limit changes to the assigned screens");
 			expect(designer).toContain("trume:design");
 		}
-		for (const [role, skill, tier] of [
-			["planner", "plan", "strong"],
-			["tester", "tdd", "strong"],
-			["researcher", "research", "strong"],
+		for (const [role, skill] of [
+			["planner", "plan"],
+			["tester", "tdd"],
+			["researcher", "research"],
 		] as const) {
 			const claude = readFileSync(
 				join(root, `.claude/agents/${role}.md`),
@@ -177,12 +163,6 @@ describe("syncAgents", () => {
 				join(root, `.codex/agents/${role}.toml`),
 				"utf8",
 			);
-			expect(claude).toContain(
-				`model: ${tier === "strong" ? "opus" : "haiku"}`,
-			);
-			expect(codex).toContain(
-				`model = "${tier === "strong" ? "gpt-6.2-sol" : "gpt-6-luna"}"`,
-			);
 			if (skill) {
 				expect(claude).toContain(`  - trume:${skill}`);
 				expect(codex).toContain(`trume:${skill}`);
@@ -191,44 +171,6 @@ describe("syncAgents", () => {
 				expect(codex).not.toContain("trume:");
 			}
 		}
-	});
-
-	test("updates existing agent definitions when project.yaml models change", () => {
-		writeFileSync(
-			join(root, "trume", "project.yaml"),
-			"models:\n  claude:\n    strong: sonnet\n    small: haiku\n",
-		);
-		syncAgents(root);
-
-		writeFileSync(
-			join(root, "trume", "project.yaml"),
-			"models:\n  claude:\n    strong: opus\n    small: sonnet\n  codex:\n    strong: gpt-6.2-astra\n    small: gpt-5.6-luna\n",
-		);
-		syncAgents(root);
-
-		const claudeImpl = readFileSync(
-			join(root, ".claude", "agents", "implementer.md"),
-			"utf8",
-		);
-		const claudeRev = readFileSync(
-			join(root, ".claude", "agents", "reviewer.md"),
-			"utf8",
-		);
-		const codexImpl = readFileSync(
-			join(root, ".codex", "agents", "implementer.toml"),
-			"utf8",
-		);
-		const codexRev = readFileSync(
-			join(root, ".codex", "agents", "reviewer.toml"),
-			"utf8",
-		);
-		expect(claudeImpl).toContain("model: sonnet");
-		expect(claudeRev).toContain("model: opus");
-		expect(codexImpl).toContain('model = "gpt-5.6-luna"');
-		expect(codexRev).toContain('model = "gpt-6.2-astra"');
-		expect(existsSync(join(root, ".claude", "agents", "implementer.md"))).toBe(
-			true,
-		);
 	});
 
 	test("marks its files, keeps the user's same-name agent and drops the old names", () => {
@@ -244,7 +186,7 @@ describe("syncAgents", () => {
 		const userOwned = "---\nname: trume-advisor\n---\nMy own advisor.\n";
 		writeFileSync(join(agents, "trume-advisor.md"), userOwned);
 
-		const written = syncAgents(root);
+		const written = installMissingAgents(root);
 		expect(written).not.toContain(".claude/agents/reviewer.md");
 		expect(readFileSync(join(agents, "reviewer.md"), "utf8")).toBe(own);
 		expect(existsSync(join(agents, "trume-reviewer.md"))).toBe(false);
@@ -259,14 +201,14 @@ describe("syncAgents", () => {
 		).toStartWith(`# ${agentMarker}`);
 		expect(agentClashes(root)).toEqual([".claude/agents/reviewer.md"]);
 		// A clash is not drift: sync cannot fix it, so nothing asks for /clear.
-		expect(driftedAgentFiles(root)).toEqual([]);
+		expect(missingAgentFiles(root)).toEqual([]);
 	});
 
-	test("a CRLF checkout of the agent files is not drift", () => {
+	test("keeps checked-out agent files with CRLF endings", () => {
 		writeFileSync(join(root, "trume", "project.yaml"), "schemaVersion: 1\n");
-		syncAgents(root);
+		installMissingAgents(root);
 		const file = join(root, ".claude", "agents", "implementer.md");
 		writeFileSync(file, readFileSync(file, "utf8").replaceAll("\n", "\r\n"));
-		expect(driftedAgentFiles(root)).toEqual([]);
+		expect(missingAgentFiles(root)).toEqual([]);
 	});
 });

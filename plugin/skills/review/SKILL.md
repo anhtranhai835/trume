@@ -5,7 +5,7 @@ description: "trume's independent read-only review: check the diff on two axes, 
 
 # Independent review (trume)
 
-Review in a fresh, separate read-only context in both modes. Check the spec against its Research, Brainstorm (when present) and Grill documents. When a Brainstorm exists, a missing or token `**Strongest objection:**` (one that no reasonable opponent would raise, or that the same paragraph answers away), or a Grill that records the user's pick without stating that objection, is a finding. Check `trume/00-baseline/baseline.md` against its evidence or the overlay against its asset, draft and score. Include `Reviewed: <project-relative document path>` before the final verdict. trume records code reviews in `trume/06-implementation/<Fxxx-slug>/`.
+Review in a fresh, separate read-only context in both modes. When delegating a review, wait for the verdict before advancing the workflow. Check the spec against its Research, Brainstorm (when present) and Grill documents. When a Brainstorm exists, a missing or token `**Strongest objection:**` (one that no reasonable opponent would raise, or that the same paragraph answers away), or a Grill that records the user's pick without stating that objection, is a finding. Check `trume/00-baseline/baseline.md` against its evidence or the overlay against its asset, draft and score. Include `Reviewed: <project-relative document path>` before the final verdict. trume records code reviews in `trume/06-implementation/<Fxxx-slug>/`.
 
 **100% read-only:** never edit, create or delete any file.
 

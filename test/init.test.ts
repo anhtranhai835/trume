@@ -48,6 +48,9 @@ import {
 	runInitCli,
 	summarizeFilePlan,
 } from "../src/install/init-cli.ts";
+import legacyCodexRules from "../src/install/legacy-trume.rules" with {
+	type: "text",
+};
 import {
 	refreshLinkSkills,
 	removeTaskWorkspaceInstall,
@@ -224,7 +227,6 @@ describe("trume init", () => {
 		for (const path of [
 			"trume/README.md",
 			"trume/architecture.md",
-			".codex/rules/trume.rules",
 			".claude/agents/reviewer.md",
 		]) {
 			expect(existsSync(join(root, path))).toBe(true);
@@ -327,7 +329,7 @@ describe("trume init", () => {
 		const settings = JSON.parse(read(".claude/settings.json"));
 		expect(settings.model).toBe("opus");
 		expect(settings.permissions.allow).toEqual(["Bash(ls)"]);
-		expect(settings.permissions.ask).toContain("Edit(.trume/**)");
+		expect(settings.permissions.ask).not.toContain("Edit(.trume/**)");
 		expect(
 			settings.permissions.ask.filter((rule: string) => rule === "Bash(rm *)"),
 		).toHaveLength(1);
@@ -948,7 +950,6 @@ describe("trume init", () => {
 					: [
 							".codex/hooks.json",
 							".codex/agents/tester.toml",
-							".codex/rules/trume.rules",
 							".agents/skills/trume-tdd/SKILL.md",
 							"AGENTS.md",
 						];
@@ -978,10 +979,7 @@ describe("trume init", () => {
 			'prefix_rule(\n    pattern = ["trume", ["approve", "override", "resume", "mode", "upgrade"]],\n    decision = "forbidden",\n    justification = "Only the user may run this command.",\n)\n\nprefix_rule(\n    pattern = ["trume", "task", ["resume", "reopen-test"]],\n    decision = "forbidden",\n    justification = "Only the user may run this command.",\n)\n\n';
 		const mine =
 			'prefix_rule(\n    pattern = ["deploy"],\n    decision = "prompt",\n)\n';
-		write(
-			".codex/rules/trume.rules",
-			`${old}${read(".codex/rules/trume.rules")}${mine}`,
-		);
+		write(".codex/rules/trume.rules", `${old}${legacyCodexRules}${mine}`);
 		const quiet = spyOn(console, "log").mockImplementation(() => {});
 		try {
 			expect(runUpgradeCli([], root)).toBe(0);
@@ -990,7 +988,7 @@ describe("trume init", () => {
 		}
 		const rules = read(".codex/rules/trume.rules");
 		expect(rules).not.toContain('"trume"');
-		expect(rules).toContain('pattern = ["rm"]');
+		expect(rules).not.toContain('pattern = ["rm"]');
 		expect(rules).toContain('pattern = ["deploy"]');
 	});
 
@@ -1012,11 +1010,11 @@ describe("trume init", () => {
 			expect(read(".claude/agents/debugger.md")).toContain("trume-debug");
 			expect(read(".codex/agents/advisor.toml")).toBe('name = "my-advisor"\n');
 			expect(read(".codex/hooks.json")).toContain("trume hook codex");
-			expect(read(".codex/rules/trume.rules")).toContain("prefix_rule");
+			expect(existsSync(join(root, ".codex/rules/trume.rules"))).toBe(false);
 			write("AGENTS.md", `# My instructions\n\n${read("AGENTS.md")}`);
 			write(".agents/skills/trume-tdd/notes.md", "My test notes\n");
 			const claudeSettings = JSON.parse(read(".claude/settings.json"));
-			claudeSettings.permissions.ask.push("Bash(my-command)");
+			claudeSettings.permissions = { ask: ["Bash(my-command)"] };
 			write(".claude/settings.json", JSON.stringify(claudeSettings));
 			write(
 				"trume/project.yaml",
@@ -1053,10 +1051,12 @@ describe("trume init", () => {
 			"Bash(trume task reopen-test:*)",
 		];
 		const settings = JSON.parse(read(".claude/settings.json"));
-		settings.permissions.deny = [...oldDeny, "Bash(my-deny)"];
+		settings.permissions = {
+			deny: [...oldDeny, "Bash(my-deny)"],
+			ask: ["Edit(.trume/**)", "Bash(my-ask)"],
+		};
 		write(".claude/settings.json", JSON.stringify(settings));
-		const record = JSON.parse(read(".trume/claude-permissions.json"));
-		record.deny = oldDeny;
+		const record = { deny: oldDeny, ask: ["Edit(.trume/**)"] };
 		write(".trume/claude-permissions.json", JSON.stringify(record));
 		const output = spyOn(console, "log").mockImplementation(() => {});
 		try {
@@ -1064,9 +1064,13 @@ describe("trume init", () => {
 		} finally {
 			output.mockRestore();
 		}
-		expect(JSON.parse(read(".claude/settings.json")).permissions.deny).toEqual([
-			"Bash(my-deny)",
-		]);
+		expect(JSON.parse(read(".claude/settings.json")).permissions).toEqual({
+			deny: ["Bash(my-deny)"],
+			ask: ["Bash(my-ask)"],
+		});
+		expect(existsSync(join(root, ".trume/claude-permissions.json"))).toBe(
+			false,
+		);
 	});
 
 	test("init --force regenerates an edited file in an existing project", async () => {

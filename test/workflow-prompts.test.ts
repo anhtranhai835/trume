@@ -147,7 +147,6 @@ test("agent opens work with no user turn and needs a prompt for design, cutover 
 		"trume override lock",
 		"trume resume",
 		"trume done",
-		"trume agents sync",
 		"trume init --yes",
 		"trume overlay rollback skill tdd",
 	];

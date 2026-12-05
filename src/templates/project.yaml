@@ -55,16 +55,6 @@ maxParallel: 3
 ui:
   mockups: browser
 
-# Model per role for each CLI (fail-closed: never silently falls back if the CLI refuses a model).
-# After changing this, run `trume agents sync` to update agent files for the selected CLIs.
-models:
-  claude:
-    strong: sonnet
-    small: haiku
-  codex:
-    strong: gpt-6.2-sol
-    small: gpt-6-luna
-
 # Request a read-only diagnosis after a second failed Stop or a failed review. The report goes to .trume/advice.md.
 debugger: true
 

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { HookCli } from "../hooks/types.ts";
-import { type ModelsConfig, readProjectConfig } from "./project.ts";
+import { readProjectConfig } from "./project.ts";
 
 export const agentRoles = [
 	"implementer",
@@ -14,16 +14,6 @@ export const agentRoles = [
 ] as const;
 
 export type AgentRole = (typeof agentRoles)[number];
-
-const roleTier = {
-	implementer: "small",
-	reviewer: "strong",
-	debugger: "strong",
-	designer: "strong",
-	researcher: "strong",
-	planner: "strong",
-	tester: "strong",
-} as const;
 
 // Every agent file trume writes carries this line; a same-name file without
 // it is the user's own agent, which trume neither overwrites nor governs.
@@ -62,29 +52,13 @@ export function resolveAgentRole(
 	}
 }
 
-export function roleModel(
-	models: ModelsConfig,
-	cli: HookCli,
-	role: AgentRole,
-): string {
-	const tiers = models[cli];
-	return (
-		(role === "debugger" ? tiers.debugger : undefined) ?? tiers[roleTier[role]]
-	);
-}
-
 export function isReadOnlyRole(role: AgentRole | undefined): boolean {
 	return role === "reviewer" || role === "debugger";
 }
 
 // How hook messages name the subagent the main thread must call.
-export function subagentCall(
-	cli: HookCli,
-	role: AgentRole,
-	models: ModelsConfig,
-): string {
-	const parts = [`model ${roleModel(models, cli, role)}`];
-	if (isReadOnlyRole(role)) parts.push("read-only, fresh context");
-	if (cli === "claude") parts.push("foreground, run_in_background: false");
-	return `subagent ${role} (${parts.join(", ")})`;
+export function subagentCall(role: AgentRole): string {
+	return isReadOnlyRole(role)
+		? `subagent ${role} (read-only, fresh context)`
+		: `subagent ${role}`;
 }

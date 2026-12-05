@@ -17,9 +17,7 @@ import { resolveAgentRole, subagentCall } from "../core/models.ts";
 import {
 	defaultClis,
 	defaultIgnoreGlobs,
-	defaultModels,
 	defaultTestGlobs,
-	type ModelsConfig,
 	matchesAnyGlob,
 	type ProjectConfig,
 	plannedFile,
@@ -66,7 +64,6 @@ export type GuardOptions = {
 	readOnly?: readonly string[];
 	task?: TaskState;
 	paths?: { tests: readonly string[]; ignore: readonly string[] };
-	models?: ModelsConfig;
 	feature?: RuntimeState["feature"];
 	state?: RuntimeState;
 	testConfig?: ProjectConfig;
@@ -139,7 +136,6 @@ const protectedCliPaths = {
 const promptCommands = new Set([
 	"add",
 	"init",
-	"agents",
 	"resume",
 	"override",
 	"done",
@@ -219,7 +215,6 @@ function inlineTargets(
 
 const inlineWriteCall =
 	/\b(?:write|append|copy|cp|rename|rm|unlink|truncate|open|create|move|save|touch|replace|chmod)\w*\s*\(|\bBun\.write\s*\(/i;
-const outsidePath = /^(?:[A-Za-z]:\/|\/|~\/|\.\.\/)/;
 
 function inlineWriteLiterals(code: string): string[] {
 	return inlineWritePaths(code)
@@ -263,16 +258,15 @@ export function guard(
 
 	const { cli, cwd, tool } = event;
 	const fallbackDeny = cli === "codex";
-	const models = options?.models ?? defaultModels;
 	const agentRole = resolveAgentRole(
 		event.agentType,
 		projectRoot,
 		cli,
 		options?.clis ? { clis: options.clis } : undefined,
 	);
-	// Reviewer and debugger only read; Codex read-only sandboxes still let
-	// apply_patch through, so the hook enforces it.
 	const readOnlyRole = agentRole === "reviewer" || agentRole === "debugger";
+	// Codex custom agents inherit the parent sandbox. Claude role files restrict tools natively.
+	const enforceReadOnly = cli === "codex" && readOnlyRole;
 	const command = tool.kind === "shell" ? shellCommand(tool.input) : undefined;
 	const dangerousActions =
 		command !== undefined ? shellDeleteActions(command) : [];
@@ -408,33 +402,10 @@ export function guard(
 		)
 		.find((result) => result !== undefined);
 
-	let claudeBackgroundSpawn: string | undefined;
-	if (
-		cli === "claude" &&
-		tool.name === "Agent" &&
-		typeof tool.input === "object" &&
-		tool.input !== null
-	) {
-		const rawInput = tool.input as Record<string, unknown>;
-		const subagentType =
-			typeof rawInput.subagent_type === "string"
-				? rawInput.subagent_type
-				: undefined;
-		const targetRole = resolveAgentRole(
-			subagentType,
-			projectRoot,
-			cli,
-			options?.clis ? { clis: options.clis } : undefined,
-		);
-		if (targetRole !== undefined && rawInput.run_in_background === true) {
-			claudeBackgroundSpawn = subagentType ?? targetRole;
-		}
-	}
-
 	const scopedShellWrites =
 		command !== undefined &&
 		(scopedRole ||
-			readOnlyRole ||
+			enforceReadOnly ||
 			options?.readOnly?.length ||
 			dangerousActions.length ||
 			/\bgit\b/i.test(command))
@@ -450,8 +421,7 @@ export function guard(
 		!patchDeletes.length &&
 		!commandBlock &&
 		!options?.state &&
-		!ghPrActions.length &&
-		!claudeBackgroundSpawn
+		!ghPrActions.length
 	) {
 		return { type: "allow" };
 	}
@@ -611,7 +581,11 @@ export function guard(
 	const clis = options?.clis ?? defaultClis;
 	const names = [
 		...protectedPaths,
-		...clis.flatMap((host) => protectedCliPaths[host]),
+		...clis.flatMap((host) =>
+			protectedCliPaths[host].filter(
+				(file) => host !== cli || !file.startsWith("."),
+			),
+		),
 		...(cli === "claude" && clis.includes("codex") ? [".codex"] : []),
 	];
 	const projectSkillDirs = skillDirs.filter((dir) =>
@@ -659,24 +633,8 @@ export function guard(
 	}));
 	const testGlobs = options?.paths?.tests ?? defaultTestGlobs;
 	const ignoreGlobs = options?.paths?.ignore ?? defaultIgnoreGlobs;
-	// Both CLIs already allow writes to the OS temp directory (measured
-	// 2026-11-24), so writing there is not an outside-the-project risk.
-	const tempKeys = [
-		tmpdir(),
-		process.env.TEMP,
-		process.env.TMP,
-		process.env.TMPDIR,
-	]
-		.filter((dir): dir is string => Boolean(dir))
-		.map((dir) => compare(slashes(path.resolve(dir))))
-		.filter((temp) => !contains(temp, rootKey));
-	const insideAllowed = (key: string) =>
-		contains(rootKey, key) || tempKeys.some((temp) => contains(temp, key));
-
 	const trumeTargets = new Map<string, string>();
 	const trumeMethods = new Set<string>();
-	const outsideTargets = new Map<string, string>();
-	const outsideMethods = new Set<string>();
 	const lockedTargets = new Map<string, string>();
 	const checkLocked = (key: string) => {
 		for (const entry of lockedEntries) {
@@ -715,7 +673,7 @@ export function guard(
 			for (const { target, via } of scopedShellWrites) checkScope(target, via);
 		}
 	}
-	if (readOnlyRole) {
+	if (enforceReadOnly) {
 		for (const target of shellPathChecks) {
 			if (!ignoredTargets.has(target.toLowerCase())) {
 				const display = slashes(target);
@@ -806,10 +764,6 @@ export function guard(
 					? literal
 					: slashes(path.resolve(cwd, hostPath(literal)));
 				const key = compare(absolute);
-				if (outsidePath.test(literal) && (home || !insideAllowed(key))) {
-					outsideTargets.set(key, absolute);
-					outsideMethods.add(via);
-				}
 				if (home || !contains(rootKey, key)) continue;
 				const rel = slashes(path.relative(root, absolute));
 				if (protectsPath(compare(rel), key, via)) {
@@ -826,13 +780,13 @@ export function guard(
 					phaseWriteTargets.set(compare(rel), rel);
 				}
 			}
-			if (readOnlyRole && inlineWriteCall.test(target)) {
+			if (enforceReadOnly && inlineWriteCall.test(target)) {
 				reviewerWriteTargets.set(compare(via), via);
 			}
 			continue;
 		}
 		if (ignoredTargets.has(target.toLowerCase())) continue;
-		if (readOnlyRole) {
+		if (enforceReadOnly) {
 			const display = slashes(target);
 			reviewerWriteTargets.set(compare(display), display);
 		}
@@ -851,12 +805,7 @@ export function guard(
 			}
 			continue;
 		}
-		if (/^~(?:[/\\]|$)/.test(target)) {
-			const display = slashes(target);
-			outsideTargets.set(compare(display), display);
-			outsideMethods.add(via);
-			continue;
-		}
+		if (/^~(?:[/\\]|$)/.test(target)) continue;
 
 		const normalized = slashes(target);
 		const absolute = slashes(path.resolve(cwd, hostPath(normalized)));
@@ -868,14 +817,7 @@ export function guard(
 			trumeMethods.add(via);
 			continue;
 		}
-		if (!insideAllowed(key)) {
-			const display = path.isAbsolute(target)
-				? absolute
-				: slashes(path.relative(root, absolute)) || absolute;
-			outsideTargets.set(compare(display), display);
-			outsideMethods.add(via);
-			continue;
-		}
+		if (!contains(rootKey, key)) continue;
 		const wholeGitWorktree = via === "git" && key === rootKey;
 		if (!(wholeGitWorktree && (activeTask?.phase === "test" || isReviewPhase)))
 			checkLocked(key);
@@ -990,7 +932,7 @@ export function guard(
 		const targets = [...scopedTargets];
 		const scope =
 			scopedRole === "tester"
-				? `Only ${subagentCall(cli, "tester", models)} may write test files during this TEST step.`
+				? `Only ${subagentCall("tester")} may write test files during this TEST step.`
 				: `The planner may write only within ${workspaceDirectory}/.`;
 		return blockDecision(
 			"task-guard",
@@ -1038,23 +980,6 @@ export function guard(
 		);
 	}
 
-	// Priority 2: Claude shell writes outside the workspace. Native edit tools
-	// handle permissions themselves, and Codex applies its workspace sandbox.
-	if (outsideTargets.size && cli !== "codex" && tool.kind === "shell") {
-		const targets = [...outsideTargets.values()];
-		return askDecision(
-			{
-				kind: "outside-workspace",
-				targets,
-				via: [...outsideMethods].join(", "),
-			},
-			targets,
-			fallbackDeny,
-			step,
-			command,
-		);
-	}
-
 	// Priority 3: workflow command authorization
 	if (commandBlock) {
 		const name = `trume ${commandBlock.verb}`;
@@ -1071,18 +996,9 @@ export function guard(
 		};
 	}
 
-	if (claudeBackgroundSpawn) {
-		return blockDecision(
-			"task-guard",
-			[claudeBackgroundSpawn],
-			"trume role agents must run in the foreground so the check stays in step.",
-			`Call subagent ${claudeBackgroundSpawn} in the foreground without run_in_background: true.`,
-		);
-	}
-
-	// Priority 5: reviewer-readonly (strict read-only across both CLIs)
+	// Priority 5: reviewer-readonly (Codex inherits the parent sandbox)
 	if (
-		readOnlyRole &&
+		enforceReadOnly &&
 		(reviewerWriteTargets.size > 0 ||
 			patchDeletes.length > 0 ||
 			dangerousActions.length > 0)
@@ -1164,7 +1080,7 @@ export function guard(
 				"task-guard",
 				targets,
 				`Task ${activeTask.id} is at step REVIEW — files are frozen (${targets.join(", ")}).`,
-				`Call ${subagentCall(cli, "reviewer", models)} to review.`,
+				`Call ${subagentCall("reviewer")} to review.`,
 			);
 		}
 		if (activeTask.phase === "code") {
@@ -1172,7 +1088,7 @@ export function guard(
 				"task-guard",
 				targets,
 				`Task ${activeTask.id} is at step CODE — the main thread may not edit code directly (${targets.join(", ")}).`,
-				`Hand it to ${subagentCall(cli, "implementer", models)}.`,
+				`Hand it to ${subagentCall("implementer")}.`,
 			);
 		}
 	}

@@ -11,7 +11,6 @@ import {
 import { dirname, join, posix } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import type { HookDecision, HookEvent } from "../hooks/event.ts";
-import type { HookCli } from "../hooks/types.ts";
 import { installPathspecs } from "../install/install-paths.ts";
 import { refreshCharacterizationProofs } from "./characterize.ts";
 import { designReference } from "./design.ts";
@@ -746,7 +745,6 @@ function recordVerifyFailure(
 }
 
 function debuggerHint(
-	cli: HookCli,
 	config: ProjectConfig,
 	forImplementer = false,
 ): string | undefined {
@@ -754,7 +752,7 @@ function debuggerHint(
 	const handoff = forImplementer
 		? ", then pass the diagnosis to the implementer"
 		: "";
-	return `Before the last fix attempt, call ${subagentCall(cli, "debugger", config.models)} with the failure log and what was tried. The diagnosis is saved to .trume/advice.md${handoff}.`;
+	return `Before the last fix attempt, call ${subagentCall("debugger")} with the failure log and what was tried. The diagnosis is saved to .trume/advice.md${handoff}.`;
 }
 
 export async function verifyStop(
@@ -868,7 +866,7 @@ export async function verifyStop(
 					(count) =>
 						`trume: TEST step does not pass (attempt ${count}/${maxAttempts}): ${red.reason}\nNext: Run tests that fail for the missing behavior. Use the output below to fix setup or test errors.\n${log}`,
 					// A run that already passes is not red; only failing runs count.
-					result.passed ? undefined : debuggerHint(event.cli, config),
+					result.passed ? undefined : debuggerHint(config),
 				);
 			});
 		}
@@ -910,7 +908,7 @@ export async function verifyStop(
 			delete state.lastPassFingerprint;
 			return {
 				type: "continue",
-				reason: `trume: the new tests fail as expected; locked ${changedPaths.length} test files (${changedPaths.join(", ")}). Next: CODE step — ${single ? "write product code until every test passes" : `call ${subagentCall(event.cli, "implementer", config.models)} to write product code until every test passes`} (locked test files may not be edited).${uiReference}`,
+				reason: `trume: the new tests fail as expected; locked ${changedPaths.length} test files (${changedPaths.join(", ")}). Next: CODE step — ${single ? "write product code until every test passes" : `call ${subagentCall("implementer")} to write product code until every test passes`} (locked test files may not be edited).${uiReference}`,
 			};
 		});
 	}
@@ -937,7 +935,7 @@ export async function verifyStop(
 				);
 			});
 		}
-		const implementer = subagentCall(event.cli, "implementer", config.models);
+		const implementer = subagentCall("implementer");
 		const implValid = activeTask.codeVerifiedBy !== undefined;
 		if (!single && !implValid) {
 			ensureRuntimeDir(projectRoot);
@@ -962,7 +960,7 @@ export async function verifyStop(
 					test ?? "(not set)",
 					reasonDetail,
 					(count) =>
-						`trume: CODE step does not pass (attempt ${count}/${maxAttempts}): ${reasonDetail}.\nNext: ${activeTask.reviewStatus === "failed" ? taskContextLine(activeTask, { cli: event.cli, models: config.models, debugger: config.debugger }) : `Call ${implementer}.`}`,
+						`trume: CODE step does not pass (attempt ${count}/${maxAttempts}): ${reasonDetail}.\nNext: ${activeTask.reviewStatus === "failed" ? taskContextLine(activeTask, { debugger: config.debugger }) : `Call ${implementer}.`}`,
 				);
 			});
 		}
@@ -1078,7 +1076,7 @@ export async function verifyStop(
 				}
 				return {
 					type: "continue",
-					reason: `trume: every test passes. Next: call ${subagentCall(event.cli, "reviewer", config.models)} to review the code and return Reviewed: task ${activeTask.id} followed by VERDICT: pass or VERDICT: fail.${uiReference}${scopeWarning}`,
+					reason: `trume: every test passes. Next: call ${subagentCall("reviewer")} to review the code and return Reviewed: task ${activeTask.id} followed by VERDICT: pass or VERDICT: fail.${uiReference}${scopeWarning}`,
 				};
 			}
 			if (state.task?.phase === "code") {
@@ -1095,14 +1093,14 @@ export async function verifyStop(
 				details,
 				(count) =>
 					`trume: CODE — tests do not pass yet (attempt ${count}/${maxAttempts}): ${test}\nNext: Fix the cause in product code and rerun the suite.\n${details}`,
-				debuggerHint(event.cli, config, !single),
+				debuggerHint(config, !single),
 			);
 		});
 	}
 
 	if (activeTask?.phase === "review") {
 		ensureRuntimeDir(projectRoot);
-		const reviewer = subagentCall(event.cli, "reviewer", config.models);
+		const reviewer = subagentCall("reviewer");
 		const details =
 			activeTask.reviewRejectedReason ??
 			`no valid review result from ${reviewer} yet`;
@@ -1202,7 +1200,7 @@ export async function verifyStop(
 			details,
 			(count) =>
 				`trume: VERIFY — tests do not pass yet (attempt ${count}/${maxAttempts}): ${checkedTest}\nNext: Find and fix the cause in the output below, then rerun the tests.\n${details}`,
-			debuggerHint(event.cli, config),
+			debuggerHint(config),
 		);
 	});
 }

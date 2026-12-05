@@ -440,34 +440,28 @@ describe("task lifecycle and test locking", () => {
 			phase: "code" as const,
 			lockedTests: { "test/a.test.ts": "a".repeat(64) },
 		};
-		const codeLine = taskContextLine(codeTask, { cli: "claude" });
+		const codeLine = taskContextLine(codeTask);
 		expect(codeLine).toContain("CODE");
 		expect(codeLine).toContain("implementer");
 		expect(codeLine).toContain("test/a.test.ts");
 		expect(codeLine).not.toMatch(/^\s*[[{]/);
 		expect(formatTaskStatus(codeTask)).toContain("test/a.test.ts");
 
-		const failedCodeLine = taskContextLine(
-			{
-				...codeTask,
-				reviewStatus: "failed" as const,
-				reviewAttempts: 1,
-				lastReviewFile: ".trume/reviews/T01/review-1.md",
-			},
-			{ cli: "codex" },
-		);
+		const failedCodeLine = taskContextLine({
+			...codeTask,
+			reviewStatus: "failed" as const,
+			reviewAttempts: 1,
+			lastReviewFile: ".trume/reviews/T01/review-1.md",
+		});
 		expect(failedCodeLine).toContain("implementer");
 		expect(failedCodeLine).toContain(".trume/reviews/T01/review-1.md");
 		expect(failedCodeLine).not.toMatch(/^\s*[[{]/);
 
-		const reviewLine = taskContextLine(
-			{
-				...codeTask,
-				phase: "review" as const,
-				reviewStatus: "pending" as const,
-			},
-			{ cli: "claude" },
-		);
+		const reviewLine = taskContextLine({
+			...codeTask,
+			phase: "review" as const,
+			reviewStatus: "pending" as const,
+		});
 		expect(reviewLine).toContain("REVIEW");
 		expect(reviewLine).toContain("reviewer");
 		expect(reviewLine).not.toMatch(/^\s*[[{]/);

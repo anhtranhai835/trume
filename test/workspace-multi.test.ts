@@ -11,7 +11,6 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { startNextTask } from "../src/core/feature.ts";
-import { roleModel } from "../src/core/models.ts";
 import { readProjectConfig } from "../src/core/project.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import { changedFiles } from "../src/core/task.ts";
@@ -185,7 +184,7 @@ test("changed files, the review diff and Stop use the child repos in the task wo
 		state.task.codeVerifiedBy = {
 			agentId: "impl-1",
 			agentType: "implementer",
-			model: roleModel(config.models, "claude", "implementer"),
+			model: "haiku",
 			at: new Date().toISOString(),
 		};
 	});

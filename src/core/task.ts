@@ -9,15 +9,12 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
-import type { HookCli } from "../hooks/types.ts";
 import { installPathspecs, isInstallAsset } from "../install/install-paths.ts";
 import { gitOutput } from "./git.ts";
 import { taskEscalation } from "./layout.ts";
 import { subagentCall } from "./models.ts";
 import {
-	defaultModels,
 	type InstallMode,
-	type ModelsConfig,
 	matchesAnyGlob,
 	type ProjectConfig,
 	plannedFile,
@@ -651,8 +648,6 @@ export function reopenTest(projectRoot: string, reason: string): TaskState {
 export function taskContextLine(
 	task: TaskState | undefined,
 	options?: {
-		cli?: HookCli;
-		models?: ModelsConfig;
 		install?: InstallMode;
 		mainImplements?: boolean;
 		execution?: ProjectConfig["execution"];
@@ -660,15 +655,13 @@ export function taskContextLine(
 	},
 ): string | undefined {
 	if (!task) return undefined;
-	const cli = options?.cli ?? "claude";
-	const models = options?.models ?? defaultModels;
 	// Never start plain-text hook context with "[" or "{": Codex tries to parse
 	// stdout starting with those characters as JSON and fails the hook.
 	if (task.phase === "test") {
 		const reqPart = task.reqs.length ? ` (${task.reqs.join(", ")})` : "";
 		const owner =
 			options?.execution === "multi"
-				? `call ${subagentCall(cli, "tester", models)} to `
+				? `call ${subagentCall("tester")} to `
 				: "";
 		return `trume: task ${task.id}${reqPart} is at step TEST (skill ${skillName("tdd", options?.install)}) — ${owner}write or edit only new test files until they run red as expected (no product code yet).`;
 	}
@@ -677,15 +670,15 @@ export function taskContextLine(
 		const lockedPart = locked.length ? ` (${locked.join(", ")})` : "";
 		const reviewHint =
 			task.reviewStatus === "failed" && task.lastReviewFile
-				? ` The last review failed. Read ${task.lastReviewFile}.${options?.debugger === false ? "" : ` Call ${subagentCall(cli, "debugger", models)} for the cause before fixing it.`} Next,`
+				? ` The last review failed. Read ${task.lastReviewFile}.${options?.debugger === false ? "" : ` Call ${subagentCall("debugger")} for the cause before fixing it.`} Next,`
 				: "";
 		const work = options?.mainImplements
 			? "change product code until every test passes"
-			: `hand it to ${subagentCall(cli, "implementer", models)} to change product code until every test passes`;
+			: `hand it to ${subagentCall("implementer")} to change product code until every test passes`;
 		return `trume: task ${task.id} is at step CODE — tests are locked${lockedPart}.${reviewHint} ${work}.`;
 	}
 	if (task.phase === "review") {
-		return `trume: task ${task.id} is at step REVIEW — files are frozen. Call ${subagentCall(cli, "reviewer", models)} to review the code and return Reviewed: task ${task.id} and a VERDICT.`;
+		return `trume: task ${task.id} is at step REVIEW — files are frozen. Call ${subagentCall("reviewer")} to review the code and return Reviewed: task ${task.id} and a VERDICT.`;
 	}
 	return undefined;
 }
