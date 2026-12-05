@@ -15,6 +15,7 @@ import { installPathspecs } from "../install/install-paths.ts";
 import { refreshCharacterizationProofs } from "./characterize.ts";
 import { designReference } from "./design.ts";
 import { gitOutput } from "./git.ts";
+import { sha256 } from "./hash.ts";
 import { stagePath, taskEscalation } from "./layout.ts";
 import { type AgentRole, subagentCall } from "./models.ts";
 import {
@@ -221,7 +222,7 @@ function suiteFingerprint(
 			),
 		]);
 	if (parts.some(([, part]) => part === undefined)) return undefined;
-	return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
+	return sha256(JSON.stringify(parts));
 }
 
 // Every repo, changed or not; stable: false when files moved during the run.

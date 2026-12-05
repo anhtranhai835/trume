@@ -2,7 +2,6 @@
 // implement. Each doc step gets its file from a template; Stop moves on once
 // the file has every required section filled. A quick fix only records its
 // goal and keeps the normal test verification.
-import { createHash } from "node:crypto";
 import {
 	existsSync,
 	mkdirSync,
@@ -29,6 +28,7 @@ import {
 } from "./design.ts";
 import { foundationProblems } from "./foundation.ts";
 import { gitOutput } from "./git.ts";
+import { sha256 } from "./hash.ts";
 import {
 	backlogItems,
 	digestedFiles,
@@ -82,6 +82,7 @@ import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
 import { projectRepos } from "./repos.ts";
 import { skillName } from "./skill-names.ts";
 import { skillSignalContext } from "./skill-signals.ts";
+import type { Feature } from "./state.ts";
 import {
 	isReviewBlocked,
 	maxAttempts,
@@ -111,7 +112,6 @@ import {
 	pruneMergedWorktrees,
 } from "./worktree.ts";
 
-type Feature = NonNullable<RuntimeState["feature"]>;
 type StopDecision = Extract<HookDecision, { type: "allow" | "continue" }>;
 
 const approvalDocs: FeatureDoc[] = ["spec"];
@@ -139,7 +139,6 @@ export function slugify(name: string): string {
 }
 
 const awaitingCutover = "Awaiting user approval";
-const hash = (text: string) => createHash("sha256").update(text).digest("hex");
 
 // Required sections that have no text outside guidance comments.
 export function missingSections(
@@ -187,7 +186,7 @@ function docProblems(
 		problems.push(...duplicateSourceIds(projectRoot));
 		if (
 			feature.revisionRequired &&
-			feature.specRevision?.hash === hash(content)
+			feature.specRevision?.hash === sha256(content)
 		)
 			problems.push(
 				"Update the spec and append a Changelog row before approving this revision",
@@ -529,7 +528,7 @@ export function reviseFeature(projectRoot: string): string {
 		tasks: undefined,
 		// The old branches may be merged and gone: the revision records its own.
 		repos: undefined,
-		planToRevise: hash(readDoc(projectRoot, feature, "plan")),
+		planToRevise: sha256(readDoc(projectRoot, feature, "plan")),
 	};
 	if (
 		!setFeature(projectRoot, next, feature, (state) =>
@@ -589,7 +588,7 @@ export function approveDoc(
 				...feature,
 				approvals: {
 					...feature.approvals,
-					[doc]: hash(content),
+					[doc]: sha256(content),
 					...(doc === "spec" && {
 						specReview: specReviewVersion(projectRoot, feature, content),
 					}),
@@ -685,7 +684,7 @@ function validDesignEvidence(projectRoot: string, feature: Feature) {
 }
 
 const designVersion = (feature: Feature, evidenceVersion: string) =>
-	hash(
+	sha256(
 		JSON.stringify([
 			feature.approvals?.spec,
 			feature.design?.rejectedOptions ?? [],
@@ -791,7 +790,7 @@ function approveDesign(
 function specStillApproved(projectRoot: string, feature: Feature) {
 	const spec = readDoc(projectRoot, feature, "spec");
 	return (
-		hash(spec) === feature.approvals?.spec &&
+		sha256(spec) === feature.approvals?.spec &&
 		!missingSourceCitations(projectRoot, feature, spec).length
 	);
 }
@@ -851,7 +850,7 @@ function stopDesign(
 			if (JSON.stringify(state.feature) !== JSON.stringify(feature))
 				return false;
 			const spec = readDoc(projectRoot, feature, "spec");
-			if (hash(spec) !== feature.approvals?.spec) return false;
+			if (sha256(spec) !== feature.approvals?.spec) return false;
 			// A mockup changed since the check: present the new set instead.
 			const current = designEvidence(root, feature.design?.rejectedOptions);
 			if (designVersion(feature, current.version) !== evidence.version)
@@ -993,7 +992,11 @@ export function featureStop(
 	const untouched =
 		content === renderFeatureDoc(doc, feature) ||
 		content === renderFeatureDoc(doc, feature, projectRoot);
-	if (doc === "plan" && feature.planToRevise === hash(content) && !untouched) {
+	if (
+		doc === "plan" &&
+		feature.planToRevise === sha256(content) &&
+		!untouched
+	) {
 		return remindOnce(
 			projectRoot,
 			feature,
@@ -1024,7 +1027,7 @@ export function featureStop(
 					...(feature.design && {
 						design: { ...feature.design, selected: undefined },
 					}),
-					planToRevise: hash(content),
+					planToRevise: sha256(content),
 				},
 				feature,
 			)
@@ -1066,8 +1069,8 @@ export function featureStop(
 			reviewed && specReviewVersion(projectRoot, feature, content);
 		const reviewStale = Boolean(current && current !== reviewed);
 		// approvalAsked keys the reminder to the version that needs review.
-		const version = reviewStale && current ? current : hash(content);
-		if (feature.approvals?.[doc] !== hash(content) || reviewStale) {
+		const version = reviewStale && current ? current : sha256(content);
+		if (feature.approvals?.[doc] !== sha256(content) || reviewStale) {
 			if (feature.approvalAsked === version && !explicit)
 				return { type: "allow" };
 			if (
@@ -1114,7 +1117,7 @@ export function featureStop(
 						approvalAsked: undefined,
 						approvals,
 						design: { ...feature.design, selected: undefined },
-						planToRevise: hash(content),
+						planToRevise: sha256(content),
 					},
 					feature,
 				)
@@ -1214,7 +1217,7 @@ function remindOnce(
 	reason: string,
 	explicit = false,
 ): StopDecision {
-	const version = hash(key);
+	const version = sha256(key);
 	if (feature.reminded === version)
 		return explicit ? { type: "continue", reason } : { type: "allow" };
 	if (!setFeature(projectRoot, { ...feature, reminded: version }, feature))
@@ -1574,7 +1577,7 @@ function cutoverEvidence(root: string, feature: Feature) {
 	}
 	return {
 		...proof,
-		version: hash(
+		version: sha256(
 			JSON.stringify([
 				feature.id,
 				proof.version,
@@ -1606,7 +1609,7 @@ async function evaluationProblems(
 			);
 	}
 	const spec = readDoc(projectRoot, feature, "spec");
-	if (feature.approvals?.spec && hash(spec) !== feature.approvals.spec)
+	if (feature.approvals?.spec && sha256(spec) !== feature.approvals.spec)
 		problems.push(
 			`${stagePath(feature, "spec")} differs from the approved spec; restore it or approve the change again`,
 		);

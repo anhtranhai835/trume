@@ -11,14 +11,13 @@ import {
 	readProjectConfig,
 } from "./project.ts";
 import { appendTaskAudit } from "./raw-log.ts";
+import type { Feature } from "./state.ts";
 import {
 	type RuntimeState,
 	readState,
 	stateFilePath,
 	updateState,
 } from "./state.ts";
-
-type Feature = NonNullable<RuntimeState["feature"]>;
 
 export type Repo = {
 	key: string;

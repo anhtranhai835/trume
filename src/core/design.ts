@@ -1,6 +1,6 @@
-import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, posix } from "node:path";
+import { sha256 } from "./hash.ts";
 import {
 	designDoc,
 	designGrill,
@@ -50,8 +50,7 @@ function readDesignFile(root: string, file: string): string {
 	}
 }
 
-const digest = (text: string) =>
-	createHash("sha256").update(text).digest("hex");
+const digest = (text: string) => sha256(text);
 const metadataPattern = /^---\r?\n[\s\S]*?^---\r?$/m;
 const chosenPattern = /^chosen:[^\r\n]*/m;
 

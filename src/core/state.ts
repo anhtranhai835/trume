@@ -276,6 +276,7 @@ const stateSchema = z.strictObject({
 export type TaskState = z.infer<typeof taskObject>;
 export type TaskPhase = TaskState["phase"];
 export type RuntimeState = z.infer<typeof stateSchema>;
+export type Feature = NonNullable<RuntimeState["feature"]>;
 export type SessionState = NonNullable<RuntimeState["sessions"]>[string];
 
 // A task that passed review but that Stop has not closed yet: its plan task

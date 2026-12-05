@@ -1,5 +1,4 @@
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readdirSync } from "node:fs";
 import { basename, join, posix, relative, sep } from "node:path";
 import {
@@ -16,6 +15,7 @@ import {
 } from "../core/characterize.ts";
 import { ensureFeedbackFile, feedbackFile } from "../core/feedback.ts";
 import { gitOutput } from "../core/git.ts";
+import { sha256 } from "../core/hash.ts";
 import { migrationTemplates } from "../core/migration-baseline.ts";
 import {
 	defaultClis,
@@ -60,7 +60,6 @@ export type InitPlan = {
 };
 
 const manifestPath = ".trume/init.json";
-const hash = (text: string) => createHash("sha256").update(text).digest("hex");
 
 function packageJson(root: string): {
 	name?: string;
@@ -334,14 +333,14 @@ export function initProject(
 		}
 		const content = typeof template === "string" ? template : template();
 		if (current === content) {
-			manifest[path] = hash(content);
+			manifest[path] = sha256(content);
 			plan.keep.push(path);
 			return content;
 		}
 		if (
 			current !== undefined &&
 			!options.force &&
-			manifest[path] !== hash(current)
+			manifest[path] !== sha256(current)
 		) {
 			lines.push(
 				otherMode
@@ -352,7 +351,7 @@ export function initProject(
 			return current;
 		}
 		schedule(path, content);
-		manifest[path] = hash(content);
+		manifest[path] = sha256(content);
 		lines.push(`✓ ${current === undefined ? "created" : "updated"} ${path}`);
 		return content;
 	};
@@ -406,8 +405,8 @@ export function initProject(
 	);
 	if (reuseConfig) {
 		if (selectedConfig !== undefined && selectedConfig !== currentConfig) {
-			if (manifest[configPath] === hash(currentConfig))
-				manifest[configPath] = hash(selectedConfig);
+			if (manifest[configPath] === sha256(currentConfig))
+				manifest[configPath] = sha256(selectedConfig);
 			lines.push(`✓ updated ${configPath}`);
 		} else plan.keep.push(configPath);
 	}

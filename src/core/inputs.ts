@@ -1,7 +1,7 @@
-import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { trumeCommand } from "../install/install-paths.ts";
+import { sha256 } from "./hash.ts";
 import { inputIndex, inputsDirectory, stageDirectory } from "./layout.ts";
 import { markdownLines, sectionBodies, tableCells } from "./plan.ts";
 import { ensureRuntimeDir } from "./raw-log.ts";
@@ -40,10 +40,8 @@ function fingerprints(folder: string, subfolder = ""): InputFingerprint[] {
 			if (file === "README.md" || file === "INDEX.md") return [];
 			if (entry.isDirectory()) return fingerprints(folder, file);
 			if (!entry.isFile()) return [];
-			const sha256 = createHash("sha256")
-				.update(readFileSync(join(folder, file)))
-				.digest("hex");
-			return [{ file, sha256 }];
+			const digest = sha256(readFileSync(join(folder, file)));
+			return [{ file, sha256: digest }];
 		},
 	);
 }
@@ -365,7 +363,7 @@ export function inputResearchGuide(): string {
 }
 
 export function initialDigestGuide(root: string, featureId: string): string {
-	const key = createHash("sha256").update(featureId).digest("hex");
+	const key = sha256(featureId);
 	const marker = join(ensureRuntimeDir(root), `digest-guide-${key}`);
 	try {
 		writeFileSync(marker, "", { flag: "wx" });

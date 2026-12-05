@@ -41,3 +41,18 @@ export function canonicalSkills(text: string): string {
 		skillIds.has(name) ? skillName(name) : mention,
 	);
 }
+
+export const signalSkills = [
+	"research",
+	"brainstorm",
+	"grill",
+	"spec",
+	"design",
+	"plan",
+	"tdd",
+	"review",
+	"ship",
+] as const;
+export type SignalSkill = (typeof signalSkills)[number];
+
+export type SignalContext = { skill?: SignalSkill; sessionId?: string };

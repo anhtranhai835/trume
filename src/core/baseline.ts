@@ -1,5 +1,5 @@
-import { createHash } from "node:crypto";
 import type { HookDecision } from "../hooks/event.ts";
+import { sha256 } from "./hash.ts";
 import { backlogEntries } from "./inputs.ts";
 import {
 	baselineFile,
@@ -74,9 +74,7 @@ export function baselineEvidence(root: string, mode: string) {
 	return {
 		problems,
 		targets: ui === "present" ? [baselineFile, designFile] : [baselineFile],
-		version: createHash("sha256")
-			.update(JSON.stringify([content, design]))
-			.digest("hex"),
+		version: sha256(JSON.stringify([content, design])),
 	};
 }
 

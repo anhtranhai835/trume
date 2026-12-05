@@ -9,6 +9,7 @@ import {
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import { readSkillLessons } from "../core/feedback.ts";
+import { sha256 } from "../core/hash.ts";
 import { taskEscalation } from "../core/layout.ts";
 import { readProjectConfig } from "../core/project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "../core/raw-log.ts";
@@ -145,7 +146,7 @@ function readRegularFile(path: string): Buffer | undefined {
 }
 
 function hashDraft(bytes: Buffer): string {
-	return createHash("sha256").update(bytes).digest("hex");
+	return sha256(bytes);
 }
 
 function lineChanges(base: string, candidate: string): string {

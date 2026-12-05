@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import {
 	existsSync,
 	lstatSync,
@@ -11,6 +10,7 @@ import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { installPathspecs, isInstallAsset } from "../install/install-paths.ts";
 import { gitOutput } from "./git.ts";
+import { sha256 } from "./hash.ts";
 import { taskEscalation } from "./layout.ts";
 import { subagentCall } from "./models.ts";
 import {
@@ -42,7 +42,7 @@ const escapeRegExp = (text: string) =>
 	text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export function hashFile(absolutePath: string): string {
-	return createHash("sha256").update(readFileSync(absolutePath)).digest("hex");
+	return sha256(readFileSync(absolutePath));
 }
 
 export function snapshotTestFiles(

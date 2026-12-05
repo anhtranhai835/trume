@@ -1,6 +1,6 @@
+import { sha256 } from "./hash.ts";
 // Code checks for the spec and the plan (0 tokens): REQ ids, open questions,
 // task structure, REQ coverage and per-task checklists.
-import { createHash } from "node:crypto";
 import { plannedFilesOverlap } from "./project.ts";
 
 // Lines split on "\n" with their offset and whether they sit in a ``` or ~~~
@@ -143,7 +143,7 @@ export function approvedSpecRevision(content: string, hash?: string) {
 			return values?.every(Boolean) ? [JSON.stringify(values)] : [];
 		});
 	return {
-		hash: hash ?? createHash("sha256").update(content).digest("hex"),
+		hash: hash ?? sha256(content),
 		rows,
 	};
 }

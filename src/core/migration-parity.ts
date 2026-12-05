@@ -1,6 +1,6 @@
-import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { sha256 } from "./hash.ts";
 import { type FeatureLocation, parityDocument } from "./layout.ts";
 import {
 	deviationColumns,
@@ -12,9 +12,6 @@ import { readProjectConfig } from "./project.ts";
 import { snapshotTestFiles } from "./task.ts";
 import { projectTemplate } from "./template-assets.ts";
 
-const hash = (value: string) =>
-	createHash("sha256").update(value).digest("hex");
-
 function evidencePath(feature: FeatureLocation, unit: string): string {
 	// A bounded label keeps paths readable. The case-sensitive digest separates
 	// units even on case-insensitive filesystems, and the prefix avoids device names.
@@ -22,7 +19,7 @@ function evidencePath(feature: FeatureLocation, unit: string): string {
 		.toLowerCase()
 		.replace(/[^a-z0-9_-]+/g, "-")
 		.slice(0, 32);
-	return parityDocument(feature, `unit-${label}-${hash(unit).slice(0, 16)}`);
+	return parityDocument(feature, `unit-${label}-${sha256(unit).slice(0, 16)}`);
 }
 
 export function ensureParityDocuments(
@@ -254,8 +251,8 @@ function inspectEvidence(
 	}
 	return {
 		problems,
-		version: hash(JSON.stringify([featureId, ...reviewed])),
-		legacyVersion: hash(JSON.stringify([featureId, ...observations])),
+		version: sha256(JSON.stringify([featureId, ...reviewed])),
+		legacyVersion: sha256(JSON.stringify([featureId, ...observations])),
 		targets: [...targets],
 		// A unit ships a behavior the legacy system did not have.
 		deviations: cited,

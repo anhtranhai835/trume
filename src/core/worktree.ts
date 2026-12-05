@@ -39,6 +39,7 @@ import {
 } from "./project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
 import { prepareTaskRepos, projectRepos, type Repo } from "./repos.ts";
+import type { Feature } from "./state.ts";
 import {
 	maxAttempts,
 	type RuntimeState,
@@ -50,7 +51,6 @@ import {
 } from "./state.ts";
 import { startTask } from "./task.ts";
 
-type Feature = NonNullable<RuntimeState["feature"]>;
 type PlanTask = NonNullable<Feature["tasks"]>[number];
 
 const locksSchema = z.record(

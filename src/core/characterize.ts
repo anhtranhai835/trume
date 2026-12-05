@@ -1,9 +1,9 @@
-import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { HookDecision } from "../hooks/event.ts";
 import { isInstallAsset } from "../install/install-paths.ts";
 import { gitOutput } from "./git.ts";
+import { sha256 } from "./hash.ts";
 import { matchesAnyGlob, type ProjectConfig, plannedFile } from "./project.ts";
 import { appendTaskAudit } from "./raw-log.ts";
 import { projectRepos, type Repo, repoOf } from "./repos.ts";
@@ -56,7 +56,7 @@ function committedFingerprint(dir: string, file: string): string | undefined {
 			blob.toString("latin1").replaceAll("\r\n", "\n"),
 			"latin1",
 		);
-	return blob && createHash("sha256").update(blob).digest("hex");
+	return blob && sha256(blob);
 }
 
 // The inherited files and their hashes. A rerun (the user's `trume init`)
@@ -411,16 +411,14 @@ export async function characterizationStop(
 		};
 	});
 	const hasRunnable = runs.some(({ command }) => command !== undefined);
-	const version = createHash("sha256")
-		.update(
-			JSON.stringify([
-				runs,
-				[...candidates],
-				required,
-				changed.map((file) => [file, current.get(file)]),
-			]),
-		)
-		.digest("hex");
+	const version = sha256(
+		JSON.stringify([
+			runs,
+			[...candidates],
+			required,
+			changed.map((file) => [file, current.get(file)]),
+		]),
+	);
 	// The message shows once per version, but linked tests run again on every
 	// stop: a failed run may have been the environment, not the test.
 	const asked = state.characterizationAsked === version;
@@ -457,16 +455,14 @@ export async function characterizationStop(
 	const failures: string[] = [];
 	// A pass holds for this test version on these covered-source versions.
 	const passKey = (test: string) =>
-		createHash("sha256")
-			.update(
-				JSON.stringify([
-					tests[test],
-					[...candidates]
-						.filter(([, linked]) => Object.hasOwn(linked, test))
-						.map(([file]) => [file, current.get(file)]),
-				]),
-			)
-			.digest("hex");
+		sha256(
+			JSON.stringify([
+				tests[test],
+				[...candidates]
+					.filter(([, linked]) => Object.hasOwn(linked, test))
+					.map(([file]) => [file, current.get(file)]),
+			]),
+		);
 	const earlier = state.characterizationPasses ?? {};
 	const deadline = Date.now() + config.commands.timeout * 1000;
 	for (const { test, command, dir, path } of runs) {

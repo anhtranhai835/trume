@@ -3,26 +3,16 @@ import { join } from "node:path";
 import type { ProjectConfig } from "./project.ts";
 import { appendLog, ensureRuntimeDir } from "./raw-log.ts";
 import {
+	type SignalContext,
+	type SignalSkill as Skill,
+	signalSkills as skills,
+} from "./skill-names.ts";
+import {
 	type RuntimeState,
 	readState,
 	stateFilePath,
 	updateState,
 } from "./state.ts";
-
-const skills = [
-	"research",
-	"brainstorm",
-	"grill",
-	"spec",
-	"design",
-	"plan",
-	"tdd",
-	"review",
-	"ship",
-] as const;
-type Skill = (typeof skills)[number];
-
-export type SignalContext = { skill?: Skill; sessionId?: string };
 
 // Match the feature hints and the skills assigned to the task agents.
 export function skillSignalContext(
