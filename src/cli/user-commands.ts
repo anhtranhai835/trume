@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { featureTaskStop } from "../core/feature-tasks.ts";
 import { appendFeedback } from "../core/feedback.ts";
 import {
@@ -141,20 +141,20 @@ function runOverlay(
 	const asset = overlayAsset(kind, id);
 	if (action === "show" && args.length <= 4) {
 		if (!argument && args.length === 3) {
-			writeFileSync(
-				1,
+			process.stdout.write(
 				nameSkills(
 					effectiveOverlay(root, asset),
 					readProjectConfig(root).install,
 				),
 			);
 		} else if (argument === "--base") {
-			writeFileSync(1, nameSkills(asset.base, readProjectConfig(root).install));
+			process.stdout.write(
+				nameSkills(asset.base, readProjectConfig(root).install),
+			);
 		} else if (argument === "--saved" || argument === "--previous-base") {
 			const saved = savedOverlay(root, asset);
 			if (!saved) throw new Error(`No saved overlay for ${kind} ${id}.`);
-			writeFileSync(
-				1,
+			process.stdout.write(
 				nameSkills(
 					argument === "--saved" ? saved.content : saved.base,
 					readProjectConfig(root).install,
@@ -172,10 +172,10 @@ function runOverlay(
 			notice(`trume: applied the project overlay for ${kind} ${id}.`),
 		);
 	} else if (action === "evidence" && args.length === 3) {
-		writeFileSync(1, `${overlayEvidence(root, asset)}\n`);
+		process.stdout.write(`${overlayEvidence(root, asset)}\n`);
 	} else if (action === "propose" && args.length === 3) {
 		const result = proposeOverlay(root, asset);
-		writeFileSync(1, `${result.text}\n`);
+		process.stdout.write(`${result.text}\n`);
 		return result.code;
 	} else {
 		throw new Error(overlayUsage);
