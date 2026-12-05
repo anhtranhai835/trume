@@ -302,10 +302,10 @@ describe("verifyStop", () => {
 			'const fs = require("node:fs"); fs.appendFileSync("app.js", "1");',
 		);
 		initGit();
-		expect(await verifyStop(event, root)).toMatchObject({
-			type: "continue",
-			reason: expect.stringContaining("kept changing"),
-		});
+		const changed = await verifyStop(event, root);
+		expect(changed.type === "continue" && changed.reason).toContain(
+			"kept changing",
+		);
 		expect(existsSync(state)).toBe(false);
 	});
 

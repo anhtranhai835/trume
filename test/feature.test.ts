@@ -17,7 +17,11 @@ import {
 	startFeature,
 	startFix,
 } from "../src/core/feature.ts";
-import { approveDoc, reviseFeature } from "../src/core/feature-approval.ts";
+import {
+	approveDoc,
+	approveFeature,
+	reviseFeature,
+} from "../src/core/feature-approval.ts";
 import {
 	featureContextLine,
 	missingSections,
@@ -448,7 +452,14 @@ describe("feature flow", () => {
 	});
 
 	test("spec waits for independent review and approval, which a later edit invalidates", () => {
+		expect(() => approveFeature(root, ["spec"])).toThrow("No feature is open");
+		expect(() => approveFeature(root, ["invalid"])).toThrow(
+			"Usage: trume approve",
+		);
 		startFeature(root, "Login");
+		expect(() => approveFeature(root, ["F002", "spec"])).toThrow(
+			"open feature is F001",
+		);
 		fill(doc("research"));
 		featureStop(root);
 		fill(doc("brainstorm"));
@@ -465,7 +476,7 @@ describe("feature flow", () => {
 		expect(featureStop(root)).toEqual({ type: "allow" });
 		expect(feature()?.phase).toBe("spec");
 
-		approveDoc(root, "F001", "spec");
+		approveFeature(root, ["F001", "spec"]);
 		writeFileSync(
 			doc("spec"),
 			readFileSync(doc("spec"), "utf8").replace("Login.", "Quick login."),
@@ -585,7 +596,7 @@ describe("feature flow", () => {
 
 	test("a revision forgets the closed feature's repo branches", () => {
 		startFeature(root, "Login");
-		for (const stage of ["spec", "plan"] as const) {
+		for (const stage of ["spec", "plan", "evaluation"] as const) {
 			mkdirSync(dirname(doc(stage)), { recursive: true });
 			writeFileSync(doc(stage), "# Doc\n");
 		}
@@ -596,9 +607,16 @@ describe("feature flow", () => {
 				api: { branch: "feat/F001-login", lastCommit: "abc" },
 			};
 		});
+		writeFileSync(
+			doc("evaluation"),
+			"---\nverdict: pass\n---\n\n## Delivery\n\nOld commit.\n\n## Problems\nNone.",
+		);
 		reviseFeature(root);
 		expect(feature()?.phase).toBe("spec");
 		expect(feature()?.repos).toBeUndefined();
+		const revised = readFileSync(doc("evaluation"), "utf8");
+		expect(revised).toContain("verdict: revision pending");
+		expect(revised).not.toContain("Old commit.");
 	});
 
 	test("context line names the phase, the doc and how to approve", () => {
@@ -1082,6 +1100,13 @@ describe("tasks from the plan", () => {
 			});
 		}
 		expect(feature()?.phase).toBe("evaluate");
+		const backlog = join(root, "trume/00-baseline/backlog.md");
+		mkdirSync(dirname(backlog), { recursive: true });
+		writeFileSync(
+			backlog,
+			"| ID | Feature | Status | Inputs |\n| --- | --- | --- | --- |\n| F001 | Login | open | SRC-1 |\n",
+		);
+		commitAll(root);
 		const evaluation = readFileSync(doc("evaluation"), "utf8");
 		// Not delivered yet: a fresh clone must not read it as closed.
 		expect(evaluation).toContain("verdict: delivery pending");
@@ -1105,6 +1130,9 @@ describe("tasks from the plan", () => {
 			reason: expect.stringContaining("is closed"),
 		});
 		expect(feature()?.phase).toBe("closed");
+		expect(readFileSync(backlog, "utf8")).toContain(
+			"| F001 | Login | done |",
+		);
 		expect(readFileSync(doc("evaluation"), "utf8")).toContain("REQ-2");
 		expect(readFileSync(doc("evaluation"), "utf8").trimEnd()).toEndWith(
 			"Say what to build next.",
