@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { plannedFilesOverlap } from "../src/core/globs.ts";
 import {
 	approvedSpecRevision,
 	checklistProblems,
@@ -9,7 +10,6 @@ import {
 	specProblems,
 	specReqs,
 } from "../src/core/plan.ts";
-import { plannedFilesOverlap } from "../src/core/project.ts";
 import { specSections } from "./fixtures/spec.ts";
 
 const spec = (requirements: string, open = "None.") =>

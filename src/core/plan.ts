@@ -1,7 +1,7 @@
-import { sha256 } from "./hash.ts";
 // Code checks for the spec and the plan (0 tokens): REQ ids, open questions,
 // task structure, REQ coverage and per-task checklists.
-import { plannedFilesOverlap } from "./project.ts";
+import { plannedFilesOverlap } from "./globs.ts";
+import { sha256 } from "./hash.ts";
 
 // Lines split on "\n" with their offset and whether they sit in a ``` or ~~~
 // fenced block (fence lines included), following CommonMark: a closer uses

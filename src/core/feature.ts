@@ -27,6 +27,7 @@ import {
 } from "./design.ts";
 import { foundationProblems } from "./foundation.ts";
 import { gitOutput } from "./git.ts";
+import { plannedFilesOverlap } from "./globs.ts";
 import { sha256 } from "./hash.ts";
 import {
 	backlogItems,
@@ -75,7 +76,6 @@ import {
 import {
 	type InstallMode,
 	type ProjectConfig,
-	plannedFilesOverlap,
 	readProjectConfig,
 } from "./project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";

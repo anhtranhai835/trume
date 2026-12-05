@@ -5,6 +5,7 @@ import {
 	configuredTestCommand,
 	parseTestCommandArgs,
 } from "../core/foundation.ts";
+import { matchesAnyGlob, plannedFile } from "../core/globs.ts";
 import { digestedFiles } from "../core/inputs.ts";
 import {
 	appliedVersionFile,
@@ -25,9 +26,7 @@ import {
 	defaultClis,
 	defaultIgnoreGlobs,
 	defaultTestGlobs,
-	matchesAnyGlob,
 	type ProjectConfig,
-	plannedFile,
 } from "../core/project.ts";
 import {
 	isClosingTask,

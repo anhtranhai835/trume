@@ -9,15 +9,14 @@ import {
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { gitOutput } from "./git.ts";
+import { matchesAnyGlob, plannedFile } from "./globs.ts";
 import { sha256 } from "./hash.ts";
 import { installPathspecs, isInstallAsset } from "./install-paths.ts";
 import { taskEscalation } from "./layout.ts";
 import { subagentCall } from "./models.ts";
 import {
 	type InstallMode,
-	matchesAnyGlob,
 	type ProjectConfig,
-	plannedFile,
 	readProjectConfig,
 } from "./project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";

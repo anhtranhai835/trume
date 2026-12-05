@@ -1,11 +1,8 @@
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
 import { appliedVersionFile } from "../core/install-paths.ts";
-import {
-	cliSelection,
-	parseProjectConfig,
-	withProjectClis,
-} from "../core/project.ts";
+import { cliSelection, parseProjectConfig } from "../core/project.ts";
+import { withProjectClis } from "../core/project-yaml.ts";
 import { findProjectRoot } from "../core/raw-log.ts";
 import type { HookCli } from "../hooks/types.ts";
 import {

@@ -16,9 +16,8 @@ import {
 	defaultClis,
 	type InstallMode,
 	parseProjectConfig,
-	withProjectClis,
-	withProjectSetting,
 } from "../core/project.ts";
+import { withProjectClis, withProjectSetting } from "../core/project-yaml.ts";
 import { ensureRuntimeDir } from "../core/raw-log.ts";
 import { projectRepos } from "../core/repos.ts";
 import { projectTemplate } from "../core/template-assets.ts";

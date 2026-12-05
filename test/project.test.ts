@@ -2,11 +2,10 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { matchesAnyGlob, matchesGlob } from "../src/core/globs.ts";
 import {
 	defaultIgnoreGlobs,
 	defaultTestGlobs,
-	matchesAnyGlob,
-	matchesGlob,
 	parseProjectConfig,
 	readProjectConfig,
 } from "../src/core/project.ts";

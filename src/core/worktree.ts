@@ -21,6 +21,7 @@ import {
 } from "../install/project-install.ts";
 import { carryCharacterizationProofs } from "./characterize.ts";
 import { git, isDefaultBranch } from "./git.ts";
+import { plannedFilesOverlap } from "./globs.ts";
 import {
 	installPathspecs,
 	isInstallAsset,
@@ -32,11 +33,7 @@ import {
 import { stagePath, taskReview } from "./layout.ts";
 import { agentFilePath, agentMarker, agentRoles } from "./models.ts";
 import { copyTaskBlock } from "./plan.ts";
-import {
-	type ProjectConfig,
-	plannedFilesOverlap,
-	readProjectConfig,
-} from "./project.ts";
+import { type ProjectConfig, readProjectConfig } from "./project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
 import { prepareTaskRepos, projectRepos, type Repo } from "./repos.ts";
 import type { Feature } from "./state.ts";

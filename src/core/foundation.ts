@@ -7,8 +7,8 @@ import {
 	parseProjectConfig,
 	realPackageFolder,
 	relativePackagePath,
-	withProjectSetting,
 } from "./project.ts";
+import { withProjectSetting } from "./project-yaml.ts";
 import { appendLog, ensureRuntimeDir } from "./raw-log.ts";
 import {
 	stateFilePath,
