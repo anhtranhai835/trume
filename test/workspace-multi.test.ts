@@ -11,7 +11,6 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { startNextTask } from "../src/core/feature.ts";
-import { readProjectConfig } from "../src/core/project.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import { changedFiles } from "../src/core/task.ts";
 import { reviewDiffFile, verifyStop } from "../src/core/verify.ts";
@@ -177,7 +176,6 @@ test("changed files, the review diff and Stop use the child repos in the task wo
 	startTaskWorktree(root, "T01");
 	writeFileSync(join(workspace, "api", "app.js"), "export const login = 1;\n");
 	expect(Object.keys(changedFiles(workspace) ?? {})).toEqual(["api/app.js"]);
-	const config = readProjectConfig(workspace);
 	updateState(stateFilePath(workspace), (state) => {
 		if (!state.task) throw new Error("missing task");
 		state.task.phase = "code";

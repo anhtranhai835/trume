@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { syncAgents } from "../src/core/agents.ts";
+import { installMissingAgents } from "../src/core/agents.ts";
 import {
 	doctor,
 	resume,
@@ -307,7 +307,7 @@ describe("statusReport", () => {
 			"Skill tdd should be reviewed (4 signals across 2 sessions).";
 		expect(statusReport(root)).toContain(expected);
 		expect(statusReport(root)).not.toContain("private output");
-		syncAgents(root);
+		installMissingAgents(root);
 		expect(doctor(root)).toMatchObject({ ok: true });
 		expect(doctor(root).lines).toContain(expected);
 		writeFileSync(
@@ -349,7 +349,7 @@ describe("doctor", () => {
 			join(root, "trume", "project.yaml"),
 			"execution: multi\ncommands:\n  test: bun test\n",
 		);
-		syncAgents(root);
+		installMissingAgents(root);
 		const worktree = join(root, "wt-T01");
 		mkdirSync(join(worktree, ".trume"), { recursive: true });
 		writeAtomic(
@@ -380,14 +380,14 @@ describe("doctor", () => {
 	});
 
 	test("passes on a healthy project with synced agents", () => {
-		syncAgents(root);
+		installMissingAgents(root);
 		const result = doctor(root);
 		expect(result.ok).toBe(true);
 		expect(result.lines.every((line) => !line.startsWith("✗"))).toBe(true);
 	});
 
 	test("reports drifted agents, stale lock, escalation and a bad state file", () => {
-		syncAgents(root);
+		installMissingAgents(root);
 		writeFileSync(join(root, ".claude", "agents", "reviewer.md"), "old\n");
 		writeFileSync(`${stateFilePath(root)}.lock`, "");
 		const old = new Date(Date.now() - staleLockMs - 1_000);
@@ -404,7 +404,7 @@ describe("doctor", () => {
 	});
 
 	test("reports a stale task worktree lock", () => {
-		syncAgents(root);
+		installMissingAgents(root);
 		const lock = join(root, ".trume", "worktrees.lock");
 		writeFileSync(lock, "");
 		const old = new Date(Date.now() - staleLockMs - 1_000);
@@ -415,7 +415,7 @@ describe("doctor", () => {
 	});
 
 	test("reports a state lock held right now as busy, not stale", () => {
-		syncAgents(root);
+		installMissingAgents(root);
 		writeFileSync(`${stateFilePath(root)}.lock`, "");
 		const result = doctor(root);
 		expect(result.ok).toBe(true);

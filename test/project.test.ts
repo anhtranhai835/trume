@@ -7,6 +7,7 @@ import {
 	defaultTestGlobs,
 	matchesAnyGlob,
 	matchesGlob,
+	parseProjectConfig,
 	readProjectConfig,
 } from "../src/core/project.ts";
 import { initProject } from "../src/install/init.ts";
