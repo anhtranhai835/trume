@@ -153,7 +153,7 @@ test("reviews and approves a scored skill draft, rebases it and compares activit
 		"Test one behavior at a time:",
 	);
 	writeFileSync(path, revised);
-	expect(approve()).toContain(
+	expect(approve).toThrow(
 		"the draft changed after it was scored; ask the agent to propose again",
 	);
 	expect(effectiveOverlay(root, asset)).toBe(asset.base);

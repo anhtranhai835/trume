@@ -659,7 +659,7 @@ test("runs end-to-end L2 CLI task start, context hints, guard blocking, Stop aut
 	});
 
 	// 5. Status shows locked test file
-	const status = await runCli(["task", "status"], "");
+	const status = await runCli(["status"], "");
 	expect(status.exitCode).toBe(0);
 	expect(status.stdout).toContain("code");
 	expect(status.stdout).toContain("test/calc.test.cjs");
@@ -667,9 +667,7 @@ test("runs end-to-end L2 CLI task start, context hints, guard blocking, Stop aut
 	const overwrite = await runCli(["task", "start", "T02"], "");
 	expect(overwrite.exitCode).not.toBe(0);
 	expect(overwrite.stderr).toContain("still at step CODE");
-	expect((await runCli(["task", "status"], "")).stdout).toContain(
-		"test/calc.test.cjs",
-	);
+	expect((await runCli(["status"], "")).stdout).toContain("test/calc.test.cjs");
 
 	// 6. PreToolUse hard-blocks editing locked test during code phase on both CLIs
 	for (const [source, dir] of preToolFixtures) {
@@ -698,7 +696,7 @@ test("runs end-to-end L2 CLI task start, context hints, guard blocking, Stop aut
 	);
 	expect(reopened.exitCode).toBe(0);
 	expect(reopened.stdout).toContain("test");
-	const afterReopen = await runCli(["task", "status"], "");
+	const afterReopen = await runCli(["status"], "");
 	expect(afterReopen.stdout).toContain("Current step: test");
 }, 30_000);
 
