@@ -309,6 +309,52 @@ describe("verifyStop", () => {
 		expect(existsSync(state)).toBe(false);
 	});
 
+	test("keeps CODE open for unstable tests, changed locks and incomplete review diffs", async () => {
+		writeFileSync(
+			config,
+			"execution: single\ncommands:\n  test: node edit.cjs\n",
+		);
+		writeFileSync(join(root, "app.js"), "0");
+		mkdirSync(join(root, "test"));
+		const file = join(root, "test/calc.test.cjs");
+		const reviewed = "// REQ-1\n";
+		writeFileSync(file, reviewed);
+		const runner = join(root, "edit.cjs");
+		writeFileSync(runner, 'require("node:fs").appendFileSync("app.js", "1");');
+		initGit();
+		startTask(root, { id: "T01", reqs: ["REQ-1"] });
+		updateState(state, (current) => {
+			if (!current.task) throw new Error("Expected an active task");
+			current.task.phase = "code";
+			current.task.lockedTests = { "test/calc.test.cjs": hashFile(file) };
+		});
+		expect(await verifyStop(event, root)).toMatchObject({
+			reason: expect.stringContaining("kept changing"),
+		});
+		writeFileSync(
+			runner,
+			'require("node:fs").appendFileSync("test/calc.test.cjs", "// changed");',
+		);
+		expect(await verifyStop(event, root)).toMatchObject({
+			reason: expect.stringContaining(
+				"locked test files were changed without permission",
+			),
+		});
+		writeFileSync(file, reviewed);
+		writeFileSync(runner, "");
+		updateState(state, (current) => {
+			if (!current.task?.baseCommits) throw new Error("Expected a task base");
+			for (const repo of Object.keys(current.task.baseCommits))
+				current.task.baseCommits[repo] = "missing-review-base";
+			current.attempts = {};
+		});
+		expect(await verifyStop(event, root)).toMatchObject({
+			reason: expect.stringContaining("review diff is incomplete"),
+		});
+		expect(readState(state).task?.phase).toBe("code");
+		expect(readState(state).lastPassFingerprint).toBeUndefined();
+	});
+
 	test("clears only the passing session's retry history", async () => {
 		writeFileSync(config, "commands:\n  test: node runner.cjs\n");
 		const runner = join(root, "runner.cjs");

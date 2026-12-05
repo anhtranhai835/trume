@@ -281,6 +281,11 @@ describe("task lifecycle and test locking", () => {
 			"test/a.test.ts",
 			"test/b.test.ts",
 		]);
+		mkdirSync(fileB);
+		expect(verifyLockedTestHashes(root, locked)).toEqual([
+			"test/a.test.ts",
+			"test/b.test.ts",
+		]);
 	});
 
 	test("relocks edited tests while the user has the lock open", () => {

@@ -371,6 +371,7 @@ test.each(preToolFixtures)(
 );
 
 test.each([
+	["claude", "claude-code", "UserPromptSubmit", false, "json"],
 	["claude", "claude-code", "Stop", false, "json"],
 	["codex", "codex", "Stop", false, "json"],
 	["claude", "claude-code", "Stop", true, "released"],
@@ -415,6 +416,21 @@ test.each(preToolFixtures)(
 		});
 	},
 );
+
+test("keeps the reviewer verdict when writing skill activity fails", async () => {
+	mkdirSync(join(cwd, ".trume/skill-sessions.jsonl"), { recursive: true });
+	const fixture = await Bun.file(
+		join(import.meta.dir, "fixtures/codex/SubagentStop.json"),
+	).json();
+	const result = await runCli(
+		["hook", "codex"],
+		JSON.stringify({ ...fixture, cwd, agent_type: "reviewer" }),
+	);
+	expect(result.exitCode).toBe(0);
+	expect(readFileSync(errorLogPath, "utf8")).toContain(
+		"Could not record skill activity",
+	);
+});
 
 test("allows an active Stop when writing the raw log fails", async () => {
 	mkdirSync(logPath, { recursive: true });

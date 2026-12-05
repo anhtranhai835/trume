@@ -36,6 +36,7 @@ import { userCommand } from "../src/core/workflow-actions.ts";
 import type { HookEvent } from "../src/hooks/event.ts";
 import { guard } from "../src/hooks/guard.ts";
 import claudeQuestion from "./fixtures/claude-code/PostToolUse-AskUserQuestion.json";
+import claudePreTool from "./fixtures/claude-code/PreToolUse-subagent.json";
 import { runCli } from "./fixtures/cli.ts";
 import { completedArchitecture, specSections } from "./fixtures/spec.ts";
 
@@ -575,7 +576,23 @@ test("new and changed originals are announced once and refreshed only in an auth
 	recordUserPrompt(root, sessionId, "Please digest the new input.");
 	expect(check("trume inputs digest")).toEqual({ type: "allow" });
 	expect(check(`cat ${input}`).type).toBe("block");
-	allowPromptCommands(root, sessionId, [["inputs", "digest"]]);
+	expect(
+		(
+			await runCli(
+				root,
+				["hook", "claude"],
+				JSON.stringify({
+					...claudePreTool,
+					cwd: root,
+					session_id: sessionId,
+					tool_name: "Bash",
+					tool_input: { command: "trume inputs digest" },
+					agent_id: undefined,
+					agent_type: undefined,
+				}),
+			)
+		).code,
+	).toBe(0);
 	expect(await runCli(root, ["inputs", "digest"])).toMatchObject({
 		code: 0,
 		stdout: expect.stringContaining("digest refresh authorized"),

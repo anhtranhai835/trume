@@ -9,8 +9,10 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { startNextTask } from "../src/core/feature-tasks.ts";
+import { dirname, join } from "node:path";
+import { featureTaskStop, startNextTask } from "../src/core/feature-tasks.ts";
+import { stagePath } from "../src/core/layout.ts";
+import { readProjectConfig } from "../src/core/project.ts";
 import { resume, statusReport } from "../src/core/project-commands.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import {
@@ -86,7 +88,25 @@ afterEach(() => {
 	rmSync(temp, { recursive: true, force: true });
 });
 
-test("runs tasks in their own worktrees, locks their files and merges them back", () => {
+test("runs tasks in their own worktrees, locks their files and merges them back", async () => {
+	const featurePlan = readState(stateFilePath(root)).feature;
+	if (!featurePlan) throw new Error("missing feature");
+	const plan = stagePath(featurePlan, "plan");
+	const planFile = join(root, plan);
+	mkdirSync(dirname(planFile), { recursive: true });
+	writeFileSync(
+		planFile,
+		"## Tasks\n\n### T01 A\n- [x] A\n\n### T02 B\n- [x] B\n",
+	);
+	git(root, "add", plan);
+	git(root, "commit", "-qm", "track plan");
+	const finish = (path: string) => {
+		updateState(stateFilePath(path), (state) => {
+			if (!state.task) throw new Error("missing task");
+			state.task.phase = "done";
+		});
+		return featureTaskStop(path, "review", readProjectConfig(path));
+	};
 	// T03 shares src/a.js with T01, so it waits.
 	expect(startNextTask(root, "s1")).toContain("tasks ready now: T01, T02.");
 
@@ -116,9 +136,9 @@ test("runs tasks in their own worktrees, locks their files and merges them back"
 
 	// T01 passes: committed in its worktree and merged into the feature branch.
 	writeFileSync(join(t01.path, "src", "a.js"), "export const a = 1;\n");
-	const planT01 = inside.feature?.tasks?.[0];
-	if (!planT01) throw new Error("missing T01");
-	expect(mergeTaskWorktree(t01.path, inside, planT01)).toBeUndefined();
+	expect(await finish(t01.path)).toMatchObject({
+		reason: expect.stringContaining("committed and merged into branch feat"),
+	});
 	expect(git(root, "log", "--format=%s", "-2")).toContain(
 		"Merge T01 (F001) into feat",
 	);
@@ -137,12 +157,9 @@ test("runs tasks in their own worktrees, locks their files and merges them back"
 	writeFileSync(join(root, "src", "b.js"), "export const b = 'main';\n");
 	git(root, "commit", "--quiet", "-am", "change b on feat");
 	writeFileSync(join(t02.path, "src", "b.js"), "export const b = 'task';\n");
-	const inT02 = readState(stateFilePath(t02.path));
-	const planT02 = inT02.feature?.tasks?.[1];
-	if (!planT02) throw new Error("missing T02");
-	expect(mergeTaskWorktree(t02.path, inT02, planT02)).toBe(
-		"merge conflict: src/b.js",
-	);
+	expect(await finish(t02.path)).toMatchObject({
+		reason: expect.stringContaining("merge conflict: src/b.js"),
+	});
 	expect(existsSync(join(root, ".git", "MERGE_HEAD"))).toBe(false);
 	expect(readLocks(root).T02?.merged).toBeUndefined();
 	expect(pruneMergedWorktrees(root)).toEqual([]);

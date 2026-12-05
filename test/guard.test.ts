@@ -700,6 +700,8 @@ test("hard-blocks editing or deleting locked test files in code phase across Edi
 		}),
 		toolEvent("claude", "Bash", { command: "rm test/calc.test.ts" }),
 		toolEvent("codex", "Bash", { command: "rm -rf test" }),
+		toolEvent("claude", "Bash", { command: "find test -delete" }),
+		toolEvent("claude", "Bash", { command: "echo x > $D/test/calc.test.ts" }),
 		toolEvent("claude", "Bash", { command: "git restore test/calc.test.ts" }),
 		toolEvent("claude", "Bash", { command: "git restore ." }),
 		toolEvent("claude", "Bash", {
