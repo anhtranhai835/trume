@@ -257,7 +257,7 @@ legacyFiles.push(
 	".codex/agents/simplifier.toml",
 );
 
-export function agentFiles(
+function agentFiles(
 	projectRoot: string,
 	{ install, clis } = readProjectConfig(projectRoot),
 ): [string, string][] {

@@ -52,7 +52,7 @@ export function resolveAgentRole(
 	}
 }
 
-export function isReadOnlyRole(role: AgentRole | undefined): boolean {
+function isReadOnlyRole(role: AgentRole | undefined): boolean {
 	return role === "reviewer" || role === "debugger";
 }
 

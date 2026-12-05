@@ -14,7 +14,7 @@ import type { GuardCategory, GuardDecision } from "./guard.ts";
 export const gates = ["verify", "tdd", "guard", "lock", "system"] as const;
 export type Gate = (typeof gates)[number];
 type Override = NonNullable<NonNullable<RuntimeState["overrides"]>[Gate]>;
-export type Duration = { ms: number } | "task";
+type Duration = { ms: number } | "task";
 
 const hour = 3_600_000;
 const maxOverrideMs = 24 * hour;

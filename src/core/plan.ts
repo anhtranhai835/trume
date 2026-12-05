@@ -41,7 +41,7 @@ function unfencedLines(content: string): string[] {
 // Text after each `marker` heading line (e.g. "## "), like
 // split(/^## +/m).slice(1), but a heading inside a ``` or ~~~ fenced
 // example is part of the text, not a new part.
-export function headingParts(content: string, marker: string): string[] {
+function headingParts(content: string, marker: string): string[] {
 	const parts: string[][] = [];
 	for (const { line, fenced } of markdownLines(content)) {
 		if (!fenced && line.startsWith(marker)) {

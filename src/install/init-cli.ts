@@ -387,7 +387,7 @@ function argProblem(
 	}
 }
 
-export const initUsage =
+const initUsage =
 	"Usage: trume init [--mode <mode>] [--lang <language>] [--install link|vendor|plugin] [--cli claude|codex|both] [--execution single|multi] [--yes] [--force]\n";
 
 type InitTerminal = {

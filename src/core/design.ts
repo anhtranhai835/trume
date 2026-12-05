@@ -211,9 +211,6 @@ export function designChoice(
 	return options.find((option) => option === value?.toUpperCase());
 }
 
-export const designQuestion = (id: string, version: string) =>
-	`Which design should trume use for ${id} (${version.slice(0, 12)})?`;
-
 const presentation: Record<ProjectConfig["ui"]["mockups"], string> = {
 	ask: "Ask the user how they want to see the options (ASCII, browser, or artifact), then use that format.",
 	ascii:

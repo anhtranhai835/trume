@@ -8,7 +8,7 @@ import {
 } from "../hooks/event.ts";
 import { parseHookPayload, parseToolInput } from "../hooks/types.ts";
 
-export function patchWrites(patch: string): string[] {
+function patchWrites(patch: string): string[] {
 	const paths = new Set<string>();
 	for (const line of patch.split(/\r?\n/)) {
 		const path = /^\*\*\* (?:Add File|Update File|Delete File|Move to):(.*)$/

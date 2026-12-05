@@ -246,7 +246,7 @@ function fullSuiteCheck(
 
 // Run the project's tests. In a workspace each repo runs its own test in its
 // folder; `onlyChanged` skips a repo whose files match its last green run.
-export async function runSuite(
+async function runSuite(
 	projectRoot: string,
 	config: ProjectConfig,
 	onlyChanged = true,

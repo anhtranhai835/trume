@@ -20,7 +20,7 @@ export const defaultTestGlobs = [
 ] as const;
 export const defaultIgnoreGlobs = ["trume/**", ".trume/**", "**/*.md"] as const;
 
-export const gateLevels = ["shadow", "soft", "hard"] as const;
+const gateLevels = ["shadow", "soft", "hard"] as const;
 export type GateLevel = (typeof gateLevels)[number];
 const gateLevel = z.enum(gateLevels);
 const defaultGateLevels = {

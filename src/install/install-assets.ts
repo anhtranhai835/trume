@@ -51,7 +51,7 @@ export const installDigest = (content: string | Buffer) => {
 type Assets = Map<string, Buffer>;
 type Inventory = Record<string, string>;
 
-export type AssetPlan = {
+type AssetPlan = {
 	write: Assets;
 	keep: string[];
 	remove: Map<string, string>;

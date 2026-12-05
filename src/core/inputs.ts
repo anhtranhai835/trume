@@ -72,7 +72,7 @@ export function runInputs(root: string, args: readonly string[]) {
 	}
 }
 
-export const digestDirectory = `${stageDirectory("baseline")}/inputs`;
+const digestDirectory = `${stageDirectory("baseline")}/inputs`;
 export const inputBacklog = `${stageDirectory("baseline")}/backlog.md`;
 export const sourceMap = `${stageDirectory("baseline")}/source-map.md`;
 const baselineDocument = `${stageDirectory("baseline")}/baseline.md`;

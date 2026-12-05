@@ -18,7 +18,7 @@ import {
 } from "./state.ts";
 import { needsUserAnswer } from "./workflow-commands.ts";
 
-export const architectureFile = "trume/architecture.md";
+const architectureFile = "trume/architecture.md";
 // The sections src/templates/architecture.md marks REQUIRED.
 const architectureSections = ["Stack", "Structure", "Cross-Cutting Decisions"];
 const configFile = "trume/project.yaml";
