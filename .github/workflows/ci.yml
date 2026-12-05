@@ -21,6 +21,9 @@ concurrency:
 jobs:
   check:
     runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
+    # The full check takes under a minute; a hung test fails here with its log
+    # instead of holding the runner for the six-hour default.
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
