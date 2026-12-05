@@ -20,7 +20,9 @@ import {
 	writeAtomic,
 } from "./state.ts";
 import {
-	featureTestFiles,
+	featureTestReqs,
+	snapshotTestFiles,
+	testReqCounts,
 	testRequirements,
 	unknownTestRequirements,
 	verifyLockedTestHashes,
@@ -101,19 +103,31 @@ export async function evaluationProblems(
 		);
 	const reqs = specReqs(spec);
 	const active = readState(stateFilePath(projectRoot)).task;
-	const files = featureTestFiles(
+	const scoped = featureTestReqs(
 		feature,
 		active?.phase === "done" ? active : undefined,
 		...(feature.tasks ?? []).map((task) => task.blockedTask),
 	);
-	const mentioned = testRequirements(projectRoot, files);
+	const files = Object.keys(
+		scoped ??
+			snapshotTestFiles(projectRoot, config.paths.tests, config.paths.ignore),
+	);
+	const mentioned = testRequirements(
+		Object.entries(testReqCounts(projectRoot, files)).map(([file, counts]) => [
+			file,
+			scoped
+				? (scoped[file] ?? []).filter((id) => Object.hasOwn(counts, id))
+				: Object.keys(counts),
+		]),
+	);
+	const scope = scoped ? "this feature's tests" : "any test";
 	const requirements = new Map<string, string[]>();
 	for (const id of reqs) {
 		const tests = mentioned.get(id) ?? [];
 		requirements.set(id, tests);
-		if (!tests.length) problems.push(`${id} is not mentioned by any test`);
+		if (!tests.length) problems.push(`${id} is not mentioned by ${scope}`);
 	}
-	problems.push(...unknownTestRequirements(mentioned, reqs));
+	if (scoped) problems.push(...unknownTestRequirements(mentioned, reqs));
 	for (const task of feature.tasks ?? []) {
 		if (!task.blockedTask) continue;
 		const changed = verifyLockedTestHashes(

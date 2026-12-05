@@ -25,7 +25,7 @@ import {
 	updateLocks,
 	withWorkspaceWorktrees,
 } from "./task-locks.ts";
-import { featureTestFiles } from "./test-lock.ts";
+import { featureTestReqs } from "./test-lock.ts";
 import type { PlanTask } from "./worktree.ts";
 
 export const catalog = "trume/component-catalog.md";
@@ -147,7 +147,7 @@ export function mergeTaskWorktree(
 				if (plan !== undefined) writeAtomic(parentPlan, plan);
 				const catalogFailure = mergeCatalog(projectRoot, parent.root);
 				if (catalogFailure) return catalogFailure;
-				markTaskMerged(
+				return markTaskMerged(
 					projectRoot,
 					parent,
 					feature,
@@ -224,8 +224,14 @@ function mergeIntoParent(
 		if (git(parent.root, mergeHead).ok) git(parent.root, ["merge", "--abort"]);
 		return failure;
 	}
-	markTaskMerged(projectRoot, parent, feature, task, branch, parent.branch);
-	return undefined;
+	return markTaskMerged(
+		projectRoot,
+		parent,
+		feature,
+		task,
+		branch,
+		parent.branch,
+	);
 }
 
 function mergeFailure(root: string, output: string): string {
@@ -342,7 +348,7 @@ function markTaskMerged(
 	task: PlanTask,
 	branch: string,
 	target: string,
-): void {
+): string | undefined {
 	// The merge moved each workspace repo's feature branch: record its new
 	// head, so the next Stop does not read the merge as someone else's work.
 	const config = readProjectConfig(parent.root);
@@ -353,8 +359,12 @@ function markTaskMerged(
 			})
 		: [];
 	const child = readState(stateFilePath(projectRoot));
-	updateState(stateFilePath(parent.root), (main) => {
-		if (main.feature?.id !== feature.id || !main.feature.tasks) return;
+	const recorded = updateState(stateFilePath(parent.root), (main) => {
+		if (
+			main.feature?.id !== feature.id ||
+			!main.feature.tasks?.some(({ id }) => id === task.id)
+		)
+			return false;
 		carryCharacterizationProofs(parent.root, main, child.characterized);
 		for (const [key, head] of heads) {
 			const recorded = main.feature.repos?.[key];
@@ -364,15 +374,19 @@ function markTaskMerged(
 		const tasks = main.feature.tasks.map((planTask) =>
 			planTask.id === task.id ? { ...planTask, done: true } : planTask,
 		);
+		const testReqs = featureTestReqs(main.feature, child.task);
 		main.feature = {
 			...main.feature,
 			tasks,
-			testFiles: featureTestFiles(main.feature, child.task),
+			...(testReqs !== undefined && { testReqs }),
 			phase: tasks.every((planTask) => planTask.done)
 				? "evaluate"
 				: main.feature.phase,
 		};
+		return true;
 	});
+	if (!recorded)
+		return `the parent no longer tracks ${feature.id} task ${task.id}`;
 	updateLocks(parent.root, (locks) => {
 		const lock = locks[task.id];
 		if (lock) locks[task.id] = { ...lock, merged: true };
@@ -383,4 +397,5 @@ function markTaskMerged(
 		reason: `merged ${branch} into ${target}`,
 		targets: [branch],
 	});
+	return undefined;
 }

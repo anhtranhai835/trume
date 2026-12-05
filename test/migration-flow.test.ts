@@ -139,7 +139,7 @@ test("a migration feature needs legacy runs before Implement and the user's cuto
 	const state = readState(stateFilePath(root));
 	writeFileSync(
 		stateFilePath(root),
-		`${JSON.stringify({ ...state, feature: { ...state.feature, phase: "evaluate", testFiles: ["test/bill.test.js"], tasks: state.feature?.tasks?.map((t) => ({ ...t, done: true })) } })}\n`,
+		`${JSON.stringify({ ...state, feature: { ...state.feature, phase: "evaluate", testReqs: { "test/bill.test.js": ["REQ-1"] }, tasks: state.feature?.tasks?.map((t) => ({ ...t, done: true })) } })}\n`,
 	);
 	write("test/bill.test.js", "// REQ-1\n");
 	const config = readProjectConfig(root);
@@ -243,7 +243,7 @@ test("with cutover confirmation off, a cited deviation still waits for the user"
 			feature: {
 				...state.feature,
 				phase: "evaluate",
-				testFiles: ["test/bill.test.js"],
+				testReqs: { "test/bill.test.js": ["REQ-1"] },
 				tasks: [],
 				legacyVersion: legacyEvidence(root, started, ["bill"]).version,
 			},
@@ -298,7 +298,7 @@ test("with cutover confirmation off, matching parity closes without asking", asy
 			feature: {
 				...state.feature,
 				phase: "evaluate",
-				testFiles: ["test/bill.test.js"],
+				testReqs: { "test/bill.test.js": ["REQ-1"] },
 				tasks: [],
 				legacyVersion: legacyEvidence(root, started, ["bill"]).version,
 			},

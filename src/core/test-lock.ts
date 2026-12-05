@@ -20,9 +20,6 @@ import { snapshotFiles } from "./task-changes.ts";
 const syntaxErrorPattern =
 	/^\s*(?:error:\s*)?(?:(?:SyntaxError|IndentationError|TabError|ParseError)\b|Unterminated string|Unexpected token)|^\s*error:\s*Expected ["'`][^"'`]+["'`] but found/im;
 
-const escapeRegExp = (text: string) =>
-	text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
 export function hashFile(absolutePath: string): string {
 	return sha256(readFileSync(absolutePath));
 }
@@ -55,55 +52,48 @@ export function findChangedTestFiles(
 	return changed;
 }
 
-export function findMissingReqs(
+export function testReqCounts(
 	projectRoot: string,
 	files: readonly string[],
-	reqs: readonly string[],
-): string[] {
-	if (reqs.length === 0) return [];
-	const contents = files.map((file) =>
-		readFileSync(join(projectRoot, file), "utf8"),
-	);
-	return reqs.filter((req) => {
-		const pattern = new RegExp(
-			`(?<![A-Za-z0-9_-])${escapeRegExp(req)}(?![A-Za-z0-9_-])`,
-		);
-		return !contents.some((text) => pattern.test(text));
-	});
+): Record<string, Record<string, number>> {
+	const byFile: [string, Record<string, number>][] = [];
+	for (const file of files) {
+		const path = join(projectRoot, file);
+		if (!lstatSync(path, { throwIfNoEntry: false })?.isFile()) continue;
+		const text = readFileSync(path, "utf8");
+		const ids = text.match(/(?<![A-Za-z0-9_-])REQ-\d+(?![A-Za-z0-9_-])/g);
+		if (!ids) continue;
+		const counts: Record<string, number> = {};
+		for (const id of ids) counts[id] = (counts[id] ?? 0) + 1;
+		byFile.push([file, counts]);
+	}
+	return Object.fromEntries(byFile);
 }
 
-// The CODE lock includes unchanged baseline tests to protect them from
-// edits. Only the added or changed locks belong to this feature.
-export function featureTestFiles(
+export function featureTestReqs(
 	feature: Feature,
 	...tasks: (TaskState | undefined)[]
-): string[] {
-	const files = new Set(feature.testFiles);
+): Feature["testReqs"] {
+	if (feature.testReqs === undefined) return undefined;
+	const byFile = new Map(Object.entries(feature.testReqs));
 	for (const task of tasks) {
 		if (
 			!task ||
 			!feature.tasks?.some(({ id }) => task.id === `${feature.id}-${id}`)
 		)
 			continue;
-		for (const [path, hash] of Object.entries(task.lockedTests)) {
-			if (hash !== task.baseTestSnapshots[path]) files.add(path);
+		for (const [file, ids] of Object.entries(task.testReqs ?? {})) {
+			byFile.set(file, [...new Set([...(byFile.get(file) ?? []), ...ids])]);
 		}
 	}
-	return [...files].sort();
+	return Object.fromEntries(byFile);
 }
 
 export function testRequirements(
-	projectRoot: string,
-	files: readonly string[],
+	byFile: Iterable<readonly [string, readonly string[]]>,
 ): Map<string, string[]> {
 	const references = new Map<string, string[]>();
-	for (const file of files) {
-		const path = join(projectRoot, file);
-		if (!lstatSync(path, { throwIfNoEntry: false })?.isFile()) continue;
-		const text = readFileSync(path, "utf8");
-		const ids = new Set(
-			text.match(/(?<![A-Za-z0-9_-])REQ-\d+(?![A-Za-z0-9_-])/g),
-		);
+	for (const [file, ids] of byFile) {
 		for (const id of ids) {
 			const paths = references.get(id);
 			if (paths) paths.push(file);
@@ -285,6 +275,9 @@ export function reopenTest(projectRoot: string, reason: string): TaskState {
 				baseChanges: state.task.baseChanges,
 			}),
 			baseTestSnapshots: state.task.baseTestSnapshots,
+			...(state.task.baseTestReqs !== undefined && {
+				baseTestReqs: state.task.baseTestReqs,
+			}),
 			...(state.task.characterizationSnapshots !== undefined && {
 				characterizationSnapshots: state.task.characterizationSnapshots,
 			}),

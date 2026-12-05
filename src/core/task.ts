@@ -19,7 +19,7 @@ import {
 	updateState,
 } from "./state.ts";
 import { emptyTree, taskChanges } from "./task-changes.ts";
-import { snapshotTestFiles } from "./test-lock.ts";
+import { snapshotTestFiles, testReqCounts } from "./test-lock.ts";
 
 export function startTask(
 	projectRoot: string,
@@ -37,6 +37,10 @@ export function startTask(
 		projectRoot,
 		config.paths.tests,
 		config.paths.ignore,
+	);
+	const baseTestReqs = testReqCounts(
+		projectRoot,
+		Object.keys(baseTestSnapshots),
 	);
 	const baseCommits = Object.fromEntries(
 		projectRepos(projectRoot, config).flatMap((repo) => {
@@ -68,6 +72,7 @@ export function startTask(
 			...(baseChanges && { baseChanges }),
 			...(Object.keys(baseCommits).length && { baseCommits }),
 			baseTestSnapshots,
+			baseTestReqs,
 			lockedTests: {},
 			reviewStatus: "pending",
 			reviewAttempts: 0,

@@ -73,6 +73,7 @@ beforeEach(() => {
 				phase: "implement",
 				route: "feature",
 				dir: "trume/06-implementation/F001-login",
+				testReqs: {},
 				tasks: [task],
 			},
 		}),
@@ -248,6 +249,7 @@ test("merges only the changed repo and marks the task and lock complete", () => 
 		if (!child.task) throw new Error("Expected a workspace task");
 		child.task.phase = "done";
 		child.task.lockedTests = { [testFile]: hashFile(path) };
+		child.task.testReqs = { [testFile]: ["REQ-1"] };
 	});
 	expect(
 		mergeTaskWorktree(workspace, readState(childState), task),
@@ -265,7 +267,7 @@ test("merges only the changed repo and marks the task and lock complete", () => 
 	expect(readState(stateFilePath(root)).feature).toMatchObject({
 		phase: "evaluate",
 		tasks: [{ done: true }],
-		testFiles: [testFile],
+		testReqs: { [testFile]: ["REQ-1"] },
 	});
 	expect(readLocks(root).T01?.merged).toBe(true);
 }, 30_000);

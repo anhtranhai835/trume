@@ -678,7 +678,7 @@ describe("tasks from the plan", () => {
 		"",
 	].join("\n");
 
-	function toImplement(plan = planText) {
+	function toImplement(plan = planText, extraRequirements = "") {
 		startFeature(root, "Login");
 		for (const name of ["research", "brainstorm", "grill"] as const) {
 			fill(doc(name));
@@ -686,7 +686,9 @@ describe("tasks from the plan", () => {
 		}
 		writeFileSync(
 			doc("spec"),
-			"## Goal\nLogin.\n\n## Requirements\n- REQ-1: Create a session.\n- REQ-2: Show an error.\n\n## Out of Scope\nOAuth.\n\n## Open Questions\nNone.\n\n" +
+			"## Goal\nLogin.\n\n## Requirements\n- REQ-1: Create a session.\n- REQ-2: Show an error.\n" +
+				extraRequirements +
+				"\n## Out of Scope\nOAuth.\n\n## Open Questions\nNone.\n\n" +
 				specSections,
 		);
 		featureStop(root);
@@ -873,7 +875,7 @@ describe("tasks from the plan", () => {
 		writeFileSync(join(root, "test/another.test.ts"), "// REQ-2\n");
 		updateState(stateFilePath(root), (state) => {
 			if (!state.feature) throw new Error("Expected an active feature");
-			Reflect.deleteProperty(state.feature, "testReqs");
+			delete state.feature.testReqs;
 			state.feature.phase = "evaluate";
 			for (const task of state.feature.tasks ?? []) task.done = true;
 		});
@@ -889,14 +891,11 @@ describe("tasks from the plan", () => {
 	});
 
 	test("shared test files count only the requirements a task adds", async () => {
-		toImplement(planText.replace("- REQ: REQ-1", "- REQ: REQ-1, REQ-2"));
-		const spec = readFileSync(doc("spec"), "utf8");
-		writeFileSync(
-			doc("spec"),
-			spec.replace(
-				"## Out of Scope",
-				"- REQ-3: Log an event.\n\n## Out of Scope",
-			),
+		toImplement(
+			planText
+				.replace("- REQ: REQ-2", "- REQ: REQ-2, REQ-3")
+				.replace("- REQ: REQ-1", "- REQ: REQ-1, REQ-2"),
+			"- REQ-3: Log an event.\n",
 		);
 		writeFileSync(
 			join(root, "trume", "project.yaml"),
@@ -971,6 +970,9 @@ describe("tasks from the plan", () => {
 			updateState(stateFilePath(root), (state) => {
 				if (!state.task) throw new Error("Expected an active task");
 				state.task.phase = "done";
+				state.task.testReqs = {
+					[relative]: [...new Set(source.match(/REQ-\d+/g))],
+				};
 				state.task.lockedTests = {
 					...state.task.baseTestSnapshots,
 					[relative]: hashFile(file),
@@ -985,7 +987,7 @@ describe("tasks from the plan", () => {
 		expect(report).toContain("| REQ | Tests |");
 		expect(report).toContain("| REQ-2 | — |");
 		expect(report).toMatch(/\| REQ-1 \| .*login\.test\.ts.*other\.test\.ts/);
-		expect(report).toContain("REQ-2 is not mentioned by any test");
+		expect(report).toContain("REQ-2 is not mentioned by this feature's tests");
 		expect(report).not.toMatch(/older\.test\.ts|REQ-99/);
 		const unknown = report.match(/^- .*REQ-[89].*$/gm) ?? [];
 		expect(unknown).toHaveLength(contents.includes("REQ-8") ? 2 : 0);
@@ -1016,6 +1018,7 @@ describe("tasks from the plan", () => {
 			updateState(stateFilePath(root), (state) => {
 				if (!state.task) throw new Error("Expected an active task");
 				state.task.phase = "done";
+				state.task.testReqs = { [relative]: state.task.reqs };
 				state.task.lockedTests = {
 					...state.task.baseTestSnapshots,
 					[relative]: hashFile(file),

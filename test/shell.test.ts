@@ -371,7 +371,7 @@ test.each([
 	} else {
 		expect(
 			invocations.some(
-				([name, action]) => name === verb && action === expected,
+				([name, action]) => name === verb && action?.toLowerCase() === expected,
 			),
 		).toBe(true);
 	}

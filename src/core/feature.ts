@@ -216,6 +216,7 @@ function openNewFeature(
 				name: item.name.trim(),
 				route: "feature",
 				phase,
+				testReqs: {},
 				...(initialInputFiles.length && { initialInputFiles }),
 				...(units && { migrationUnits: units }),
 			};

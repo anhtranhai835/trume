@@ -22,11 +22,11 @@ import { changedFiles } from "../src/core/task-changes.ts";
 import {
 	classifyRedRun,
 	findChangedTestFiles,
-	findMissingReqs,
 	hashFile,
 	relockTests,
 	reopenTest,
 	snapshotTestFiles,
+	testReqCounts,
 	verifyLockedTestHashes,
 } from "../src/core/test-lock.ts";
 import { commitAll } from "./fixtures/git.ts";
@@ -143,19 +143,16 @@ describe("task lifecycle and test locking", () => {
 		);
 	});
 
-	test("finds missing REQ IDs using whole-token matching", () => {
+	test("counts only whole REQ tokens", () => {
 		mkdirSync(join(root, "test"), { recursive: true });
 		writeFileSync(
 			join(root, "test", "login.test.ts"),
-			'test("REQ-10 handles login", () => {});\n',
+			"// REQ-10 REQ-10 otherREQ-1 REQ-1_suffix\n",
 		);
 
-		expect(findMissingReqs(root, ["test/login.test.ts"], ["REQ-10"])).toEqual(
-			[],
-		);
-		expect(
-			findMissingReqs(root, ["test/login.test.ts"], ["REQ-1", "REQ-10"]),
-		).toEqual(["REQ-1"]);
+		expect(testReqCounts(root, ["test/login.test.ts"])).toEqual({
+			"test/login.test.ts": { "REQ-10": 2 },
+		});
 	});
 
 	test("classifies RED test runs accurately", () => {

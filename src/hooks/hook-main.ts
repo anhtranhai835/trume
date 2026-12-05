@@ -86,14 +86,11 @@ function projectSkillHint(
 	root: string,
 	skill: string | undefined,
 	inlineFor?: HookCli,
-	includeBundled = false,
 ): string | undefined {
 	if (!skill) return undefined;
 	const asset = overlayAsset("skill", skill);
-	let hasOverlay: boolean;
 	try {
-		hasOverlay = Boolean(activeOverlay(root, asset));
-		if (!hasOverlay && !includeBundled) return undefined;
+		if (!activeOverlay(root, asset)) return undefined;
 	} catch (error) {
 		if (!(error instanceof OverlayConflict)) throw error;
 		return `trume: ${error.message} Ask the user to resolve the conflict before continuing this step.`;
@@ -105,10 +102,7 @@ function projectSkillHint(
 			install === "plugin"
 				? "Use the installed skill's directory for relative references."
 				: `Resolve relative references from ${skillDir[inlineFor]}/${name}. Use the installed trume- directory names for sibling skills.`;
-		const introduction = hasOverlay
-			? `trume: this project has an overlay for ${name}.`
-			: `trume: use these ${name} instructions.`;
-		return `${introduction} ${references}\n\n${nameSkills(effectiveOverlay(root, asset), install)}`;
+		return `trume: this project has an overlay for ${name}. ${references}\n\n${nameSkills(effectiveOverlay(root, asset), install)}`;
 	}
 	return `trume: this project has an overlay for ${name}. Read the effective instructions with \`${trumeCommand()} overlay show skill ${skill}\`. Use the skill's directory for relative references.`;
 }
@@ -254,7 +248,6 @@ export async function runHook(
 					projectRoot,
 					skill,
 					readOnly ? source : undefined,
-					readOnly && source === "claude" && !preloaded,
 				);
 				if (hint || !preloaded)
 					decision = {

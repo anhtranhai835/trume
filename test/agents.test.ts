@@ -81,7 +81,7 @@ describe("installMissingAgents", () => {
 		expect(claudeRev).toContain("name: reviewer");
 		expect(claudeRev).not.toContain("model:");
 		expect(claudeRev).toContain("trume:review");
-		expect(claudeRev).toContain("disallowedTools:");
+		expect(claudeRev).toContain("  - Skill\ndisallowedTools:");
 		expect(claudeRev).toContain("VERDICT: pass");
 		expect(claudeRev).toContain("VERDICT: fail");
 
@@ -110,7 +110,7 @@ describe("installMissingAgents", () => {
 			"utf8",
 		);
 		expect(claudeDebugger).not.toContain("model:");
-		expect(claudeDebugger).toContain("disallowedTools:");
+		expect(claudeDebugger).toContain("  - Skill\ndisallowedTools:");
 		const codexDebugger = readFileSync(
 			join(root, ".codex", "agents", "debugger.toml"),
 			"utf8",

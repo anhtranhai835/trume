@@ -38,6 +38,7 @@ const agents: Record<AgentRole, AgentSpec> = {
 		description:
 			"Writes research, brainstorm, grill or spec documents assigned by the trume orchestrator.",
 		readOnly: false,
+		skill: "research",
 		codexEffort: "medium",
 		instructions: [
 			"Take the assigned Research, Brainstorm, Grill or Spec step in a fresh context.",
@@ -189,7 +190,7 @@ export function agentSkill(
 		(phase === "brainstorm" || phase === "grill" || phase === "spec")
 	)
 		return phase;
-	return role === "researcher" ? "research" : agents[role].skill;
+	return agents[role].skill;
 }
 
 export function claudePreloadsSkill(
@@ -211,7 +212,7 @@ export function claudePreloadsSkill(
 function renderClaude(role: AgentRole, install: InstallMode): string {
 	const spec = agents[role];
 	const tools = spec.readOnly
-		? ["Read", "Grep", "Glob"]
+		? ["Read", "Grep", "Glob", "Skill"]
 		: ["Read", "Edit", "Write", "Bash", "Grep", "Glob"];
 	return [
 		"---",

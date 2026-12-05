@@ -11,7 +11,7 @@ Read the REQs in `trume/03-specs/<Fxxx-slug>.md` and the task in `trume/05-plans
 
 ## TEST step
 1. Read the assigned REQs and test only at the seams the spec or plan agreed on.
-2. Write tests that name the `REQ-n` ID in the test name or body. In new or edited test files, cite only IDs defined in the feature spec. Expected values come from the spec as literals, never recomputed the way the code does.
+2. Write tests that add the `REQ-n` ID in the test name or body. Add mentions of IDs defined in the feature spec. Expected values come from the spec as literals, never recomputed the way the code does.
 3. Work in vertical slices: one behavior per test, the tests the task needs, nothing speculative. Pick the edge cases with `references/edge-cases.md`.
 4. Run the test command and confirm a **valid red**: failing because the feature is missing, not because of a syntax or import error.
 5. Stop so the hook locks the SHA-256 of the test files.

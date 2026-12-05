@@ -34,7 +34,7 @@ import {
 } from "./state.ts";
 import { discardTask, startTask } from "./task.ts";
 import { multiTaskLine } from "./task-locks.ts";
-import { featureTestFiles, verifyLockedTestHashes } from "./test-lock.ts";
+import { featureTestReqs, verifyLockedTestHashes } from "./test-lock.ts";
 import { mergeTaskWorktree } from "./worktree-merge.ts";
 import { pruneMergedWorktrees } from "./worktree-prune.ts";
 
@@ -134,19 +134,10 @@ export function startNextTask(
 	}
 	const id = `${feature.id}-${next.id}`;
 	startTask(projectRoot, { id, reqs: next.reqs, files: next.files });
-	// Preserve the last finished task's evidence when resuming older state.
-	const testFiles = featureTestFiles(
-		feature,
-		state.task?.phase === "done" ? state.task : undefined,
-	);
 	// Another session may have closed or paused the feature meanwhile (trume
 	// done): never write the old feature back, and drop the task just opened.
 	if (
-		!setFeature(
-			projectRoot,
-			{ ...feature, lastSession: sessionId, testFiles },
-			feature,
-		)
+		!setFeature(projectRoot, { ...feature, lastSession: sessionId }, feature)
 	) {
 		updateState(stateFilePath(projectRoot), (latest) => {
 			if (latest.task?.id === id) discardTask(projectRoot, latest);
@@ -248,10 +239,11 @@ export async function featureTaskStop(
 			};
 		}
 		const remaining = tasks.find((task) => !task.done);
+		const testReqs = featureTestReqs(feature, state.task);
 		const next: Feature = {
 			...feature,
 			tasks,
-			testFiles: featureTestFiles(feature, state.task),
+			...(testReqs !== undefined && { testReqs }),
 			lastSession: sessionId,
 			phase: remaining ? "implement" : "evaluate",
 		};

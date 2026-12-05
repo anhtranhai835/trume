@@ -273,8 +273,7 @@ export function guard(
 					// A task that passed review but is not closed yet still holds
 					// its test locks: `task reopen-test` would drop them.
 					(verb === "task" &&
-						(activeTask || isClosingTask(options?.task, state.feature)) &&
-						args[1] !== "status")
+						(activeTask || isClosingTask(options?.task, state.feature)))
 				)
 					return {
 						verb,

@@ -31,8 +31,8 @@ import { changedFiles, filesOutsideScope } from "./task-changes.ts";
 import {
 	classifyRedRun,
 	findChangedTestFiles,
-	findMissingReqs,
 	hashFile,
+	testReqCounts,
 	testRequirements,
 	unknownTestRequirements,
 	verifyLockedTestHashes,
@@ -310,16 +310,23 @@ export async function verifyStop(
 		}
 
 		const changedPaths = changed.map(({ path }) => path);
-		const missingReqs = findMissingReqs(
-			projectRoot,
-			changedPaths,
-			activeTask.reqs,
-		);
+		const added: [string, string[]][] = [];
+		for (const [path, counts] of Object.entries(
+			testReqCounts(projectRoot, changedPaths),
+		)) {
+			const base = activeTask.baseTestReqs?.[path];
+			const ids = Object.keys(counts).filter(
+				(id) => (counts[id] ?? 0) > (base?.[id] ?? 0),
+			);
+			if (ids.length) added.push([path, ids]);
+		}
+		const references = testRequirements(added);
+		const missingReqs = activeTask.reqs.filter((id) => !references.has(id));
 		const feature = current.feature;
 		const unknownReqs =
 			feature?.route === "feature" && activeTask.id.startsWith(`${feature.id}-`)
 				? unknownTestRequirements(
-						testRequirements(projectRoot, changedPaths),
+						references,
 						specReqs(readDoc(projectRoot, feature, "spec")),
 					)
 				: [];
@@ -399,6 +406,7 @@ export async function verifyStop(
 			state.task = withTask(state.task, {
 				phase: "code",
 				lockedTests,
+				testReqs: Object.fromEntries(added),
 				reviewStatus: "pending",
 				reviewAttempts: 0,
 				codeVerifiedBy: undefined,
