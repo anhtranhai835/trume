@@ -1,6 +1,6 @@
 ---
 name: ship
-description: "Ship finished trume changes to GitHub with review, tests, a PR and green CI. Use during evaluation or when asked to ship. Merge only when the user explicitly asks."
+description: "Ship trume changes to GitHub with review, tests, a PR, and green CI. Merge only when the user asks."
 argument-hint: "[--base <branch>] [--skip-tests] [--skip-review] [--no-watch] [--dry-run]"
 ---
 
@@ -8,7 +8,7 @@ argument-hint: "[--base <branch>] [--skip-tests] [--skip-review] [--no-watch] [-
 
 Run `git` and `gh` yourself; keep only the lines you need from their output. `<base>` is `--base` or the remote default branch (`gh repo view --json defaultBranchRef -q .defaultBranchRef.name`). **Workspace** (`repos:` in `trume/project.yaml`): do steps 2–11 once per child repo that has uncommitted changes or commits not on `origin/<base>`, with `git -C <repo path>` / `gh` run in that folder; one PR per repo, each body naming the feature and the repo.
 
-`--dry-run`: print exactly `trume ship dry-run` first, run only step 7, then list what each other step would do and stop.
+`--dry-run`: print `Ship preview` first, run only step 7, then list what each other step would do and stop.
 
 1. **Preconditions**: `gh auth status` works, `origin` is a GitHub remote, and `trume status` shows no escalation or open task. Any of these fails → investigate the failure before shipping.
 2. **Branch**: on `<base>`, create `trume/<feature folder>` (or `trume/ship-<YYYY-MM-DD>` with no feature); in a workspace keep the repo's `feat/<feature>` branch. Otherwise stay on the current branch.
@@ -19,8 +19,7 @@ Run `git` and `gh` yourself; keep only the lines you need from their output. `<b
 7. **Checks**: run `commands.test`, `typecheck`, `lint`, `build` from `trume/project.yaml` (workspace: the repo's `commands.test` in its folder). `--skip-tests` skips only the test and adds "Tests: skipped by user." to the PR body. ✗ → fix with `trume:debug`, rerun.
 8. **Version**: if `package.json`, `pyproject.toml` or `Cargo.toml` has a version, bump it from the commits since `origin/<base>`: fixes bump patch, features bump minor, and breaking changes bump major. Follow documented project policy when it specifies a different scheme. Add a `CHANGELOG.md`/`CHANGES.md` entry grouped Added/Changed/Fixed/Removed when that file exists. Commit `chore(release): <version>`, then rerun step 7 if code changed.
 9. Check the branch, base, change scope, review findings and check results. Ask the user only if a genuine product or risk decision blocks delivery. An explicit user restriction on commit or push takes precedence.
-10. **Push and PR**: `git push -u origin <branch>` (never force; if rejected, one `git pull --rebase origin <branch>`, rerun step 7, push again). Write the body from `references/pr-body.md`, then `gh pr create --base <base> --title "<title>" --body-file <file>`, or `gh pr edit` when the branch already has a PR. Link an issue named in the commits or branch (`Closes #n`).
-11. **CI** (skip with `--no-watch`): `gh pr checks --watch --fail-fast`. ✗ → `gh run view <id> --log-failed`, find the root cause (`trume:debug`); a CI environment problem is reported, not fixed in code. Fix → steps 5–7, commit `fix: …`, push. At most 3 fix rounds, then STOP with the check name, what was tried and the log link.
+10. **Publish and verify.** Follow [the PR and CI procedure](references/publish-and-check-ci.md). Wait for green CI on the shipped commit unless the user requests otherwise.
 
 For feature evaluation, summarize the implemented behavior under ## What Was Built and fill ## Delivery in `trume/07-evaluation/<Fxxx-slug>.md`. Add a Repository | Commit | Branch | PR | CI row for each shipped repo, using the exact commit with green CI and its PR URL. Stop for trume to close the feature, then give the user the report with its backlog line. For stand-alone shipping, give check results and PR URLs.
 

@@ -1,6 +1,6 @@
 ---
 name: grill
-description: "trume's GRILL step: interview the user in rounds until every decision of the feature is settled, then record it in trume/02-grill/<Fxxx-slug>.md and keep trume/glossary.md and trume/adr/ current. Use in the GRILL step or whenever a plan, spec or UI choice must be stress-tested with the user."
+description: "Interview the user in rounds to settle feature, plan, spec, or UI decisions. Record answers, glossary terms, and ADRs."
 ---
 
 # Grill (trume)
@@ -10,8 +10,8 @@ Read the matching Research and Brainstorm documents and start with Brainstorm's 
 When bringing an open decision to the user, summarize the practical options and the trade-off behind the recommendation.
 
 1. **Facts are yours, decisions are the user's.** Resolve what the evidence answers: read the code and docs, or send a fresh subagent to look. Make conventional, easy-to-reverse choices where evidence is absent. Ask only genuinely hard product, UX, data or risk trade-offs.
-2. **Map a design tree.** Each decision branches into the decisions that hang off it. The **frontier** is every open decision whose prerequisites are settled. A question that depends on another question still open belongs to a later round.
-3. **Ask the whole frontier in one round**, in the user's language and plain words. Number each question, give the options, your recommended answer and why, and word it so "yes" accepts the recommendation. When the CLI has a question tool with choices, ask through it with the recommended option first; otherwise write the numbered questions in chat. Wait for the answers, recompute the frontier and ask the next round. A pending lookup only holds the questions downstream of it.
+2. **Ask in rounds.** Use [the question-round procedure](references/question-rounds.md) to find the unsettled decisions that can be answered now, present choices and recommendations, and wait for answers.
+
 4. **Push back; do not agree to please.** When the user picks or proposes an option, state Brainstorm's strongest objection to it (or your own if Brainstorm has none) in one sentence before you record the answer. When the evidence says the choice is worse, say so plainly with that evidence and keep your recommendation; the user still decides. Change a recommendation only for new facts, never because the user pushed back or sounded sure.
 5. **Sharpen the language** as answers come in. Call out a term that conflicts with the glossary, propose one precise word for a vague or overloaded one, test boundaries with concrete edge-case scenarios, and surface any contradiction with the code. When a term is settled, write it into `trume/glossary.md` right away in the format of `references/glossary-format.md`. The glossary holds domain terms only: no implementation details.
 6. **Record an ADR** in `trume/adr/NNNN-slug.md` (`references/adr-format.md`) only for a decision that is hard to reverse, surprising without context and the result of a real trade-off.

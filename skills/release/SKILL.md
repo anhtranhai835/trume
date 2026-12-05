@@ -1,6 +1,6 @@
 ---
 name: release
-description: "Plan the deploy order of closed trume features across repos (migration, shared, backend, mobile, web, flags), each step with verify and rollback, then walk the user through it. Never deploys by itself. Use when the user says release, deploy or go live after the PRs are merged."
+description: "Plan the deployment order of merged features across repos, with a verification and rollback step for each deployment."
 ---
 
 # Release (trume)

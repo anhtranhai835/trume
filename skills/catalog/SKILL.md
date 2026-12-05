@@ -1,6 +1,6 @@
 ---
 name: catalog
-description: "Build or refresh trume/component-catalog.md: the shared UI components, services and functions the implementer must reuse instead of rewriting. Use when the catalog is missing in a repo that has code (inherit baseline, research), or when the user asks to rescan it."
+description: "Catalog shared UI components, services, and functions in trume/component-catalog.md before planning or implementing reuse."
 ---
 
 # Component catalog (trume)

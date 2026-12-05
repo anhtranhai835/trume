@@ -1,6 +1,6 @@
 ---
 name: plan
-description: "trume's PLAN step: split the approved spec into small tasks in trume/05-plans/<Fxxx-slug>.md, each with REQ ids, exact files, dependencies and a checklist. Use in the PLAN step."
+description: "At PLAN, split the approved spec into tasks with requirement IDs, exact files, dependencies, and a checklist."
 ---
 
 # Plan (trume)
