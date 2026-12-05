@@ -190,15 +190,27 @@ test("gives a reviewer the review overlay text instead of a command", async () =
 	const fixture = await Bun.file(
 		join(import.meta.dir, "fixtures", "claude-code", "SubagentStart.json"),
 	).json();
-	const { stdout } = await invoke(
-		root,
-		["hook", "claude", "--from", "project"],
-		JSON.stringify({ ...fixture, cwd: root, agent_type: "reviewer" }),
-	);
+	const hook = () =>
+		invoke(
+			root,
+			["hook", "claude", "--from", "project"],
+			JSON.stringify({ ...fixture, cwd: root, agent_type: "reviewer" }),
+		);
+	const { stdout } = await hook();
 	expect(stdout).toContain("Check the locked tests first.");
 	expect(stdout).toContain("trume-security");
 	expect(stdout).toContain(".claude/skills/trume-review");
 	expect(stdout).not.toContain("overlay show skill review");
+
+	expect((await cli(root, "overlay", "rollback", ...args)).code).toBe(0);
+	const unoverlaid = await hook();
+	expect(JSON.parse(unoverlaid.stdout)).toEqual({
+		hookSpecificOutput: {
+			hookEventName: "SubagentStart",
+			additionalContext:
+				"trume: use trume-review for the assigned reviewer work.",
+		},
+	});
 });
 
 test.each([

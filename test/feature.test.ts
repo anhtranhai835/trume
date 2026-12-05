@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import {
 	existsSync,
 	mkdirSync,
@@ -10,6 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { recordSpecDesign } from "../src/core/design.ts";
+import * as featureState from "../src/core/feature.ts";
 import {
 	closeWork,
 	slugify,
@@ -30,6 +31,7 @@ import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import { startTask } from "../src/core/task.ts";
 import { hashFile } from "../src/core/test-lock.ts";
 import { recordUserPrompt } from "../src/core/user-turn.ts";
+import { verifyStop } from "../src/core/verify.ts";
 import { userCommand } from "../src/core/workflow-actions.ts";
 import { commitAll, headCommit } from "./fixtures/git.ts";
 
@@ -830,6 +832,119 @@ describe("tasks from the plan", () => {
 		);
 		expect(startNextTask(root, "session-2")).toBeUndefined();
 		expect(startNextTask(root, "session-2", true)).toContain("T02");
+	});
+
+	test("a competing feature update wins when a task finishes", async () => {
+		toImplement();
+		startNextTask(root, "s2");
+		updateState(stateFilePath(root), (state) => {
+			if (!state.task) throw new Error("Expected an active task");
+			state.task.phase = "done";
+		});
+		writeFileSync(doc("plan"), planText.replaceAll("- [ ]", "- [x]"));
+		const setFeature = featureState.setFeature;
+		const save = spyOn(featureState, "setFeature").mockImplementation(
+			(...args) => {
+				updateState(stateFilePath(root), (state) => {
+					if (state.feature) state.feature.lastSession = "other";
+				});
+				return setFeature(...args);
+			},
+		);
+		try {
+			const config = readProjectConfig(root);
+			expect(await featureTaskStop(root, "s2", config)).toBeUndefined();
+			expect(save).toHaveBeenCalledTimes(1);
+			expect(feature()?.lastSession).toBe("other");
+			expect(feature()?.tasks?.[0]?.done).toBe(false);
+		} finally {
+			save.mockRestore();
+		}
+	});
+
+	test("legacy evaluation finds requirement tests across the repository", async () => {
+		toImplement();
+		writeFileSync(
+			join(root, "trume", "project.yaml"),
+			'commands:\n  test: node -e "process.exit(0)"\n',
+		);
+		mkdirSync(join(root, "test"));
+		writeFileSync(join(root, "test/prior-task.test.ts"), "// REQ-1 REQ-99\n");
+		writeFileSync(join(root, "test/another.test.ts"), "// REQ-2\n");
+		updateState(stateFilePath(root), (state) => {
+			if (!state.feature) throw new Error("Expected an active feature");
+			Reflect.deleteProperty(state.feature, "testReqs");
+			state.feature.phase = "evaluate";
+			for (const task of state.feature.tasks ?? []) task.done = true;
+		});
+		commitAll(root);
+		const config = readProjectConfig(root);
+		expect(await featureTaskStop(root, "s2", config)).toMatchObject({
+			reason: expect.stringContaining("ship"),
+		});
+		const report = readFileSync(doc("evaluation"), "utf8");
+		expect(report).toContain("| REQ-1 | test/prior-task.test.ts |");
+		expect(report).toContain("| REQ-2 | test/another.test.ts |");
+		expect(report).not.toContain("REQ-99");
+	});
+
+	test("shared test files count only the requirements a task adds", async () => {
+		toImplement(planText.replace("- REQ: REQ-1", "- REQ: REQ-1, REQ-2"));
+		const spec = readFileSync(doc("spec"), "utf8");
+		writeFileSync(
+			doc("spec"),
+			spec.replace(
+				"## Out of Scope",
+				"- REQ-3: Log an event.\n\n## Out of Scope",
+			),
+		);
+		writeFileSync(
+			join(root, "trume", "project.yaml"),
+			"commands:\n  test: node --test test/shared.test.js\n",
+		);
+		mkdirSync(join(root, "test"));
+		const file = join(root, "test/shared.test.js");
+		const previous = "// REQ-1 REQ-5\n";
+		writeFileSync(file, previous);
+		commitAll(root);
+		startNextTask(root, "s2");
+		writeFileSync(
+			file,
+			previous +
+				'require("node:test")("REQ-2", () => { throw Error("red"); });\n',
+		);
+		const stop = {
+			kind: "stop",
+			cli: "claude",
+			cwd: root,
+			sessionId: "s2",
+			stopHookActive: false,
+		} as const;
+		const missing = await verifyStop(stop, root);
+		expect(missing).toMatchObject({
+			reason: expect.stringContaining("requirement ids: REQ-1"),
+		});
+		if (missing.type === "continue")
+			expect(missing.reason).not.toContain("REQ-5");
+
+		updateState(stateFilePath(root), (state) => {
+			if (!state.task) throw new Error("Expected an active task");
+			state.task.reqs = ["REQ-2"];
+		});
+		expect(await verifyStop(stop, root)).toMatchObject({
+			reason: expect.stringContaining("fail as expected"),
+		});
+		updateState(stateFilePath(root), (state) => {
+			if (!state.feature || !state.task) throw new Error("Expected a task");
+			state.task.phase = "done";
+			state.feature.phase = "evaluate";
+		});
+		await featureTaskStop(root, "s2", readProjectConfig(root));
+		const report = readFileSync(doc("evaluation"), "utf8");
+		expect(report).toContain("| REQ-1 | — |");
+		expect(report).toContain("| REQ-2 | test/shared.test.js |");
+		expect(report).toContain("REQ-1 is not mentioned by this feature's tests");
+		expect(report).not.toContain("REQ-5");
 	});
 
 	test.each([

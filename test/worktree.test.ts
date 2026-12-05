@@ -4,6 +4,7 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readFileSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
@@ -172,6 +173,25 @@ test("a late worktree of a closed feature cannot finish the next feature's T01",
 	);
 	expect(git(root, "log", "-1", "--format=%s")).toBe("seed");
 	expect(readState(stateFilePath(root)).feature?.tasks?.[0]?.done).toBe(false);
+}, 30_000);
+
+test("a merge leaves the lock open when the parent loses the task plan", () => {
+	const t01 = startTaskWorktree(root, "T01");
+	const child = readState(stateFilePath(t01.path));
+	const planned = child.feature?.tasks?.[0];
+	if (!planned) throw new Error("missing T01");
+	updateState(stateFilePath(root), (state) => {
+		if (state.feature) delete state.feature.tasks;
+	});
+	writeFileSync(join(t01.path, "src", "a.js"), "export const a = 1;\n");
+
+	expect(mergeTaskWorktree(t01.path, child, planned)).toContain(
+		"no longer tracks F001",
+	);
+	expect(readLocks(root).T01?.merged).toBeUndefined();
+	expect(
+		readFileSync(join(root, ".trume", "audit.jsonl"), "utf8"),
+	).not.toContain('"action":"worktree-merge"');
 }, 30_000);
 
 test("a failed task setup leaves no lock or worktree, so a retry starts clean", () => {
