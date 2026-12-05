@@ -102,11 +102,13 @@ Muốn làm tiếp ở phiên mới, chỉ cần nói "tiếp tục" hoặc "wha
 | Spec | agent viết, `reviewer` duyệt | `trume/03-specs/`: REQ-n, user stories, interface contracts, screens, DoD, changelog |
 | Design (khi có `## Screens`) | `designer` | `trume/04-design/`: các bản HTML A/B/C, bạn chọn một |
 | Plan | `planner` | `trume/05-plans/`: task nhỏ, mỗi task có REQ, file, phụ thuộc và cách kiểm tra |
-| Test | `tester` | Test đỏ nêu rõ REQ, sau đó trume khóa test |
+| Test | `tester` | Test đỏ nêu rõ REQ của task. Trume chặn file test mới hoặc đã sửa nếu có ID ngoài spec của feature |
 | Code | `implementer` | Code cho test xanh, không được sửa test đã khóa |
 | Review | `reviewer` | `trume/06-implementation/`: `VERDICT: pass` hoặc `fail` |
 | Debug | `debugger` | Tìm nguyên nhân khi Stop fail lần hai hoặc review fail |
-| Evaluate | agent | `trume/07-evaluation/`: báo cáo đóng feature |
+| Evaluate | agent | `trume/07-evaluation/` có bảng REQ và các file test tương ứng |
+
+Evaluate chỉ xét các file test do task của feature này thêm hoặc sửa rồi khóa. Bảng ghi — nếu REQ chưa có test. Thiếu test hoặc có ID không được định nghĩa trong spec đều chặn Evaluate.
 
 Ở chế độ One agent, agent chính tự làm các bước này. Riêng `reviewer` và `debugger` vẫn là agent con độc lập. Agent đọc hướng dẫn đầy đủ ở `trume/WORKFLOW.md`.
 

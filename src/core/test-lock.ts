@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { matchesAnyGlob } from "./globs.ts";
@@ -8,6 +8,7 @@ import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
 import { skillSignalContext } from "./skill-signals.ts";
 import {
 	adviceFilePath,
+	type Feature,
 	stateFilePath,
 	type TaskState,
 	updateState,
@@ -69,6 +70,62 @@ export function findMissingReqs(
 		);
 		return !contents.some((text) => pattern.test(text));
 	});
+}
+
+// The CODE lock includes unchanged baseline tests to protect them from
+// edits. Only the added or changed locks belong to this feature.
+export function featureTestFiles(
+	feature: Feature,
+	...tasks: (TaskState | undefined)[]
+): string[] {
+	const files = new Set(feature.testFiles);
+	for (const task of tasks) {
+		if (
+			!task ||
+			!feature.tasks?.some(({ id }) => task.id === `${feature.id}-${id}`)
+		)
+			continue;
+		for (const [path, hash] of Object.entries(task.lockedTests)) {
+			if (hash !== task.baseTestSnapshots[path]) files.add(path);
+		}
+	}
+	return [...files].sort();
+}
+
+export function testRequirements(
+	projectRoot: string,
+	files: readonly string[],
+): Map<string, string[]> {
+	const references = new Map<string, string[]>();
+	for (const file of files) {
+		const path = join(projectRoot, file);
+		if (!lstatSync(path, { throwIfNoEntry: false })?.isFile()) continue;
+		const text = readFileSync(path, "utf8");
+		const ids = new Set(
+			text.match(/(?<![A-Za-z0-9_-])REQ-\d+(?![A-Za-z0-9_-])/g),
+		);
+		for (const id of ids) {
+			const paths = references.get(id);
+			if (paths) paths.push(file);
+			else references.set(id, [file]);
+		}
+	}
+	return references;
+}
+
+export function unknownTestRequirements(
+	references: ReadonlyMap<string, string[]>,
+	reqs: readonly string[],
+): string[] {
+	const known = new Set(reqs);
+	const problems: string[] = [];
+	for (const [id, files] of references) {
+		if (!known.has(id))
+			problems.push(
+				`${id} is not defined in the spec (mentioned in ${files.join(", ")})`,
+			);
+	}
+	return problems;
 }
 
 export function classifyRedRun(

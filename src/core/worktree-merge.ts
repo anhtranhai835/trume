@@ -25,6 +25,7 @@ import {
 	updateLocks,
 	withWorkspaceWorktrees,
 } from "./task-locks.ts";
+import { featureTestFiles } from "./test-lock.ts";
 import type { PlanTask } from "./worktree.ts";
 
 export const catalog = "trume/component-catalog.md";
@@ -351,10 +352,10 @@ function markTaskMerged(
 				return head.ok ? [[repo.key, head.out] as const] : [];
 			})
 		: [];
-	const proofs = readState(stateFilePath(projectRoot)).characterized;
+	const child = readState(stateFilePath(projectRoot));
 	updateState(stateFilePath(parent.root), (main) => {
-		if (!main.feature?.tasks) return;
-		carryCharacterizationProofs(parent.root, main, proofs);
+		if (main.feature?.id !== feature.id || !main.feature.tasks) return;
+		carryCharacterizationProofs(parent.root, main, child.characterized);
 		for (const [key, head] of heads) {
 			const recorded = main.feature.repos?.[key];
 			if (recorded && main.feature.repos)
@@ -366,6 +367,7 @@ function markTaskMerged(
 		main.feature = {
 			...main.feature,
 			tasks,
+			testFiles: featureTestFiles(main.feature, child.task),
 			phase: tasks.every((planTask) => planTask.done)
 				? "evaluate"
 				: main.feature.phase,

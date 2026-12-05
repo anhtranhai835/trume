@@ -278,7 +278,7 @@ After skill approval, `trume status` shows the before and after signal rates and
 Ask the agent to start the task with its requirement IDs. It can report the current test lock and reopen the tests when an approved requirement changes.
 
 - With no task open, `trume` stays in its lightweight mode for quick fixes.
-- In the **TEST** step, the AI may only create or edit test files (per `paths.tests` in `trume/project.yaml`). When it stops with new tests that are validly red and name enough `REQ` ids, `trume` takes SHA-256 fingerprints, locks the test files and pushes the AI on to the **CODE** step.
+- In the **TEST** step, the AI may only create or edit test files (per `paths.tests` in `trume/project.yaml`). New or edited test files must cite the task's required `REQ-n` IDs. A feature task also blocks if those files cite an ID missing from its spec. When the new tests fail as expected, `trume` takes SHA-256 fingerprints, locks the test files and pushes the AI on to the **CODE** step.
 - In **CODE**, locked test edits and deletions are blocked at `PreToolUse` and checked again by hash at `Stop`. Once the suite is green, the task moves to independent **REVIEW** and finishes when it passes.
 - If a REQ proves wrong during a task, the agent stops and asks you. After you agree, it updates the spec with a Changelog row, gets it reviewed and approved, reopens the tests and makes them red against the new REQ before it changes code.
 
@@ -290,7 +290,7 @@ The orchestrator starts a session in the printed folder for each independent rea
 
 ## Feature close report
 
-Trume closes the feature after evaluation passes and the agent records delivery under `trume/07-evaluation/`. The report includes what was built, the test command and exit code, assumptions to check, input coverage and the shipped commit, branch, PR and green CI. The PR stays open until you say “merge”. The agent then merges it, deletes its branch and updates the default branch. After closing, say “continue” to start the next unfinished feature in `trume/00-baseline/backlog.md`. To overrule a decision, say what should change. The agent revises the spec and Changelog first, then the tests and code.
+Trume closes the feature after evaluation passes and the agent records delivery under `trume/07-evaluation/`. The report includes what was built, the test command and exit code, assumptions to check, input coverage, and the shipped commit, branch, PR and green CI. Its `REQ | Tests` table lists matching test files for each requirement and shows — for any gap. Evaluation checks the test files that this feature's tasks added or edited and locked. A missing test or an unknown `REQ-n` ID in those files blocks evaluation. The PR stays open until you say “merge”. The agent then merges it, deletes its branch and updates the default branch. After closing, say “continue” to start the next unfinished feature in `trume/00-baseline/backlog.md`. To overrule a decision, say what should change. The agent revises the spec and Changelog first, then the tests and code.
 
 Say “pause this feature” to pause unfinished work. Its backlog entry stays open and “continue” can pick it up again.
 

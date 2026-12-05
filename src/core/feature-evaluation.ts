@@ -19,7 +19,12 @@ import {
 	stateFilePath,
 	writeAtomic,
 } from "./state.ts";
-import { snapshotTestFiles, verifyLockedTestHashes } from "./test-lock.ts";
+import {
+	featureTestFiles,
+	testRequirements,
+	unknownTestRequirements,
+	verifyLockedTestHashes,
+} from "./test-lock.ts";
 import { stableFullRun, testLabel } from "./test-runner.ts";
 
 export function markBacklog(root: string, featureId: string): void {
@@ -62,12 +67,19 @@ export function cutoverEvidence(root: string, feature: Feature) {
 	};
 }
 
-// Full test run plus REQ coverage: every spec REQ appears in a test file.
+type Evaluation = {
+	problems: string[];
+	test: string | undefined;
+	exitCode: number | undefined;
+	requirements: Map<string, string[]>;
+};
+
+// Run the full suite, then check both directions of traceability within the feature.
 export async function evaluationProblems(
 	projectRoot: string,
 	feature: Feature,
 	config: ProjectConfig,
-) {
+): Promise<Evaluation> {
 	const problems: string[] = [];
 	let exitCode: number | undefined;
 	const test = testLabel(projectRoot, config);
@@ -87,16 +99,21 @@ export async function evaluationProblems(
 		problems.push(
 			`${stagePath(feature, "spec")} differs from the approved spec; restore it or approve the change again`,
 		);
-	const mentioned = new Set<string>();
-	for (const file of Object.keys(
-		snapshotTestFiles(projectRoot, config.paths.tests, config.paths.ignore),
-	)) {
-		const text = readFileSync(join(projectRoot, file), "utf8");
-		for (const id of text.match(/\bREQ-\d+\b/g) ?? []) mentioned.add(id);
+	const reqs = specReqs(spec);
+	const active = readState(stateFilePath(projectRoot)).task;
+	const files = featureTestFiles(
+		feature,
+		active?.phase === "done" ? active : undefined,
+		...(feature.tasks ?? []).map((task) => task.blockedTask),
+	);
+	const mentioned = testRequirements(projectRoot, files);
+	const requirements = new Map<string, string[]>();
+	for (const id of reqs) {
+		const tests = mentioned.get(id) ?? [];
+		requirements.set(id, tests);
+		if (!tests.length) problems.push(`${id} is not mentioned by any test`);
 	}
-	for (const id of specReqs(spec)) {
-		if (!mentioned.has(id)) problems.push(`${id} is not mentioned by any test`);
-	}
+	problems.push(...unknownTestRequirements(mentioned, reqs));
 	for (const task of feature.tasks ?? []) {
 		if (!task.blockedTask) continue;
 		const changed = verifyLockedTestHashes(
@@ -106,19 +123,16 @@ export async function evaluationProblems(
 		if (changed.length)
 			problems.push(`Locked tests changed: ${changed.join(", ")}`);
 	}
-	return { problems, test, exitCode };
+	return { problems, test, exitCode, requirements };
 }
 
 export function writeEvaluation(
 	projectRoot: string,
 	feature: Feature,
-	problems: string[],
-	test: string | undefined,
-	exitCode: number | undefined,
+	{ problems, test, exitCode, requirements }: Evaluation,
 	cutoverStatus?: string,
 ) {
 	const spec = readDoc(projectRoot, feature, "spec");
-	const reqs = specReqs(spec);
 	const file = join(projectRoot, stagePath(feature, "evaluation"));
 	mkdirSync(dirname(file), { recursive: true });
 	const previous = existsSync(file) ? readFileSync(file, "utf8") : "";
@@ -175,10 +189,15 @@ export function writeEvaluation(
 		delivery,
 		"",
 		"## Requirements",
-		...reqs.map(
-			(id) =>
-				`- ${id}: ${problems.some((p) => p.startsWith(`${id} `)) ? "no test" : "tested"}`,
-		),
+		"",
+		"| REQ | Tests |",
+		"| --- | --- |",
+		...[...requirements].map(([id, files]) => {
+			const tests = files
+				.map((file) => file.replaceAll("|", "\\|").replace(/[\r\n]/g, " "))
+				.join(", ");
+			return `| ${id} | ${tests || "—"} |`;
+		}),
 		"",
 		"## Problems",
 		...(problems.length ? problems.map((p) => `- ${p}`) : ["None."]),

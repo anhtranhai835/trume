@@ -3,9 +3,11 @@ import { dirname, join } from "node:path";
 import type { HookDecision, HookEvent } from "../hooks/event.ts";
 import { refreshCharacterizationProofs } from "./characterize.ts";
 import { designReference } from "./design.ts";
+import { readDoc } from "./feature-documents.ts";
 import { gitOutput } from "./git.ts";
 import { stagePath, taskEscalation } from "./layout.ts";
 import { type AgentRole, subagentCall } from "./models.ts";
+import { specReqs } from "./plan.ts";
 import { type ProjectConfig, readProjectConfig } from "./project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
 import { writeReviewDiff } from "./review-diff.ts";
@@ -31,6 +33,8 @@ import {
 	findChangedTestFiles,
 	findMissingReqs,
 	hashFile,
+	testRequirements,
+	unknownTestRequirements,
 	verifyLockedTestHashes,
 } from "./test-lock.ts";
 import {
@@ -311,8 +315,24 @@ export async function verifyStop(
 			changedPaths,
 			activeTask.reqs,
 		);
-		if (missingReqs.length > 0) {
-			const details = `the new tests do not mention these requirement ids: ${missingReqs.join(", ")}`;
+		const feature = current.feature;
+		const unknownReqs =
+			feature?.route === "feature" && activeTask.id.startsWith(`${feature.id}-`)
+				? unknownTestRequirements(
+						testRequirements(projectRoot, changedPaths),
+						specReqs(readDoc(projectRoot, feature, "spec")),
+					)
+				: [];
+		if (missingReqs.length || unknownReqs.length) {
+			const details = [
+				...(missingReqs.length
+					? [`the new tests do not mention these requirement ids: ${missingReqs.join(", ")}`]
+					: []),
+				...unknownReqs,
+			].join("; ");
+			const next = unknownReqs.length
+				? "Match the new tests to the REQ IDs defined in the feature spec and run the tests red."
+				: "Name the missing REQ IDs in their tests and run the tests red.";
 			return updateState(statePath, (state) => {
 				if (existsSync(escalationPath)) return allow;
 				return recordFailure(
@@ -323,7 +343,7 @@ export async function verifyStop(
 					test,
 					details,
 					(count) =>
-						`trume: TEST step does not pass (attempt ${count}/${maxAttempts}): ${details}.\nNext: Name the missing REQ IDs in their tests and run the tests red.`,
+						`trume: TEST step does not pass (attempt ${count}/${maxAttempts}): ${details}.\nNext: ${next}`,
 				);
 			});
 		}

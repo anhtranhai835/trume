@@ -14,6 +14,7 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 
 ### Changed
 
+- TEST and feature evaluation block test references to unknown `REQ-n` IDs. Coverage uses the test files the feature's tasks added or edited and locked, and the evaluation report lists those files by requirement.
 - Trume no longer tracks context tokens or writes handoff files. Generated `CLAUDE.md` and `AGENTS.md` ask the agent to suggest a new chat once near 150,000 context tokens.
 - The `trume approve` CLI checks the independent review against the current version of the spec, baseline or overlay draft when it records the approval.
 - The Design step builds its three HTML options with taste-skill (`trume add taste`). The bundled `ui-craft` skill is gone. Another UI skill is used only when you name it in a prompt.

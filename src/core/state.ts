@@ -241,6 +241,8 @@ const stateSchema = z.strictObject({
 					selected: z.enum(["A", "B", "C"]).optional(),
 				})
 				.optional(),
+			// Test files added or changed and locked by this feature's tasks.
+			testFiles: z.array(z.string().min(1)).optional(),
 			// Tasks parsed from the validated feature plan.
 			tasks: z
 				.array(

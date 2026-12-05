@@ -243,10 +243,15 @@ test("merges only the changed repo and marks the task and lock complete", () => 
 	const testFile = "api/login.test.js";
 	const path = join(workspace, testFile);
 	writeFileSync(path, "// REQ-1\n");
-	const child = readState(stateFilePath(workspace));
-	if (!child.task) throw new Error("Expected a workspace task");
-	child.task.lockedTests = { [testFile]: hashFile(path) };
-	expect(mergeTaskWorktree(workspace, child, task)).toBeUndefined();
+	const childState = stateFilePath(workspace);
+	updateState(childState, (child) => {
+		if (!child.task) throw new Error("Expected a workspace task");
+		child.task.phase = "done";
+		child.task.lockedTests = { [testFile]: hashFile(path) };
+	});
+	expect(
+		mergeTaskWorktree(workspace, readState(childState), task),
+	).toBeUndefined();
 	const api = join(root, "api");
 	expect(git(api, "log", "-1", "--format=%s")).toBe(
 		`Merge T01 (F001) into ${featureBranch}`,

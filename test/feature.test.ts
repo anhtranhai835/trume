@@ -890,31 +890,30 @@ describe("tasks from the plan", () => {
 			'commands:\n  test: node -e "process.exit(0)"\n',
 		);
 		mkdirSync(join(root, "test"), { recursive: true });
-		writeFileSync(join(root, "test", "login.test.ts"), "// REQ-1\n");
 		const config = readProjectConfig(root);
-		for (const [index, session] of ["s2", "s3"].entries()) {
+		for (const [session, relative, source] of [
+			["s2", "test/login.test.ts", "// REQ-1\n"],
+			["s3", "test/errors.test.ts", "// REQ-2\n"],
+		] as const) {
 			startNextTask(root, session);
-			const state = readState(stateFilePath(root));
-			writeFileSync(
-				stateFilePath(root),
-				`${JSON.stringify({ ...state, task: { ...state.task, phase: "done" } })}\n`,
-			);
+			const file = join(root, relative);
+			writeFileSync(file, source);
+			updateState(stateFilePath(root), (state) => {
+				if (!state.task) throw new Error("Expected an active task");
+				state.task.phase = "done";
+				state.task.lockedTests = {
+					...state.task.baseTestSnapshots,
+					[relative]: hashFile(file),
+				};
+			});
 			writeFileSync(doc("plan"), planText.replaceAll("- [ ]", "- [x]"));
-			const result = await featureTaskStop(root, session, config);
-			if (index === 1) {
-				// REQ-2 has no test yet.
-				expect(result?.type).toBe("continue");
-				if (result?.type === "continue")
-					expect(result.reason).toContain("REQ-2");
-				expect(feature()?.phase).toBe("evaluate");
-			}
+			commitAll(root);
+			const next = session === "s2" ? "trume next" : "ship";
+			expect(await featureTaskStop(root, session, config)).toMatchObject({
+				type: "continue",
+				reason: expect.stringContaining(next),
+			});
 		}
-		writeFileSync(join(root, "test", "errors.test.ts"), "// REQ-2\n");
-		commitAll(root);
-		expect(await featureTaskStop(root, "s3", config)).toMatchObject({
-			type: "continue",
-			reason: expect.stringContaining("ship"),
-		});
 		expect(feature()?.phase).toBe("evaluate");
 		const evaluation = readFileSync(doc("evaluation"), "utf8");
 		// Not delivered yet: a fresh clone must not read it as closed.

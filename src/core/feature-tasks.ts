@@ -25,6 +25,7 @@ import { type ProjectConfig, readProjectConfig } from "./project.ts";
 import { appendTaskAudit } from "./raw-log.ts";
 import { skillName } from "./skill-names.ts";
 import {
+	type Feature,
 	isReviewBlocked,
 	readState,
 	stateFilePath,
@@ -33,7 +34,7 @@ import {
 } from "./state.ts";
 import { discardTask, startTask } from "./task.ts";
 import { multiTaskLine } from "./task-locks.ts";
-import { verifyLockedTestHashes } from "./test-lock.ts";
+import { featureTestFiles, verifyLockedTestHashes } from "./test-lock.ts";
 import { mergeTaskWorktree } from "./worktree-merge.ts";
 import { pruneMergedWorktrees } from "./worktree-prune.ts";
 
@@ -133,10 +134,19 @@ export function startNextTask(
 	}
 	const id = `${feature.id}-${next.id}`;
 	startTask(projectRoot, { id, reqs: next.reqs, files: next.files });
+	// Preserve the last finished task's evidence when resuming older state.
+	const testFiles = featureTestFiles(
+		feature,
+		state.task?.phase === "done" ? state.task : undefined,
+	);
 	// Another session may have closed or paused the feature meanwhile (trume
 	// done): never write the old feature back, and drop the task just opened.
 	if (
-		!setFeature(projectRoot, { ...feature, lastSession: sessionId }, feature)
+		!setFeature(
+			projectRoot,
+			{ ...feature, lastSession: sessionId, testFiles },
+			feature,
+		)
 	) {
 		updateState(stateFilePath(projectRoot), (latest) => {
 			if (latest.task?.id === id) discardTask(projectRoot, latest);
@@ -238,13 +248,15 @@ export async function featureTaskStop(
 			};
 		}
 		const remaining = tasks.find((task) => !task.done);
-		feature = {
+		const next: Feature = {
 			...feature,
 			tasks,
+			testFiles: featureTestFiles(feature, state.task),
 			lastSession: sessionId,
 			phase: remaining ? "implement" : "evaluate",
 		};
-		setFeature(projectRoot, feature);
+		if (!setFeature(projectRoot, next, feature)) return undefined;
+		feature = next;
 		if (remaining) {
 			return {
 				type: "continue",
@@ -258,11 +270,8 @@ export async function featureTaskStop(
 	if (!state.parent) pruneMergedWorktrees(projectRoot, left);
 	const cleanup = left.length ? `\n${left.join("\n")}` : "";
 
-	const { problems, test, exitCode } = await evaluationProblems(
-		projectRoot,
-		feature,
-		config,
-	);
+	const evaluation = await evaluationProblems(projectRoot, feature, config);
+	const { problems } = evaluation;
 	const cutover = feature.migrationUnits
 		? cutoverEvidence(projectRoot, feature)
 		: undefined;
@@ -286,9 +295,7 @@ export async function featureTaskStop(
 	const report = writeEvaluation(
 		projectRoot,
 		feature,
-		problems,
-		test,
-		exitCode,
+		evaluation,
 		cutoverStatus,
 	);
 	if (problems.length) {

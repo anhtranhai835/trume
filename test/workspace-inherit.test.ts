@@ -392,6 +392,7 @@ test("a workspace migration protects the legacy sibling and closes after parity 
 	updateState(stateFilePath(root), (latest) => {
 		if (!latest.feature) throw new Error("Expected an active feature");
 		latest.feature.phase = "evaluate";
+		latest.feature.testFiles = ["api/test/legacy.test.cjs"];
 		latest.feature.tasks = latest.feature.tasks?.map((task) => ({
 			...task,
 			done: true,
