@@ -65,11 +65,7 @@ const shellCases: [string, HookCli, Expected][] = [
 		"codex",
 		{ category: "trume-system", targets: [".trume/state.json"] },
 	],
-	[
-		"cd .. && echo x > outside.txt",
-		"claude",
-		null,
-	],
+	["cd .. && echo x > outside.txt", "claude", null],
 	[
 		"cd && echo x > a.txt",
 		"claude",
@@ -207,11 +203,7 @@ const shellCases: [string, HookCli, Expected][] = [
 		"claude",
 		{ category: "trume-system", targets: ["trume/project.yaml"] },
 	],
-	[
-		"echo x | tee -a .claude/settings.local.json",
-		"claude",
-		null,
-	],
+	["echo x | tee -a .claude/settings.local.json", "claude", null],
 	[
 		'bash -c "echo x > .trume/s.json"',
 		"claude",
