@@ -80,7 +80,7 @@ export function baselineEvidence(root: string, mode: string) {
 
 export function approveBaseline(
 	root: string,
-	checkReview?: import("./workflow-commands.ts").CheckDocumentReview,
+	checkReview?: import("./user-turn.ts").CheckDocumentReview,
 ): string {
 	const mode = readProjectConfig(root).mode;
 	if (mode !== "inherit" && mode !== "migration")

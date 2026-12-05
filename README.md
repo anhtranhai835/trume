@@ -298,7 +298,7 @@ In multi execution, each step has a fresh role agent and the orchestrator carrie
 
 ## Development and CI
 
-Project setup and upgrades live in `src/install/`, hook validation and guards in `src/hooks/`, and skill and template overlays in `src/overlays/`. The feature, task, and workspace workflows live in `src/core/` and the CLI entry point is `src/cli.ts`.
+The CLI entry point is `src/cli.ts`. Command handling lives in `src/cli/` and hook dispatch and guard target collection live in `src/hooks/`. Project setup and native agent files live in `src/install/`. Core workflow modules cover feature approvals and evaluation, task changes and locks, and worktree merging and cleanup. Skill and template overlay code lives in `src/overlays/`.
 
 Run all automated verification on GitHub-hosted Actions runners. Push your working branch and wait for every check on the exact pushed commit SHA to pass. Development branches use `ci.yml` on Ubuntu by default. A push to `main` uses `release.yml` to run the same checks before publishing the plugin. You can follow a branch run from your terminal.
 

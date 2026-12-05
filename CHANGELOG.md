@@ -25,6 +25,8 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 
 - Sessions start with a compact workflow status. Stop shows a bounded test preview and saves the complete captured output in `.trume/last-test.log`. Skill listings and the first input-digest guidance use less context.
 
+- Split the CLI, hooks, and workflow internals into modules by responsibility.
+
 ## 0.5.0-beta.4
 
 ### New

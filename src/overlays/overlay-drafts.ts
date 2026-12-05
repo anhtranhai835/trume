@@ -272,7 +272,7 @@ export function pendingOverlayReviews(root: string): Record<string, string> {
 export function approveOverlay(
 	root: string,
 	asset: OverlayAsset,
-	checkReview?: import("../core/workflow-commands.ts").CheckDocumentReview,
+	checkReview?: import("../core/user-turn.ts").CheckDocumentReview,
 ): string {
 	return withOverlayLock(root, asset, (overlay) => {
 		const pending = proposalPath(root, asset);

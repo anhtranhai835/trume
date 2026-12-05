@@ -186,6 +186,8 @@ Hook bảo vệ state của trume, file cấu hình hook, test đã khóa và c�
 
 ## Phát triển
 
+Điểm vào CLI là `src/cli.ts`. Xử lý lệnh nằm trong `src/cli/`, còn các hook và bộ Guard nằm trong `src/hooks/`. Cài đặt dự án và agent nằm trong `src/install/`. Các phần xử lý feature, task, kiểm thử và worktree nằm trong `src/core/`.
+
 Mọi bước kiểm tra tự động chạy trên runner do GitHub Actions cung cấp. Push nhánh làm việc và đợi tất cả kiểm tra của đúng commit SHA vừa push thành công. Nhánh phát triển dùng `ci.yml` và mặc định chạy trên Ubuntu. Nhánh `main` dùng `release.yml` để chạy cùng các bước kiểm tra trước khi đóng gói plugin vào nhánh `release`.
 
 ```sh
