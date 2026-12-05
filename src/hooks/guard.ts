@@ -13,7 +13,11 @@ import {
 } from "../core/layout.ts";
 import { resolveAgentRole, subagentCall } from "../core/models.ts";
 import { type ProjectConfig } from "../core/project.ts";
-import { type RuntimeState, type TaskState } from "../core/state.ts";
+import {
+	isClosingTask,
+	type RuntimeState,
+	type TaskState,
+} from "../core/state.ts";
 import { approvalArgs, needsUserAnswer } from "../core/user-turn.ts";
 import { workflowFile } from "../core/workflow.ts";
 import type { HookDecision, HookEvent } from "./event.ts";
@@ -26,6 +30,8 @@ import {
 	slashes,
 } from "./guard-targets.ts";
 import {
+	inlineWritePaths,
+	isInlineInterpreter,
 	shellArguments,
 	shellDeleteActions,
 	shellGhPrActions,
