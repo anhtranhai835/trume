@@ -467,7 +467,8 @@ describe("verifyStop", () => {
 		expect(suiteFingerprint(root, project)).toBeString();
 		const read = spyOn(fs, "readFileSync").mockImplementationOnce(() => {
 			rmSync(changing);
-			return readFileSync(changing);
+			readFileSync(changing);
+			throw new Error("Expected the removed file to be missing");
 		});
 		try {
 			expect(suiteFingerprint(root, project)).toBeUndefined();
