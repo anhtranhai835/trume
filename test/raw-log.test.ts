@@ -488,6 +488,7 @@ test.each(preToolFixtures)(
 		).json();
 		const payload = {
 			...fixture,
+			cwd,
 			tool_name: "WebFetch",
 			tool_input: { url: "https://example.com" },
 		};
