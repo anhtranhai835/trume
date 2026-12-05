@@ -92,7 +92,11 @@ const source = (name: string) => join(root, sourcesPath, name);
 const read = (name: string) => readFileSync(source(name), "utf8");
 
 async function convert(args: string[] = [], cwd = root) {
-	const { code, lines } = await runDocs(root, cwd, ["convert", ...args]);
+	const { code, lines } = await runDocs(root, cwd, [
+		"read",
+		"--markdown",
+		...args,
+	]);
 	return { code, output: lines.join("\n") };
 }
 

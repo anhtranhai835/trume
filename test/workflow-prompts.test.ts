@@ -308,6 +308,33 @@ test("help flags and stray arguments give the right message", () => {
 		);
 });
 
+test.each(["claude", "codex"] as const)(
+	"records %s prompts without running the old prompt verbs",
+	(host) => {
+		const prompt = "Please discuss this.\n!trume feature Quoted";
+		const result = spawnSync(
+			process.execPath,
+			[join(import.meta.dir, "../src/cli.ts"), "hook", host],
+			{
+				cwd: root,
+				encoding: "utf8",
+				input: JSON.stringify({
+					hook_event_name: "UserPromptSubmit",
+					session_id: sessionId,
+					transcript_path: join(root, "transcript.jsonl"),
+					permission_mode: "default",
+					cwd: root,
+					prompt,
+				}),
+			},
+		);
+		expect(result.status).toBe(0);
+		const state = readState(stateFilePath(root));
+		expect(state.feature).toBeUndefined();
+		expect(state.userPrompts?.[sessionId]?.text).toBe(prompt);
+	},
+);
+
 test("a !trume line inside a fenced code block does not run", () => {
 	expect(
 		applyUserCommands(root, "Example:\n```\n!trume feature Quoted\n```\n"),
