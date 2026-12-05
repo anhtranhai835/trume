@@ -632,6 +632,12 @@ test("workflow guidance keeps command entry with the agent", () => {
 	expect(readFileSync(join(repository, "README.md"), "utf8")).not.toContain(
 		"!trume",
 	);
+	for (const dir of readdirSync(skills, { withFileTypes: true })) {
+		if (!dir.isDirectory()) continue;
+		const skill = readFileSync(join(skills, dir.name, "SKILL.md"), "utf8");
+		const description = /^description: "(.*)"$/m.exec(skill)?.[1];
+		expect(description?.length ?? Infinity).toBeLessThanOrEqual(150);
+	}
 	const grill = readFileSync(join(skills, "grill", "SKILL.md"), "utf8");
 	expect(grill).toContain("Ask only genuinely hard");
 	expect(grill).toContain("decided by the agent");

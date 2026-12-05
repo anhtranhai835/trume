@@ -534,9 +534,7 @@ test.each(fixtures)(
 
 		expect(result.exitCode).toBe(0);
 		if (payload.hook_event_name === "SessionStart")
-			expect(result.stdout).toContain(
-				"read trume/WORKFLOW.md and run trume status",
-			);
+			expect(result.stdout).toContain("trume: No open work.");
 		else expect(result.stdout).toBe("");
 		expect(existsSync(errorLogPath)).toBe(false);
 		expect(readEntries()).toEqual([
@@ -585,7 +583,8 @@ test("runs end-to-end L2 CLI task start, context hints, guard blocking, Stop aut
 		expect(startOut.stdout).toContain("trume:");
 		expect(startOut.stdout).toContain("T01");
 		expect(startOut.stdout).toContain("TEST");
-		expect(startOut.stdout).toContain("trume/WORKFLOW.md");
+		expect(startOut.stdout).not.toContain("trume/WORKFLOW.md");
+		expect(startOut.stdout).not.toContain("run trume status");
 		expect(startOut.stdout).toContain("step → skill: TEST → trume:tdd");
 		expect(startOut.stdout).not.toMatch(/^\s*[[{]/);
 

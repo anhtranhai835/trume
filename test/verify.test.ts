@@ -26,7 +26,7 @@ import type { HookEvent } from "../src/hooks/event.ts";
 describe("trimFailureLog", () => {
 	const lines = Array.from({ length: 60 }, (_, index) => `line ${index}`);
 
-	test("strips ANSI and keeps up to 40 lines starting at the first failure", () => {
+	test("strips ANSI and keeps up to 20 lines starting at the first failure", () => {
 		const output = [
 			"pass",
 			"\u001b[31m✗ first\u001b[0m",
@@ -36,16 +36,16 @@ describe("trimFailureLog", () => {
 		expect(trimFailureLog(output).split("\n")).toEqual([
 			"✗ first",
 			"failure two",
-			...lines.slice(0, 38),
+			...lines.slice(0, 18),
 		]);
 	});
 
-	test("keeps the last 40 lines when no failure marker matches", () => {
-		expect(trimFailureLog(lines.join("\n"))).toBe(lines.slice(-40).join("\n"));
+	test("keeps the last 20 lines when no failure marker matches", () => {
+		expect(trimFailureLog(lines.join("\n"))).toBe(lines.slice(-20).join("\n"));
 	});
 
 	test("caps line length and supplies a message for blank output", () => {
-		expect(trimFailureLog(`ERROR ${"a".repeat(500)}`)).toHaveLength(300);
+		expect(trimFailureLog(`ERROR ${"a".repeat(500)}`)).toHaveLength(200);
 		expect(trimFailureLog(" \u001b[31m\r\n")).toBe("(no output)");
 	});
 });
@@ -149,7 +149,7 @@ describe("verifyStop", () => {
 		const first = await verifyStop(event, root);
 		expect(first).toMatchObject({
 			type: "continue",
-			reason: `trume: VERIFY — tests do not pass yet (attempt 1/3): ${command}\nNext: Find and fix the cause in the output below, then rerun the tests.\nERROR test failed`,
+			reason: `trume: VERIFY — tests do not pass yet (attempt 1/3): ${command}\nNext: Find and fix the cause in the output below, then rerun the tests.\nERROR test failed\nFull test output: .trume/last-test.log.`,
 		});
 		if (first.type === "continue")
 			expect(first.reason).not.toContain("debugger");
