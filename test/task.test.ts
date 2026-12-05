@@ -419,7 +419,7 @@ describe("task lifecycle and test locking", () => {
 				"reopen-test",
 				"--reason=the test has the wrong boundary",
 			]),
-		).toMatchObject({ code: 0, stdout: expect.stringContaining("TEST") });
+		).toMatchObject({ code: 0, stdout: expect.stringContaining("Current step: test") });
 		const reopened = readState(statePath).task;
 		if (!reopened) throw new Error("Expected the reopened task");
 		expect(existsSync(advice)).toBe(false);
