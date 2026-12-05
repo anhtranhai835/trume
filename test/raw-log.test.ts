@@ -495,6 +495,11 @@ test.each(preToolFixtures)(
 		const result = await runCli(["hook", source], JSON.stringify(payload));
 
 		expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+		const missingCommand = await runCli(
+			["hook", source],
+			JSON.stringify({ ...payload, tool_name: "Bash", tool_input: {} }),
+		);
+		expect(missingCommand).toEqual({ exitCode: 0, stdout: "", stderr: "" });
 		expect(existsSync(errorLogPath)).toBe(false);
 	},
 );

@@ -648,14 +648,13 @@ export function guard(
 				`Call ${subagentCall("reviewer")} to review.`,
 			);
 		}
-		if (activeTask.phase === "code") {
-			return blockDecision(
-				"task-guard",
-				targets,
-				`Task ${activeTask.id} is at step CODE — the main thread may not edit code directly (${targets.join(", ")}).`,
-				`Hand it to ${subagentCall("implementer")}.`,
-			);
-		}
+		// The collector adds these targets only during REVIEW or CODE.
+		return blockDecision(
+			"task-guard",
+			targets,
+			`Task ${activeTask.id} is at step CODE — the main thread may not edit code directly (${targets.join(", ")}).`,
+			`Hand it to ${subagentCall("implementer")}.`,
+		);
 	}
 
 	// Priority 8: pr-review-gate (`gh pr create` blocked if active task isn't done+approved)

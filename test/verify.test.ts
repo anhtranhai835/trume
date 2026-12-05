@@ -1,6 +1,25 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import * as childProcess from "node:child_process";
+import * as fs from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { stagePath } from "../src/core/layout.ts";
+import { readProjectConfig } from "../src/core/project.ts";
+import { handleSubagentStop } from "../src/core/review.ts";
+import { writeReviewDiff } from "../src/core/review-diff.ts";
+import { readState, updateState, withTask } from "../src/core/state.ts";
+import { startTask } from "../src/core/task.ts";
+import { hashFile } from "../src/core/test-lock.ts";
 import {
+	runTest,
+	suiteFingerprint,
+	trimFailureLog,
+} from "../src/core/test-runner.ts";
+import { recordSessionBaseline, verifyStop } from "../src/core/verify.ts";
+import type { HookEvent } from "../src/hooks/event.ts";
+
+const { ChildProcess, execFileSync } = childProcess;
+const {
 	chmodSync,
 	existsSync,
 	mkdirSync,
@@ -9,20 +28,7 @@ import {
 	readFileSync,
 	rmSync,
 	writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { stagePath } from "../src/core/layout.ts";
-import { handleSubagentStop } from "../src/core/review.ts";
-import { writeReviewDiff } from "../src/core/review-diff.ts";
-import { readState, updateState, withTask } from "../src/core/state.ts";
-import { startTask } from "../src/core/task.ts";
-import { hashFile } from "../src/core/test-lock.ts";
-import { runTest, trimFailureLog } from "../src/core/test-runner.ts";
-import { recordSessionBaseline, verifyStop } from "../src/core/verify.ts";
-import type { HookEvent } from "../src/hooks/event.ts";
-
-const { ChildProcess, execFileSync } = childProcess;
+} = fs;
 
 describe("trimFailureLog", () => {
 	const lines = Array.from({ length: 60 }, (_, index) => `line ${index}`);
@@ -286,6 +292,10 @@ describe("verifyStop", () => {
 			const reason = second.type === "continue" ? second.reason : "";
 			expect(reason).toContain("attempt 2/3");
 			expect(reason.includes("debugger")).toBe(red);
+			if (red) {
+				expect(await verifyStop(event, root)).toEqual({ type: "allow" });
+				expect(readFileSync(escalation, "utf8")).toContain("stuck in TEST");
+			}
 		},
 	);
 
@@ -449,6 +459,21 @@ describe("verifyStop", () => {
 		expect(
 			JSON.parse(readFileSync(state, "utf8")).lastPassFingerprint,
 		).toBeUndefined();
+
+		initGit();
+		const project = readProjectConfig(root);
+		const changing = join(root, "disappearing.cjs");
+		writeFileSync(changing, "// transient\n");
+		expect(suiteFingerprint(root, project)).toBeString();
+		const read = spyOn(fs, "readFileSync").mockImplementationOnce(() => {
+			rmSync(changing);
+			return readFileSync(changing);
+		});
+		try {
+			expect(suiteFingerprint(root, project)).toBeUndefined();
+		} finally {
+			read.mockRestore();
+		}
 	});
 
 	test("reruns after a second edit inside a dirty submodule", async () => {
@@ -598,6 +623,9 @@ describe("verifyStop", () => {
 		expect(await verifyStop(event, root)).toMatchObject({
 			reason: expect.stringContaining("changed without permission"),
 		});
+		writeFileSync(escalation, "Already escalated.\n");
+		expect(await verifyStop(event, root)).toEqual({ type: "allow" });
+		rmSync(escalation);
 		writeFileSync(file, "// v1\n");
 		seed(true);
 		writeFileSync(file, "// v2\n");

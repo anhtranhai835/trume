@@ -10,7 +10,10 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { shippedRepos } from "../src/core/feature-evaluation.ts";
+import {
+	shippedRepos,
+	staleDeliveryRows,
+} from "../src/core/feature-evaluation.ts";
 import { startNextTask } from "../src/core/feature-tasks.ts";
 import { readProjectConfig } from "../src/core/project.ts";
 import { reviewDiffFile } from "../src/core/review-diff.ts";
@@ -274,7 +277,10 @@ test("merges only the changed repo and marks the task and lock complete", () => 
 	});
 	expect(readLocks(root).T01?.merged).toBe(true);
 	if (!feature) throw new Error("Expected a feature");
-	expect(shippedRepos(root, readProjectConfig(root), feature)).toEqual(["api"]);
+	const config = readProjectConfig(root);
+	expect(shippedRepos(root, config, feature)).toEqual(["api"]);
+	const delivery = `## Delivery\n| Repository | Commit |\n| --- | --- |\n| api | ${git(api, "rev-parse", "HEAD")} |`;
+	expect(staleDeliveryRows(root, config, delivery)).toEqual([]);
 	expect(startNextTask(root, "s2", true)).toBeUndefined();
 }, 30_000);
 

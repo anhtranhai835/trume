@@ -37,6 +37,7 @@ import type { HookEvent } from "../src/hooks/event.ts";
 import { guard } from "../src/hooks/guard.ts";
 import claudeQuestion from "./fixtures/claude-code/PostToolUse-AskUserQuestion.json";
 import claudePreTool from "./fixtures/claude-code/PreToolUse-subagent.json";
+import claudeStartup from "./fixtures/claude-code/SessionStart-startup.json";
 import { runCli } from "./fixtures/cli.ts";
 import { completedArchitecture, specSections } from "./fixtures/spec.ts";
 
@@ -579,7 +580,7 @@ test("a questions subsection before Options does not hide Options", () => {
 	});
 });
 
-test("the first feature still waits for an input that is not digested yet", () => {
+test("the first feature still waits for an input that is not digested yet", async () => {
 	write(input, "# Scope\n");
 	const fingerprint = pendingInputs(root)[0]?.sha256.slice(0, 12);
 	write(digest, "## Source Headings\n- Scope\n");
@@ -593,6 +594,12 @@ test("the first feature still waits for an input that is not digested yet", () =
 		"Digest the original inputs",
 	);
 	expect(initialDigestGuide(root, "F001")).toContain("still pending");
+	const startup = await runCli(
+		root,
+		["hook", "claude"],
+		JSON.stringify({ ...claudeStartup, cwd: root, session_id: sessionId }),
+	);
+	expect(startup.stdout).toContain("still pending");
 });
 
 test("new and changed originals are announced once and refreshed only in an authorized turn", async () => {
