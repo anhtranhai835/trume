@@ -16,12 +16,12 @@ import {
 	blockedWorktrees,
 	dropFeatureLocks,
 	filesOfOtherTasks,
-	mergeTaskWorktree,
 	multiTaskLine,
-	pruneMergedWorktrees,
 	readLocks,
-	startTaskWorktree,
-} from "../src/core/worktree.ts";
+} from "../src/core/task-locks.ts";
+import { startTaskWorktree } from "../src/core/worktree.ts";
+import { mergeTaskWorktree } from "../src/core/worktree-merge.ts";
+import { pruneMergedWorktrees } from "../src/core/worktree-prune.ts";
 
 let temp: string;
 let root: string;

@@ -14,13 +14,11 @@ import { startNextTask } from "../src/core/feature.ts";
 import { reviewDiffFile } from "../src/core/review-diff.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import { changedFiles } from "../src/core/task-changes.ts";
+import { readLocks } from "../src/core/task-locks.ts";
 import { verifyStop } from "../src/core/verify.ts";
-import {
-	mergeTaskWorktree,
-	pruneMergedWorktrees,
-	readLocks,
-	startTaskWorktree,
-} from "../src/core/worktree.ts";
+import { startTaskWorktree } from "../src/core/worktree.ts";
+import { mergeTaskWorktree } from "../src/core/worktree-merge.ts";
+import { pruneMergedWorktrees } from "../src/core/worktree-prune.ts";
 
 let temp: string;
 let root: string;

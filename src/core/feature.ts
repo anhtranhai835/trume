@@ -93,17 +93,14 @@ import {
 	writeAtomic,
 } from "./state.ts";
 import { discardTask, startTask } from "./task.ts";
+import { dropFeatureLocks, multiTaskLine } from "./task-locks.ts";
 import { type FeatureDoc, featureDocs, renderFeatureDoc } from "./templates.ts";
 import { snapshotTestFiles, verifyLockedTestHashes } from "./test-lock.ts";
 import { stableFullRun, testLabel } from "./test-runner.ts";
 import { type CheckDocumentReview, specReviewVersion } from "./user-turn.ts";
 import { documentOrder as docOrder } from "./workflow.ts";
-import {
-	dropFeatureLocks,
-	mergeTaskWorktree,
-	multiTaskLine,
-	pruneMergedWorktrees,
-} from "./worktree.ts";
+import { mergeTaskWorktree } from "./worktree-merge.ts";
+import { pruneMergedWorktrees } from "./worktree-prune.ts";
 
 type StopDecision = Extract<HookDecision, { type: "allow" | "continue" }>;
 

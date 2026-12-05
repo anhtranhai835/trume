@@ -31,7 +31,7 @@ import {
 	updateState,
 } from "./state.ts";
 import { formatTaskStatus } from "./task.ts";
-import { blockedWorktrees, runningTaskCount } from "./worktree.ts";
+import { blockedWorktrees, runningTaskCount } from "./task-locks.ts";
 
 // No state update takes this long, so an older lock was left by a dead hook.
 export const staleLockMs = 60_000;

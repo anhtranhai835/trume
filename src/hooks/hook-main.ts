@@ -49,6 +49,7 @@ import {
 } from "../core/skill-signals.ts";
 import { readState, stateFilePath } from "../core/state.ts";
 import { taskContextLine } from "../core/task.ts";
+import { filesOfOtherTasks } from "../core/task-locks.ts";
 import { relockTests } from "../core/test-lock.ts";
 import { runTest } from "../core/test-runner.ts";
 import {
@@ -58,7 +59,6 @@ import {
 	recordUserPrompt,
 } from "../core/user-turn.ts";
 import { recordSessionBaseline, verifyStop } from "../core/verify.ts";
-import { filesOfOtherTasks } from "../core/worktree.ts";
 import { agentSkill, claudePreloadsSkill } from "../install/agents.ts";
 import { refreshLinkSkills } from "../install/project-install.ts";
 import { overlayAsset } from "../overlays/overlay-assets.ts";
