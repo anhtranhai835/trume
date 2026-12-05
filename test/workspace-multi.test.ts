@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { startNextTask } from "../src/core/feature.ts";
+import { startNextTask } from "../src/core/feature-tasks.ts";
 import { reviewDiffFile } from "../src/core/review-diff.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import { changedFiles } from "../src/core/task-changes.ts";

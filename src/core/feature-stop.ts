@@ -1,0 +1,421 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import type { HookDecision } from "../hooks/event.ts";
+import {
+	designEvidence,
+	designPresentation,
+	ensureDesignDocs,
+	recordDesignChoice,
+	recordSpecDesign,
+} from "./design.ts";
+import { openFeature, remindOnce, setFeature } from "./feature.ts";
+import { specStillApproved } from "./feature-approval.ts";
+import {
+	approvalDocs,
+	designGuide,
+	designVersion,
+	docPath,
+	docProblems,
+	ensureDoc,
+	guideFor,
+	missingDocSections,
+	readDoc,
+	validDesignEvidence,
+} from "./feature-documents.ts";
+import { advanceTask } from "./feature-tasks.ts";
+import { foundationProblems } from "./foundation.ts";
+import { sha256 } from "./hash.ts";
+import { digestedFiles, sourceMap, unmappedHeadings } from "./inputs.ts";
+import { designOptionFile, designPath, stagePath } from "./layout.ts";
+import { legacyEvidence } from "./migration-parity.ts";
+import {
+	approvedSpecRevision,
+	parallelOverlaps,
+	parsePlan,
+	sectionBodies,
+	specReqs,
+} from "./plan.ts";
+import { readProjectConfig } from "./project.ts";
+import {
+	type Feature,
+	maxAttempts,
+	stateFilePath,
+	updateState,
+	writeAtomic,
+} from "./state.ts";
+import { renderFeatureDoc } from "./templates.ts";
+import { specReviewVersion } from "./user-turn.ts";
+import { documentOrder as docOrder } from "./workflow.ts";
+
+export type StopDecision = Extract<
+	HookDecision,
+	{ type: "allow" | "continue" }
+>;
+
+function stopDesign(
+	projectRoot: string,
+	feature: Feature,
+	explicit = false,
+): StopDecision {
+	if ((feature.design?.rejections ?? 0) >= maxAttempts)
+		return { type: "allow" };
+	if (!specStillApproved(projectRoot, feature)) {
+		if (
+			!setFeature(
+				projectRoot,
+				{
+					...feature,
+					phase: "spec",
+					approvalAsked: undefined,
+					approvals: undefined,
+					design: undefined,
+				},
+				feature,
+			)
+		)
+			return { type: "allow" };
+		return {
+			type: "continue",
+			reason:
+				"trume: DESIGN — the spec changed during Design.\nNext: Run the independent reviewer on the current spec. Approve it after a pass, then run trume next.",
+		};
+	}
+	const root = join(projectRoot, stagePath(feature, "design"));
+	ensureDesignDocs(projectRoot, feature);
+	const evidence = validDesignEvidence(projectRoot, feature);
+	if (evidence.problems.length) {
+		return remindOnce(
+			projectRoot,
+			feature,
+			`design:${evidence.version}`,
+			`trume: DESIGN — the design options are not ready: ${evidence.problems.join("; ")}.\nNext: ${designGuide(feature, readProjectConfig(projectRoot).install)}`,
+		);
+	}
+	const choice = feature.design?.selected;
+	if (choice && feature.approvals?.design === evidence.version) {
+		const issue = planEntryProblem(projectRoot, feature);
+		if (issue) return remindOnce(projectRoot, feature, issue, issue, explicit);
+		const next: Feature = { ...feature, phase: "plan" };
+		const advanced = updateState(stateFilePath(projectRoot), (state) => {
+			if (JSON.stringify(state.feature) !== JSON.stringify(feature))
+				return false;
+			const spec = readDoc(projectRoot, feature, "spec");
+			if (sha256(spec) !== feature.approvals?.spec) return false;
+			// A mockup changed since the check: present the new set instead.
+			const current = designEvidence(root, feature.design?.rejectedOptions);
+			if (designVersion(feature, current.version) !== evidence.version)
+				return false;
+			if (!recordDesignChoice(root, evidence.document, choice)) return false;
+			if (!feature.legacySpec) {
+				const selected = recordSpecDesign(
+					spec,
+					feature,
+					choice,
+					evidence.document,
+				);
+				if (selected !== spec) {
+					const revision = approvedSpecRevision(selected);
+					next.specRevision = revision;
+					next.approvals = { ...feature.approvals, spec: revision.hash };
+					next.approvals.design = designVersion(next, current.version);
+					writeAtomic(docPath(projectRoot, feature, "spec"), selected);
+				}
+			}
+			ensureDoc(projectRoot, next, "plan");
+			state.feature = next;
+			return true;
+		});
+		if (!advanced) return { type: "allow" };
+		return {
+			type: "continue",
+			reason: `trume: design ${choice} approved. Next step of ${feature.id}: PLAN — use ${designPath(feature, designOptionFile(choice))} as the reference for UI tasks. Fill in ${guideFor(next, "plan", projectRoot)} and run trume next after checking it.`,
+		};
+	}
+	if (feature.approvalAsked === evidence.version && !explicit)
+		return { type: "allow" };
+	const present = designPresentation(readProjectConfig(projectRoot).ui.mockups);
+	if (
+		!setFeature(
+			projectRoot,
+			{ ...feature, approvalAsked: evidence.version },
+			feature,
+		)
+	)
+		return { type: "allow" };
+	return {
+		type: "continue",
+		reason: `trume: DESIGN — the three mockups in ${stagePath(feature, "design")} are ready for a user decision.\nNext: ${present} Ask the user in plain words to pick A, B, C or reject. When they answer, run trume approve ${feature.id} design A|B|C|reject yourself and relay its notice.`,
+	};
+}
+
+function planEntryProblem(root: string, feature: Feature): string | undefined {
+	const missing = foundationProblems(root, readProjectConfig(root));
+	const unmapped =
+		feature.id === "F001" || feature.initialInputFiles?.length
+			? unmappedHeadings(root)
+			: [];
+	const indexed = digestedFiles(root);
+	const undigested = (feature.initialInputFiles ?? []).filter(
+		(file) => !indexed.has(file),
+	);
+	const digest = undigested.length
+		? "Digest these inputs before Plan: " +
+			undigested.join(", ") +
+			". Follow the Research skill’s input digest guide."
+		: undefined;
+	const problems = [
+		...(missing.length
+			? [
+					missing.join(", ") +
+						". Ask the user about the stack in plain words, then fill the architecture and configure the test runner.",
+				]
+			: []),
+		...(unmapped.length
+			? [
+					"Map these input headings in " +
+						sourceMap +
+						": " +
+						unmapped.join(", ") +
+						".",
+				]
+			: []),
+		...(digest ? [digest] : []),
+	];
+	return problems.length
+		? `trume: cannot enter PLAN because the foundation or inputs are incomplete.\nNext: ${problems.join(" ")}`
+		: undefined;
+}
+
+// Stop while a feature is in a doc step; undefined hands Stop back to the
+// normal verification (implement and later, or a quick fix).
+export function featureStop(
+	projectRoot: string,
+	sessionId?: string,
+	explicit = false,
+): StopDecision | undefined {
+	const feature = openFeature(projectRoot);
+	if (feature?.route !== "feature") return undefined;
+	if (feature.phase === "design")
+		return stopDesign(projectRoot, feature, explicit);
+	const doc = docOrder.find((name) => name === feature.phase);
+	if (!doc) return undefined;
+	if (doc === "plan") {
+		const issue = planEntryProblem(projectRoot, feature);
+		if (issue) return remindOnce(projectRoot, feature, issue, issue, explicit);
+	}
+
+	ensureDoc(projectRoot, feature, doc);
+	const content = readDoc(projectRoot, feature, doc);
+	const untouched =
+		content === renderFeatureDoc(doc, feature) ||
+		content === renderFeatureDoc(doc, feature, projectRoot);
+	if (
+		doc === "plan" &&
+		feature.planToRevise === sha256(content) &&
+		!untouched
+	) {
+		return remindOnce(
+			projectRoot,
+			feature,
+			`stale-plan:${content}`,
+			"trume: PLAN — the plan predates the current spec or design.\nNext: Review and update this plan before starting tasks.",
+			explicit,
+		);
+	}
+	// Leaving Plan: a spec edited (or re-approved) since then decides again
+	// whether Design is needed, so an added or dropped ## Screens counts too.
+	const screens =
+		doc === "plan" &&
+		sectionBodies(readDoc(projectRoot, feature, "spec")).has("Screens");
+	if (
+		doc === "plan" &&
+		(!specStillApproved(projectRoot, feature) ||
+			screens !== Boolean(feature.design?.selected))
+	) {
+		const { design: previousDesign, ...approvals } = feature.approvals ?? {};
+		if (
+			!setFeature(
+				projectRoot,
+				{
+					...feature,
+					phase: "spec",
+					approvalAsked: undefined,
+					approvals,
+					...(feature.design && {
+						design: { ...feature.design, selected: undefined },
+					}),
+					planToRevise: sha256(content),
+				},
+				feature,
+			)
+		)
+			return { type: "allow" };
+		return {
+			type: "continue",
+			reason: `trume: PLAN — the spec of ${feature.id} changed during Plan.\nNext: Run the independent reviewer on ${stagePath(feature, "spec")}, approve it again after a pass and run trume next.`,
+		};
+	}
+	const missing = missingDocSections(feature, doc, content);
+	if (missing.length) {
+		// Still the untouched template: the agent has not started yet.
+		if (untouched) return { type: "allow" };
+		return remindOnce(
+			projectRoot,
+			feature,
+			`missing:${doc}:${content}`,
+			`trume: ${doc.toUpperCase()} — ${stagePath(feature, doc)} of ${feature.id} still has empty sections: ${missing.map((name) => `## ${name}`).join(", ")}.\nNext: Keep those headings, fill them in and run trume next.`,
+			explicit,
+		);
+	}
+	const problems = docProblems(projectRoot, feature, doc, content);
+	if (problems.length) {
+		return remindOnce(
+			projectRoot,
+			feature,
+			`${doc}:${content}`,
+			`trume: ${doc.toUpperCase()} — ${stagePath(feature, doc)} of ${feature.id} does not pass: ${problems.join("; ")}.\nNext: Fix it, then run trume next.`,
+			explicit,
+		);
+	}
+	if (approvalDocs.includes(doc)) {
+		// The review also covers Research, Brainstorm and Grill: a change to
+		// any of them after approval needs a new review. Older approvals
+		// recorded only the spec hash.
+		const reviewed = feature.approvals?.specReview;
+		const current =
+			reviewed && specReviewVersion(projectRoot, feature, content);
+		const reviewStale = Boolean(current && current !== reviewed);
+		// approvalAsked keys the reminder to the version that needs review.
+		const version = reviewStale && current ? current : sha256(content);
+		if (feature.approvals?.[doc] !== sha256(content) || reviewStale) {
+			if (feature.approvalAsked === version && !explicit)
+				return { type: "allow" };
+			if (
+				!setFeature(
+					projectRoot,
+					{ ...feature, approvalAsked: version },
+					feature,
+				)
+			)
+				return { type: "allow" };
+			return {
+				type: "continue",
+				reason: `trume: SPEC — ${stagePath(feature, doc)} is complete and needs a passing review.\nNext: Run the independent reviewer against Research, Brainstorm (if present) and Grill. Fix and re-review any issues. On a pass, run trume approve ${feature.id} ${doc}, relay its notice and run trume next.`,
+			};
+		}
+	}
+	if (doc === "spec" && sectionBodies(content).has("Screens")) {
+		ensureDesignDocs(projectRoot, feature);
+		const next: Feature = {
+			...feature,
+			phase: "design",
+			approvalAsked: undefined,
+		};
+		if (!setFeature(projectRoot, next, feature)) return { type: "allow" };
+		return {
+			type: "continue",
+			reason: `trume: next step of ${feature.id}: DESIGN. ${designGuide(next, readProjectConfig(projectRoot).install)}`,
+		};
+	}
+	if (doc === "plan" && feature.design?.selected) {
+		const evidence = validDesignEvidence(projectRoot, feature);
+		if (
+			feature.approvals?.design !== evidence.version ||
+			feature.design.selected !== evidence.chosen
+		) {
+			const { design: previousApproval, ...approvals } =
+				feature.approvals ?? {};
+			if (
+				!setFeature(
+					projectRoot,
+					{
+						...feature,
+						phase: "design",
+						approvalAsked: undefined,
+						approvals,
+						design: { ...feature.design, selected: undefined },
+						planToRevise: sha256(content),
+					},
+					feature,
+				)
+			)
+				return { type: "allow" };
+			return {
+				type: "continue",
+				reason:
+					"trume: PLAN — the approved spec or mockups changed during Plan.\nNext: Reconfirm the current options with the user in Design.",
+			};
+		}
+	}
+
+	let nextDoc = docOrder[docOrder.indexOf(doc) + 1];
+	// Older features could start at Grill before writing Research.
+	if (feature.grillFirst) {
+		if (
+			doc === "grill" &&
+			!existsSync(docPath(projectRoot, feature, "research"))
+		)
+			nextDoc = "research";
+		if (doc === "research") nextDoc = "grill";
+	}
+	if (nextDoc === "plan") {
+		const issue = planEntryProblem(projectRoot, feature);
+		if (issue) return remindOnce(projectRoot, feature, issue, issue, explicit);
+	}
+	if (nextDoc) {
+		const next: Feature = { ...feature, phase: nextDoc };
+		ensureDoc(projectRoot, next, nextDoc);
+		if (!setFeature(projectRoot, next, feature)) return { type: "allow" };
+		return {
+			type: "continue",
+			reason: `trume: ${stagePath(feature, doc)} is complete. Next step of ${feature.id}: ${nextDoc.toUpperCase()} — fill in ${guideFor(feature, nextDoc, projectRoot)}. Run trume next when it is checked.`,
+		};
+	}
+
+	// A valid plan: store its tasks; the first one starts in a fresh session.
+	const observed =
+		feature.migrationUnits && feature.dir
+			? legacyEvidence(projectRoot, feature, feature.migrationUnits)
+			: undefined;
+	if (observed?.problems.length) {
+		const missing = observed.problems.join("; ");
+		return remindOnce(
+			projectRoot,
+			feature,
+			`legacy:${missing}`,
+			`trume: PLAN — legacy behavior evidence is incomplete. ${missing}.\nNext: Test the existing legacy behavior and record the results before implementing.`,
+			explicit,
+		);
+	}
+	const { tasks } = parsePlan(
+		content,
+		specReqs(readDoc(projectRoot, feature, "spec")),
+	);
+	if (
+		!setFeature(
+			projectRoot,
+			{
+				...feature,
+				phase: "implement",
+				...(observed && { legacyVersion: observed.version }),
+				planToRevise: undefined,
+				tasks: tasks.map((task) => ({ ...task, done: false })),
+				...(sessionId && { lastSession: sessionId }),
+			},
+			feature,
+		)
+	)
+		return { type: "allow" };
+	// Only parallel runs can clash on a shared file; single mode runs in order.
+	const overlaps =
+		readProjectConfig(projectRoot).execution === "multi"
+			? parallelOverlaps(tasks)
+			: [];
+	const overlapWarning = overlaps.length
+		? ` Warning (execution: multi): ${overlaps.join("; ")}. These tasks could run in parallel while writing the same files: add Depends so they run in order, or split the files.`
+		: "";
+	return {
+		type: "continue",
+		reason: `trume: the plan of ${feature.id} is valid (${tasks.length} tasks).${overlapWarning} ${advanceTask}`,
+	};
+}

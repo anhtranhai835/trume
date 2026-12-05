@@ -5,16 +5,15 @@ import {
 	rejectOverlayTarget,
 } from "../overlays/overlay-drafts.ts";
 import {
-	approveFeature,
 	closeWork,
-	featureContextLine,
-	featureStop,
-	reviseFeature,
 	startBacklogFeature,
 	startFeature,
 	startFix,
-	startNextTask,
 } from "./feature.ts";
+import { approveFeature, reviseFeature } from "./feature-approval.ts";
+import { featureContextLine } from "./feature-documents.ts";
+import { featureStop } from "./feature-stop.ts";
+import { startNextTask } from "./feature-tasks.ts";
 import { initialDigestGuide } from "./inputs.ts";
 import { readProjectConfig } from "./project.ts";
 import { dirtyRepos } from "./repos.ts";

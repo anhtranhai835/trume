@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { featureContextLine } from "../src/core/feature.ts";
+import { featureContextLine } from "../src/core/feature-documents.ts";
 import { skillIds } from "../src/overlays/overlay-assets.ts";
 
 const repo = join(import.meta.dir, "..");

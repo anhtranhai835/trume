@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync } from "node:fs";
-import { featureTaskStop } from "../core/feature.ts";
+import { featureTaskStop } from "../core/feature-tasks.ts";
 import { appendFeedback } from "../core/feedback.ts";
 import {
 	parseTestCommandArgs,

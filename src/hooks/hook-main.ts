@@ -6,12 +6,9 @@ import {
 	characterizationGuard,
 	characterizationStop,
 } from "../core/characterize.ts";
-import {
-	featureContextLine,
-	featureStop,
-	featureTaskStop,
-	startNextTask,
-} from "../core/feature.ts";
+import { featureContextLine } from "../core/feature-documents.ts";
+import { featureStop } from "../core/feature-stop.ts";
+import { featureTaskStop, startNextTask } from "../core/feature-tasks.ts";
 import { foundationProblems } from "../core/foundation.ts";
 import {
 	applyGateLevel,

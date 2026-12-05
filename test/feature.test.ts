@@ -11,18 +11,18 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { recordSpecDesign } from "../src/core/design.ts";
 import {
-	approveDoc,
 	closeWork,
-	featureContextLine,
-	featureStop,
-	featureTaskStop,
-	missingSections,
-	reviseFeature,
 	slugify,
 	startFeature,
 	startFix,
-	startNextTask,
 } from "../src/core/feature.ts";
+import { approveDoc, reviseFeature } from "../src/core/feature-approval.ts";
+import {
+	featureContextLine,
+	missingSections,
+} from "../src/core/feature-documents.ts";
+import { featureStop } from "../src/core/feature-stop.ts";
+import { featureTaskStop, startNextTask } from "../src/core/feature-tasks.ts";
 import { designPath, stagedFeature, stagePath } from "../src/core/layout.ts";
 import { readProjectConfig } from "../src/core/project.ts";
 import { resume } from "../src/core/project-commands.ts";

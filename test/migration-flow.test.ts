@@ -9,13 +9,10 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { approveBaseline } from "../src/core/baseline.ts";
-import {
-	approveDoc,
-	approveFeature,
-	featureStop,
-	featureTaskStop,
-	startFeature,
-} from "../src/core/feature.ts";
+import { startFeature } from "../src/core/feature.ts";
+import { approveDoc, approveFeature } from "../src/core/feature-approval.ts";
+import { featureStop } from "../src/core/feature-stop.ts";
+import { featureTaskStop } from "../src/core/feature-tasks.ts";
 import { stagePath } from "../src/core/layout.ts";
 import { legacyEvidence } from "../src/core/migration-parity.ts";
 import { readProjectConfig } from "../src/core/project.ts";

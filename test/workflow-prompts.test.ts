@@ -12,7 +12,8 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { claudeToEvent } from "../src/adapters/claude.ts";
-import { closeWork, featureStop, startFeature } from "../src/core/feature.ts";
+import { closeWork, startFeature } from "../src/core/feature.ts";
+import { featureStop } from "../src/core/feature-stop.ts";
 import { setTestCommand } from "../src/core/foundation.ts";
 import {
 	inputChangeLine,

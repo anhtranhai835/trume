@@ -9,7 +9,7 @@ import {
 } from "../install/agents.ts";
 import { overlayAsset, skillIds } from "../overlays/overlay-assets.ts";
 import { savedOverlay } from "../overlays/overlay-store.ts";
-import { featureContextLine } from "./feature.ts";
+import { featureContextLine } from "./feature-documents.ts";
 import { readSkillLessons, skillLessonReport } from "./feedback.ts";
 import { currentLevels, gates } from "./gates.ts";
 import {

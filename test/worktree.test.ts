@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { startNextTask } from "../src/core/feature.ts";
+import { startNextTask } from "../src/core/feature-tasks.ts";
 import { resume } from "../src/core/project-commands.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import {
