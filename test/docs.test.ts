@@ -300,6 +300,17 @@ test("docs read --markdown preserves merged DOCX table cells", async () => {
 
 test("docs read --markdown refuses unknown flags and files it cannot convert", async () => {
 	expect((await convert(["--dry-run"])).code).toBe(2);
+	expect(
+		(await runCli(root, ["docs", "read", "file.pdf", "--heading", "Scope"]))
+			.code,
+	).toBe(2);
+	expect(await runCli(root, ["docs", "read", "missing.pdf"])).toMatchObject({
+		code: 1,
+		stdout: expect.stringContaining("missing.pdf"),
+	});
+	expect((await convert(["missing.docx"])).output).toContain(
+		"no such file or folder",
+	);
 	writeFileSync(join(root, "spec.doc"), "old Word file");
 	const result = await convert(["spec.doc"]);
 	expect(result.code).toBe(1);

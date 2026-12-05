@@ -5,7 +5,7 @@ import {
 	setDefaultTimeout,
 	test,
 } from "bun:test";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import {
 	chmodSync,
 	mkdirSync,
@@ -20,6 +20,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { parseProjectConfig, readProjectConfig } from "../src/core/project.ts";
 import { recordSessionBaseline, verifyStop } from "../src/core/verify.ts";
+import { runCli } from "./fixtures/cli.ts";
 
 // Each test spawns git and node several times.
 setDefaultTimeout(30_000);
@@ -40,18 +41,7 @@ const git = (...args: string[]) =>
 		{ cwd: root, stdio: "pipe" },
 	);
 const configTest = (path: string) =>
-	spawnSync(
-		process.execPath,
-		[
-			join(import.meta.dir, "../src/cli.ts"),
-			"config",
-			"test",
-			"--package",
-			path,
-			"node record.cjs",
-		],
-		{ cwd: root, encoding: "utf8" },
-	);
+	runCli(root, ["config", "test", "--package", path, "node record.cjs"]);
 const event = { cli: "claude", sessionId: "s1", cwd: "" } as const;
 const stop = () =>
 	verifyStop(
@@ -72,8 +62,8 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-test("config test registers a package without changing the full suite", () => {
-	expect(configTest("packages/web").status).toBe(0);
+test("config test registers a package without changing the full suite", async () => {
+	expect((await configTest("packages/web")).code).toBe(0);
 	expect(readProjectConfig(root)).toMatchObject({
 		commands: { test: "node record.cjs" },
 		packages: {
@@ -83,12 +73,12 @@ test("config test registers a package without changing the full suite", () => {
 			},
 		},
 	});
-	expect(configTest("packages/web").stderr).toContain("user's answer");
-	const overlapping = configTest("packages/web/client");
-	expect(overlapping.status).not.toBe(0);
+	expect((await configTest("packages/web")).stderr).toContain("user's answer");
+	const overlapping = await configTest("packages/web/client");
+	expect(overlapping.code).not.toBe(0);
 	expect(overlapping.stderr).toContain("overlap");
-	const outside = configTest("../outside");
-	expect(outside.status).not.toBe(0);
+	const outside = await configTest("../outside");
+	expect(outside.code).not.toBe(0);
 	expect(outside.stderr).toContain("inside the project");
 });
 
@@ -139,6 +129,20 @@ test.each([
 	for (const file of files) write(file, "// changed\n");
 	expect(await stop()).toEqual({ type: "allow" });
 	expect(runs()).toEqual(expected);
+});
+
+test("reports the failed package and still runs other changed packages", async () => {
+	seed();
+	baseline();
+	write("packages/web/app.js", "// changed\n");
+	write(
+		"packages/api/record.cjs",
+		'require("node:fs").appendFileSync("../../runs.log", "api\\n"); console.error("package failed"); process.exit(1);',
+	);
+	expect(await stop()).toMatchObject({
+		reason: expect.stringMatching(/api[\s\S]*package failed/),
+	});
+	expect(runs()).toEqual(["api", "web"]);
 });
 
 test("Stop includes commits made this session and ignores untouched preexisting edits", async () => {
@@ -209,10 +213,10 @@ function commitSeed() {
 test("config test keeps packages whose folder names differ only by a slash", async () => {
 	recorder("apps/web", "apps/web");
 	recorder("apps-web", "apps-web");
-	expect(configTest("apps/web").status).toBe(0);
-	const second = configTest("apps-web");
+	expect((await configTest("apps/web")).code).toBe(0);
+	const second = await configTest("apps-web");
 	expect(second.stderr).toBe("");
-	expect(second.status).toBe(0);
+	expect(second.code).toBe(0);
 	expect(readProjectConfig(root).packages).toEqual({
 		"apps-web": { path: "apps/web", commands: { test: "node record.cjs" } },
 		"apps-web-2": { path: "apps-web", commands: { test: "node record.cjs" } },
@@ -228,7 +232,7 @@ test("config test keeps packages whose folder names differ only by a slash", asy
 test("a package registered through a symlink runs for changes in its real folder", async () => {
 	recorder("packages/web", "web");
 	symlinkSync(join(root, "packages/web"), join(root, "web-link"), "junction");
-	expect(configTest("web-link").status).toBe(0);
+	expect((await configTest("web-link")).code).toBe(0);
 	expect(readProjectConfig(root).packages).toEqual({
 		"packages-web": {
 			path: "packages/web",
@@ -244,9 +248,9 @@ test("a package registered through a symlink runs for changes in its real folder
 
 test.skipIf(process.platform === "win32")(
 	"config test keeps the permissions of project.yaml",
-	() => {
+	async () => {
 		chmodSync(join(root, project), 0o600);
-		expect(configTest("packages/web").status).toBe(0);
+		expect((await configTest("packages/web")).code).toBe(0);
 		expect(statSync(join(root, project)).mode & 0o777).toBe(0o600);
 	},
 );
