@@ -1,8 +1,8 @@
+import { renderBanner, useColor } from "./cli/banner.ts";
 import { runCommand } from "./cli/user-commands.ts";
-import { renderBanner, useColor } from "./core/banner.ts";
 import { testCommandUsage } from "./core/foundation.ts";
 import { findProjectRoot } from "./core/raw-log.ts";
-import { takeCommandPrompt } from "./core/workflow-commands.ts";
+import { takeCommandPrompt } from "./core/user-turn.ts";
 import { runAddCli, runInitCli } from "./install/init-cli.ts";
 import { trumeVersion } from "./install/install-assets.ts";
 import { runUpgradeCli } from "./install/upgrade.ts";

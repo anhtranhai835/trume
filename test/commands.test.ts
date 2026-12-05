@@ -10,18 +10,18 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { installMissingAgents } from "../src/core/agents.ts";
+import { type SkillLesson, skillLessonReport } from "../src/core/feedback.ts";
+import { setOverride } from "../src/core/gates.ts";
+import { taskEscalation } from "../src/core/layout.ts";
 import {
 	doctor,
 	resume,
 	staleLockMs,
 	statusReport,
-} from "../src/core/commands.ts";
-import { type SkillLesson, skillLessonReport } from "../src/core/feedback.ts";
-import { taskEscalation } from "../src/core/layout.ts";
+} from "../src/core/project-commands.ts";
 import { appendLog } from "../src/core/raw-log.ts";
 import { readState, stateFilePath, writeAtomic } from "../src/core/state.ts";
-import { setOverride } from "../src/hooks/gates.ts";
+import { installMissingAgents } from "../src/install/agents.ts";
 
 let root: string;
 const escalation = () => join(root, ".trume", "escalation.md");

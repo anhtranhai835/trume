@@ -7,6 +7,13 @@ import {
 } from "../core/foundation.ts";
 import { digestedFiles } from "../core/inputs.ts";
 import {
+	appliedVersionFile,
+	isInstallAsset,
+	isProjectSkillPath,
+	skillDirs,
+	vendorDir,
+} from "../core/install-paths.ts";
+import {
 	designFiles,
 	inputIndex,
 	inputsDirectory,
@@ -27,15 +34,8 @@ import {
 	type RuntimeState,
 	type TaskState,
 } from "../core/state.ts";
+import { approvalArgs, needsUserAnswer } from "../core/user-turn.ts";
 import { featureOrder, workflowFile } from "../core/workflow.ts";
-import { approvalArgs, needsUserAnswer } from "../core/workflow-commands.ts";
-import { appliedVersionFile } from "../install/changelog.ts";
-import {
-	isInstallAsset,
-	isProjectSkillPath,
-	skillDirs,
-	vendorDir,
-} from "../install/install-paths.ts";
 import type { HookDecision, HookEvent } from "./event.ts";
 import { explainRisk, type RiskSummary } from "./explain.ts";
 import {

@@ -1,15 +1,15 @@
 // Gate levels and time-limited user overrides for trume's workflow checks.
 
-import type { GateLevel, ProjectConfig } from "../core/project.ts";
-import { appendTaskAudit, ensureRuntimeDir } from "../core/raw-log.ts";
+import type { GuardCategory, GuardDecision } from "../hooks/guard.ts";
+import type { GateLevel, ProjectConfig } from "./project.ts";
+import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
 import {
 	type RuntimeState,
 	readState,
 	stateFilePath,
 	updateState,
-} from "../core/state.ts";
-import { relockTests } from "../core/task.ts";
-import type { GuardCategory, GuardDecision } from "./guard.ts";
+} from "./state.ts";
+import { relockTests } from "./task.ts";
 
 export const gates = ["verify", "tdd", "guard", "lock", "system"] as const;
 export type Gate = (typeof gates)[number];

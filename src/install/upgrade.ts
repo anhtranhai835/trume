@@ -1,11 +1,6 @@
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
-import {
-	agentChanges,
-	clashMessage,
-	installMissingAgents,
-	legacyAgentFiles,
-} from "../core/agents.ts";
+import { appliedVersionFile } from "../core/install-paths.ts";
 import {
 	cliSelection,
 	parseProjectConfig,
@@ -13,7 +8,13 @@ import {
 } from "../core/project.ts";
 import { findProjectRoot } from "../core/raw-log.ts";
 import type { HookCli } from "../hooks/types.ts";
-import { appliedVersionFile, installedVersion, whatsNew } from "./changelog.ts";
+import {
+	agentChanges,
+	clashMessage,
+	installMissingAgents,
+	legacyAgentFiles,
+} from "./agents.ts";
+import { installedVersion, whatsNew } from "./changelog.ts";
 import { printFilePlan } from "./init-cli.ts";
 import {
 	removeInstallFiles,

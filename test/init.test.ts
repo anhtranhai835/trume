@@ -25,7 +25,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough, Writable } from "node:stream";
 import { stripVTControlCharacters } from "node:util";
-import { doctor } from "../src/core/commands.ts";
 import { appendFeedback } from "../src/core/feedback.ts";
 import { emptyInputIndex } from "../src/core/inputs.ts";
 import {
@@ -35,6 +34,7 @@ import {
 	stages,
 } from "../src/core/layout.ts";
 import { parseProjectConfig, readProjectConfig } from "../src/core/project.ts";
+import { doctor } from "../src/core/project-commands.ts";
 import { documentOrder, renderWorkflow } from "../src/core/workflow.ts";
 import {
 	detectInit,

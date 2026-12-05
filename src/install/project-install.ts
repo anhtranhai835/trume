@@ -6,6 +6,12 @@ import claudeHooks from "../../plugin/hooks/hooks-claude.json" with {
 import codexHooks from "../../plugin/hooks/hooks-codex.json" with {
 	type: "json",
 };
+import {
+	isProjectSkillPath,
+	skillIgnore,
+	skillIgnores,
+	vendorDir,
+} from "../core/install-paths.ts";
 import type { InstallMode, ProjectConfig } from "../core/project.ts";
 import { writeAtomic } from "../core/state.ts";
 import { renderWorkflow, skillTable, workflowFile } from "../core/workflow.ts";
@@ -19,12 +25,6 @@ import {
 	removeInstallFiles,
 	vendorEntry,
 } from "./install-assets.ts";
-import {
-	isProjectSkillPath,
-	skillIgnore,
-	skillIgnores,
-	vendorDir,
-} from "./install-paths.ts";
 import claudeSettings from "./legacy-claude-settings.json" with {
 	type: "json",
 };

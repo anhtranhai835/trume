@@ -1,5 +1,6 @@
 import type { HookCli } from "../hooks/types.ts";
 
+export const appliedVersionFile = "trume/version";
 export const vendorDir = "trume/vendor";
 export const skillDir = {
 	claude: ".claude/skills",

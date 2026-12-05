@@ -19,8 +19,8 @@ import {
 	writeAtomic,
 } from "./state.ts";
 import { verifyLockedTestHashes } from "./task.ts";
+import { documentReviewVersions } from "./user-turn.ts";
 import { reviewedCodeChanged } from "./verify.ts";
-import { documentReviewVersions } from "./workflow-commands.ts";
 
 type SubagentStopEvent = Extract<HookEvent, { kind: "subagent-stop" }>;
 type SubagentStopDecision = Extract<

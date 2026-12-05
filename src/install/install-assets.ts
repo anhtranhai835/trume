@@ -10,16 +10,16 @@ import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import pluginPackage from "../../plugin/package.json" with { type: "json" };
 import { sha256 } from "../core/hash.ts";
-import type { InstallMode } from "../core/project.ts";
-import { nameSkills, skillIds, skillName } from "../core/skill-names.ts";
-import type { HookCli } from "../hooks/types.ts";
-import { bundledSkills } from "../overlays/overlay-assets.ts";
 import {
 	isInstallAsset,
 	isProjectSkillPath,
 	skillDir,
 	vendorDir,
-} from "./install-paths.ts";
+} from "../core/install-paths.ts";
+import type { InstallMode } from "../core/project.ts";
+import { nameSkills, skillIds, skillName } from "../core/skill-names.ts";
+import type { HookCli } from "../hooks/types.ts";
+import { bundledSkills } from "../overlays/overlay-assets.ts";
 
 export const trumeVersion = pluginPackage.version;
 export const vendorEntry = `${vendorDir}/dist/trume.js`;

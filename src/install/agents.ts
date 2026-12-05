@@ -6,16 +6,16 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { dirname } from "node:path";
-import type { HookCli } from "../hooks/types.ts";
-import { localProjectFile } from "../install/install-assets.ts";
 import {
 	type AgentRole,
 	agentFilePath,
 	agentMarker,
 	agentRoles,
-} from "./models.ts";
-import { type InstallMode, readProjectConfig } from "./project.ts";
-import { nameSkills } from "./skill-names.ts";
+} from "../core/models.ts";
+import { type InstallMode, readProjectConfig } from "../core/project.ts";
+import { nameSkills } from "../core/skill-names.ts";
+import type { HookCli } from "../hooks/types.ts";
+import { localProjectFile } from "./install-assets.ts";
 
 function tomlMultiline(value: string): string {
 	const escaped = value.replaceAll("\\", "\\\\").replaceAll('"""', '\\"""');

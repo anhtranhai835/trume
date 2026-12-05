@@ -2,7 +2,13 @@ import { execFile } from "node:child_process";
 import { accessSync, constants, existsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
-import { renderBanner, useColor } from "../core/banner.ts";
+import { renderBanner, useColor } from "../cli/banner.ts";
+import {
+	createPrompts,
+	PromptCancelled,
+	type PromptInput,
+	type PromptOutput,
+} from "../cli/select-prompt.ts";
 import {
 	cliSelection,
 	defaultClis,
@@ -10,15 +16,9 @@ import {
 	installModes,
 	readProjectConfig,
 } from "../core/project.ts";
-import {
-	createPrompts,
-	PromptCancelled,
-	type PromptInput,
-	type PromptOutput,
-} from "../core/prompt.ts";
 import { findProjectRoot } from "../core/raw-log.ts";
 import type { UserPrompt } from "../core/state.ts";
-import { promptNotice } from "../core/workflow-commands.ts";
+import { promptNotice } from "../core/user-turn.ts";
 import type { HookCli } from "../hooks/types.ts";
 import {
 	detectInit,

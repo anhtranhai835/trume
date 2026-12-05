@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { resume } from "../src/core/commands.ts";
+import { resume } from "../src/core/project-commands.ts";
 import {
 	handleSubagentStart,
 	handleSubagentStop,

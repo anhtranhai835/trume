@@ -13,7 +13,6 @@ import { dirname, join } from "node:path";
 import { startFeature } from "../src/core/feature.ts";
 import { foundationProblems } from "../src/core/foundation.ts";
 import { parseProjectConfig, readProjectConfig } from "../src/core/project.ts";
-import { userCommand } from "../src/core/prompt-commands.ts";
 import { findProjectRoot } from "../src/core/raw-log.ts";
 import { syncRepoBranches } from "../src/core/repos.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
@@ -24,6 +23,7 @@ import {
 	stableFullRun,
 	verifyStop,
 } from "../src/core/verify.ts";
+import { userCommand } from "../src/core/workflow-actions.ts";
 import { initProject } from "../src/install/init.ts";
 import { completedArchitecture } from "./fixtures/spec.ts";
 

@@ -12,7 +12,6 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { claudeToEvent } from "../src/adapters/claude.ts";
-import { statusReport } from "../src/core/commands.ts";
 import { closeWork, featureStop, startFeature } from "../src/core/feature.ts";
 import { setTestCommand } from "../src/core/foundation.ts";
 import {
@@ -22,7 +21,7 @@ import {
 } from "../src/core/inputs.ts";
 import { stagePath } from "../src/core/layout.ts";
 import { readProjectConfig } from "../src/core/project.ts";
-import { userCommand } from "../src/core/prompt-commands.ts";
+import { statusReport } from "../src/core/project-commands.ts";
 import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import {
@@ -31,7 +30,8 @@ import {
 	recordQuestionAnswer,
 	recordUserPrompt,
 	takeCommandPrompt,
-} from "../src/core/workflow-commands.ts";
+} from "../src/core/user-turn.ts";
+import { userCommand } from "../src/core/workflow-actions.ts";
 import type { HookEvent } from "../src/hooks/event.ts";
 import { guard } from "../src/hooks/guard.ts";
 import claudeQuestion from "./fixtures/claude-code/PostToolUse-AskUserQuestion.json";

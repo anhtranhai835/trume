@@ -13,6 +13,14 @@ import {
 } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { z } from "zod";
+import { installMissingAgents } from "../install/agents.ts";
+import {
+	installSettingsPaths,
+	removeTaskWorkspaceInstall,
+	setupTaskWorkspaceInstall,
+} from "../install/project-install.ts";
+import { carryCharacterizationProofs } from "./characterize.ts";
+import { git, isDefaultBranch } from "./git.ts";
 import {
 	installPathspecs,
 	isInstallAsset,
@@ -20,15 +28,7 @@ import {
 	skillIgnores,
 	trumeCommand,
 	vendorDir,
-} from "../install/install-paths.ts";
-import {
-	installSettingsPaths,
-	removeTaskWorkspaceInstall,
-	setupTaskWorkspaceInstall,
-} from "../install/project-install.ts";
-import { installMissingAgents } from "./agents.ts";
-import { carryCharacterizationProofs } from "./characterize.ts";
-import { git, isDefaultBranch } from "./git.ts";
+} from "./install-paths.ts";
 import { stagePath, taskReview } from "./layout.ts";
 import { agentFilePath, agentMarker, agentRoles } from "./models.ts";
 import { copyTaskBlock } from "./plan.ts";

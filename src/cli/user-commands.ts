@@ -1,5 +1,4 @@
 import { readFileSync, writeFileSync } from "node:fs";
-import { doctor, resume, statusReport } from "../core/commands.ts";
 import { featureTaskStop } from "../core/feature.ts";
 import { appendFeedback } from "../core/feedback.ts";
 import {
@@ -7,9 +6,16 @@ import {
 	setTestCommand,
 	testCommandUsage,
 } from "../core/foundation.ts";
+import {
+	clearOverride,
+	type Gate,
+	gates,
+	parseDuration,
+	setOverride,
+} from "../core/gates.ts";
 import { runInputs } from "../core/inputs.ts";
 import { readProjectConfig } from "../core/project.ts";
-import { userCommand } from "../core/prompt-commands.ts";
+import { doctor, resume, statusReport } from "../core/project-commands.ts";
 import { findProjectRoot } from "../core/raw-log.ts";
 import { takeNextInvocation } from "../core/sessions.ts";
 import { nameSkills } from "../core/skill-names.ts";
@@ -19,15 +25,9 @@ import {
 	needsUserAnswer,
 	promptNotice,
 	takeCommandPrompt,
-} from "../core/workflow-commands.ts";
+} from "../core/user-turn.ts";
+import { userCommand } from "../core/workflow-actions.ts";
 import { startTaskWorktree } from "../core/worktree.ts";
-import {
-	clearOverride,
-	type Gate,
-	gates,
-	parseDuration,
-	setOverride,
-} from "../hooks/gates.ts";
 import { runHook } from "../hooks/hook-main.ts";
 import { overlayAsset } from "../overlays/overlay-assets.ts";
 import { overlayEvidence, proposeOverlay } from "../overlays/overlay-drafts.ts";

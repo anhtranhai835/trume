@@ -11,11 +11,11 @@ import {
 import { dirname, join, posix } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import type { HookDecision, HookEvent } from "../hooks/event.ts";
-import { installPathspecs } from "../install/install-paths.ts";
 import { refreshCharacterizationProofs } from "./characterize.ts";
 import { designReference } from "./design.ts";
 import { gitOutput } from "./git.ts";
 import { sha256 } from "./hash.ts";
+import { installPathspecs } from "./install-paths.ts";
 import { stagePath, taskEscalation } from "./layout.ts";
 import { type AgentRole, subagentCall } from "./models.ts";
 import {

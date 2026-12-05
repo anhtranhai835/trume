@@ -9,12 +9,12 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { agentMarker } from "../src/core/models.ts";
 import {
 	agentClashes,
 	installMissingAgents,
 	missingAgentFiles,
-} from "../src/core/agents.ts";
-import { agentMarker } from "../src/core/models.ts";
+} from "../src/install/agents.ts";
 
 describe("installMissingAgents", () => {
 	let root: string;

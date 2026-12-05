@@ -9,8 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { statusReport } from "../src/core/commands.ts";
-import { userCommand } from "../src/core/prompt-commands.ts";
+import { statusReport } from "../src/core/project-commands.ts";
 import { appendLog, appendTaskAudit } from "../src/core/raw-log.ts";
 import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
 import { nameSkills } from "../src/core/skill-names.ts";
@@ -21,6 +20,7 @@ import {
 	skillSignalContext,
 } from "../src/core/skill-signals.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
+import { userCommand } from "../src/core/workflow-actions.ts";
 import { guard } from "../src/hooks/guard.ts";
 import { overlayAsset } from "../src/overlays/overlay-assets.ts";
 import {

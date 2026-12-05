@@ -1,12 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readdirSync } from "node:fs";
 import { basename, join, posix, relative, sep } from "node:path";
-import {
-	agentChanges,
-	clashMessage,
-	installMissingAgents,
-	legacyAgentFiles,
-} from "../core/agents.ts";
 import { baselineFile, renderInheritBaseline } from "../core/baseline.ts";
 import {
 	forgetRebaselinedProofs,
@@ -16,6 +10,7 @@ import {
 import { ensureFeedbackFile, feedbackFile } from "../core/feedback.ts";
 import { gitOutput } from "../core/git.ts";
 import { sha256 } from "../core/hash.ts";
+import { appliedVersionFile } from "../core/install-paths.ts";
 import { migrationTemplates } from "../core/migration-baseline.ts";
 import {
 	defaultClis,
@@ -31,7 +26,13 @@ import type { HookCli } from "../hooks/types.ts";
 import projectConfigTemplate from "../templates/project.yaml" with {
 	type: "text",
 };
-import { appliedVersionFile, recordAppliedVersion } from "./changelog.ts";
+import {
+	agentChanges,
+	clashMessage,
+	installMissingAgents,
+	legacyAgentFiles,
+} from "./agents.ts";
+import { recordAppliedVersion } from "./changelog.ts";
 import { removeInstallFiles } from "./install-assets.ts";
 import {
 	installedMode,

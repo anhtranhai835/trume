@@ -8,9 +8,6 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readProjectConfig } from "../src/core/project.ts";
-import { readState, stateFilePath, writeAtomic } from "../src/core/state.ts";
-import { startTask } from "../src/core/task.ts";
 import {
 	applyGateLevel,
 	categoryGate,
@@ -18,7 +15,10 @@ import {
 	effectiveLevels,
 	parseDuration,
 	setOverride,
-} from "../src/hooks/gates.ts";
+} from "../src/core/gates.ts";
+import { readProjectConfig } from "../src/core/project.ts";
+import { readState, stateFilePath, writeAtomic } from "../src/core/state.ts";
+import { startTask } from "../src/core/task.ts";
 import type { GuardDecision } from "../src/hooks/guard.ts";
 
 let root: string;

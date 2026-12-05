@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { trumeCommand } from "../install/install-paths.ts";
 import { sha256 } from "./hash.ts";
+import { trumeCommand } from "./install-paths.ts";
 import { inputIndex, inputsDirectory, stageDirectory } from "./layout.ts";
 import { markdownLines, sectionBodies, tableCells } from "./plan.ts";
 import { ensureRuntimeDir } from "./raw-log.ts";

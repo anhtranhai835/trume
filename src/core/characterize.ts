@@ -1,9 +1,9 @@
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { HookDecision } from "../hooks/event.ts";
-import { isInstallAsset } from "../install/install-paths.ts";
 import { gitOutput } from "./git.ts";
 import { sha256 } from "./hash.ts";
+import { isInstallAsset } from "./install-paths.ts";
 import { matchesAnyGlob, type ProjectConfig, plannedFile } from "./project.ts";
 import { appendTaskAudit } from "./raw-log.ts";
 import { projectRepos, type Repo, repoOf } from "./repos.ts";

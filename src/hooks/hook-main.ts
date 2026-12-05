@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import { claudeResponse, claudeToEvent } from "../adapters/claude.ts";
 import { codexResponse, codexToEvent } from "../adapters/codex.ts";
-import { agentSkill, claudePreloadsSkill } from "../core/agents.ts";
 import { baselineContext, baselineStop } from "../core/baseline.ts";
 import {
 	characterizationGuard,
@@ -15,10 +14,16 @@ import {
 } from "../core/feature.ts";
 import { foundationProblems } from "../core/foundation.ts";
 import {
+	applyGateLevel,
+	categoryGate,
+	effectiveLevels,
+} from "../core/gates.ts";
+import {
 	digestedFiles,
 	initialDigestGuide,
 	inputChangeLine,
 } from "../core/inputs.ts";
+import { skillDir, trumeCommand } from "../core/install-paths.ts";
 import { resolveAgentRole } from "../core/models.ts";
 import { readProjectConfig } from "../core/project.ts";
 import {
@@ -44,15 +49,15 @@ import {
 } from "../core/skill-signals.ts";
 import { readState, stateFilePath } from "../core/state.ts";
 import { relockTests, taskContextLine } from "../core/task.ts";
-import { recordSessionBaseline, runTest, verifyStop } from "../core/verify.ts";
 import {
 	allowPromptCommands,
 	endUserTurn,
 	recordQuestionAnswer,
 	recordUserPrompt,
-} from "../core/workflow-commands.ts";
+} from "../core/user-turn.ts";
+import { recordSessionBaseline, runTest, verifyStop } from "../core/verify.ts";
 import { filesOfOtherTasks } from "../core/worktree.ts";
-import { skillDir, trumeCommand } from "../install/install-paths.ts";
+import { agentSkill, claudePreloadsSkill } from "../install/agents.ts";
 import { refreshLinkSkills } from "../install/project-install.ts";
 import { overlayAsset } from "../overlays/overlay-assets.ts";
 import {
@@ -65,7 +70,6 @@ import {
 	type HookDecision,
 	type HookEvent,
 } from "./event.ts";
-import { applyGateLevel, categoryGate, effectiveLevels } from "./gates.ts";
 import { guard, needsPrompt } from "./guard.ts";
 import { trumeInvocations } from "./shell.ts";
 import type { HookCli } from "./types.ts";

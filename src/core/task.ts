@@ -8,9 +8,9 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
-import { installPathspecs, isInstallAsset } from "../install/install-paths.ts";
 import { gitOutput } from "./git.ts";
 import { sha256 } from "./hash.ts";
+import { installPathspecs, isInstallAsset } from "./install-paths.ts";
 import { taskEscalation } from "./layout.ts";
 import { subagentCall } from "./models.ts";
 import {

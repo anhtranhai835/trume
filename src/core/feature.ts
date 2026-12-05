@@ -12,8 +12,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import type { HookDecision } from "../hooks/event.ts";
-import { installPathspecs } from "../install/install-paths.ts";
-import { agentClashes, clashMessage } from "./agents.ts";
+import { agentClashes, clashMessage } from "../install/agents.ts";
 import { approveBaseline, requireBaseline } from "./baseline.ts";
 import { isInheritedSource } from "./characterize.ts";
 import {
@@ -42,6 +41,7 @@ import {
 	sourceMap,
 	unmappedHeadings,
 } from "./inputs.ts";
+import { installPathspecs } from "./install-paths.ts";
 import {
 	designDoc,
 	designGrill,
@@ -99,12 +99,9 @@ import {
 	verifyLockedTestHashes,
 } from "./task.ts";
 import { type FeatureDoc, featureDocs, renderFeatureDoc } from "./templates.ts";
+import { type CheckDocumentReview, specReviewVersion } from "./user-turn.ts";
 import { stableFullRun, testLabel } from "./verify.ts";
 import { documentOrder as docOrder } from "./workflow.ts";
-import {
-	type CheckDocumentReview,
-	specReviewVersion,
-} from "./workflow-commands.ts";
 import {
 	dropFeatureLocks,
 	mergeTaskWorktree,

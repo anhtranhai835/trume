@@ -16,7 +16,7 @@ import {
 	updateState,
 	writeAtomic,
 } from "./state.ts";
-import { needsUserAnswer } from "./workflow-commands.ts";
+import { needsUserAnswer } from "./user-turn.ts";
 
 const architectureFile = "trume/architecture.md";
 // The sections src/templates/architecture.md marks REQUIRED.

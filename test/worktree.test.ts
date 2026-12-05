@@ -9,8 +9,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { resume } from "../src/core/commands.ts";
 import { startNextTask } from "../src/core/feature.ts";
+import { resume } from "../src/core/project-commands.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import {
 	blockedWorktrees,

@@ -9,7 +9,6 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { resume } from "../src/core/commands.ts";
 import { recordSpecDesign } from "../src/core/design.ts";
 import {
 	approveDoc,
@@ -26,10 +25,11 @@ import {
 } from "../src/core/feature.ts";
 import { designPath, stagedFeature, stagePath } from "../src/core/layout.ts";
 import { readProjectConfig } from "../src/core/project.ts";
-import { userCommand } from "../src/core/prompt-commands.ts";
+import { resume } from "../src/core/project-commands.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import { startTask } from "../src/core/task.ts";
-import { recordUserPrompt } from "../src/core/workflow-commands.ts";
+import { recordUserPrompt } from "../src/core/user-turn.ts";
+import { userCommand } from "../src/core/workflow-actions.ts";
 import { commitAll, headCommit } from "./fixtures/git.ts";
 
 import {
