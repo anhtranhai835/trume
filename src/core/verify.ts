@@ -326,7 +326,9 @@ export async function verifyStop(
 		if (missingReqs.length || unknownReqs.length) {
 			const details = [
 				...(missingReqs.length
-					? [`the new tests do not mention these requirement ids: ${missingReqs.join(", ")}`]
+					? [
+							`the new tests do not mention these requirement ids: ${missingReqs.join(", ")}`,
+						]
 					: []),
 				...unknownReqs,
 			].join("; ");
