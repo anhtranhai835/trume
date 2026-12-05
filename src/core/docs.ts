@@ -1,4 +1,4 @@
-// `trume docs convert`: Markdown copies of the Spec-docs sources, so the
+// `trume docs read --markdown`: Markdown copies of the Spec-docs sources, so the
 // Baseline step can cite pages (pdf) and headings (docx). Loaded only by the
 // `docs` command, because these libraries are far larger than the hooks.
 import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
@@ -225,21 +225,23 @@ export async function runDocs(
 	args: readonly string[],
 ): Promise<{ code: number; lines: string[] }> {
 	const [command, ...options] = args;
-	if (command === "read") return readDocument(cwd, options);
+	const markdown = options[0] === "--markdown";
+	if (command === "read" && !markdown) return readDocument(cwd, options);
+	const convertOptions = options.slice(1);
 	if (
-		command !== "convert" ||
-		options.some((arg) => arg.startsWith("-") && arg !== "--force")
+		command !== "read" ||
+		convertOptions.some((arg) => arg.startsWith("-") && arg !== "--force")
 	) {
 		return {
 			code: 2,
 			lines: [
-				"Usage: trume docs convert [path ...] [--force]",
-				"       trume docs read <file> [--page N | --heading text]",
+				"Usage: trume docs read <file> [--page N | --heading text]",
+				"       trume docs read --markdown [path ...] [--force]",
 			],
 		};
 	}
-	const force = options.includes("--force");
-	const paths = options.filter((arg) => arg !== "--force");
+	const force = convertOptions.includes("--force");
+	const paths = convertOptions.filter((arg) => arg !== "--force");
 	const targets = paths.length
 		? paths.map((path) => resolve(cwd, path))
 		: [join(root, baselineSources)];
@@ -311,7 +313,7 @@ export async function runDocs(
 			// A Markdown file without the converter header was written by hand.
 			if (!force && copy && !existing.startsWith(convertedMarker)) {
 				lines.push(
-					`– skipped ${display(path)} (${display(output)} was not made by trume docs convert; use --force to replace it)`,
+					`– skipped ${display(path)} (${display(output)} was not converted by trume; use --force to replace it)`,
 				);
 				continue;
 			}
@@ -319,7 +321,7 @@ export async function runDocs(
 				format(path) === ".docx"
 					? await convertDocx(path)
 					: await convertPdf(path);
-			const header = `${convertedMarker}${basename(path)} by trume docs convert. Do not edit; rerun the command after changing the source. -->`;
+			const header = `${convertedMarker}${basename(path)} by trume docs read --markdown. Do not edit; rerun the command after changing the source. -->`;
 			writeAtomic(output, `${header}\n\n${converted.markdown}\n`);
 			lines.push(
 				`✓ ${display(path)} → ${display(output)} (${converted.summary})`,

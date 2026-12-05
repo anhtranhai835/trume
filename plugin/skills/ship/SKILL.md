@@ -8,7 +8,7 @@ argument-hint: "[--base <branch>] [--skip-tests] [--skip-review] [--no-watch] [-
 
 Run `git` and `gh` yourself; keep only the lines you need from their output. `<base>` is `--base` or the remote default branch (`gh repo view --json defaultBranchRef -q .defaultBranchRef.name`). **Workspace** (`repos:` in `trume/project.yaml`): do steps 2–11 once per child repo that has uncommitted changes or commits not on `origin/<base>`, with `git -C <repo path>` / `gh` run in that folder; one PR per repo, each body naming the feature and the repo.
 
-`--dry-run`: print exactly `trume ship dry-run` first, run only step 7, then list what each other step would do and stop.
+`--dry-run`: print `Ship preview` first, run only step 7, then list what each other step would do and stop.
 
 1. **Preconditions**: `gh auth status` works, `origin` is a GitHub remote, and `trume status` shows no escalation or open task. Any of these fails → investigate the failure before shipping.
 2. **Branch**: on `<base>`, create `trume/<feature folder>` (or `trume/ship-<YYYY-MM-DD>` with no feature); in a workspace keep the repo's `feat/<feature>` branch. Otherwise stay on the current branch.

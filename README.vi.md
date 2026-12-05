@@ -12,16 +12,13 @@ hook-enforced spec + TDD for Claude Code and Codex
 
 [English](README.md) · **Tiếng Việt**
 
-> Harness spec + TDD cho Claude Code và Codex, có hook giữ đúng luồng. Bạn chỉ cần prompt, AI làm hết.
+> Harness spec + TDD cho Claude Code và Codex, có hook giữ đúng luồng. Bạn có thể yêu cầu agent mở feature, sửa lỗi, báo tiến độ, tiếp tục hoặc tạm dừng bằng lời bình thường. Agent tự chạy các lệnh workflow.
 
-trume đưa một ý tưởng, bộ tài liệu hoặc code có sẵn qua một luồng có kiểm tra:
-
-```text
-research → brainstorm → grill → spec → [design] → plan → implement → evaluate → close
-                                                         test → code → review
-```
-
-Mọi tài liệu của từng bước nằm trong `trume/`. Hook Stop kiểm tra các thay đổi khi agent dừng, dùng lại kết quả test đã xanh nếu fingerprint trùng khớp, và có thể bỏ qua test ở lượt chỉ đọc nếu xác nhận được project vẫn như đầu phiên. Hook cũng khóa test sau khi viết và chặn những thay đổi đi tắt.
+| Lệnh terminal | Công dụng |
+| --- | --- |
+| `trume init` | Thiết lập project hoặc khôi phục file còn thiếu trong bản clone |
+| `trume upgrade` | Cập nhật project lên phiên bản trume đang cài |
+| `trume doctor` | Kiểm tra cài đặt khi hook hoặc agent gặp lỗi |
 
 ---
 

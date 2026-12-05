@@ -22,7 +22,7 @@ import {
 } from "../src/core/inputs.ts";
 import { stagePath } from "../src/core/layout.ts";
 import { readProjectConfig } from "../src/core/project.ts";
-import { applyUserCommands, userCommand } from "../src/core/prompt-commands.ts";
+import { userCommand } from "../src/core/prompt-commands.ts";
 import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import {
@@ -248,7 +248,7 @@ test("opening a feature leaves native agent configuration alone", () => {
 	expect(readFileSync(join(root, ".claude"), "utf8")).toBe("not a folder\n");
 });
 
-test("the CLI routes improve and reject like the prompt lines", () => {
+test("the CLI shows usage for incomplete improve and reject commands", () => {
 	const run = (...args: string[]) =>
 		spawnSync(
 			process.execPath,
@@ -334,13 +334,6 @@ test.each(["claude", "codex"] as const)(
 		expect(state.userPrompts?.[sessionId]?.text).toBe(prompt);
 	},
 );
-
-test("a !trume line inside a fenced code block does not run", () => {
-	expect(
-		applyUserCommands(root, "Example:\n```\n!trume feature Quoted\n```\n"),
-	).toEqual([]);
-	expect(readState(stateFilePath(root)).feature).toBeUndefined();
-});
 
 test("idea advances through Brainstorm and Plan reports missing foundation and input headings", () => {
 	write(input, "# Scope\n# Screens\n");

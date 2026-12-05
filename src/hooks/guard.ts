@@ -352,7 +352,6 @@ export function guard(
 					verb === "--version" ||
 					verb === "--help" ||
 					verb === "-h" ||
-					(verb === "task" && args[1] === "status") ||
 					(verb === "overlay" && args[1] === "show");
 				if (readOnlyRole && !readOnlyTrume)
 					return {

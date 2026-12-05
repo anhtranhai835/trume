@@ -30,7 +30,7 @@ import {
 } from "./core/inputs.ts";
 import { resolveAgentRole } from "./core/models.ts";
 import { readProjectConfig } from "./core/project.ts";
-import { applyUserCommands, userCommand } from "./core/prompt-commands.ts";
+import { userCommand } from "./core/prompt-commands.ts";
 import {
 	appendGuardAudit,
 	appendHookError,
@@ -69,6 +69,7 @@ import {
 	needsUserAnswer,
 	promptNotice,
 	recordQuestionAnswer,
+	recordUserPrompt,
 	takeCommandPrompt,
 } from "./core/workflow-commands.ts";
 import { filesOfOtherTasks, startTaskWorktree } from "./core/worktree.ts";
@@ -129,11 +130,6 @@ function runTaskCli(args: readonly string[]): void {
 		process.exit(2);
 	}
 	try {
-		if (subcommand === "status") {
-			const state = readState(stateFilePath(root));
-			console.log(formatTaskStatus(state.task));
-			return;
-		}
 		if (subcommand === "start") {
 			let id = "";
 			const reqs: string[] = [];
@@ -193,7 +189,7 @@ function runTaskCli(args: readonly string[]): void {
 			return;
 		}
 		console.error(
-			'task needs a subcommand: "start", "status", "worktree" or "reopen-test".',
+			'task needs a subcommand: "start", "worktree" or "reopen-test".',
 		);
 		process.exit(2);
 	} catch (error) {
@@ -361,8 +357,6 @@ async function runUserCli(
 			command === "improve" ||
 			command === "reject"
 		) {
-			// Same commands as the `!trume …` prompt lines; a refusal throws
-			// and exits 2 below.
 			const state = readState(stateFilePath(root));
 			if (
 				command === "next" &&
@@ -515,7 +509,7 @@ async function runCommand(
 
 	if (command !== "hook") {
 		console.error(
-			'Expected the "hook", "init", "upgrade", "docs", "inputs", "task", "status", "resume", "override", "doctor", "feedback", or "overlay" subcommand.',
+			`Unknown trume command "${command}". Run trume --help for available commands.`,
 		);
 		process.exit(2);
 	}
@@ -584,12 +578,8 @@ async function main(source: HookCli, projectHook: boolean): Promise<void> {
 			source === "claude" ? claudeToEvent(payload) : codexToEvent(payload);
 		if (event.kind === "session-start")
 			recordSessionBaseline(event, projectRoot);
-		// The user's `!trume` lines open or close gates before the levels for
-		// this event are read.
-		const promptLines =
-			event.kind === "prompt" && !event.agentId && !event.agentType
-				? applyUserCommands(projectRoot, event.prompt, event.sessionId)
-				: [];
+		if (event.kind === "prompt" && !event.agentId && !event.agentType)
+			recordUserPrompt(projectRoot, event.sessionId, event.prompt);
 		const hasBaseline =
 			config.mode === "inherit" || config.mode === "migration";
 		const levels = effectiveLevels(projectRoot, config);
@@ -742,7 +732,6 @@ async function main(source: HookCli, projectHook: boolean): Promise<void> {
 				event.kind === "session-start" && config.install === "link"
 					? refreshLinkSkills(projectRoot, config.clis)
 					: undefined,
-				...promptLines,
 				event.kind === "session-start" ? taskStart : undefined,
 				startup
 					? `trume: read ${workflowFile} and run trume status.${step ? ` Current step: ${step.toUpperCase()}${workId ? ` (${workId})` : ""}.` : ""} Use ${skillName("next", config.install)} to resume open work.`
@@ -923,6 +912,7 @@ if (
 			"  upgrade [--install link|vendor] [--cli claude|codex|both] [--dry-run]",
 			"  add taste [--cli claude|codex|both]   Install the taste-skill website design plugin",
 			"  feature, fix, next, done, approve, revise   Run workflow commands",
+			"  improve, reject                Prepare or reject overlay drafts",
 			"  task, docs                    Manage tasks and documents",
 			"  inputs changed|digest         Inspect or authorize input digest refresh",
 			`  ${testCommandUsage.slice("trume ".length)}`,

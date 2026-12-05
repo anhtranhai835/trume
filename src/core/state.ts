@@ -181,7 +181,7 @@ const stateSchema = z.strictObject({
 			system: gateOverride,
 		})
 		.optional(),
-	// The feature (or quick fix) the user started with `!trume feature|fix`.
+	// The feature or quick fix currently tracked by trume.
 	feature: z
 		.strictObject({
 			id: z.string().min(1),

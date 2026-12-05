@@ -44,7 +44,7 @@ trume/
 └── 07-evaluation/F001-login.md
 ```
 
-The agent digests the originals once, indexes them in `00-inputs/INDEX.md` and works from `00-baseline/inputs/`, `00-baseline/backlog.md` and `00-baseline/source-map.md`. Ask in plain words if you want it to refresh new or changed originals. In docs mode, baseline sources live in `00-baseline/sources/` and `trume docs convert` generates Markdown copies there.
+The agent digests the originals once, indexes them in `00-inputs/INDEX.md` and works from `00-baseline/inputs/`, `00-baseline/backlog.md` and `00-baseline/source-map.md`. Ask in plain words if you want it to refresh new or changed originals. In docs mode, baseline sources live in `00-baseline/sources/` and `trume docs read --markdown` generates Markdown copies there.
 
 ## What you need to do
 

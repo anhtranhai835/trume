@@ -10,7 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { statusReport } from "../src/core/commands.ts";
-import { applyUserCommands } from "../src/core/prompt-commands.ts";
+import { userCommand } from "../src/core/prompt-commands.ts";
 import { appendLog, appendTaskAudit } from "../src/core/raw-log.ts";
 import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
 import { nameSkills } from "../src/core/skill-names.ts";
@@ -92,7 +92,7 @@ test("reviews and approves a scored skill draft, rebases it and compares activit
 		"Skill tdd should be reviewed (4 signals across 2 sessions).",
 	);
 
-	const [instructions] = applyUserCommands(root, "!trume improve skill tdd");
+	const instructions = userCommand(root, "improve", ["skill", "tdd"])?.();
 	expect(instructions).toContain("trume:tdd");
 	expect(instructions).toContain("trume overlay evidence skill tdd");
 	expect(instructions).toContain("trume/overlay-drafts/skill--tdd.md");
@@ -108,7 +108,7 @@ test("reviews and approves a scored skill draft, rebases it and compares activit
 	const pending = pendingPath("skill--tdd");
 	const propose = () => proposeOverlay(root, asset);
 	const approve = () =>
-		applyUserCommands(root, "!trume approve overlay skill tdd");
+		userCommand(root, "approve", ["overlay", "skill", "tdd"])?.();
 	writeFileSync(path, draft);
 	const proposed = propose();
 	expect(proposed.code).toBe(0);
@@ -302,17 +302,17 @@ test("records a no-change reason and gives blocked proposals exit code 1", () =>
 		text: expect.stringContaining("Run trume approve spec"),
 	});
 	expect(existsSync(pending)).toBe(false);
-	expect(
-		applyUserCommands(root, "!trume approve overlay skill tdd")[0],
-	).toContain("No pending overlay proposal");
+	expect(() =>
+		userCommand(root, "approve", ["overlay", "skill", "tdd"])?.(),
+	).toThrow("No pending overlay proposal");
 });
 
-test("rejects drafts in chat and approves template proposals in a terminal", async () => {
+test("rejects drafts and approves reviewed template proposals", async () => {
 	const asset = overlayAsset("template", "feature/research");
-	const [instructions] = applyUserCommands(
-		root,
-		"!trume improve template feature/research",
-	);
+	const instructions = userCommand(root, "improve", [
+		"template",
+		"feature/research",
+	])?.();
 	expect(instructions).toContain(
 		"trume/overlay-drafts/template--feature_research.md",
 	);
@@ -324,10 +324,11 @@ test("rejects drafts in chat and approves template proposals in a terminal", asy
 	writeFileSync(draft, replacement);
 	expect(propose().code).toBe(0);
 	expect(
-		applyUserCommands(
-			root,
-			"!trume reject overlay template feature/research",
-		)[0],
+		userCommand(root, "reject", [
+			"overlay",
+			"template",
+			"feature/research",
+		])?.(),
 	).toContain("rejected");
 	expect(existsSync(draft)).toBe(false);
 	expect(existsSync(pending)).toBe(false);
@@ -429,10 +430,10 @@ test("keeps pending drafts separate across task worktrees", () => {
 	expect(proposeOverlay(root, asset).code).toBe(0);
 	expect(proposeOverlay(checkout, asset).code).toBe(0);
 	expect(
-		applyUserCommands(checkout, "!trume reject overlay skill tdd")[0],
+		userCommand(checkout, "reject", ["overlay", "skill", "tdd"])?.(),
 	).toContain("rejected");
 	expect(
-		applyUserCommands(root, "!trume approve overlay skill tdd")[0],
+		userCommand(root, "approve", ["overlay", "skill", "tdd"])?.(),
 	).toContain("approved");
 	expect(effectiveOverlay(checkout, asset)).toBe(first);
 	recordSkillSession(checkout, "review", "main");
@@ -455,7 +456,7 @@ test("keeps pending drafts separate across task worktrees", () => {
 });
 
 test("records activity once per skill and session only on main-thread Stop", async () => {
-	applyUserCommands(root, "!trume fix Track skill activity");
+	userCommand(root, "fix", ["Track", "skill", "activity"])?.();
 	const stop = (host: string, input: object, sessionId: string) =>
 		cli(["hook", host], { ...input, session_id: sessionId });
 	expect((await stop("codex", codexSubagentStop, "subagent")).code).toBe(0);
@@ -633,10 +634,11 @@ test("ignores and rejects stale pending overlay drafts for retired skills", () =
 		}),
 	);
 	expect(pendingOverlayReviews(root)).toEqual({});
-	const [reply] = applyUserCommands(
-		root,
-		"!trume reject overlay skill ui-craft",
-	);
+	const reply = userCommand(root, "reject", [
+		"overlay",
+		"skill",
+		"ui-craft",
+	])?.();
 	expect(reply).toContain("rejected the overlay draft for skill ui-craft");
 	expect(existsSync(draft)).toBe(false);
 	expect(existsSync(pending)).toBe(false);

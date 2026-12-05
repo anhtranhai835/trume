@@ -21,6 +21,8 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 - Claude Code and Codex handle general filesystem and command permissions. Init and upgrade retire trume's previously installed permission rules and preserve user-owned rules. Trume continues to protect workflow state, test locks, and task phases.
 - Subagent models are configured in the host's agent files. Init and upgrade create missing role files and preserve existing ones. The project YAML model settings and the `trume agents sync` command have been retired.
 
+- Drive the workflow with plain prompts. The CLI records the user turn when the agent records a decision. Use `init`, `upgrade`, and `doctor` directly. Task status is included in `trume status`, and `trume docs read --markdown` writes document copies.
+
 ## 0.5.0-beta.4
 
 ### New

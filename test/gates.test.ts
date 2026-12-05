@@ -14,12 +14,10 @@ import { readState, stateFilePath, writeAtomic } from "../src/core/state.ts";
 import { startTask } from "../src/core/task.ts";
 import {
 	applyGateLevel,
-	applyPromptCommands,
 	categoryGate,
 	clearOverride,
 	effectiveLevels,
 	parseDuration,
-	parsePromptCommands,
 	setOverride,
 } from "../src/hooks/gates.ts";
 import type { GuardDecision } from "../src/hooks/guard.ts";
@@ -141,7 +139,7 @@ describe("overrides", () => {
 	});
 });
 
-describe("prompt commands", () => {
+describe("override options", () => {
 	test("parse durations", () => {
 		expect(parseDuration(undefined)).toEqual({ ms: hour });
 		expect(parseDuration("30m")).toEqual({ ms: 30 * 60_000 });
@@ -149,48 +147,6 @@ describe("prompt commands", () => {
 		expect(parseDuration("TASK")).toBe("task");
 		expect(parseDuration("task")).toBe("task");
 		expect(parseDuration("soon")).toBeUndefined();
-	});
-
-	test("only read lines that start with !trume", () => {
-		expect(
-			parsePromptCommands(
-				"fix this bug\n!trume open lock 30m\n  !trume lock tdd\ntalk about !trume open system",
-			),
-		).toEqual([
-			{ action: "open", gate: "lock", duration: { ms: 30 * 60_000 } },
-			{ action: "close", gate: "tdd" },
-		]);
-		expect(parsePromptCommands("!trume open guard")).toEqual([
-			{ action: "open", gate: "guard", duration: { ms: hour } },
-		]);
-	});
-
-	test("report unknown gates and durations instead of guessing", () => {
-		expect(parsePromptCommands("!trume open everything")).toEqual([
-			{ action: "error", line: "!trume open everything" },
-		]);
-		expect(parsePromptCommands("!trume open tdd tomorrow")).toEqual([
-			{ action: "error", line: "!trume open tdd tomorrow" },
-		]);
-	});
-
-	test("apply prompt commands and tell the agent what is allowed", () => {
-		const lines = applyPromptCommands(
-			root,
-			"!trume open lock 1h\nfix the wrong test",
-		);
-		expect(lines.join("\n")).toContain("lock");
-		expect(lines.join("\n")).toContain("the user");
-		expect(levels().lock).toBe("shadow");
-		expect(readState(stateFilePath(root)).overrides?.lock?.by).toBe("prompt");
-		for (const line of lines) expect(line).not.toMatch(/^[[{]/);
-		expect(applyPromptCommands(root, "no command here")).toEqual([]);
-		expect(existsSync(join(root, ".trume", "audit.jsonl"))).toBe(true);
-	});
-
-	test("explain a bad prompt command", () => {
-		const lines = applyPromptCommands(root, "!trume open everything");
-		expect(lines.join("\n")).toContain("unknown command");
 	});
 });
 

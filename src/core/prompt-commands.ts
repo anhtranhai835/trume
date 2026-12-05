@@ -1,8 +1,3 @@
-// The user's `!trume …` lines in their own prompt. They are the user's
-// voice: the agent cannot type into the user's prompt, so these lines can
-// start work, approve docs and open gates. Results go back as context lines.
-
-import { applyPromptCommands, gates, isGateCommand } from "../hooks/gates.ts";
 import { overlayAsset } from "../overlays/overlay-assets.ts";
 import {
 	approveOverlay,
@@ -28,10 +23,7 @@ import {
 	approvalArgs,
 	type CheckDocumentReview,
 	promptNotice,
-	recordUserPrompt,
 } from "./workflow-commands.ts";
-
-const help = "Describe what you want to do in plain words";
 
 function overlayTarget(args: readonly string[], command: string) {
 	const [kind, id] = args;
@@ -45,58 +37,7 @@ function commandAsset(args: readonly string[], command: string) {
 	return overlayAsset(kind, id);
 }
 
-function run(action: () => string): string {
-	try {
-		return action();
-	} catch (error) {
-		return `trume: ${error instanceof Error ? error.message : String(error)}`;
-	}
-}
-
-export function applyUserCommands(
-	projectRoot: string,
-	prompt: string,
-	sessionId = "",
-): string[] {
-	const lines: string[] = [];
-	const promptRecord = sessionId
-		? recordUserPrompt(projectRoot, sessionId, prompt)
-		: undefined;
-	// A command quoted inside a fenced code block is text, not a command.
-	let fence: string | undefined;
-	for (const raw of prompt.split(/\r?\n/)) {
-		const marker = /^\s*(`{3,}|~{3,})/.exec(raw)?.[1];
-		if (
-			marker &&
-			(!fence || (marker[0] === fence[0] && marker.length >= fence.length))
-		) {
-			fence = fence ? undefined : marker;
-			continue;
-		}
-		if (fence || !/^\s*!trume\b/i.test(raw)) continue;
-		if (isGateCommand(raw)) {
-			lines.push(...applyPromptCommands(projectRoot, raw));
-			continue;
-		}
-		const [, verb = "", ...rest] = raw.trim().split(/\s+/);
-		const action = userCommand(
-			projectRoot,
-			verb,
-			rest,
-			sessionId,
-			promptRecord,
-		);
-		lines.push(
-			action
-				? run(action)
-				: `trume: unknown command "${raw.trim()}". ${help}. Gates: ${gates.join(", ")}.`,
-		);
-	}
-	return lines;
-}
-
-// One `!trume <verb> …` command as an action that throws when trume refuses
-// it; undefined = no such command. The CLI turns a throw into a non-zero exit.
+// Resolve a workflow CLI command. Refusals propagate to the CLI exit status.
 export function userCommand(
 	projectRoot: string,
 	verbRaw: string,

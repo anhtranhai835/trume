@@ -13,7 +13,7 @@ import { dirname, join } from "node:path";
 import { startFeature } from "../src/core/feature.ts";
 import { foundationProblems } from "../src/core/foundation.ts";
 import { parseProjectConfig, readProjectConfig } from "../src/core/project.ts";
-import { applyUserCommands } from "../src/core/prompt-commands.ts";
+import { userCommand } from "../src/core/prompt-commands.ts";
 import { findProjectRoot } from "../src/core/raw-log.ts";
 import { syncRepoBranches } from "../src/core/repos.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
@@ -302,7 +302,7 @@ test("a Stop that does not pass still reports a rewritten history", async () => 
 
 test("starting a feature warns about repos that already have uncommitted work", () => {
 	write("backend/notes.txt", "local work\n");
-	const [line] = applyUserCommands(root, "!trume feature Login");
+	const line = userCommand(root, "feature", ["Login"])?.();
 	expect(line).toContain("Warning: backend already have uncommitted changes");
 });
 

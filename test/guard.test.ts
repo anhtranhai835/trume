@@ -1187,7 +1187,7 @@ test("reviewer and debugger may run only read-only trume commands", () => {
 			["trume overlay show skill review", true],
 			["trume feedback this is wrong", false],
 			["trume task start F001-T02", false],
-			["trume docs convert --force", false],
+			["trume docs read --markdown --force", false],
 		] as const) {
 			const decision = guard(
 				subagentToolEvent("claude", role, "Bash", { command }),

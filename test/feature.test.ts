@@ -26,7 +26,7 @@ import {
 } from "../src/core/feature.ts";
 import { designPath, stagedFeature, stagePath } from "../src/core/layout.ts";
 import { readProjectConfig } from "../src/core/project.ts";
-import { applyUserCommands, userCommand } from "../src/core/prompt-commands.ts";
+import { userCommand } from "../src/core/prompt-commands.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import { startTask } from "../src/core/task.ts";
 import { recordUserPrompt } from "../src/core/workflow-commands.ts";
@@ -113,7 +113,7 @@ describe("UI design", () => {
 
 	test("requires a user choice on the current evidence before creating the plan", () => {
 		beginDesign();
-		expect(applyUserCommands(root, "!trume approve design A").join()).toContain(
+		expect(() => userCommand(root, "approve", ["design", "A"])?.()).toThrow(
 			"must be ready",
 		);
 		prepareDesign();
@@ -128,19 +128,19 @@ describe("UI design", () => {
 			reason: expect.stringContaining("approve F001 design A"),
 		});
 		expect(featureStop(root)).toEqual({ type: "allow" });
-		expect(
-			applyUserCommands(root, "!trume approve F002 design B").join(),
-		).toContain("not waiting");
-		expect(
-			applyUserCommands(root, "!trume approve F001 design B").join(),
-		).toContain("picked design B");
+		expect(() =>
+			userCommand(root, "approve", ["F002", "design", "B"])?.(),
+		).toThrow("not waiting");
+		expect(userCommand(root, "approve", ["F001", "design", "B"])?.()).toContain(
+			"picked design B",
+		);
 		writeOptions(2);
 		expect(featureStop(root)).toMatchObject({
 			type: "continue",
 			reason: expect.stringContaining("mockups"),
 		});
 		expect(feature()?.phase).toBe("design");
-		applyUserCommands(root, "!trume approve design C");
+		userCommand(root, "approve", ["design", "C"])?.();
 		expect(featureStop(root)).toMatchObject({
 			type: "continue",
 			reason: expect.stringContaining("04-design/F001-login/option-c.html"),
@@ -163,7 +163,7 @@ describe("UI design", () => {
 		beginDesign();
 		prepareDesign();
 		featureStop(root);
-		applyUserCommands(root, "!trume approve design A");
+		userCommand(root, "approve", ["design", "A"])?.();
 		featureStop(root);
 		fill(doc("plan"));
 		const spec = doc("spec");
@@ -180,7 +180,7 @@ describe("UI design", () => {
 		});
 		expect(feature()?.phase).toBe("design");
 		featureStop(root);
-		expect(applyUserCommands(root, "!trume approve design C").join()).toContain(
+		expect(userCommand(root, "approve", ["design", "C"])?.()).toContain(
 			"picked design C",
 		);
 		featureStop(root);
@@ -237,7 +237,7 @@ describe("UI design", () => {
 		beginDesign();
 		prepareDesign();
 		featureStop(root);
-		applyUserCommands(root, "!trume approve design B");
+		userCommand(root, "approve", ["design", "B"])?.();
 		const line = () => featureContextLine(feature(), "plugin", root);
 		expect(line()).toContain("Design B is selected. Run trume next");
 		expect(line()).not.toContain("pick A, B, C");
@@ -274,7 +274,7 @@ describe("UI design", () => {
 		};
 		save("\n");
 		featureStop(root);
-		applyUserCommands(root, "!trume approve design reject");
+		userCommand(root, "approve", ["design", "reject"])?.();
 		save("\r\n");
 		expect(featureStop(root)).toMatchObject({
 			type: "continue",
@@ -300,7 +300,7 @@ describe("UI design", () => {
 		beginDesign();
 		prepareDesign();
 		featureStop(root);
-		applyUserCommands(root, "!trume approve design reject");
+		userCommand(root, "approve", ["design", "reject"])?.();
 		expect(featureStop(root)).toMatchObject({
 			type: "continue",
 			reason: expect.stringContaining("still matches a rejected option"),
@@ -308,11 +308,11 @@ describe("UI design", () => {
 		for (const round of [2, 3]) {
 			writeOptions(round);
 			featureStop(root);
-			applyUserCommands(root, "!trume approve design reject");
+			userCommand(root, "approve", ["design", "reject"])?.();
 		}
 		expect(featureStop(root)).toEqual({ type: "allow" });
 		expect(existsSync(join(root, ".trume", "escalation.md"))).toBe(true);
-		expect(applyUserCommands(root, "!trume approve design A").join()).toContain(
+		expect(() => userCommand(root, "approve", ["design", "A"])?.()).toThrow(
 			"blocked",
 		);
 		expect(resume(root)).toContain("new round");
@@ -324,7 +324,7 @@ describe("UI design", () => {
 		for (const round of [4, 5, 6]) {
 			writeOptions(round);
 			featureStop(root);
-			applyUserCommands(root, "!trume approve design reject");
+			userCommand(root, "approve", ["design", "reject"])?.();
 		}
 		expect(closeWork(root)).toContain("paused feature");
 		expect(existsSync(join(root, ".trume", "escalation.md"))).toBe(false);
@@ -612,33 +612,6 @@ describe("feature flow", () => {
 		closeWork(root);
 		startFix(root, "fix the logout button");
 		expect(featureContextLine(feature())).toContain("trume:tdd");
-	});
-});
-
-describe("user commands in the prompt", () => {
-	test("start a feature, approve, close, and still open gates", () => {
-		const lines = applyUserCommands(
-			root,
-			"!trume feature Login\n!trume open guard 30m\ngo ahead",
-		);
-		expect(lines.join("\n")).toContain("F001");
-		expect(lines.join("\n")).toContain("guard");
-		expect(feature()?.id).toBe("F001");
-		expect(applyUserCommands(root, "!trume approve spec").join("\n")).toContain(
-			"03-specs/F001-login.md",
-		);
-		expect(applyUserCommands(root, "!trume done").join("\n")).toContain("F001");
-		expect(
-			applyUserCommands(root, "!trume fix fix the filter bug").join("\n"),
-		).toContain("fix the filter bug");
-		// Only the English verbs exist; old Vietnamese ones are unknown.
-		expect(applyUserCommands(root, "!trume tiep").join("\n")).toContain(
-			"unknown command",
-		);
-		expect(applyUserCommands(root, "!trume bay").join("\n")).toContain(
-			"unknown command",
-		);
-		expect(applyUserCommands(root, "no command here")).toEqual([]);
 	});
 });
 
