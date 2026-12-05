@@ -829,11 +829,17 @@ describe("trume init", () => {
 		const child = new ChildProcess();
 		const stdin = new PassThrough();
 		Object.assign(child, { stdin });
+		const invokeShim = (
+			_file: string,
+			_args: readonly string[],
+			_options: childProcess.ExecFileOptions,
+			callback: (error: null, stdout: string, stderr: string) => void,
+		) => {
+			callback(null, "", "");
+			return child;
+		};
 		const exec = spyOn(childProcess, "execFile").mockImplementation(
-			(_file, _args, _options, callback) => {
-				callback?.(null, "", "");
-				return child;
-			},
+			invokeShim as typeof childProcess.execFile,
 		);
 		try {
 			Object.defineProperty(process, "platform", { value: "win32" });
