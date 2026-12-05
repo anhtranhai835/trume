@@ -58,9 +58,11 @@ test("rejects text input on a stream error and closes the prompt", async () => {
 	const output = new PassThrough();
 	try {
 		const result = createPrompts(input, output, false).input("Name", "Demo");
-		const rejection = expect(result).rejects.toThrow("input failed");
-		input.emit("error", new Error("input failed"));
-		await rejection;
+		const outcome = result.catch((error: unknown) => error);
+		const failure = new Error("input failed");
+		input.emit("error", failure);
+		input.end();
+		expect(await outcome).toBe(failure);
 		expect(input.listenerCount("keypress")).toBe(0);
 	} finally {
 		input.destroy();
