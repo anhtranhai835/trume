@@ -1,0 +1,491 @@
+import { readFileSync } from "node:fs";
+import { claudeResponse, claudeToEvent } from "../adapters/claude.ts";
+import { codexResponse, codexToEvent } from "../adapters/codex.ts";
+import { agentSkill, claudePreloadsSkill } from "../core/agents.ts";
+import { baselineContext, baselineStop } from "../core/baseline.ts";
+import {
+	characterizationGuard,
+	characterizationStop,
+} from "../core/characterize.ts";
+import {
+	featureContextLine,
+	featureStop,
+	featureTaskStop,
+	startNextTask,
+} from "../core/feature.ts";
+import { foundationProblems } from "../core/foundation.ts";
+import {
+	digestedFiles,
+	initialDigestGuide,
+	inputChangeLine,
+} from "../core/inputs.ts";
+import { resolveAgentRole } from "../core/models.ts";
+import { readProjectConfig } from "../core/project.ts";
+import {
+	appendGuardAudit,
+	appendHookError,
+	appendRawLog,
+	findProjectRoot,
+} from "../core/raw-log.ts";
+import { syncRepoBranches } from "../core/repos.ts";
+import {
+	handleSubagentStart,
+	handleSubagentStop,
+	handleSubagentToolFailure,
+} from "../core/review.ts";
+import {
+	recordNextInvocation,
+	workflowAnnouncement,
+} from "../core/sessions.ts";
+import { nameSkills, skillName } from "../core/skill-names.ts";
+import {
+	recordSkillSession,
+	skillSignalContext,
+} from "../core/skill-signals.ts";
+import { readState, stateFilePath } from "../core/state.ts";
+import { relockTests, taskContextLine } from "../core/task.ts";
+import { recordSessionBaseline, runTest, verifyStop } from "../core/verify.ts";
+import {
+	allowPromptCommands,
+	endUserTurn,
+	recordQuestionAnswer,
+	recordUserPrompt,
+} from "../core/workflow-commands.ts";
+import { filesOfOtherTasks } from "../core/worktree.ts";
+import { skillDir, trumeCommand } from "../install/install-paths.ts";
+import { refreshLinkSkills } from "../install/project-install.ts";
+import { overlayAsset } from "../overlays/overlay-assets.ts";
+import {
+	activeOverlay,
+	effectiveOverlay,
+	OverlayConflict,
+} from "../overlays/overlay-store.ts";
+import {
+	encodeHookResponse,
+	type HookDecision,
+	type HookEvent,
+} from "./event.ts";
+import { applyGateLevel, categoryGate, effectiveLevels } from "./gates.ts";
+import { guard, needsPrompt } from "./guard.ts";
+import { trumeInvocations } from "./shell.ts";
+import type { HookCli } from "./types.ts";
+
+const blockingKinds = new Map<string, HookEvent["kind"]>([
+	["PreToolUse", "tool-pre"],
+	["UserPromptSubmit", "prompt"],
+	["Stop", "stop"],
+	["SubagentStop", "subagent-stop"],
+]);
+
+// `inline` gives the overlay text itself: reviewer and debugger runs cannot
+// run shell commands to read it.
+function projectSkillHint(
+	root: string,
+	skill: string | undefined,
+	inlineFor?: HookCli,
+	includeBundled = false,
+): string | undefined {
+	if (!skill) return undefined;
+	const asset = overlayAsset("skill", skill);
+	let hasOverlay: boolean;
+	try {
+		hasOverlay = Boolean(activeOverlay(root, asset));
+		if (!hasOverlay && !includeBundled) return undefined;
+	} catch (error) {
+		if (!(error instanceof OverlayConflict)) throw error;
+		return `trume: ${error.message} Ask the user to resolve the conflict before continuing this step.`;
+	}
+	const { install } = readProjectConfig(root);
+	const name = skillName(skill, install);
+	if (inlineFor) {
+		const references =
+			install === "plugin"
+				? "Use the installed skill's directory for relative references."
+				: `Resolve relative references from ${skillDir[inlineFor]}/${name}. Use the installed trume- directory names for sibling skills.`;
+		const introduction = hasOverlay
+			? `trume: this project has an overlay for ${name}.`
+			: `trume: use these ${name} instructions.`;
+		return `${introduction} ${references}\n\n${nameSkills(effectiveOverlay(root, asset), install)}`;
+	}
+	return `trume: this project has an overlay for ${name}. Read the effective instructions with \`${trumeCommand()} overlay show skill ${skill}\`. Use the skill's directory for relative references.`;
+}
+
+let envelope:
+	| { hook_event_name: unknown; stop_hook_active?: unknown }
+	| undefined;
+
+let projectRoot: string | undefined;
+
+function logHookError(root: string, cli: HookCli, event: string, error: Error) {
+	try {
+		appendHookError(root, {
+			cli,
+			event,
+			message: error.message,
+			stack: error.stack ?? null,
+		});
+	} catch {
+		// Best effort: a failing error log must not change the decision.
+	}
+}
+
+// Async so Stop can wait for the test run without blocking a process-tree kill.
+export async function runHook(
+	source: HookCli,
+	projectHook: boolean,
+): Promise<void> {
+	try {
+		const payload: unknown = JSON.parse(readFileSync(0, "utf8"));
+		if (
+			typeof payload === "object" &&
+			payload !== null &&
+			"hook_event_name" in payload
+		) {
+			envelope = payload;
+		}
+		const cwd = (payload as { cwd?: unknown } | null)?.cwd;
+		projectRoot = findProjectRoot(
+			typeof cwd === "string" ? cwd : process.cwd(),
+		);
+		if (!projectRoot) process.exit(0);
+		const config = readProjectConfig(projectRoot);
+		if (
+			projectHook !== (config.install !== "plugin") ||
+			!config.clis.includes(source)
+		)
+			return;
+
+		appendRawLog(projectRoot, source, payload);
+		if (!envelope) throw new Error("missing hook_event_name");
+
+		const event =
+			source === "claude" ? claudeToEvent(payload) : codexToEvent(payload);
+		if (event.kind === "session-start")
+			recordSessionBaseline(event, projectRoot);
+		if (event.kind === "prompt" && !event.agentId && !event.agentType)
+			recordUserPrompt(projectRoot, event.sessionId, event.prompt);
+		const hasBaseline =
+			config.mode === "inherit" || config.mode === "migration";
+		const levels = effectiveLevels(projectRoot, config);
+		if (levels.lock === "shadow") relockTests(projectRoot);
+		// A turn the user interrupts (Codex) or an API error ends (Claude
+		// StopFailure) never reaches Stop, but it ends the turn all the same.
+		const turnBroken =
+			event.kind === "ignored" &&
+			(event.event === "Interrupt" || event.event === "StopFailure");
+		if (
+			(event.kind === "stop" || event.kind === "session-end" || turnBroken) &&
+			!event.agentId &&
+			!event.agentType
+		)
+			endUserTurn(projectRoot, event.sessionId);
+		let decision: HookDecision;
+		if (event.kind === "stop") {
+			const state = readState(stateFilePath(projectRoot));
+			const { skill } = skillSignalContext(state, event.sessionId);
+			if (!event.agentId && skill && skill !== "review") {
+				try {
+					recordSkillSession(projectRoot, skill, event.sessionId);
+				} catch (error) {
+					logHookError(
+						projectRoot,
+						source,
+						"Stop",
+						new Error(`Could not record skill activity: ${error}`, {
+							cause: error,
+						}),
+					);
+				}
+			}
+			// Stop checks belong to the task flow while a task is open, and to
+			// plain test verification otherwise.
+			const { task } = state;
+			const stopGate = task && task.phase !== "done" ? "tdd" : "verify";
+			// A feature in a doc step (research…plan) owns Stop: no tests yet.
+			// A finished plan task (checklist, hand-off) and the evaluation
+			// come next; otherwise the normal verification runs.
+			decision =
+				(hasBaseline ? baselineStop(projectRoot) : undefined) ??
+				featureStop(projectRoot, event.sessionId) ??
+				(config.mode === "inherit" && levels.tdd !== "shadow"
+					? await characterizationStop(projectRoot, config, runTest)
+					: undefined) ??
+				(await featureTaskStop(projectRoot, event.sessionId, config)) ??
+				(levels[stopGate] === "shadow"
+					? { type: "allow" }
+					: await verifyStop(event, projectRoot));
+			// Workspace repos get the feature branch on their first change; a
+			// rewritten history is reported once, so it rides along with any
+			// other Stop reason instead of waiting for an allowed Stop.
+			const repoNote =
+				config.repos && !event.agentId
+					? syncRepoBranches(projectRoot)
+					: undefined;
+			if (repoNote) {
+				if (decision.type === "allow")
+					decision = { type: "continue", reason: repoNote };
+				else if ("reason" in decision)
+					decision = {
+						...decision,
+						reason: `${decision.reason}\n\n${repoNote}`,
+					};
+				else
+					decision = { ...decision, text: `${decision.text}\n\n${repoNote}` };
+			}
+		} else if (event.kind === "subagent-start") {
+			decision = handleSubagentStart(event, projectRoot);
+			const role = resolveAgentRole(
+				event.agentType,
+				projectRoot,
+				source,
+				config,
+			);
+			const phase = readState(stateFilePath(projectRoot)).feature?.phase;
+			const skill = role && agentSkill(role, phase);
+			if (decision.type === "allow" && role && skill) {
+				const name = skillName(skill, config.install);
+				const preloaded =
+					source === "claude" && claudePreloadsSkill(projectRoot, role, name);
+				const readOnly = role === "reviewer" || role === "debugger";
+				const hint = projectSkillHint(
+					projectRoot,
+					skill,
+					readOnly ? source : undefined,
+					readOnly && source === "claude" && !preloaded,
+				);
+				if (hint || !preloaded)
+					decision = {
+						type: "context",
+						text: hint ?? `trume: use ${name} for the assigned ${role} work.`,
+					};
+			}
+		} else if (event.kind === "subagent-stop") {
+			if (
+				resolveAgentRole(event.agentType, projectRoot, source, config) ===
+				"reviewer"
+			) {
+				try {
+					recordSkillSession(projectRoot, "review", event.sessionId);
+				} catch (error) {
+					logHookError(
+						projectRoot,
+						source,
+						"SubagentStop",
+						new Error(`Could not record skill activity: ${error}`, {
+							cause: error,
+						}),
+					);
+				}
+			}
+			decision = handleSubagentStop(event, projectRoot);
+		} else if (event.kind === "session-start" || event.kind === "prompt") {
+			const startup = event.kind === "session-start";
+			const taskStart = startup
+				? startNextTask(projectRoot, event.sessionId)
+				: undefined;
+			const state = readState(stateFilePath(projectRoot));
+			const { feature, task } = state;
+			const active = feature?.phase === "closed" ? undefined : feature;
+			const openTask = task?.phase === "done" ? undefined : task;
+			const step =
+				openTask?.phase ??
+				(active?.route === "fix" ? "fix" : active?.phase) ??
+				(hasBaseline && !active && !state.baselineApproval ? "baseline" : "");
+			const skill =
+				skillSignalContext(state).skill ??
+				(step === "baseline" ? "research" : undefined);
+			const workId = openTask?.id ?? active?.id;
+			const { changed } =
+				event.agentId || event.agentType
+					? { changed: false }
+					: workflowAnnouncement(
+							projectRoot,
+							event.sessionId,
+							step ? `${active?.id ?? ""}:${openTask?.id ?? ""}:${step}` : "",
+							startup,
+						);
+			const hint =
+				(startup || changed) && !event.agentId && !event.agentType
+					? taskContextLine(task, {
+							mainImplements: config.execution === "single",
+							install: config.install,
+							execution: config.execution,
+							debugger: config.debugger,
+						})
+					: undefined;
+			const indexedInputs =
+				event.kind === "session-start" ? digestedFiles(projectRoot) : undefined;
+			const lines = [
+				event.kind === "session-start" && config.install === "link"
+					? refreshLinkSkills(projectRoot, config.clis)
+					: undefined,
+				event.kind === "session-start" ? taskStart : undefined,
+				startup
+					? step
+						? `trume: ${workId ?? "Project"} · ${step.toUpperCase()}.`
+						: "trume: No open work. Ask what to build or continue from the backlog."
+					: undefined,
+				startup && Object.values(levels).some((level) => level !== "hard")
+					? `trume: Gates: ${Object.entries(levels)
+							.filter(([, level]) => level !== "hard")
+							.map(([gate, level]) => `${gate}=${level}`)
+							.join(", ")}.`
+					: undefined,
+				startup && skill
+					? `trume: step → skill: ${step.toUpperCase()} → ${skillName(skill, config.install)}.`
+					: undefined,
+				(startup || changed) &&
+				config.mode === "inherit" &&
+				state.feature?.route === "fix"
+					? "trume: Inherit Quick Fix requires passing characterization before editing inherited files. Link each test with a trume-characterizes comment and stop to verify it."
+					: undefined,
+				(startup || changed) && hasBaseline
+					? baselineContext(projectRoot, state)
+					: undefined,
+				event.kind === "session-start"
+					? state.feature?.initialInputFiles?.some(
+							(file) => !indexedInputs?.has(file),
+						) &&
+						["research", "brainstorm", "grill"].includes(state.feature.phase)
+						? initialDigestGuide(projectRoot, state.feature.id)
+						: inputChangeLine(projectRoot)
+					: undefined,
+				(startup || changed) && active && !openTask
+					? featureContextLine(active, config.install, projectRoot)
+					: undefined,
+				hint,
+				startup || changed ? projectSkillHint(projectRoot, skill) : undefined,
+			].filter((line): line is string => line !== undefined);
+			decision = lines.length
+				? { type: "context", text: `${lines.join("\n")}\n` }
+				: { type: "allow" };
+		} else {
+			if (
+				event.kind === "tool-post" &&
+				event.tool.kind === "question" &&
+				event.result.ok !== false &&
+				!event.agentId &&
+				!event.agentType
+			)
+				recordQuestionAnswer(projectRoot, event.sessionId, event.result.output);
+			if (event.kind === "tool-post" && event.result.ok === false) {
+				handleSubagentToolFailure(event, projectRoot);
+			}
+			const state = readState(stateFilePath(projectRoot));
+			const guardDecision = guard(event, projectRoot, {
+				clis: config.clis,
+				state,
+				testConfig: config,
+				execution: config.execution,
+				foundationPending:
+					state.feature?.phase === "grill" &&
+					foundationProblems(projectRoot, config).length > 0,
+				...(state.task && { task: state.task }),
+				...(state.feature && { feature: state.feature }),
+				...(event.kind === "tool-pre" && {
+					otherTaskFiles: filesOfOtherTasks(projectRoot, state),
+					...(config.mode === "inherit" && {
+						needsCharacterization: characterizationGuard(
+							projectRoot,
+							config,
+							state,
+						),
+					}),
+				}),
+				paths: config.paths,
+				readOnly: config.readOnly ?? [],
+			});
+			const gated = applyGateLevel(guardDecision, levels);
+			decision = gated;
+			if (
+				event.kind === "tool-pre" &&
+				gated.type === "allow" &&
+				!event.agentId &&
+				!event.agentType &&
+				event.tool.kind === "shell"
+			) {
+				const command = (event.tool.input as { command?: unknown } | null)
+					?.command;
+				if (typeof command === "string") {
+					const invocations = trumeInvocations(command);
+					if (
+						invocations.some(
+							([verb, ...args]) => verb === "next" && !args.length,
+						)
+					)
+						recordNextInvocation(projectRoot, event.sessionId);
+					if (Object.hasOwn(state.userPrompts ?? {}, event.sessionId)) {
+						const commands = invocations.filter((args) =>
+							needsPrompt(args, state, config),
+						);
+						if (commands.length)
+							allowPromptCommands(projectRoot, event.sessionId, commands);
+					}
+				}
+			}
+			if (
+				event.kind === "tool-pre" &&
+				(guardDecision.type === "ask" || guardDecision.type === "block")
+			) {
+				const { command: guardedCommand } = guardDecision;
+				appendGuardAudit(projectRoot, {
+					...((gated.type === "block" ||
+						(gated.type === "ask" && source === "codex")) &&
+						skillSignalContext(state, event.sessionId)),
+					cli: event.cli,
+					event: event.kind,
+					tool: event.tool.name,
+					decision: gated.type,
+					level: guardDecision.requiresAuthorization
+						? "hard"
+						: levels[categoryGate(guardDecision.category)],
+					category: guardDecision.category,
+					reason: guardDecision.reason,
+					...(guardedCommand !== undefined && { command: guardedCommand }),
+					targets: guardDecision.targets,
+				});
+			}
+		}
+		const response =
+			source === "claude"
+				? claudeResponse(event, decision)
+				: codexResponse(event, decision);
+		if (response.stdout) process.stdout.write(response.stdout);
+		process.exitCode = response.exitCode;
+	} catch (error) {
+		projectRoot ??= findProjectRoot(process.cwd());
+		if (!projectRoot) process.exit(0);
+		const failure = error instanceof Error ? error : new Error(String(error));
+		const { message } = failure;
+		const name = envelope?.hook_event_name;
+		const event = typeof name === "string" ? name : "unknown";
+		const conflict = error instanceof OverlayConflict;
+		const allowStop =
+			(event === "Stop" || event === "SubagentStop") &&
+			envelope?.stop_hook_active === true;
+		const reason = (
+			conflict
+				? `trume: ${message}`
+				: allowStop
+					? `trume: internal error in ${event}, allowing the stop to avoid a loop: ${message}`
+					: `trume: internal error (${event}): ${message}`
+		).replace(/[\r\n\u2028\u2029]+/g, " ");
+		console.error(reason);
+		// Codex ignores exit 2 (and any JSON sent with it), so block with the
+		// JSON + exit 0 shape both CLIs honour. Events with nothing to block exit 2.
+		const kind = allowStop ? undefined : blockingKinds.get(event);
+		if (kind) {
+			const blockedReason = `${reason}\nNext: ${conflict ? "Inspect the saved and bundled versions, then resolve the overlay conflict." : "Read .trume/errors.jsonl if available, fix the cause, then retry the current step."}`;
+			const decision =
+				kind === "stop" || kind === "subagent-stop"
+					? ({ type: "continue", reason: blockedReason } as const)
+					: ({ type: "block", reason: blockedReason } as const);
+			const response = encodeHookResponse({ cli: source, kind }, decision);
+			process.stdout.write(response.stdout);
+			process.exitCode = response.exitCode;
+		} else {
+			process.exitCode = allowStop ? 0 : 2;
+		}
+		if (!conflict) logHookError(projectRoot, source, event, failure);
+	}
+}
