@@ -9,8 +9,8 @@ import {
 } from "./migration-baseline.ts";
 import { sectionBodies } from "./plan.ts";
 import { readProjectConfig } from "./project.ts";
-import { snapshotTestFiles } from "./task.ts";
 import { projectTemplate } from "./template-assets.ts";
+import { snapshotTestFiles } from "./test-lock.ts";
 
 function evidencePath(feature: FeatureLocation, unit: string): string {
 	// A bounded label keeps paths readable. The case-sensitive digest separates

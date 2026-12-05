@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { startNextTask } from "../src/core/feature.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
-import { changedFiles } from "../src/core/task.ts";
+import { changedFiles } from "../src/core/task-changes.ts";
 import { reviewDiffFile, verifyStop } from "../src/core/verify.ts";
 import {
 	mergeTaskWorktree,

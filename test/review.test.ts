@@ -23,7 +23,7 @@ import {
 	updateState,
 	writeAtomic,
 } from "../src/core/state.ts";
-import { hashFile } from "../src/core/task.ts";
+import { hashFile } from "../src/core/test-lock.ts";
 import type { HookEvent } from "../src/hooks/event.ts";
 
 describe("parseReviewVerdict", () => {

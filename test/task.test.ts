@@ -14,19 +14,21 @@ import { clearOverride, setOverride } from "../src/core/gates.ts";
 import { defaultIgnoreGlobs, defaultTestGlobs } from "../src/core/project.ts";
 import { readState, stateFilePath } from "../src/core/state.ts";
 import {
-	changedFiles,
+	formatTaskStatus,
+	startTask,
+	taskContextLine,
+} from "../src/core/task.ts";
+import { changedFiles } from "../src/core/task-changes.ts";
+import {
 	classifyRedRun,
 	findChangedTestFiles,
 	findMissingReqs,
-	formatTaskStatus,
 	hashFile,
 	relockTests,
 	reopenTest,
 	snapshotTestFiles,
-	startTask,
-	taskContextLine,
 	verifyLockedTestHashes,
-} from "../src/core/task.ts";
+} from "../src/core/test-lock.ts";
 import { commitAll } from "./fixtures/git.ts";
 
 describe("task lifecycle and test locking", () => {

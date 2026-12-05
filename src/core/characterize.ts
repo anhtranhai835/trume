@@ -15,7 +15,7 @@ import {
 	type TaskState,
 	updateState,
 } from "./state.ts";
-import { hashFile, snapshotTestFiles } from "./task.ts";
+import { hashFile, snapshotTestFiles } from "./test-lock.ts";
 
 export const inventoryFile = ".trume/inherited-files.json";
 type Proofs = NonNullable<RuntimeState["characterized"]>;

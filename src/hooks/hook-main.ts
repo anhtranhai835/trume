@@ -48,7 +48,8 @@ import {
 	skillSignalContext,
 } from "../core/skill-signals.ts";
 import { readState, stateFilePath } from "../core/state.ts";
-import { relockTests, taskContextLine } from "../core/task.ts";
+import { taskContextLine } from "../core/task.ts";
+import { relockTests } from "../core/test-lock.ts";
 import {
 	allowPromptCommands,
 	endUserTurn,

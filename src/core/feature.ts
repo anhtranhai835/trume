@@ -92,13 +92,9 @@ import {
 	updateState,
 	writeAtomic,
 } from "./state.ts";
-import {
-	discardTask,
-	snapshotTestFiles,
-	startTask,
-	verifyLockedTestHashes,
-} from "./task.ts";
+import { discardTask, startTask } from "./task.ts";
 import { type FeatureDoc, featureDocs, renderFeatureDoc } from "./templates.ts";
+import { snapshotTestFiles, verifyLockedTestHashes } from "./test-lock.ts";
 import { type CheckDocumentReview, specReviewVersion } from "./user-turn.ts";
 import { stableFullRun, testLabel } from "./verify.ts";
 import { documentOrder as docOrder } from "./workflow.ts";

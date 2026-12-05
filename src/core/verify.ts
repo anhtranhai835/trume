@@ -42,18 +42,20 @@ import {
 	withTask,
 	writeAtomic,
 } from "./state.ts";
+import { taskContextLine } from "./task.ts";
 import {
 	changedFiles,
-	classifyRedRun,
 	emptyTree,
 	filesOutsideScope,
+	snapshotFiles,
+} from "./task-changes.ts";
+import {
+	classifyRedRun,
 	findChangedTestFiles,
 	findMissingReqs,
 	hashFile,
-	snapshotFiles,
-	taskContextLine,
 	verifyLockedTestHashes,
-} from "./task.ts";
+} from "./test-lock.ts";
 
 const maxCapturedOutput = 16 * 1024 * 1024;
 const allow = { type: "allow" } as const;

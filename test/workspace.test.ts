@@ -16,7 +16,8 @@ import { parseProjectConfig, readProjectConfig } from "../src/core/project.ts";
 import { findProjectRoot } from "../src/core/raw-log.ts";
 import { syncRepoBranches } from "../src/core/repos.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
-import { changedFiles, startTask } from "../src/core/task.ts";
+import { startTask } from "../src/core/task.ts";
+import { changedFiles } from "../src/core/task-changes.ts";
 import {
 	recordSessionBaseline,
 	reviewedCodeChanged,

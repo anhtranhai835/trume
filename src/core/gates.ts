@@ -9,7 +9,7 @@ import {
 	stateFilePath,
 	updateState,
 } from "./state.ts";
-import { relockTests } from "./task.ts";
+import { relockTests } from "./test-lock.ts";
 
 export const gates = ["verify", "tdd", "guard", "lock", "system"] as const;
 export type Gate = (typeof gates)[number];

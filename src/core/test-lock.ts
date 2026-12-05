@@ -1,0 +1,256 @@
+import { existsSync, readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { stripVTControlCharacters } from "node:util";
+import { matchesAnyGlob } from "./globs.ts";
+import { sha256 } from "./hash.ts";
+import { taskEscalation } from "./layout.ts";
+import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
+import { skillSignalContext } from "./skill-signals.ts";
+import {
+	adviceFilePath,
+	stateFilePath,
+	type TaskState,
+	updateState,
+} from "./state.ts";
+import { snapshotFiles } from "./task-changes.ts";
+
+// Only an error line counts: a test named "rejects SyntaxError" or an
+// assertion message quoting one is a normal failure.
+const syntaxErrorPattern =
+	/^\s*(?:error:\s*)?(?:(?:SyntaxError|IndentationError|TabError|ParseError)\b|Unterminated string|Unexpected token)|^\s*error:\s*Expected ["'`][^"'`]+["'`] but found/im;
+
+const escapeRegExp = (text: string) =>
+	text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+export function hashFile(absolutePath: string): string {
+	return sha256(readFileSync(absolutePath));
+}
+
+export function snapshotTestFiles(
+	projectRoot: string,
+	testGlobs: readonly string[],
+	ignoreGlobs: readonly string[],
+): Record<string, string> {
+	return snapshotFiles(
+		projectRoot,
+		(path) =>
+			!matchesAnyGlob(path, ignoreGlobs) && matchesAnyGlob(path, testGlobs),
+	);
+}
+
+export function findChangedTestFiles(
+	projectRoot: string,
+	baseSnapshots: Record<string, string>,
+	testGlobs: readonly string[],
+	ignoreGlobs: readonly string[],
+): { path: string; hash: string }[] {
+	const current = snapshotTestFiles(projectRoot, testGlobs, ignoreGlobs);
+	const changed: { path: string; hash: string }[] = [];
+	for (const [path, hash] of Object.entries(current)) {
+		if (!Object.hasOwn(baseSnapshots, path) || baseSnapshots[path] !== hash) {
+			changed.push({ path, hash });
+		}
+	}
+	return changed;
+}
+
+export function findMissingReqs(
+	projectRoot: string,
+	files: readonly string[],
+	reqs: readonly string[],
+): string[] {
+	if (reqs.length === 0) return [];
+	const contents = files.map((file) =>
+		readFileSync(join(projectRoot, file), "utf8"),
+	);
+	return reqs.filter((req) => {
+		const pattern = new RegExp(
+			`(?<![A-Za-z0-9_-])${escapeRegExp(req)}(?![A-Za-z0-9_-])`,
+		);
+		return !contents.some((text) => pattern.test(text));
+	});
+}
+
+export function classifyRedRun(
+	result: {
+		output: string;
+		passed?: boolean;
+		problem?: string;
+	},
+	newTests: readonly string[] = [],
+): { ok: true } | { ok: false; reason: string } {
+	if (result.problem) return { ok: false, reason: result.problem };
+	if (result.passed) {
+		return {
+			ok: false,
+			reason:
+				"the tests already pass — the Test step needs new tests that fail (red) before code is written",
+		};
+	}
+	const plain = stripVTControlCharacters(result.output);
+	if (syntaxErrorPattern.test(plain)) {
+		return {
+			ok: false,
+			reason:
+				"the tests have a syntax error — fix the test syntax before they are locked",
+		};
+	}
+	// ponytail: runners name the failing file (or its basename) in the output;
+	// a red suite that names none of the new tests failed somewhere else.
+	// A silent runner gives nothing to judge, so it keeps counting as red.
+	// A line that reports the new test as passing does not make it red.
+	const lower = plain.toLowerCase();
+	const lines = lower.split(/\r?\n/);
+	const passLine = /^\s*(?:pass\b|ok\b|✓|√|✔)|\bpassed\b/;
+	// The path written before a name must fit the test's own path, so
+	// "api/login.test.ts" does not count for "web/login.test.ts".
+	const namesPath = (line: string, path: string, name: string) => {
+		for (
+			let at = line.indexOf(name);
+			at >= 0;
+			at = line.indexOf(name, at + 1)
+		) {
+			const before = line.slice(0, at + name.length);
+			const lead = (/[^\s'"`()[\]:]*$/.exec(before)?.[0] ?? name)
+				.replaceAll("\\", "/")
+				.replace(/^\.\//, "");
+			if (path.endsWith(lead) || lead.endsWith(`/${path}`)) return true;
+		}
+		return false;
+	};
+	const named = newTests.some((test) => {
+		const path = test.toLowerCase();
+		const file = path.split("/").pop() ?? "";
+		const stem = file.replace(/\.[^.]+$/, "");
+		const pathStem = path.slice(0, path.length - file.length) + stem;
+		return lines.some(
+			(line) =>
+				(namesPath(line, path, file) ||
+					(stem.length > 2 && namesPath(line, pathStem, stem))) &&
+				!passLine.test(line),
+		);
+	});
+	if (newTests.length && lower.trim() && !named) {
+		return {
+			ok: false,
+			reason: `the failing output does not name the new tests (${newTests.join(", ")}) — an existing test may be failing; make the new tests fail and fix unrelated failures first`,
+		};
+	}
+	return { ok: true };
+}
+
+export function verifyLockedTestHashes(
+	projectRoot: string,
+	lockedTests: Record<string, string>,
+): string[] {
+	const tampered: string[] = [];
+	for (const [relativePath, expectedHash] of Object.entries(lockedTests)) {
+		const absolutePath = join(projectRoot, relativePath);
+		if (!existsSync(absolutePath)) {
+			tampered.push(relativePath);
+			continue;
+		}
+		try {
+			if (hashFile(absolutePath) !== expectedHash) tampered.push(relativePath);
+		} catch {
+			tampered.push(relativePath);
+		}
+	}
+	return tampered.sort((a, b) => a.localeCompare(b));
+}
+
+// While the user has the test lock open, edits to locked tests are accepted:
+// the lock follows the current files (deleted ones drop out). Returns the
+// paths whose lock changed.
+// Parked blocked tasks keep their locks too, so they follow the files as well.
+export function relockTests(projectRoot: string): string[] {
+	const statePath = stateFilePath(projectRoot);
+	if (!existsSync(statePath)) return [];
+	const all = new Set<string>();
+	updateState(statePath, (state) => {
+		const relock = <T extends TaskState>(task: T): T => {
+			const changed = verifyLockedTestHashes(projectRoot, task.lockedTests);
+			if (!changed.length) return task;
+			const lockedTests = { ...task.lockedTests };
+			for (const relativePath of changed) {
+				all.add(relativePath);
+				const absolutePath = join(projectRoot, relativePath);
+				if (existsSync(absolutePath)) {
+					lockedTests[relativePath] = hashFile(absolutePath);
+				} else {
+					delete lockedTests[relativePath];
+				}
+			}
+			return { ...task, lockedTests };
+		};
+		if (state.task) state.task = relock(state.task);
+		for (const planTask of state.feature?.tasks ?? [])
+			if (planTask.blockedTask)
+				planTask.blockedTask = relock(planTask.blockedTask);
+	});
+	return [...all].sort((a, b) => a.localeCompare(b));
+}
+
+export function reopenTest(projectRoot: string, reason: string): TaskState {
+	const cleanedReason = reason.trim();
+	if (!cleanedReason) {
+		throw new Error("Give a reason for unlocking the tests (--reason).");
+	}
+	ensureRuntimeDir(projectRoot);
+	const statePath = stateFilePath(projectRoot);
+	let unlockedTests: string[] = [];
+	let signal = {};
+	const updated = updateState(statePath, (state) => {
+		if (!state.task) {
+			throw new Error("No task is active to unlock.");
+		}
+		if (state.task.phase === "test") {
+			throw new Error(
+				`Task ${state.task.id} is at the Test step (its tests are not locked yet).`,
+			);
+		}
+		unlockedTests = Object.keys(state.task.lockedTests);
+		signal = skillSignalContext(state);
+		const reopenLog = [
+			...(state.task.reopenLog ?? []),
+			{ at: new Date().toISOString(), reason: cleanedReason },
+		];
+		// Rebuilt from scratch so review, subagent and blocked markers reset.
+		const reopened: TaskState = {
+			id: state.task.id,
+			phase: "test",
+			reqs: state.task.reqs,
+			...(state.task.files !== undefined && { files: state.task.files }),
+			...(state.task.baseCommits !== undefined && {
+				baseCommits: state.task.baseCommits,
+			}),
+			...(state.task.baseChanges !== undefined && {
+				baseChanges: state.task.baseChanges,
+			}),
+			baseTestSnapshots: state.task.baseTestSnapshots,
+			...(state.task.characterizationSnapshots !== undefined && {
+				characterizationSnapshots: state.task.characterizationSnapshots,
+			}),
+			lockedTests: {},
+			reviewStatus: "pending",
+			reviewAttempts: 0,
+			reopenLog,
+		};
+		state.task = reopened;
+		state.attempts = {};
+		delete state.lastPassFingerprint;
+		rmSync(join(projectRoot, taskEscalation(state.feature, reopened.id)), {
+			force: true,
+		});
+		return reopened;
+	});
+	rmSync(adviceFilePath(projectRoot), { force: true });
+	appendTaskAudit(projectRoot, {
+		action: "reopen-test",
+		...signal,
+		taskId: updated.id,
+		reason: cleanedReason,
+		targets: unlockedTests,
+	});
+	return updated;
+}

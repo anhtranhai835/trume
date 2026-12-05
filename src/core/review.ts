@@ -18,7 +18,7 @@ import {
 	withTask,
 	writeAtomic,
 } from "./state.ts";
-import { verifyLockedTestHashes } from "./task.ts";
+import { verifyLockedTestHashes } from "./test-lock.ts";
 import { documentReviewVersions } from "./user-turn.ts";
 import { reviewedCodeChanged } from "./verify.ts";
 

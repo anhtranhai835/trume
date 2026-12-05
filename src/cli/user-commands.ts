@@ -20,7 +20,8 @@ import { findProjectRoot } from "../core/raw-log.ts";
 import { takeNextInvocation } from "../core/sessions.ts";
 import { nameSkills } from "../core/skill-names.ts";
 import { readState, stateFilePath, updateState } from "../core/state.ts";
-import { formatTaskStatus, reopenTest, startTask } from "../core/task.ts";
+import { formatTaskStatus, startTask } from "../core/task.ts";
+import { reopenTest } from "../core/test-lock.ts";
 import {
 	needsUserAnswer,
 	promptNotice,

@@ -14,7 +14,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { handleSubagentStop } from "../src/core/review.ts";
 import { readState, updateState, withTask } from "../src/core/state.ts";
-import { hashFile, startTask } from "../src/core/task.ts";
+import { startTask } from "../src/core/task.ts";
+import { hashFile } from "../src/core/test-lock.ts";
 import {
 	recordSessionBaseline,
 	trimFailureLog,
