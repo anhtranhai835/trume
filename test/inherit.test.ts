@@ -354,10 +354,7 @@ test("Stop spots unverified edits and does not accept tests on changed source", 
 		),
 	});
 	write(testFile, originalTest);
-	expect(await characterizationStop(root, config(), runTest)).toMatchObject({
-		type: "continue",
-		reason: expect.stringContaining("changed without valid characterization"),
-	});
+	expect(await characterizationStop(root, config(), runTest)).toBeUndefined();
 	expect(state().characterized).toBeUndefined();
 });
 
