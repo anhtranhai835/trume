@@ -46,3 +46,6 @@ test/lab.test.ts
 
 # graphify knowledge graph (local)
 graphify-out/
+
+# personal Claude instructions
+CLAUDE.local.md
