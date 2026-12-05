@@ -308,7 +308,7 @@ gh run list --commit "$(git rev-parse HEAD)" --workflow ci.yml
 gh run watch <run-id> --exit-status
 ```
 
-CI typechecks, lints, runs the Bun test suite with two workers, and builds the plugin. A Node 22 smoke test checks the bundle inside and outside a trume project. For Windows coverage, open **Actions → CI → Run workflow** and select `windows-latest`.
+CI typechecks, lints, and builds the plugin. It then runs the Bun test suite with two workers and checks the built plugin. A Node 22 smoke test checks the bundle inside and outside a trume project. For Windows coverage, open **Actions → CI → Run workflow** and select `windows-latest`.
 
 ---
 

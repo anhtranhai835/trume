@@ -220,13 +220,11 @@ export async function runHook(
 			if (repoNote) {
 				if (decision.type === "allow")
 					decision = { type: "continue", reason: repoNote };
-				else if ("reason" in decision)
+				else
 					decision = {
 						...decision,
 						reason: `${decision.reason}\n\n${repoNote}`,
 					};
-				else
-					decision = { ...decision, text: `${decision.text}\n\n${repoNote}` };
 			}
 		} else if (event.kind === "subagent-start") {
 			decision = handleSubagentStart(event, projectRoot);

@@ -37,14 +37,11 @@ function codexTool(name: string, raw: unknown): HookTool {
 	if (parsed.kind === "unknown") {
 		return { name, kind: "other", input: raw, writes: [] };
 	}
-	const { input } = parsed;
-	if (name === "request_user_input")
+	const { input, tool } = parsed;
+	if (tool === "request_user_input")
 		return { name, kind: "question", input, writes: [] };
-	if (name === "apply_patch") {
-		const command = input.command;
-		if (typeof command !== "string") {
-			throw new Error("Expected a parsed command for Codex apply_patch");
-		}
+	if (tool === "apply_patch") {
+		const { command } = input;
 		return {
 			name,
 			kind: "patch",

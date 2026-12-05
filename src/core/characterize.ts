@@ -1,6 +1,6 @@
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { HookDecision } from "../hooks/event.ts";
+import type { StopDecision } from "./feature-stop.ts";
 import { gitOutput } from "./git.ts";
 import { matchesAnyGlob, plannedFile } from "./globs.ts";
 import { sha256 } from "./hash.ts";
@@ -309,7 +309,7 @@ export async function characterizationStop(
 	root: string,
 	config: ProjectConfig,
 	run: TestRunner,
-): Promise<HookDecision | undefined> {
+): Promise<StopDecision | undefined> {
 	const state = readState(stateFilePath(root));
 	if (
 		state.feature?.route === "feature" &&
@@ -425,7 +425,7 @@ export async function characterizationStop(
 	const asked = state.characterizationAsked === version;
 	const quiet = required.length ? ({ type: "allow" } as const) : undefined;
 	if (asked && !hasRunnable) return quiet;
-	const report = (reason: string): HookDecision | undefined => {
+	const report = (reason: string): StopDecision | undefined => {
 		if (asked) return quiet;
 		updateState(stateFilePath(root), (latest) => {
 			latest.characterizationAsked = version;

@@ -835,11 +835,28 @@ describe("trume init", () => {
 			[["--lang", "--yes"], "--lang needs a value"],
 			[["--yes", "--lang"], "--lang needs a value"],
 			[["--yes", "--install", "plugin", "--install=bogus"], "given twice"],
+			[["--mode", "bogus"], "mode"],
+			[["--install", "bogus"], "install"],
+			[["--execution", "bogus"], "execution"],
+			[["--cli", "bogus"], "cli"],
 		] as const) {
 			expect(await runInitCli(args, tty)).toBe(2);
 			expect(tty.errors()).toContain(message);
 		}
 		expect(files(root)).toEqual([]);
+		const cli = spyOn(console, "error").mockImplementation(() => {});
+		try {
+			for (const args of [
+				["--cli", "bogus"],
+				["--install", "bogus"],
+				["--install", "plugin"],
+				[],
+			]) {
+				expect(runUpgradeCli(args, root)).not.toBe(0);
+			}
+		} finally {
+			cli.mockRestore();
+		}
 		expect(await runAddCli(["taste", "--help"], tty)).toBe(0);
 		expect(await runAddCli(["taste", "--yes"], tty)).toBe(2);
 		expect(
@@ -1431,13 +1448,17 @@ describe("project install with the Node bundle", () => {
 			"Vietnamese",
 		);
 		const config = read("trume/project.yaml");
-		cli("init", "--yes");
+		const tty = terminal();
+		expect(await runInitCli(["--yes"], tty)).toBe(0);
+		expect(tty.output()).toContain("Commit trume/vendor");
 		expect(read("trume/project.yaml")).toBe(config);
 		expect(read("AGENTS.md")).toContain("reply to the user in Vietnamese");
 	}, 30_000);
 
-	test("previews, upgrades, and switches installs while preserving user files", () => {
-		cli("init", "--yes", "--install", "vendor");
+	test("previews, upgrades, and switches installs while preserving user files", async () => {
+		expect(await runInitCli(["--yes", "--install", "vendor"], terminal())).toBe(
+			0,
+		);
 		const version = cli("--version").trim();
 		const brainstormReadme = "trume/01a-brainstorm/README.md";
 		rmSync(join(root, brainstormReadme));
@@ -1479,11 +1500,17 @@ describe("project install with the Node bundle", () => {
 			"trume/project.yaml",
 			"\uFEFFinstall: vendor # keep this comment\r\nmode: idea\r\n",
 		);
-		const preview = cli("upgrade", "--install", "link", "--dry-run");
-		expect(preview).toContain(`Remove ${entry}`);
-		expect(preview).toContain(`Remove ${skill}`);
-		expect(preview).not.toContain("Remove trume/vendor/user-notes.txt");
-		cli("upgrade", "--install", "link");
+		const output = spyOn(console, "log").mockImplementation(() => {});
+		try {
+			expect(runUpgradeCli(["--install", "link", "--dry-run"], root)).toBe(0);
+			const preview = output.mock.calls.flat().join("\n");
+			expect(preview).toContain(`Remove ${entry}`);
+			expect(preview).toContain(`Remove ${skill}`);
+			expect(preview).not.toContain("Remove trume/vendor/user-notes.txt");
+			expect(runUpgradeCli(["--install", "link"], root)).toBe(0);
+		} finally {
+			output.mockRestore();
+		}
 		expect(readProjectConfig(root).install).toBe("link");
 		expect(read("trume/project.yaml")).toBe(
 			"\uFEFFinstall: link # keep this comment\r\nmode: idea\r\n",
