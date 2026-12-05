@@ -120,17 +120,6 @@ export function needsPrompt(
 	}
 }
 
-function shellCommand(input: unknown): string | undefined {
-	if (
-		typeof input === "object" &&
-		input !== null &&
-		"command" in input &&
-		typeof input.command === "string"
-	) {
-		return input.command;
-	}
-}
-
 function askDecision(
 	risk: RiskSummary,
 	targets: string[],
@@ -165,7 +154,7 @@ export function guard(
 	const readOnlyRole = agentRole === "reviewer" || agentRole === "debugger";
 	// Codex custom agents inherit the parent sandbox. Claude role files restrict tools natively.
 	const enforceReadOnly = cli === "codex" && readOnlyRole;
-	const command = tool.kind === "shell" ? shellCommand(tool.input) : undefined;
+	const command = tool.kind === "shell" ? tool.input.command : undefined;
 	const dangerousActions =
 		command !== undefined ? shellDeleteActions(command) : [];
 	const ghPrActions = command !== undefined ? shellGhPrActions(command) : [];

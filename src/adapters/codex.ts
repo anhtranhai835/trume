@@ -50,7 +50,9 @@ function codexTool(name: string, raw: unknown): HookTool {
 			deletes: patchDeletes(command),
 		};
 	}
-	return { name, kind: name === "Bash" ? "shell" : "other", input, writes: [] };
+	return tool === "Bash"
+		? { name, kind: "shell", input, writes: [] }
+		: { name, kind: "other", input, writes: [] };
 }
 
 export function codexToEvent(raw: unknown): HookEvent {

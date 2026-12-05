@@ -1,21 +1,15 @@
 import type { HookCli } from "./types.ts";
 
-type ToolKind =
-	| "shell"
-	| "write"
-	| "edit"
-	| "read"
-	| "patch"
-	| "question"
-	| "other";
+type ToolKind = "write" | "edit" | "read" | "patch" | "question" | "other";
 
 export type HookTool = {
 	name: string;
-	kind: ToolKind;
-	input: unknown;
 	writes: string[];
 	deletes?: string[];
-};
+} & (
+	| { kind: "shell"; input: { command: string } }
+	| { kind: ToolKind; input: unknown }
+);
 
 type HookMetadata = {
 	cli: HookCli;
