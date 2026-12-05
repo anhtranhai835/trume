@@ -244,6 +244,10 @@ test("a package registered through a symlink runs for changes in its real folder
 	write("packages/web/src/app.ts", "// changed\n");
 	expect(await stop()).toEqual({ type: "allow" });
 	expect(runs()).toEqual(["web"]);
+	symlinkSync(dirname(root), join(root, "outside-link"), "junction");
+	expect((await configTest("outside-link")).stderr).toContain(
+		"must be inside the project",
+	);
 });
 
 test.skipIf(process.platform === "win32")(

@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type SkillLesson, skillLessonReport } from "../src/core/feedback.ts";
 import { setOverride } from "../src/core/gates.ts";
+import { inputBacklog } from "../src/core/inputs.ts";
 import { taskEscalation } from "../src/core/layout.ts";
 import {
 	doctor,
@@ -353,8 +354,11 @@ describe("statusReport", () => {
 		expect(files.map((file) => readFileSync(file))).toEqual(before);
 	});
 
-	test("works on a fresh project", () => {
+	test("shows the next backlog feature when no task is open", () => {
 		expect(statusReport(root)).toContain("No trume task is open");
+		mkdirSync(join(root, "trume", "00-baseline"));
+		writeFileSync(join(root, inputBacklog), "## Features\n- F001 Login\n");
+		expect(statusReport(root)).toContain("Next backlog feature: F001 Login");
 	});
 });
 

@@ -1,5 +1,24 @@
 import { expect, test } from "bun:test";
-import { recordSpecDesign } from "../src/core/design.ts";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { recordDesignChoice, recordSpecDesign } from "../src/core/design.ts";
+import { designDoc } from "../src/core/layout.ts";
+
+test("adds front matter when recording a choice in a plain design document", () => {
+	const root = mkdtempSync(join(tmpdir(), "trume-design-"));
+	try {
+		const path = join(root, designDoc);
+		const content = "# Design options\n";
+		writeFileSync(path, content);
+		expect(recordDesignChoice(root, content, "B")).toBe(true);
+		expect(readFileSync(path, "utf8")).toBe(
+			"---\nchosen: B\n---\n\n# Design options\n",
+		);
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});
 
 test("records the design choice in a Changelog that ends the spec", () => {
 	const spec =

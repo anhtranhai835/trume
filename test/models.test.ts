@@ -42,5 +42,8 @@ describe("models & subagent role resolution", () => {
 		expect(resolveAgentRole("reviewer", dir, "codex")).toBe("reviewer");
 		writeFileSync(file, `---\nname: reviewer\n---\n<!-- ${agentMarker} -->\n`);
 		expect(resolveAgentRole("reviewer", dir, "claude")).toBe("reviewer");
+		rmSync(file);
+		mkdirSync(file);
+		expect(resolveAgentRole("reviewer", dir, "claude")).toBeUndefined();
 	});
 });

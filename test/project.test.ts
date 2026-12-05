@@ -59,7 +59,10 @@ test("reads the project file trume init writes from the template", () => {
 	});
 });
 
-test("updates a block CLI list while preserving comments and line endings", () => {
+test("updates the CLI list while preserving comments and line endings", () => {
+	expect(withProjectClis("mode: idea", ["claude"])).toBe(
+		"mode: idea\nclis: [claude]\n",
+	);
 	const original =
 		"\uFEFFclis: # selected\r\n  - claude\r\n  # keep this\r\n\r\nmode: idea\r\n";
 	expect(withProjectClis(original, ["codex"])).toBe(
@@ -207,6 +210,8 @@ test("rejects commands and project settings with the wrong type", () => {
 		['mode: "idea', "invalid double-quoted string"],
 		["clis: [true]", "must be strings"],
 		["clis: [claude", "missing ]"],
+		["clis: {claude}", "unsupported YAML value"],
+		["clis: [claude{}]", "unquoted bracket"],
 		["clis:\n  - claude\n  codex: true", "expected a list item"],
 	] as const) {
 		expect(() => parseProjectYaml(input)).toThrow(diagnostic);

@@ -1,6 +1,11 @@
 import { expect, test } from "bun:test";
+import { PassThrough } from "node:stream";
 import { stripVTControlCharacters } from "node:util";
-import { nextIndex, renderSelect } from "../src/cli/select-prompt.ts";
+import {
+	createPrompts,
+	nextIndex,
+	renderSelect,
+} from "../src/cli/select-prompt.ts";
 
 test("wraps up and down and supports k and j", () => {
 	expect(nextIndex(0, "up", 4)).toBe(3);
@@ -46,4 +51,19 @@ test("cuts long hints so no line wraps in a narrow terminal", () => {
 		.map((line) => stripVTControlCharacters(line));
 	for (const line of lines) expect(line.length).toBeLessThan(60);
 	expect(lines[2]).toEndWith("…");
+});
+
+test("rejects text input on a stream error and closes the prompt", async () => {
+	const input = new PassThrough();
+	const output = new PassThrough();
+	try {
+		const result = createPrompts(input, output, false).input("Name", "Demo");
+		const rejection = expect(result).rejects.toThrow("input failed");
+		input.emit("error", new Error("input failed"));
+		await rejection;
+		expect(input.listenerCount("keypress")).toBe(0);
+	} finally {
+		input.destroy();
+		output.destroy();
+	}
 });

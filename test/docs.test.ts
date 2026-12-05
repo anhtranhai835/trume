@@ -17,7 +17,7 @@ import { runCli } from "./fixtures/cli.ts";
 const sourcesPath = "trume/00-baseline/sources";
 const word = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
-async function docxFixture(merged = false): Promise<Buffer> {
+async function docxFixture(merged = false, appendix = false): Promise<Buffer> {
 	const zip = new JSZip();
 	const paragraph = (text: string, properties = "") =>
 		`<w:p>${properties}<w:r><w:t>${text}</w:t></w:r></w:p>`;
@@ -57,6 +57,7 @@ async function docxFixture(merged = false): Promise<Buffer> {
 			${paragraph("Source paragraph.")}
 			<w:tbl>${table}</w:tbl>
 			${paragraph("First item", '<w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>')}
+			${appendix ? paragraph("Appendix", '<w:pPr><w:pStyle w:val="Heading1"/></w:pPr>') : ""}
 		</w:body></w:document>`,
 	);
 	return zip.generateAsync({ type: "nodebuffer" });
@@ -172,7 +173,7 @@ test("reads selected input pages and headings without writing Markdown copies", 
 		join(root, pdf),
 		pdfFixture(["First page text", "Second page text"]),
 	);
-	writeFileSync(join(root, docx), await docxFixture());
+	writeFileSync(join(root, docx), await docxFixture(false, true));
 	const page = await runDocs(root, root, ["read", pdf, "--page", "2"]);
 	expect(page).toEqual({ code: 0, lines: ["## Page 2\n\nSecond page text"] });
 	const heading = await runDocs(root, root, [
@@ -183,6 +184,7 @@ test("reads selected input pages and headings without writing Markdown copies", 
 	]);
 	expect(heading.code).toBe(0);
 	expect(heading.lines[0]).toContain("Source paragraph.");
+	expect(heading.lines[0]).not.toContain("Appendix");
 	expect((await convert([pdf], root)).code).toBe(1);
 	expect(existsSync(join(root, inputs, "brief.md"))).toBe(false);
 	expect(existsSync(join(root, inputs, "requirements.md"))).toBe(false);
@@ -211,7 +213,11 @@ test("docs read --markdown keeps hand-written Markdown and reads a whole page", 
 test("docs read --markdown continues after a corrupt PDF and exits 1", async () => {
 	writeFileSync(source("broken.pdf"), "not a PDF");
 	writeFileSync(source("good.docx"), await docxFixture());
-	const result = await convert(["broken.pdf", "good.docx"], source(""));
+	const result = await convert(
+		["broken.pdf", "good.docx", "invalid\0.pdf"],
+		source(""),
+	);
+	expect(result.output).toContain("null bytes");
 	expect(result.code).toBe(1);
 	expect(result.output).toMatch(
 		/✗ trume\/00-baseline\/sources\/broken\.pdf: .+/,
