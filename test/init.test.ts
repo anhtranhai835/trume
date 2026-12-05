@@ -828,7 +828,7 @@ describe("trume init", () => {
 		chmodSync(shim, 0o755);
 		const child = new ChildProcess();
 		const stdin = new PassThrough();
-		Object.assign(child, { stdin });
+		Object.defineProperty(child, "stdin", { value: stdin });
 		const invokeShim = (
 			_file: string,
 			_args: readonly string[],

@@ -54,7 +54,11 @@ describe("trimFailureLog", () => {
 test("falls back to killing the child when process-tree cleanup fails", async () => {
 	const platform = process.platform;
 	const child = new ChildProcess();
-	Object.defineProperty(child, "pid", { value: 1234 });
+	Object.defineProperties(child, {
+		pid: { value: 1234 },
+		stdout: { value: null },
+		stderr: { value: null },
+	});
 	const spawn = spyOn(childProcess, "spawn").mockReturnValue(child);
 	const taskkill = spyOn(childProcess, "spawnSync").mockReturnValue({
 		pid: 1235,
