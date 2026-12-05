@@ -121,10 +121,10 @@ type PluginRuntime = {
 	) => Promise<CommandResult>;
 };
 
-const windows = process.platform === "win32";
+const windows = () => process.platform === "win32";
 
 function findCommand(name: HookCli, root: string): string | undefined {
-	const extensions = windows
+	const extensions = windows()
 		? (process.env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD")
 				.split(";")
 				.filter((ext) => /^\.(com|exe|bat|cmd)$/i.test(ext))
@@ -153,7 +153,7 @@ function runCommand(
 	cwd: string,
 ): Promise<CommandResult> {
 	return new Promise((resolveResult) => {
-		const shim = windows && /\.(cmd|bat)$/i.test(command);
+		const shim = windows() && /\.(cmd|bat)$/i.test(command);
 		// cmd.exe is required for Windows npm shims. Only fixed plugin arguments
 		// enter the command string. Pass the quoted executable path via the environment.
 		const file = shim ? (process.env.ComSpec ?? "cmd.exe") : command;

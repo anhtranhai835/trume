@@ -8,8 +8,9 @@ import {
 	spyOn,
 	test,
 } from "bun:test";
-import { execFileSync, spawnSync } from "node:child_process";
+import * as childProcess from "node:child_process";
 import {
+	chmodSync,
 	closeSync,
 	cpSync,
 	existsSync,
@@ -22,7 +23,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { PassThrough, Writable } from "node:stream";
 import { stripVTControlCharacters } from "node:util";
 import { appendFeedback } from "../src/core/feedback.ts";
@@ -57,6 +58,8 @@ import {
 	setupTaskWorkspaceInstall,
 } from "../src/install/project-install.ts";
 import { runUpgradeCli } from "../src/install/upgrade.ts";
+
+const { ChildProcess, execFileSync, spawnSync } = childProcess;
 
 test.each(initModes)(
 	"renders the runtime document order and execution rules in %s mode",
@@ -813,6 +816,59 @@ describe("trume init", () => {
 			},
 		});
 		expect(hosts).toEqual(["codex"]);
+	});
+
+	test("discovers Windows plugin shims and uses cmd to invoke them", async () => {
+		const tty = terminal();
+		const platform = process.platform;
+		const path = process.env.PATH;
+		const extensions = process.env.PATHEXT;
+		const shim = join(root, "claude.cmd");
+		write("claude.cmd", "@echo off\n");
+		chmodSync(shim, 0o755);
+		const child = new ChildProcess();
+		const stdin = new PassThrough();
+		Object.assign(child, { stdin });
+		const exec = spyOn(childProcess, "execFile").mockImplementation(
+			(_file, _args, _options, callback) => {
+				callback?.(null, "", "");
+				return child;
+			},
+		);
+		try {
+			Object.defineProperty(process, "platform", { value: "win32" });
+			process.env.PATH = [join(root, "missing"), `"${root}"`].join(delimiter);
+			process.env.PATHEXT = ".TXT;.EXE;.CMD";
+			expect(await runAddCli(["taste", "--cli", "claude"], tty)).toBe(0);
+			expect(exec).toHaveBeenCalledWith(
+				process.env.ComSpec ?? "cmd.exe",
+				[
+					"/d",
+					"/v:off",
+					"/s",
+					"/c",
+					'""%TRUME_PLUGIN_EXECUTABLE%" plugin install taste-skill@taste-skill"',
+				],
+				expect.objectContaining({
+					cwd: root,
+					env: expect.objectContaining({ TRUME_PLUGIN_EXECUTABLE: shim }),
+					windowsVerbatimArguments: true,
+				}),
+				expect.any(Function),
+			);
+			expect(stdin.writableEnded).toBe(true);
+		} finally {
+			Object.defineProperty(process, "platform", { value: platform });
+			if (path === undefined) delete process.env.PATH;
+			else process.env.PATH = path;
+			if (extensions === undefined) delete process.env.PATHEXT;
+			else process.env.PATHEXT = extensions;
+			exec.mockRestore();
+			stdin.destroy();
+			tty.stdin.destroy();
+			tty.stdout.destroy();
+			tty.stderr.destroy();
+		}
 	});
 
 	test("--help and unknown options never write or install anything", async () => {
