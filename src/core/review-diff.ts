@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { existsSync, lstatSync, readlinkSync } from "node:fs";
 import { join } from "node:path";
 import { gitOutput } from "./git.ts";
 import { installPathspecs } from "./install-paths.ts";
@@ -103,8 +104,11 @@ export function productSnapshot(
 		const diff = gitOutput(repo.dir, [
 			"diff",
 			baseRef(repo, task),
-			"--no-color",
+			"--name-only",
+			"--relative",
 			"--no-ext-diff",
+			"--no-renames",
+			"-z",
 			...where,
 		]);
 		const untracked = gitOutput(repo.dir, [
@@ -114,13 +118,46 @@ export function productSnapshot(
 			"-z",
 			...where,
 		]);
-		const added = untracked?.toString("utf8").split("\0").filter(Boolean);
-		// New files are not in the diff: hash their content.
-		const contents = added?.length
-			? gitOutput(repo.dir, ["hash-object", "--", ...added])
+		if (!diff || !untracked) return undefined;
+		// A path can move from untracked to the diff when Git stages it.
+		const names = new Set(
+			`${diff.toString("utf8")}\0${untracked.toString("utf8")}`
+				.split("\0")
+				.map((name) => name.replace(/\/$/, "")),
+		);
+		names.delete("");
+		const entries: [string, string | number][] = [];
+		const files: string[] = [];
+		try {
+			for (const name of [...names].sort()) {
+				const path = join(repo.dir, name);
+				const entry = lstatSync(path, { throwIfNoEntry: false });
+				if (entry?.isFile()) {
+					entries.push([name, entry.mode & 0o100]);
+					// hash-object --stdin-paths accepts Git's C-quoted paths.
+					files.push(
+						`"${name.replace(/["\\]/g, "\\$&").replaceAll("\n", "\\n").replaceAll("\r", "\\r")}"\n`,
+					);
+				} else if (entry?.isSymbolicLink()) {
+					entries.push([name, `link:${readlinkSync(path)}`]);
+				} else if (entry?.isDirectory() && existsSync(join(path, ".git"))) {
+					const head = gitOutput(path, ["rev-parse", "--verify", "HEAD"]);
+					if (!head) return undefined;
+					entries.push([name, `gitlink:${head.toString("utf8").trim()}`]);
+				} else entries.push([name, "deleted"]);
+			}
+		} catch {
+			return undefined;
+		}
+		const contents = files.length
+			? gitOutput(
+					repo.dir,
+					["hash-object", "--stdin-paths", "--no-filters"],
+					files.join(""),
+				)
 			: Buffer.alloc(0);
-		if (!diff || !untracked || !contents) return undefined;
-		hash.update(diff).update(untracked).update(contents);
+		if (!contents) return undefined;
+		hash.update(JSON.stringify([repo.prefix, entries])).update(contents);
 	}
 	return hash.digest("hex");
 }

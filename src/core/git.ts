@@ -3,9 +3,14 @@ import { spawnSync } from "node:child_process";
 // Thin wrappers over the git CLI. This module imports no other trume module, so
 // any module can use it without forming an import cycle.
 
-export function gitOutput(cwd: string, args: string[]): Buffer | undefined {
+export function gitOutput(
+	cwd: string,
+	args: string[],
+	input?: string,
+): Buffer | undefined {
 	const result = spawnSync("git", args, {
 		cwd,
+		input,
 		timeout: 5_000,
 		maxBuffer: 16 * 1024 * 1024,
 		env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" },

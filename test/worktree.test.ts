@@ -6,6 +6,7 @@ import {
 	mkdtempSync,
 	readFileSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -16,6 +17,7 @@ import { stagePath } from "../src/core/layout.ts";
 import { readProjectConfig } from "../src/core/project.ts";
 import { resume, statusReport } from "../src/core/project-commands.ts";
 import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
+import { productSnapshot } from "../src/core/review-diff.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import {
 	blockedWorktrees,
@@ -211,6 +213,39 @@ test("runs tasks in locked worktrees and keeps review approval on a merge retry"
 	expect(readLocks(root).T02?.merged).toBeUndefined();
 	expect(pruneMergedWorktrees(root)).toEqual([]);
 }, 30_000);
+
+test("binds a review snapshot to file contents, removals and Git links through staging", () => {
+	const { path } = startTaskWorktree(root, "T01");
+	const task = readState(stateFilePath(path)).task;
+	if (!task) throw new Error("missing task");
+	const snapshot = () => productSnapshot(path, task);
+	const base = snapshot();
+	const removed = "src/a.js";
+	rmSync(join(path, removed));
+	const deletion = snapshot();
+	expect(deletion).toBeString();
+	expect(deletion).not.toBe(base);
+	const file = process.platform === "win32" ? "space file" : 'quote" and\nline';
+	writeFileSync(join(path, file), "new content\n");
+	if (process.platform !== "win32")
+		symlinkSync("missing.js", join(path, "a-link"));
+	const nested = join(path, "nested");
+	mkdirSync(nested);
+	git(nested, "init", "-q");
+	writeFileSync(join(nested, "README.md"), "Nested repo\n");
+	git(nested, "add", "README.md");
+	git(nested, "commit", "-qm", "nested seed");
+	const before = snapshot();
+	expect(before).toBeString();
+	expect(before).not.toBe(deletion);
+	git(path, "add", "--", removed, file, "nested");
+	if (process.platform !== "win32") git(path, "add", "--", "a-link");
+	expect(snapshot()).toBe(before);
+	git(path, "commit", "-qm", "reviewed changes");
+	expect(snapshot()).toBe(before);
+	git(nested, "commit", "--allow-empty", "-qm", "new nested commit");
+	expect(snapshot()).not.toBe(before);
+});
 
 test("a late worktree of a closed feature cannot finish the next feature's T01", () => {
 	const t01 = startTaskWorktree(root, "T01");
