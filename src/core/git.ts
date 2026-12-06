@@ -42,19 +42,20 @@ export function currentBranch(dir: string): string | undefined {
 }
 
 // The repository's main branch; a task worktree never merges into it. Projects
-// record their main branch in project.yaml at init; older configs fall back to
-// main, master or origin/HEAD.
+// record their main branch in project.yaml at init, which adds to main, master
+// and origin/HEAD.
 export function isDefaultBranch(
 	root: string,
 	branch: string,
 	configured?: string,
 ): boolean {
-	if (configured) return branch === configured;
 	const remote = git(root, [
 		"symbolic-ref",
 		"--short",
 		"refs/remotes/origin/HEAD",
 	]);
 	const remoteDefault = remote.ok ? remote.out.replace(/^origin\//, "") : "";
-	return ["main", "master", remoteDefault].includes(branch);
+	return [configured, "main", "master", remoteDefault]
+		.filter(Boolean)
+		.includes(branch);
 }
