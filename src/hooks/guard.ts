@@ -106,9 +106,7 @@ export function needsPrompt(
 function asksForMerge(prompt: string, detail: string): boolean {
 	if (
 		!/\bmerge\b/i.test(prompt) ||
-		/\b(?:not|never|without|don'?t|dont)\b[^.!?\n]{0,20}\bmerge\b/i.test(
-			prompt,
-		)
+		/\b(?:not|never|without|don'?t|dont)\b[^.!?\n]{0,20}\bmerge\b/i.test(prompt)
 	)
 		return false;
 	const named = [...prompt.matchAll(/(?:#|\bpulls?\/|\bPR\s*)(\d+)/gi)].map(

@@ -380,7 +380,7 @@ export function handleSubagentStop(
 		...stop,
 		...(lastMessage !== undefined && { lastMessage }),
 	};
-	const role =resolveAgentRole(event.agentType, projectRoot, event.cli);
+	const role = resolveAgentRole(event.agentType, projectRoot, event.cli);
 	if (role === "debugger") {
 		saveDiagnosis(event, projectRoot);
 		return { type: "allow" };

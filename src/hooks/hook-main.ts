@@ -77,7 +77,7 @@ import type { HookCli } from "./types.ts";
 // writable in every step before it.
 const foundationPhases = new Set<string>(["grill", "spec", "design", "plan"]);
 
-const blockingKinds =new Map<string, HookEvent["kind"]>([
+const blockingKinds = new Map<string, HookEvent["kind"]>([
 	["PreToolUse", "tool-pre"],
 	["UserPromptSubmit", "prompt"],
 	["Stop", "stop"],
