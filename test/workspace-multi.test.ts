@@ -23,7 +23,7 @@ import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import { changedFiles } from "../src/core/task-changes.ts";
 import * as locks from "../src/core/task-locks.ts";
 import { hashFile } from "../src/core/test-lock.ts";
-import { runSuite } from "../src/core/test-runner.ts";
+import { runSuite, suiteFingerprint } from "../src/core/test-runner.ts";
 import { verifyStop } from "../src/core/verify.ts";
 import { startTaskWorktree } from "../src/core/worktree.ts";
 import { mergeTaskWorktree } from "../src/core/worktree-merge.ts";
@@ -292,8 +292,13 @@ test("a repo's pass holds only while the whole workspace is unchanged", async ()
 	expect(runs()).toBe(2);
 	await runSuite(root, config);
 	expect(runs()).toBe(2);
+	// Other root files are no test input.
+	writeFileSync(join(root, "notes.txt"), "x");
+	await runSuite(root, config);
+	expect(runs()).toBe(2);
 	// A fixture at the workspace root feeds every repo's tests.
-	writeFileSync(join(root, "fixture.json"), "{}");
+	mkdirSync(join(root, "tests"));
+	writeFileSync(join(root, "tests", "fixture.json"), "{}");
 	await runSuite(root, config);
 	expect(runs()).toBe(4);
 	// So do the files of another repo.
@@ -312,6 +317,36 @@ test("the repos of a workspace share one test timeout", async () => {
 	expect(result.passed).toBeUndefined();
 	expect(result.problem).toContain("web: could not verify (timed out");
 }, 30_000);
+
+test("a spent timeout leaves the remaining repos unrun", async () => {
+	const marker = join(temp, "marker.txt");
+	for (const repo of repos)
+		writeFileSync(
+			join(root, repo, "test.cjs"),
+			`require("node:fs").appendFileSync(${JSON.stringify(marker)}, "x"); setTimeout(() => {}, 3000);`,
+		);
+	const path = join(root, "trume", "project.yaml");
+	const project = readFileSync(path, "utf8");
+	writeFileSync(path, `${project}commands:\n  timeout: 1\n`);
+	const result = await runSuite(root, readProjectConfig(root));
+	expect(result.problem).toContain("api: could not verify (timed out");
+	expect(result.output).toContain("[web] node test.cjs");
+	expect(readFileSync(marker, "utf8")).toBe("x");
+}, 30_000);
+
+test("ignored files that match paths.tests feed the repo they sit in", () => {
+	const path = join(root, "trume", "project.yaml");
+	const project = readFileSync(path, "utf8");
+	writeFileSync(path, `${project}paths:\n  tests: ["api/local/**"]\n`);
+	writeFileSync(join(root, "api", ".gitignore"), "local/\n");
+	mkdirSync(join(root, "api", "local"));
+	const config = readProjectConfig(root);
+	writeFileSync(join(root, "api", "local", "data.json"), "a");
+	const first = suiteFingerprint(root, config, true);
+	expect(first).toBeString();
+	writeFileSync(join(root, "api", "local", "data.json"), "b");
+	expect(suiteFingerprint(root, config, true)).not.toBe(first);
+});
 
 test("keeps the catalog entries a workspace task added, next to entries merged since", () => {
 	const catalog = "trume/component-catalog.md";

@@ -102,14 +102,20 @@ export function suiteFingerprint(
 				testInputs(config, repo.prefix),
 			),
 		]);
-	// A repo's tests may read the root's fixtures, so its files always count.
+	// A repo's tests may read the root's fixtures: without a root command only
+	// the root files that match paths.tests count, so output a repo's test
+	// writes into the root does not move the fingerprint during its own run.
 	// ponytail: walks every root file outside the repos on each check.
+	const { tests, ignore } = config.paths;
 	parts.push([
 		"(root)",
 		JSON.stringify(
 			snapshotFiles(
 				projectRoot,
-				(path) => !repos.some((repo) => path.startsWith(repo.prefix)),
+				(path) =>
+					!repos.some((repo) => path.startsWith(repo.prefix)) &&
+					(rootTest !== undefined ||
+						(matchesAnyGlob(path, tests) && !matchesAnyGlob(path, ignore))),
 			),
 		),
 	]);
