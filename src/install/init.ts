@@ -263,13 +263,9 @@ export function detectInit(root: string) {
 	};
 }
 
-function vendoredVersion(root: string): unknown {
-	try {
-		const text = readText(join(root, vendorDir, "package.json")) ?? "";
-		return JSON.parse(text).version;
-	} catch {
-		return undefined;
-	}
+function vendoredVersion(root: string): string | undefined {
+	const text = readText(join(root, vendorDir, "package.json")) ?? "";
+	return /"version"\s*:\s*"([^"]*)"/.exec(text)?.[1];
 }
 
 export function initProject(
