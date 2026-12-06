@@ -279,7 +279,7 @@ test("changed files, the review diff and Stop use the child repos in the task wo
 	);
 }, 30_000);
 
-test("a repo's pass holds only while the whole workspace is unchanged", async () => {
+test("a repo's pass holds until its own files or a shared root fixture change", async () => {
 	const marker = join(temp, "marker.txt");
 	for (const repo of repos)
 		writeFileSync(
@@ -301,10 +301,10 @@ test("a repo's pass holds only while the whole workspace is unchanged", async ()
 	writeFileSync(join(root, "tests", "fixture.json"), "{}");
 	await runSuite(root, config);
 	expect(runs()).toBe(4);
-	// So do the files of another repo.
+	// A change inside one repo leaves the other repo's pass alone.
 	writeFileSync(join(root, "api", "data.json"), "{}");
 	await runSuite(root, config);
-	expect(runs()).toBe(6);
+	expect(runs()).toBe(5);
 }, 30_000);
 
 test("the repos of a workspace share one test timeout", async () => {

@@ -13,7 +13,7 @@ import {
 	realPackageFolder,
 } from "./project.ts";
 import { ensureRuntimeDir } from "./raw-log.ts";
-import { projectRepos } from "./repos.ts";
+import { type Repo, projectRepos } from "./repos.ts";
 import {
 	type RuntimeState,
 	readState,
@@ -102,25 +102,31 @@ export function suiteFingerprint(
 				testInputs(config, repo.prefix),
 			),
 		]);
-	// A repo's tests may read the root's fixtures: without a root command only
-	// the root files that match paths.tests count, so output a repo's test
-	// writes into the root does not move the fingerprint during its own run.
-	// ponytail: walks every root file outside the repos on each check.
-	const { tests, ignore } = config.paths;
-	parts.push([
-		"(root)",
-		JSON.stringify(
-			snapshotFiles(
-				projectRoot,
-				(path) =>
-					!repos.some((repo) => path.startsWith(repo.prefix)) &&
-					(rootTest !== undefined ||
-						(matchesAnyGlob(path, tests) && !matchesAnyGlob(path, ignore))),
-			),
-		),
-	]);
+	parts.push(["(root)", rootInputs(projectRoot, config, repos)]);
 	if (parts.some(([, part]) => part === undefined)) return undefined;
 	return sha256(JSON.stringify(parts));
+}
+
+// The root files outside the repos that a run reads. A root command covers
+// them all; otherwise the repos share only the root files that match
+// paths.tests, so output a repo's test writes into the root does not move the
+// fingerprint during its own run.
+// ponytail: walks every root file outside the repos on each check.
+function rootInputs(
+	projectRoot: string,
+	config: ProjectConfig,
+	repos: Repo[],
+): string {
+	const { tests, ignore } = config.paths;
+	return JSON.stringify(
+		snapshotFiles(
+			projectRoot,
+			(path) =>
+				!repos.some((repo) => path.startsWith(repo.prefix)) &&
+				(config.commands.test !== undefined ||
+					(matchesAnyGlob(path, tests) && !matchesAnyGlob(path, ignore))),
+		),
+	);
 }
 
 // Every repo, changed or not; stable: false when files moved during the run.
@@ -157,19 +163,20 @@ export async function runSuite(
 		? (readState(stateFilePath(projectRoot)).repoPasses ?? {})
 		: {};
 	const run = sharedTimeout(timeout);
-	// A repo's tests may read another repo's files or the root's, so a pass
-	// holds only while the whole workspace is unchanged.
-	const passKey = (repoKey: string) => {
-		const workspace = suiteFingerprint(projectRoot, config, true);
-		return workspace && sha256(`${repoKey}\0${workspace}`);
+	const repos = projectRepos(projectRoot, config);
+	// A repo's pass holds while its own files and the shared root test inputs
+	// are unchanged; another repo's edits do not void it.
+	const passKey = (repo: Repo, test: string) => {
+		const own = fingerprint(repo.dir, test, testInputs(config, repo.prefix));
+		return own && sha256(`${own}\0${rootInputs(projectRoot, config, repos)}`);
 	};
 	const passes: Record<string, string> = {};
 	const outputs: string[] = [];
 	let failed: TestResult | undefined;
-	for (const repo of projectRepos(projectRoot, config)) {
+	for (const repo of repos) {
 		const test = repo.commands.test;
 		if (!test) continue;
-		const before = passKey(repo.key);
+		const before = passKey(repo, test);
 		if (before && known[repo.key] === before) {
 			passes[repo.key] = before;
 			continue;
@@ -177,7 +184,7 @@ export async function runSuite(
 		const result = await run(test, repo.dir);
 		outputs.push(`[${repo.key}] ${test}\n${result.output}`);
 		if (result.passed) {
-			if (before && passKey(repo.key) === before) {
+			if (before && passKey(repo, test) === before) {
 				passes[repo.key] = before;
 				// Save each pass at once: a Stop hook that times out on a later
 				// repo must not rerun the repos that already passed.
