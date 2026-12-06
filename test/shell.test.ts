@@ -342,6 +342,15 @@ test.each([
 	['echo "trume agents sync"', "agents", false],
 	["echo $(trume agents sync)", "agents", true],
 	["echo `trume agents sync`", "agents", true],
+	['echo "`trume agents sync`"', "agents", true],
+	['echo "`"trume agents sync"', "agents", false],
+	['echo "`trume agents sync"', "agents", false],
+	["echo `trume agents sync", "agents", false],
+	["echo \"$(cat <<'EOF'\ntrume done\nEOF\n)\"", "done", false],
+	["echo \"$(echo \\) 'literal)' (trume done))\"", "done", true],
+	["echo \"$(echo 'unclosed)", "done", false],
+	["env -u UNUSED -- bun x trume done", "done", true],
+	["trume \\\n done # optional note", "done", true],
 	["trume.ps1 task reopen-test", "task", true],
 	[
 		`node -e "require('child_process').execFileSync('trume', ['override', 'lock', '--task'])"`,
@@ -386,6 +395,7 @@ test.each([
 	["gh pr --repo owner/repo merge 7", [{ subcommand: "merge" }]],
 	["gh pr create --help", []],
 	["gh pr view 1", []],
+	["gh pr", []],
 	['rg "gh pr create" src', []],
 	['echo "gh pr merge"', []],
 	["echo $(gh pr merge 1)", [{ subcommand: "merge" }]],
@@ -438,6 +448,11 @@ test("PowerShell here-strings keep their body", () => {
 			(write) => write.target,
 		),
 	).toContain("src");
+	expect(shellWriteTargets("echo @'quoted' > notes.txt", true)).toEqual([
+		{ target: "notes.txt", via: "redirect" },
+	]);
+	expect(shellWriteTargets("echo x <<", true)).toEqual([]);
+	expect(shellWriteTargets('echo "$(echo <<)"', true)).toEqual([]);
 	expect(shellWriteTargets("git checkout -b feature", true)).toEqual([
 		{ target: ".git", via: "git" },
 	]);
@@ -482,6 +497,7 @@ test("gitWorktreePaths reports explicit git clean targets and worktree-mutating 
 	]) {
 		expect(shellWriteTargets(command)).toEqual([{ target: ".", via: "git" }]);
 	}
+	expect(shellWriteTargets("git -C .")).toEqual([]);
 	expect(shellWriteTargets("git stash list")).toEqual([]);
 	expect(shellWriteTargets("git apply --check fix.patch")).toEqual([]);
 });

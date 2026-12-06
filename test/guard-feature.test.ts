@@ -112,6 +112,13 @@ test("execution: multi blocks writes to files another running task owns", () => 
 		claudeBash("echo x > src/b.ts"),
 		claudeBash("rm src/b.ts"),
 		codexPatch("src/b.ts"),
+		codexToEvent({
+			...fixture("codex", "PreToolUse-apply_patch"),
+			cwd: root,
+			tool_input: {
+				command: "*** Begin Patch\n*** Delete File: src/b.ts\n*** End Patch",
+			},
+		}),
 	]) {
 		expect(guard(event, root, others)).toMatchObject({
 			type: "block",

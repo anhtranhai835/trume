@@ -19,6 +19,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { parseProjectConfig, readProjectConfig } from "../src/core/project.ts";
+import { stopSuite } from "../src/core/test-runner.ts";
 import { recordSessionBaseline, verifyStop } from "../src/core/verify.ts";
 import { runCli } from "./fixtures/cli.ts";
 
@@ -162,6 +163,13 @@ test("Stop runs the full suite when the session has no starting snapshot", async
 	baseline("resume");
 	expect(await stop()).toEqual({ type: "allow" });
 	expect(runs()).toEqual(["root"]);
+
+	const config = readProjectConfig(root);
+	const head = git("rev-parse", "HEAD").toString().trim();
+	write(project, "packages: invalid\n");
+	const fallback = stopSuite(root, config, { head, files: {} });
+	expect((await fallback.run()).passed).toBe(true);
+	expect(runs()).toEqual(["root", "root"]);
 });
 
 test("Stop runs the full suite for a shared file changed in the Git index", async () => {
@@ -244,6 +252,10 @@ test("a package registered through a symlink runs for changes in its real folder
 	write("packages/web/src/app.ts", "// changed\n");
 	expect(await stop()).toEqual({ type: "allow" });
 	expect(runs()).toEqual(["web"]);
+	symlinkSync(dirname(root), join(root, "outside-link"), "junction");
+	expect((await configTest("outside-link")).stderr).toContain(
+		"must be inside the project",
+	);
 });
 
 test.skipIf(process.platform === "win32")(

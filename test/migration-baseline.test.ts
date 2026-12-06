@@ -115,6 +115,10 @@ test("each unit must belong to exactly one matching backlog feature", () => {
 	fill();
 	const original = read("unit-map");
 	for (const [row, message] of [
+		[
+			"| !bill | job | Billing | bill.sql | F001 | planned |",
+			"complete the unit-map row",
+		],
 		["| bill | job | Billing | bill.sql | F001 | planned |", "exactly once"],
 		[
 			"| unknown | job | Unknown | old.sql | F002 | planned |",
@@ -132,10 +136,16 @@ test("each unit must belong to exactly one matching backlog feature", () => {
 		expect(() => approveBaseline(root)).toThrow(message);
 	}
 	write("unit-map", original);
+	const backlog = read("baseline");
 	write(
 		"baseline",
-		read("baseline").replace("bill, settle", "bill, settle, missing"),
+		backlog.replace(
+			"| F001 | Migrate billing",
+			"| BAD | Invalid feature | units | no | — |\n| F001 | Migrate billing",
+		),
 	);
+	expect(() => approveBaseline(root)).toThrow("unique F-number and name (BAD)");
+	write("baseline", backlog.replace("bill, settle", "bill, settle, missing"));
 	expect(() => approveBaseline(root)).toThrow("missing");
 });
 

@@ -481,13 +481,14 @@ test("still blocks when the error log cannot be written", async () => {
 });
 
 test.each(preToolFixtures)(
-	"allows an unknown %s tool without logging an error",
+	"ignores unknown tools and denies invalid shell input from %s",
 	async (source, dir) => {
 		const fixture = await Bun.file(
 			join(import.meta.dir, "fixtures", dir, "PreToolUse-subagent.json"),
 		).json();
 		const payload = {
 			...fixture,
+			cwd,
 			tool_name: "WebFetch",
 			tool_input: { url: "https://example.com" },
 		};
@@ -495,6 +496,17 @@ test.each(preToolFixtures)(
 
 		expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
 		expect(existsSync(errorLogPath)).toBe(false);
+		const missingCommand = await runCli(
+			["hook", source],
+			JSON.stringify({ ...payload, tool_name: "Bash", tool_input: {} }),
+		);
+		expectHookError(
+			missingCommand,
+			source,
+			"PreToolUse",
+			"expected string",
+			"json",
+		);
 	},
 );
 

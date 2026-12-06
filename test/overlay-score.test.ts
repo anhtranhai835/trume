@@ -61,9 +61,17 @@ test("blocks swapping an existing command for another forbidden one", () => {
 	});
 });
 
-test("rates a shorter clean draft better", () => {
+test("rates a shorter clean draft better, including a multiline description", () => {
 	expect(
 		scoreOverlay("skill", base, base.replace("Keep it small.\n", "")).result,
+	).toBe("better");
+	const multiline = base.replace(
+		"description: Test first",
+		"description: >\n  Test first",
+	);
+	expect(
+		scoreOverlay("skill", multiline, multiline.replace("Keep it small.\n", ""))
+			.result,
 	).toBe("better");
 });
 

@@ -18,7 +18,7 @@ import {
 	startTask,
 	taskContextLine,
 } from "../src/core/task.ts";
-import { changedFiles } from "../src/core/task-changes.ts";
+import { changedFiles, snapshotFiles } from "../src/core/task-changes.ts";
 import {
 	classifyRedRun,
 	findChangedTestFiles,
@@ -29,6 +29,7 @@ import {
 	testReqCounts,
 	verifyLockedTestHashes,
 } from "../src/core/test-lock.ts";
+import { runCli } from "./fixtures/cli.ts";
 import { commitAll } from "./fixtures/git.ts";
 
 describe("task lifecycle and test locking", () => {
@@ -367,7 +368,7 @@ describe("task lifecycle and test locking", () => {
 		).toBe(hashFile(file));
 	});
 
-	test("starts a task in test phase and reopens locked tests with audit log", () => {
+	test("starts a task in test phase and reopens locked tests with audit log", async () => {
 		expect(() => reopenTest(root, " ")).toThrow("reason");
 		expect(() => reopenTest(root, "adjust requirement")).toThrow(
 			"No task is active",
@@ -412,7 +413,18 @@ describe("task lifecycle and test locking", () => {
 		);
 
 		writeFileSync(advice, "old\n");
-		const reopened = reopenTest(root, "the test has the wrong boundary");
+		expect(
+			await runCli(root, [
+				"task",
+				"reopen-test",
+				"--reason=the test has the wrong boundary",
+			]),
+		).toMatchObject({
+			code: 0,
+			stdout: expect.stringContaining("Current step: test"),
+		});
+		const reopened = readState(statePath).task;
+		if (!reopened) throw new Error("Expected the reopened task");
 		expect(existsSync(advice)).toBe(false);
 		expect(reopened.phase).toBe("test");
 		expect(reopened.baseCommits).toEqual({ default: "a".repeat(40) });
@@ -482,6 +494,19 @@ describe("task lifecycle and test locking", () => {
 
 		expect(taskContextLine({ ...codeTask, phase: "done" })).toBeUndefined();
 		expect(taskContextLine({ ...codeTask, phase: "blocked" })).toBeUndefined();
+	});
+
+	test("snapshots files inside an untracked child repo even with invalid project YAML", () => {
+		commitAll(root);
+		const nested = join(root, "nested");
+		mkdirSync(nested);
+		const file = join(nested, "notes.txt");
+		writeFileSync(file, "A tracked note\n");
+		commitAll(nested);
+		writeFileSync(join(root, "trume", "project.yaml"), "repos: invalid\n");
+		expect(snapshotFiles(root, (file) => file.endsWith(".txt"))).toEqual({
+			"nested/notes.txt": hashFile(file),
+		});
 	});
 
 	test("reads an empty legacy {} state.json as default attempts map", () => {

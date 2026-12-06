@@ -1,5 +1,6 @@
 [test]
 root = "test"
 coverage = true
+coverageThreshold = 1.0
 coverageReporter = ["text"]
 coveragePathIgnorePatterns = ["src/text-imports.d.ts", "src/templates/**"]

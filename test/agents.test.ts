@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { agentMarker } from "../src/core/models.ts";
 import {
+	agentChanges,
 	agentClashes,
 	agentSkill,
 	claudePreloadsSkill,
@@ -171,6 +172,7 @@ describe("installMissingAgents", () => {
 		writeFileSync(join(root, "trume", "project.yaml"), "schemaVersion: 1\n");
 		const agents = join(root, ".claude", "agents");
 		mkdirSync(agents, { recursive: true });
+		const changes = agentChanges(root);
 		const own = "---\nname: reviewer\n---\nMy own reviewer.\n";
 		writeFileSync(join(agents, "reviewer.md"), own);
 		writeFileSync(
@@ -180,7 +182,7 @@ describe("installMissingAgents", () => {
 		const userOwned = "---\nname: trume-advisor\n---\nMy own advisor.\n";
 		writeFileSync(join(agents, "trume-advisor.md"), userOwned);
 
-		const written = installMissingAgents(root);
+		const written = installMissingAgents(root, changes);
 		expect(written).not.toContain(".claude/agents/reviewer.md");
 		expect(readFileSync(join(agents, "reviewer.md"), "utf8")).toBe(own);
 		expect(existsSync(join(agents, "trume-reviewer.md"))).toBe(false);

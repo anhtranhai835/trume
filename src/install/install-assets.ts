@@ -86,13 +86,13 @@ function listFiles(directory: string, prefix = ""): string[] {
 		.sort();
 }
 
-const skillsDirectory = fileURLToPath(bundledSkills());
+const skillsDirectory = () => fileURLToPath(bundledSkills());
 const skillPrefix = `${vendorDir}/skills/`;
 
 function bundledInventory(): Inventory | undefined {
 	// When the source is another vendored runtime, exclude any user files
 	// added alongside its base skills.
-	const parent = dirname(skillsDirectory.replace(/[/\\]$/, ""));
+	const parent = dirname(skillsDirectory().replace(/[/\\]$/, ""));
 	return basename(parent) === "vendor" && basename(dirname(parent)) === "trume"
 		? readInstallInventory(dirname(dirname(parent)))
 		: undefined;
@@ -104,7 +104,7 @@ function bundledSkillPaths(): string[] {
 		? Object.keys(inventory)
 				.filter((path) => path.startsWith(skillPrefix))
 				.map((path) => path.slice(skillPrefix.length))
-		: listFiles(skillsDirectory);
+		: listFiles(skillsDirectory());
 }
 
 function skillCopies(
@@ -137,7 +137,7 @@ function skillCopies(
 		const folders = outdated.get(id);
 		if (!folders) continue;
 		const file = path.slice(slash + 1);
-		const bytes = readFileSync(join(skillsDirectory, path));
+		const bytes = readFileSync(join(skillsDirectory(), path));
 		let contents = bytes;
 		if (isUtf8(bytes)) {
 			let text = nameSkills(bytes.toString("utf8"), "link");
@@ -228,7 +228,7 @@ function vendorFiles(): Assets {
 	for (const file of bundledSkillPaths()) {
 		files.set(
 			`${skillPrefix}${file}`,
-			readFileSync(join(skillsDirectory, file)),
+			readFileSync(join(skillsDirectory(), file)),
 		);
 	}
 	return files;

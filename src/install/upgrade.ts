@@ -163,7 +163,7 @@ export function runUpgradeCli(
 		if (
 			!plan.write.size &&
 			!plan.remove.size &&
-			!agents.files.map(([path]) => path).length &&
+			!agents.files.length &&
 			!legacy.length &&
 			!agents.clashes.length
 		)

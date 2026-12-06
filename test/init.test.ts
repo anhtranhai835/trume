@@ -8,8 +8,9 @@ import {
 	spyOn,
 	test,
 } from "bun:test";
-import { execFileSync, spawnSync } from "node:child_process";
+import * as childProcess from "node:child_process";
 import {
+	chmodSync,
 	closeSync,
 	cpSync,
 	existsSync,
@@ -22,8 +23,9 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { PassThrough, Writable } from "node:stream";
+import { pathToFileURL } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 import { appendFeedback } from "../src/core/feedback.ts";
 import { emptyInputIndex } from "../src/core/inputs.ts";
@@ -35,6 +37,7 @@ import {
 } from "../src/core/layout.ts";
 import { parseProjectConfig, readProjectConfig } from "../src/core/project.ts";
 import { doctor } from "../src/core/project-commands.ts";
+import { recordUserPrompt } from "../src/core/user-turn.ts";
 import { documentOrder, renderWorkflow } from "../src/core/workflow.ts";
 import {
 	detectInit,
@@ -48,6 +51,14 @@ import {
 	runInitCli,
 	summarizeFilePlan,
 } from "../src/install/init-cli.ts";
+import {
+	planAssets,
+	readInstallInventory,
+	vendorManifest,
+} from "../src/install/install-assets.ts";
+import legacyClaudeSettings from "../src/install/legacy-claude-settings.json" with {
+	type: "json",
+};
 import legacyCodexRules from "../src/install/legacy-trume.rules" with {
 	type: "text",
 };
@@ -57,6 +68,9 @@ import {
 	setupTaskWorkspaceInstall,
 } from "../src/install/project-install.ts";
 import { runUpgradeCli } from "../src/install/upgrade.ts";
+import * as overlayAssets from "../src/overlays/overlay-assets.ts";
+
+const { ChildProcess, execFileSync, spawnSync } = childProcess;
 
 test.each(initModes)(
 	"renders the runtime document order and execution rules in %s mode",
@@ -406,8 +420,13 @@ describe("trume init", () => {
 	test("reads odd package.json names safely", () => {
 		write("package.json", "null");
 		expect(() => initProject(root, { ...options, dryRun: true })).not.toThrow();
-		write("package.json", '{"name": "a$&b"}');
-		initProject(root, options);
+		write("package.json", "{broken");
+		expect(() => initProject(root, { ...options, dryRun: true })).not.toThrow();
+		write(".trume/init.json", "{broken");
+		write("package.json", '{"name":"a$&b","scripts":{"test":"node --test"}}');
+		expect(detectInit(root).tests).toEqual(["npm run test"]);
+		initProject(root, { ...options, language: "English 2" });
+		expect(readProjectConfig(root).language).toBe("English 2");
 		expect(read("trume/architecture.md")).toContain("a$&b");
 	});
 
@@ -601,6 +620,25 @@ describe("trume init", () => {
 		}
 	}, 60_000);
 
+	test("upgrade appends an install setting and explains an invalid project", () => {
+		const project = "trume/project.yaml";
+		const quiet = spyOn(console, "log").mockImplementation(() => {});
+		const errors = spyOn(console, "error").mockImplementation(() => {});
+		try {
+			write(project, "mode: idea");
+			expect(runUpgradeCli(["--install=link"], root)).toBe(0);
+			expect(read(project)).toBe("mode: idea\ninstall: link\n");
+			write(project, "clis: [invalid\n");
+			expect(runUpgradeCli([], root)).toBe(1);
+			expect(errors).toHaveBeenCalledWith(
+				expect.stringContaining("trume upgrade:"),
+			);
+		} finally {
+			quiet.mockRestore();
+			errors.mockRestore();
+		}
+	});
+
 	test("an inherit teammate clones missing repos before writing the inventory", async () => {
 		const remotes = mkdtempSync(join(tmpdir(), "trume-remote-"));
 		try {
@@ -631,6 +669,15 @@ describe("trume init", () => {
 			expect(await runInitCli(["--yes"], teammate)).toBe(0);
 			expect(teammate.output()).toContain("✓ cloned api into api");
 			expect(read(inventory)).toContain("api/a.ts");
+			rmSync(join(root, "api"), { recursive: true, force: true });
+			rmSync(join(root, ".trume"), { recursive: true, force: true });
+			rmSync(remote, { recursive: true, force: true });
+			const missing = terminal();
+			expect(await runInitCli(["--yes"], missing)).toBe(1);
+			expect(missing.output()).toContain(
+				`skipped ${inventory}: repo api is missing`,
+			);
+			expect(existsSync(join(root, inventory))).toBe(false);
 		} finally {
 			rmSync(remotes, { recursive: true, force: true });
 		}
@@ -813,6 +860,164 @@ describe("trume init", () => {
 			},
 		});
 		expect(hosts).toEqual(["codex"]);
+		expect(await runAddCli(["taste", "--cli", "bogus"], tty)).toBe(2);
+		expect(tty.errors()).toContain("--cli must be claude, codex or both");
+
+		write("trume/project.yaml", "broken: [\n");
+		const fallback = terminal();
+		expect(
+			await runAddCli(["taste"], {
+				...fallback,
+				plugins: {
+					...installedCodex,
+					find: (name) => name,
+					run: async () => ({ ok: true, stdout: "" }),
+				},
+			}),
+		).toBe(0);
+		expect(fallback.output()).toContain("claude plugin install");
+		expect(fallback.output()).toContain("codex plugin add");
+
+		write("trume/project.yaml", "clis: [claude]\n");
+		const prompt = recordUserPrompt(root, "session", "Install taste.");
+		const scoped = terminal();
+		expect(
+			await runAddCli(
+				["taste"],
+				{
+					...scoped,
+					plugins: {
+						...installedCodex,
+						find: (name) => name,
+						run: async () => ({ ok: true, stdout: "" }),
+					},
+				},
+				prompt,
+			),
+		).toBe(0);
+		expect(scoped.output()).toContain("trume: installed taste-skill");
+		expect(scoped.output()).not.toContain("codex plugin add");
+	});
+
+	test("discovers Windows plugin shims and uses cmd to invoke them", async () => {
+		const tty = terminal();
+		const platform = process.platform;
+		const path = process.env.PATH;
+		const extensions = process.env.PATHEXT;
+		const shim = join(root, "claude.cmd");
+		write("claude.cmd", "@echo off\n");
+		chmodSync(shim, 0o755);
+		const child = new ChildProcess();
+		const stdin = new PassThrough();
+		Object.defineProperty(child, "stdin", { value: stdin });
+		const invokeShim = (
+			_file: string,
+			_args: readonly string[],
+			_options: childProcess.ExecFileOptions,
+			callback: (error: null, stdout: string, stderr: string) => void,
+		) => {
+			callback(null, "", "");
+			return child;
+		};
+		const exec = spyOn(childProcess, "execFile").mockImplementation(
+			invokeShim as typeof childProcess.execFile,
+		);
+		try {
+			Object.defineProperty(process, "platform", { value: "win32" });
+			process.env.PATH = [join(root, "missing"), `"${root}"`].join(delimiter);
+			process.env.PATHEXT = ".TXT;.EXE;.cmd";
+			expect(await runAddCli(["taste", "--cli", "codex"], tty)).toBe(1);
+			expect(exec).not.toHaveBeenCalled();
+			const status = await runAddCli(["taste", "--cli", "claude"], tty);
+			expect(status, tty.output()).toBe(0);
+			expect(exec).toHaveBeenCalledWith(
+				process.env.ComSpec ?? "cmd.exe",
+				[
+					"/d",
+					"/v:off",
+					"/s",
+					"/c",
+					'""%TRUME_PLUGIN_EXECUTABLE%" plugin install taste-skill@taste-skill"',
+				],
+				expect.objectContaining({
+					cwd: root,
+					env: expect.objectContaining({ TRUME_PLUGIN_EXECUTABLE: shim }),
+					windowsVerbatimArguments: true,
+				}),
+				expect.any(Function),
+			);
+			expect(stdin.writableEnded).toBe(true);
+			exec.mockImplementation(((
+				_file: string,
+				_args: readonly string[],
+				_options: unknown,
+				callback: (error: Error) => void,
+			) => {
+				callback(
+					Object.assign(new Error("plugin command failed"), { code: 7 }),
+				);
+				return child;
+			}) as typeof childProcess.execFile);
+			expect(await runAddCli(["taste", "--cli", "claude"], tty)).toBe(1);
+			expect(tty.output()).toContain("failed (exit code 7)");
+		} finally {
+			Object.defineProperty(process, "platform", { value: platform });
+			if (path === undefined) delete process.env.PATH;
+			else process.env.PATH = path;
+			if (extensions === undefined) delete process.env.PATHEXT;
+			else process.env.PATHEXT = extensions;
+			exec.mockRestore();
+			stdin.destroy();
+			tty.stdin.destroy();
+			tty.stdout.destroy();
+			tty.stderr.destroy();
+		}
+	});
+
+	test("declines or cancels optional plugin installation after writing settings", async () => {
+		initProject(root, { ...options, install: "plugin", clis: ["claude"] });
+		const path = process.env.PATH;
+		const extensions = process.env.PATHEXT;
+		try {
+			process.env.PATH = join(root, "missing");
+			delete process.env.PATHEXT;
+			for (const [keys, expected] of [
+				["2\r", "Install the trume plugin for Claude Code now?"],
+				["\x03", "Plugin setup skipped."],
+			] as const) {
+				const tty = terminal([
+					["Which CLIs should trume set up?", "\r"],
+					["Set up trume here?", "\r"],
+					["Install the trume plugin for Claude Code now?", keys],
+				]);
+				try {
+					expect(await runInitCli([], tty)).toBe(0);
+					expect(tty.output()).toContain(expected);
+					expect(readProjectConfig(root).clis).toEqual(["claude"]);
+				} finally {
+					tty.stdin.destroy();
+					tty.stdout.destroy();
+					tty.stderr.destroy();
+				}
+			}
+			const both = terminal([
+				["Set up trume here?", "\r"],
+				["Install the trume plugin for Claude Code now?", "2\r"],
+				["Install the trume plugin for Codex now?", "2\r"],
+			]);
+			try {
+				expect(await runInitCli(["--cli", "both"], both)).toBe(0);
+				expect(readProjectConfig(root).clis).toEqual(["claude", "codex"]);
+			} finally {
+				both.stdin.destroy();
+				both.stdout.destroy();
+				both.stderr.destroy();
+			}
+		} finally {
+			if (path === undefined) delete process.env.PATH;
+			else process.env.PATH = path;
+			if (extensions !== undefined) process.env.PATHEXT = extensions;
+		}
 	});
 
 	test("--help and unknown options never write or install anything", async () => {
@@ -1088,6 +1293,28 @@ describe("trume init", () => {
 		expect(existsSync(join(root, ".trume/claude-permissions.json"))).toBe(
 			false,
 		);
+		write(
+			".claude/settings.json",
+			JSON.stringify({
+				...settings,
+				permissions: {
+					...legacyClaudeSettings.permissions,
+					deny: oldDeny,
+					ask: legacyClaudeSettings.permissions.ask.filter(
+						(rule) => rule !== "Edit(.codex/**)",
+					),
+				},
+			}),
+		);
+		const again = spyOn(console, "log").mockImplementation(() => {});
+		try {
+			expect(runUpgradeCli([], root)).toBe(0);
+		} finally {
+			again.mockRestore();
+		}
+		expect(
+			JSON.parse(read(".claude/settings.json")).permissions,
+		).toBeUndefined();
 	});
 
 	test("init --force regenerates an edited file in an existing project", async () => {
@@ -1197,6 +1424,22 @@ describe("trume init", () => {
 		expect(read(".agents/skills/trume-next/SKILL.md")).toContain(
 			"name: trume-next",
 		);
+		const retired = ".agents/skills/trume-handoff/SKILL.md";
+		const content = "# Retired skill\n";
+		write(retired, content);
+		for (const inventory of [
+			".trume/task-install.json",
+			".trume/skill-install.json",
+		]) {
+			const record = JSON.parse(read(inventory));
+			record[retired] = new Bun.CryptoHasher("sha256")
+				.update(content)
+				.digest("hex");
+			write(inventory, JSON.stringify(record));
+		}
+		expect(refreshLinkSkills(root, ["claude", "codex"])).toContain("refreshed");
+		expect(existsSync(join(root, retired))).toBe(false);
+		expect(read(".trume/task-install.json")).not.toContain(retired);
 		write(".agents/skills/trume-grill/my-notes.md", "Keep this file\n");
 		removeTaskWorkspaceInstall(root);
 		expect(existsSync(join(root, ".codex/hooks.json"))).toBe(false);
@@ -1455,6 +1698,81 @@ describe("project install with the Node bundle", () => {
 		expect(read("AGENTS.md")).toContain("reply to the user in Vietnamese");
 	}, 30_000);
 
+	test("rejects incomplete or invalid metadata from the built plugin", () => {
+		const graph = readFileSync("plugin/dist/.trume-bundle.json", "utf8");
+		const parse = JSON.parse;
+		for (const [outputs, expected] of [
+			[{}, "Missing trume.js in the trume bundle graph"],
+			[
+				{ "./trume.js": { imports: [{ path: "../unbuilt.js" }] } },
+				"Invalid chunk in the trume bundle graph",
+			],
+		] as const) {
+			const read = spyOn(JSON, "parse").mockImplementation((text, reviver) =>
+				text === graph ? { outputs } : parse(text, reviver),
+			);
+			try {
+				expect(() =>
+					planAssets(root, "vendor", "plugin", "init", ["claude"]),
+				).toThrow(expected);
+			} finally {
+				read.mockRestore();
+			}
+		}
+	});
+
+	test("honors the inventory of a vendored runtime when planning another install", async () => {
+		expect(await runInitCli(["--yes", "--install", "vendor"], terminal())).toBe(
+			0,
+		);
+		const original = read(vendorManifest);
+		const install = readInstallInventory(root);
+		if (!install) throw new Error("Expected a vendor inventory");
+		const untracked = "trume/vendor/skills/tdd/local-notes.md";
+		write(untracked, "Project-only notes.\n");
+		const assets = spyOn(overlayAssets, "bundledSkills").mockReturnValue(
+			pathToFileURL(`${join(root, "trume/vendor/skills")}/`),
+		);
+		try {
+			const target = join(root, "teammate");
+			mkdirSync(target);
+			const plan = planAssets(target, "vendor", "plugin", "init", ["claude"]);
+			expect(plan.write.has(untracked)).toBe(false);
+			expect(plan.write.get("trume/vendor/dist/trume.js")).toEqual(
+				readFileSync(join(root, "trume/vendor/dist/trume.js")),
+			);
+			expect(plan.write.has(".claude/skills/trume-tdd/SKILL.md")).toBe(true);
+		} finally {
+			assets.mockRestore();
+		}
+
+		const tracked = ".claude/skills/trume-tdd/SKILL.md";
+		rmSync(join(root, tracked));
+		write(
+			vendorManifest,
+			JSON.stringify({ ...install, [tracked]: "0".repeat(64) }),
+		);
+		expect(() =>
+			planAssets(root, "vendor", "vendor", "init", ["claude"]),
+		).toThrow("The vendored install is incomplete");
+		write(vendorManifest, "[]");
+		expect(() => readInstallInventory(root)).toThrow(
+			"Invalid trume file inventory",
+		);
+		write(vendorManifest, original);
+
+		const target = join(root, "teammate");
+		const firstLink = planAssets(target, "link", "plugin", "init", ["claude"]);
+		for (const [file, bytes] of firstLink.write) {
+			mkdirSync(dirname(join(target, file)), { recursive: true });
+			writeFileSync(join(target, file), bytes);
+		}
+		writeFileSync(join(target, tracked), "# Locally edited skill\n");
+		const keepLocal = planAssets(target, "link", "link", "init", ["claude"]);
+		expect(keepLocal.keep).toContain(tracked);
+		expect(keepLocal.write.has(tracked)).toBe(false);
+	}, 30_000);
+
 	test("previews, upgrades, and switches installs while preserving user files", async () => {
 		expect(await runInitCli(["--yes", "--install", "vendor"], terminal())).toBe(
 			0,
@@ -1552,6 +1870,18 @@ test("a shared remote keeps no token from the URL query", () => {
 			"https://user:secret@example.test/api.git?token=abc#frag",
 		);
 		expect(originUrl(dir)).toBe("https://example.test/api.git");
+		git(dir, "remote", "set-url", "origin", "ssh://git@example.test/repo");
+		expect(originUrl(dir)).toBe("ssh://git@example.test/repo");
+		git(
+			dir,
+			"remote",
+			"set-url",
+			"origin",
+			"ssh://git:placeholder@example.test/repo",
+		);
+		expect(originUrl(dir)).toBeUndefined();
+		git(dir, "remote", "set-url", "origin", "https://[bad");
+		expect(originUrl(dir)).toBeUndefined();
 		// An empty folder inside the repo is not a repo with that origin.
 		mkdirSync(join(dir, "api"));
 		expect(originUrl(join(dir, "api"))).toBeUndefined();

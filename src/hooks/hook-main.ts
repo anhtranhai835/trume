@@ -397,23 +397,17 @@ export async function runHook(
 				!event.agentType &&
 				event.tool.kind === "shell"
 			) {
-				const command = (event.tool.input as { command?: unknown } | null)
-					?.command;
-				if (typeof command === "string") {
-					const invocations = trumeInvocations(command);
-					if (
-						invocations.some(
-							([verb, ...args]) => verb === "next" && !args.length,
-						)
-					)
-						recordNextInvocation(projectRoot, event.sessionId);
-					if (Object.hasOwn(state.userPrompts ?? {}, event.sessionId)) {
-						const commands = invocations.filter((args) =>
-							needsPrompt(args, state, config),
-						);
-						if (commands.length)
-							allowPromptCommands(projectRoot, event.sessionId, commands);
-					}
+				const invocations = trumeInvocations(event.tool.input.command);
+				if (
+					invocations.some(([verb, ...args]) => verb === "next" && !args.length)
+				)
+					recordNextInvocation(projectRoot, event.sessionId);
+				if (Object.hasOwn(state.userPrompts ?? {}, event.sessionId)) {
+					const commands = invocations.filter((args) =>
+						needsPrompt(args, state, config),
+					);
+					if (commands.length)
+						allowPromptCommands(projectRoot, event.sessionId, commands);
 				}
 			}
 			if (

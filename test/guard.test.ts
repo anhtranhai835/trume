@@ -1264,6 +1264,20 @@ test("review phase freezes workspace writes and enforces read-only reviewer", ()
 		),
 	).toMatchObject({ type: "block", category: "task-guard" });
 
+	for (const command of [
+		"echo output > cheat.txt",
+		"rm cheat.txt",
+		"node -e \"require('node:fs').writeFileSync('cheat.txt', 'x')\"",
+	]) {
+		expect(
+			guard(
+				subagentToolEvent("codex", "reviewer", "Bash", { command }),
+				root,
+				opts,
+			),
+		).toMatchObject({ type: "block", category: "reviewer-readonly" });
+	}
+
 	// Read-only commands stay allowed for reviewer; native agent configs own model choice.
 	expect(
 		guard(

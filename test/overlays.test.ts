@@ -11,10 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { overlayAsset } from "../src/overlays/overlay-assets.ts";
-import {
-	overlayEvidence,
-	pendingOverlayReviews,
-} from "../src/overlays/overlay-drafts.ts";
+import { pendingOverlayReviews } from "../src/overlays/overlay-drafts.ts";
 import {
 	applyOverlay,
 	effectiveOverlay,
@@ -83,6 +80,9 @@ test("reports a conflict and keeps the saved overlay byte-for-byte", () => {
 	expect(() => effectiveOverlay(root, updated)).toThrow(
 		"Overlay conflict for template feature/research",
 	);
+	expect(() =>
+		effectiveOverlay(root, { ...updated, base: "Invalid\0text" }),
+	).toThrow("Could not rebase template feature/research with git merge-file");
 	expect(readFileSync(record)).toEqual(saved);
 	expect(readdirSync(recordsDirectory())).toEqual([file]);
 });
@@ -241,6 +241,16 @@ test.each([
 
 test("applies a skill to one project and rollback restores the exact packaged content", async () => {
 	const args = ["skill", "research"];
+	expect(await cli(root, "overlay", "unknown", ...args)).toMatchObject({
+		code: 2,
+		stderr: expect.stringContaining("Usage: trume overlay"),
+	});
+	expect(
+		await cli(root, "overlay", "show", ...args, "--unknown"),
+	).toMatchObject({
+		code: 2,
+		stderr: expect.stringContaining("Usage: trume overlay"),
+	});
 	const base = readFileSync(
 		join(import.meta.dir, "..", "plugin", "skills", "research", "SKILL.md"),
 		"utf8",
@@ -332,7 +342,7 @@ test("a pending proposal whose draft is a folder does not stop other reviews", (
 	}
 });
 
-test("overlay evidence lists the skill's lessons newest first", () => {
+test("overlay evidence lists the skill's lessons newest first", async () => {
 	writeFileSync(
 		join(root, "trume", "FEEDBACK.md"),
 		[
@@ -344,11 +354,9 @@ test("overlay evidence lists the skill's lessons newest first", () => {
 			"",
 		].join("\n"),
 	);
-	const evidence = overlayEvidence(root, {
-		kind: "skill",
-		id: "tdd",
-		base: "",
-	});
+	const result = await cli(root, "overlay", "evidence", "skill", "tdd");
+	expect(result.code).toBe(0);
+	const evidence = result.stdout;
 	const lines = evidence.split("\n");
 	const heading = lines.indexOf("Lessons for skill tdd:");
 	expect(heading).toBeGreaterThanOrEqual(0);

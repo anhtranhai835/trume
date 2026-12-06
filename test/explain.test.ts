@@ -64,4 +64,12 @@ test("sanitizes newlines and control separators inside interpolated values", () 
 	expect(message).not.toMatch(/[\r\u2028\u2029]/);
 	const lines = message.slice(2).split("\n");
 	expect(lines).toHaveLength(4);
+	const prefix = "trume/".padEnd(79, "a");
+	expect(
+		explainRisk({
+			kind: "trume-system",
+			targets: [`${prefix}/private.md`],
+			via: "Edit",
+		}),
+	).toContain(`${prefix}…`);
 });

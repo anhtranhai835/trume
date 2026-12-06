@@ -436,11 +436,10 @@ export async function characterizationStop(
 		? ` Inherited files changed without valid characterization evidence (${changed.join(", ")}). Ask the user to review those changes.`
 		: "";
 	if (!candidates.size) {
-		return report(
-			required.length
-				? `trume: TEST — the inherited files in this task's Files need a passing characterization test (${required.join(", ")}).${warning}\nNext: Add a trume-characterizes comment in each test and run it on the existing behavior before the red requirement tests.`
-				: `trume: CHARACTERIZE — inherited files changed without valid evidence.\nNext:${warning}`,
-		);
+		const reason = required.length
+			? `trume: TEST — the inherited files in this task's Files need a passing characterization test (${required.join(", ")}).${warning}\nNext: Add a trume-characterizes comment in each test and run it on the existing behavior before the red requirement tests.`
+			: `trume: CHARACTERIZE — inherited files changed without valid evidence.\nNext:${warning}`;
+		return report(reason);
 	}
 	const missingCommand =
 		"trume: CHARACTERIZE — no command can run the linked tests.\nNext: In trume/project.yaml, set commands.characterize with a {test} argument and run the linked test files.";

@@ -58,11 +58,10 @@ export function startNextTask(
 		(feature.phase === "evaluate" || feature.phase === "closed")
 	) {
 		const config = readProjectConfig(projectRoot);
-		if (config.repos && config.execution === "multi") {
-			const left: string[] = [];
-			pruneMergedWorktrees(projectRoot, left);
-			return left.join("\n") || undefined;
-		}
+		if (!config.repos || config.execution !== "multi") return undefined;
+		const left: string[] = [];
+		pruneMergedWorktrees(projectRoot, left);
+		return left.join("\n") || undefined;
 	}
 	if (feature?.route !== "feature" || feature.phase !== "implement") {
 		return undefined;

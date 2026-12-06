@@ -24,6 +24,12 @@ const row = (repo: string) =>
 
 test("workspace Delivery needs a real row for each changed repo only", () => {
 	const workspace = { repos: ["api", "web"], shipped: ["api"] };
+	expect(
+		evaluationReportProblems(
+			report([row("api")]).replace("Login.", ""),
+			workspace,
+		),
+	).toContain("Fill ## What Was Built");
 	// An unchanged web repo needs no PR.
 	expect(evaluationReportProblems(report([row("api")]), workspace)).toEqual([]);
 	expect(evaluationReportProblems(report([row("app")]), workspace)).toEqual([

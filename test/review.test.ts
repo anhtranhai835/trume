@@ -580,23 +580,21 @@ VERDICT: ${verdict}`,
 			waited: false,
 		});
 
-		// Main-thread Agent PostToolUseFailure clears activeSubagent and records rejected reason
-		handleSubagentToolFailure(
-			{
-				cli: "claude",
-				sessionId: "sess-1",
-				cwd: root,
-				kind: "tool-post",
-				tool: {
-					name: "Agent",
-					kind: "other",
-					input: { subagent_type: "implementer", prompt: "fix" },
-					writes: [],
-				},
-				result: { ok: false, error: "API error 404: model_not_found" },
+		// Main-thread Agent PostToolUseFailure clears activeSubagent and records rejected reason.
+		const failure: Extract<HookEvent, { kind: "tool-post" }> = {
+			cli: "claude",
+			sessionId: "sess-1",
+			cwd: root,
+			kind: "tool-post",
+			tool: {
+				name: "Agent",
+				kind: "other",
+				input: { subagent_type: "implementer", prompt: "fix" },
+				writes: [],
 			},
-			root,
-		);
+			result: { ok: false, error: "API error 404: model_not_found" },
+		};
+		handleSubagentToolFailure(failure, root);
 		expect(readState(statePath).task?.activeSubagent).toBeUndefined();
 		expect(readState(statePath).task?.implementerRejectedReason).toContain(
 			"model_not_found",
@@ -604,6 +602,9 @@ VERDICT: ${verdict}`,
 
 		// SubagentStart for reviewer in review phase, kept during verdict continue, cleared on final SubagentStop
 		seedTask("review");
+		const beforeLateFailure = readState(statePath);
+		handleSubagentToolFailure(failure, root);
+		expect(readState(statePath)).toEqual(beforeLateFailure);
 		handleSubagentStart(
 			{
 				cli: "claude",

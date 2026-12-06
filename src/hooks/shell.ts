@@ -629,9 +629,7 @@ const wrapperValues: Record<string, RegExp> = {
 // nohup, timeout or npx. Wrapping must not hide `trume override` or `rm`.
 function commandStart(words: readonly Word[]): number {
 	let i = 0;
-	for (;;) {
-		const word = words[i];
-		if (!word) return i;
+	for (let word = words[i]; word; word = words[i]) {
 		if (/^[A-Za-z_]\w*=/.test(word.value) || /^[{&.]$/.test(word.value)) {
 			i++;
 			continue;
@@ -656,8 +654,8 @@ function commandStart(words: readonly Word[]): number {
 		else return i;
 		i += skip;
 		// Options, env assignments and timeout's duration before the program.
-		for (;;) {
-			const arg = words[i]?.value ?? "";
+		for (let option = words[i]; option; option = words[i]) {
+			const arg = option.value;
 			if (arg === "--") {
 				i++;
 				break;
@@ -672,6 +670,7 @@ function commandStart(words: readonly Word[]): number {
 			else break;
 		}
 	}
+	return i;
 }
 
 // Delete targets are relative to the directory a previous cd moved to.

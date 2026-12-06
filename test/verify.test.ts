@@ -1,6 +1,25 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { execFileSync } from "node:child_process";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import * as childProcess from "node:child_process";
+import * as fs from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { stagePath } from "../src/core/layout.ts";
+import { readProjectConfig } from "../src/core/project.ts";
+import { handleSubagentStop } from "../src/core/review.ts";
+import { writeReviewDiff } from "../src/core/review-diff.ts";
+import { readState, updateState, withTask } from "../src/core/state.ts";
+import { startTask } from "../src/core/task.ts";
+import { hashFile } from "../src/core/test-lock.ts";
 import {
+	runTest,
+	suiteFingerprint,
+	trimFailureLog,
+} from "../src/core/test-runner.ts";
+import { recordSessionBaseline, verifyStop } from "../src/core/verify.ts";
+import type { HookEvent } from "../src/hooks/event.ts";
+
+const { ChildProcess, execFileSync } = childProcess;
+const {
 	chmodSync,
 	existsSync,
 	mkdirSync,
@@ -9,18 +28,7 @@ import {
 	readFileSync,
 	rmSync,
 	writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { stagePath } from "../src/core/layout.ts";
-import { handleSubagentStop } from "../src/core/review.ts";
-import { writeReviewDiff } from "../src/core/review-diff.ts";
-import { readState, updateState, withTask } from "../src/core/state.ts";
-import { startTask } from "../src/core/task.ts";
-import { hashFile } from "../src/core/test-lock.ts";
-import { trimFailureLog } from "../src/core/test-runner.ts";
-import { recordSessionBaseline, verifyStop } from "../src/core/verify.ts";
-import type { HookEvent } from "../src/hooks/event.ts";
+} = fs;
 
 describe("trimFailureLog", () => {
 	const lines = Array.from({ length: 60 }, (_, index) => `line ${index}`);
@@ -47,6 +55,67 @@ describe("trimFailureLog", () => {
 		expect(trimFailureLog(`ERROR ${"a".repeat(500)}`)).toHaveLength(200);
 		expect(trimFailureLog(" \u001b[31m\r\n")).toBe("(no output)");
 	});
+});
+
+test("falls back to killing the child when process-tree cleanup fails", async () => {
+	const platform = process.platform;
+	const child = new ChildProcess();
+	Object.defineProperties(child, {
+		pid: { value: 1234 },
+		stdout: { value: null },
+		stderr: { value: null },
+	});
+	const spawn = spyOn(childProcess, "spawn").mockReturnValue(child);
+	const taskkill = spyOn(childProcess, "spawnSync").mockReturnValue({
+		pid: 1235,
+		status: 1,
+		signal: null,
+		output: [],
+		stdout: Buffer.alloc(0),
+		stderr: Buffer.alloc(0),
+	});
+	const killGroup = spyOn(process, "kill").mockImplementation(() => {
+		throw new Error("missing process group");
+	});
+	const killChild = spyOn(child, "kill").mockReturnValue(true);
+	try {
+		Object.defineProperty(process, "platform", { value: "win32" });
+		expect(await runTest("test command", process.cwd(), 0)).toMatchObject({
+			problem: "could not verify (timed out after 0s)",
+		});
+		expect(taskkill).toHaveBeenCalledWith(
+			"taskkill",
+			["/pid", "1234", "/T", "/F"],
+			{ windowsHide: true, timeout: 5_000 },
+		);
+		expect(killChild).toHaveBeenCalledWith("SIGKILL");
+
+		Object.defineProperty(process, "platform", { value: "linux" });
+		killChild.mockClear();
+		await runTest("test command", process.cwd(), 0);
+		expect(killGroup).toHaveBeenCalledWith(-1234, "SIGKILL");
+		expect(killChild).toHaveBeenCalledWith("SIGKILL");
+
+		spawn.mockImplementationOnce(() => {
+			throw new Error("invalid spawn options");
+		});
+		expect(await runTest("test command", process.cwd(), 0)).toEqual({
+			output: "",
+			problem: "could not verify (invalid spawn options)",
+		});
+		const running = runTest("test command", process.cwd(), 60);
+		child.emit("error", new Error("spawn failed"));
+		expect(await running).toEqual({
+			output: "",
+			problem: "could not verify (spawn failed)",
+		});
+	} finally {
+		Object.defineProperty(process, "platform", { value: platform });
+		killChild.mockRestore();
+		killGroup.mockRestore();
+		taskkill.mockRestore();
+		spawn.mockRestore();
+	}
 });
 
 describe("verifyStop", () => {
@@ -223,6 +292,10 @@ describe("verifyStop", () => {
 			const reason = second.type === "continue" ? second.reason : "";
 			expect(reason).toContain("attempt 2/3");
 			expect(reason.includes("debugger")).toBe(red);
+			if (red) {
+				expect(await verifyStop(event, root)).toEqual({ type: "allow" });
+				expect(readFileSync(escalation, "utf8")).toContain("stuck in TEST");
+			}
 		},
 	);
 
@@ -386,6 +459,22 @@ describe("verifyStop", () => {
 		expect(
 			JSON.parse(readFileSync(state, "utf8")).lastPassFingerprint,
 		).toBeUndefined();
+
+		initGit();
+		const project = readProjectConfig(root);
+		const changing = join(root, "disappearing.cjs");
+		writeFileSync(changing, "// transient\n");
+		expect(suiteFingerprint(root, project)).toBeString();
+		const read = spyOn(fs, "readFileSync").mockImplementationOnce(() => {
+			rmSync(changing);
+			readFileSync(changing);
+			throw new Error("Expected the removed file to be missing");
+		});
+		try {
+			expect(suiteFingerprint(root, project)).toBeUndefined();
+		} finally {
+			read.mockRestore();
+		}
 	});
 
 	test("reruns after a second edit inside a dirty submodule", async () => {
@@ -531,10 +620,14 @@ describe("verifyStop", () => {
 				}),
 			);
 		seed(false);
+		expect(await verifyStop(event, root)).toEqual({ type: "allow" });
 		writeFileSync(file, "// v2\n");
 		expect(await verifyStop(event, root)).toMatchObject({
 			reason: expect.stringContaining("changed without permission"),
 		});
+		writeFileSync(escalation, "Already escalated.\n");
+		expect(await verifyStop(event, root)).toEqual({ type: "allow" });
+		rmSync(escalation);
 		writeFileSync(file, "// v1\n");
 		seed(true);
 		writeFileSync(file, "// v2\n");

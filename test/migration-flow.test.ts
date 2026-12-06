@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import {
 	mkdirSync,
 	mkdtempSync,
@@ -8,9 +8,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { approveBaseline } from "../src/core/baseline.ts";
-import { startFeature } from "../src/core/feature.ts";
+import * as featureState from "../src/core/feature.ts";
 import { approveDoc, approveFeature } from "../src/core/feature-approval.ts";
+import { cutoverEvidence } from "../src/core/feature-evaluation.ts";
 import { featureStop } from "../src/core/feature-stop.ts";
 import { featureTaskStop } from "../src/core/feature-tasks.ts";
 import { stagePath } from "../src/core/layout.ts";
@@ -18,6 +18,7 @@ import { legacyEvidence } from "../src/core/migration-parity.ts";
 import { readProjectConfig } from "../src/core/project.ts";
 import { readState, stateFilePath } from "../src/core/state.ts";
 import { initProject } from "../src/install/init.ts";
+import { runCli } from "./fixtures/cli.ts";
 import { commitAll, headCommit } from "./fixtures/git.ts";
 
 import {
@@ -27,6 +28,7 @@ import {
 	specSections,
 } from "./fixtures/spec.ts";
 
+const { startFeature } = featureState;
 let root: string;
 const read = (file: string) => readFileSync(join(root, file), "utf8");
 function write(file: string, body: string) {
@@ -69,7 +71,7 @@ beforeEach(() => {
 		`${base}/legacy-semantics.md`,
 		`${read(`${base}/legacy-semantics.md`)}\n| LS-001 | Rounds down | Round to nearest | Truncate cents | billing.php |\n`,
 	);
-	approveBaseline(root);
+	approveFeature(root, ["baseline"]);
 	write(
 		"trume/project.yaml",
 		`${read("trume/project.yaml")}\n`.replace(
@@ -160,9 +162,13 @@ test("a migration feature needs legacy runs before Implement and the user's cuto
 	]);
 	expect(() => approveFeature(root, ["F001", "cutover"])).toThrow();
 	commitAll(root);
-	expect(await featureTaskStop(root, "s1", config)).toMatchObject({
-		type: "continue",
-		reason: expect.stringContaining("approve F001 cutover"),
+	expect(await runCli(root, ["next"])).toMatchObject({
+		code: 0,
+		stdout: expect.stringContaining("approve F001 cutover"),
+	});
+	expect(await runCli(root, ["next"])).toMatchObject({
+		code: 0,
+		stdout: expect.stringContaining("run trume status for the current step"),
 	});
 	expect(feature()?.phase).toBe("evaluate");
 	// A committed report must not close the feature on a fresh clone yet.
@@ -178,7 +184,30 @@ test("a migration feature needs legacy runs before Implement and the user's cuto
 	});
 	write(evidence as string, filled);
 
+	const current = feature();
+	if (!current) throw new Error("Expected a migration feature");
+	expect(
+		cutoverEvidence(root, { ...current, migrationUnits: [] }).problems,
+	).toContain(
+		"the current unit map differs from the units assigned to this feature",
+	);
+	const baseline = "trume/00-baseline/baseline.md";
+	const approvedBaseline = read(baseline);
+	write(baseline, `${approvedBaseline}\nChanged baseline.\n`);
+	expect(cutoverEvidence(root, current).problems.join("\n")).toContain(
+		"approve baseline",
+	);
+	write(baseline, approvedBaseline);
+
 	await featureTaskStop(root, "s1", config);
+	const save = spyOn(featureState, "setFeature").mockReturnValueOnce(false);
+	try {
+		expect(() => approveFeature(root, ["F001", "cutover"])).toThrow(
+			"The active feature changed",
+		);
+	} finally {
+		save.mockRestore();
+	}
 	expect(approveFeature(root, ["F001", "cutover"])).toContain(
 		"approved migration cutover",
 	);
