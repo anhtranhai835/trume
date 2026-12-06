@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { approveBaseline } from "./baseline.ts";
 import { type DesignOption, designChoice } from "./design.ts";
-import { openFeature, setFeature } from "./feature.ts";
+import { openFeature, setFeature, writeDesignEscalation } from "./feature.ts";
 import {
 	designChanged,
 	docProblems,
@@ -25,7 +25,7 @@ import { approvedSpecRevision } from "./plan.ts";
 import { appendTaskAudit } from "./raw-log.ts";
 import { skillSignalContext } from "./skill-signals.ts";
 import { type Feature, maxAttempts, writeAtomic } from "./state.ts";
-import { discardTask } from "./task.ts";
+import { discardTask, unfinishedTaskError } from "./task.ts";
 import type { FeatureDoc } from "./templates.ts";
 import { type CheckDocumentReview, specReviewVersion } from "./user-turn.ts";
 
@@ -54,9 +54,7 @@ export function reviseFeature(projectRoot: string): string {
 		!setFeature(projectRoot, next, feature, (state) => {
 			// An unfinished task is not the closed feature's to discard.
 			if (state.task && state.task.phase !== "done")
-				throw new Error(
-					`Task ${state.task.id} is still at step ${state.task.phase.toUpperCase()}. Finish it first.`,
-				);
+				throw unfinishedTaskError(state.task);
 			discardTask(projectRoot, state);
 			if (!existsSync(file)) return;
 			writeAtomic(
@@ -107,18 +105,16 @@ export function approveDoc(
 	if (problems.length) {
 		throw new Error(`${file} does not pass: ${problems.join("; ")}.`);
 	}
+	const approvals: Record<string, string> = {
+		...feature.approvals,
+		[doc]: sha256(content),
+	};
 	if (
 		!setFeature(
 			projectRoot,
 			{
 				...feature,
-				approvals: {
-					...feature.approvals,
-					[doc]: sha256(content),
-					...(doc === "spec" && {
-						specReview: specReviewVersion(projectRoot, feature, content),
-					}),
-				},
+				approvals,
 				...(doc === "spec" && {
 					specRevision: approvedSpecRevision(content),
 					revisionRequired: undefined,
@@ -126,8 +122,11 @@ export function approveDoc(
 			},
 			feature,
 			() => {
-				if (doc === "spec")
-					checkReview?.(file, specReviewVersion(projectRoot, feature, content));
+				if (doc !== "spec") return;
+				approvals.specSupport = supportingDocsVersion(projectRoot, feature);
+				const version = specReviewVersion(projectRoot, feature, content);
+				checkReview?.(file, version);
+				approvals.specReview = version;
 			},
 		)
 	)
@@ -247,13 +246,7 @@ function approveDesign(
 		};
 		if (
 			!setFeature(projectRoot, next, feature, () => {
-				if (!blocked) return;
-				const escalation = join(projectRoot, runtimeEscalation);
-				if (!existsSync(escalation))
-					writeAtomic(
-						escalation,
-						`# Design blocked for ${feature.id}\n\nThe user rejected all three design rounds. Review the feedback in ${designPath(feature, designGrill)}. Run trume resume to start a new set of rounds when ready.\n`,
-					);
+				if (blocked) writeDesignEscalation(projectRoot, feature);
 			})
 		)
 			throw new Error(designChanged);
@@ -293,10 +286,24 @@ function approveDesign(
 	return `trume: picked design ${choice} for ${feature.id}`;
 }
 
-export function specStillApproved(projectRoot: string, feature: Feature) {
-	const spec = readDoc(projectRoot, feature, "spec");
-	return (
-		sha256(spec) === feature.approvals?.spec &&
-		!missingSourceCitations(projectRoot, feature, spec).length
-	);
+function supportingDocsVersion(projectRoot: string, feature: Feature) {
+	// Reuse the review's document set with a fixed spec value. Design can
+	// update the approved spec text without updating the supporting documents.
+	return specReviewVersion(projectRoot, feature, "");
+}
+
+export function specStillApproved(
+	projectRoot: string,
+	feature: Feature,
+	spec = readDoc(projectRoot, feature, "spec"),
+) {
+	const approvals = feature.approvals;
+	if (
+		sha256(spec) !== approvals?.spec ||
+		missingSourceCitations(projectRoot, feature, spec).length
+	)
+		return false;
+	return approvals.specSupport === undefined
+		? approvals.specReview === specReviewVersion(projectRoot, feature, spec)
+		: approvals.specSupport === supportingDocsVersion(projectRoot, feature);
 }

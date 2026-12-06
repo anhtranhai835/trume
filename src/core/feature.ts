@@ -5,6 +5,8 @@ import { ensureDoc } from "./feature-documents.ts";
 import { sha256 } from "./hash.ts";
 import { backlogItems, nextBacklogFeature, pendingInputs } from "./inputs.ts";
 import {
+	designGrill,
+	designPath,
 	runtimeEscalation,
 	stageDirectory,
 	stagedFeature,
@@ -21,8 +23,9 @@ import {
 	readState,
 	stateFilePath,
 	updateState,
+	writeAtomic,
 } from "./state.ts";
-import { discardTask } from "./task.ts";
+import { discardTask, unfinishedTaskError } from "./task.ts";
 import { dropFeatureLocks } from "./task-locks.ts";
 import { documentOrder as docOrder, type StopDecision } from "./workflow.ts";
 
@@ -94,6 +97,8 @@ export function setFeature(
 		if (expected && JSON.stringify(state.feature) !== JSON.stringify(expected))
 			return false;
 		beforeSave?.(state);
+		if (next?.route === "feature" && next.phase === "closed")
+			rmSync(pausedFeaturePath(projectRoot, next.id), { force: true });
 		if (next) state.feature = next;
 		else delete state.feature;
 		return true;
@@ -116,9 +121,7 @@ function assertCanOpenFeature(state: RuntimeState): void {
 		);
 	const replacingFix = current?.route === "fix" && current.phase !== "closed";
 	if (!replacingFix && state.task && state.task.phase !== "done")
-		throw new Error(
-			`Task ${state.task.id} is still at step ${state.task.phase.toUpperCase()}. Finish it first.`,
-		);
+		throw unfinishedTaskError(state.task);
 }
 
 export function startFeature(projectRoot: string, name: string): Feature {
@@ -129,6 +132,10 @@ export function startFeature(projectRoot: string, name: string): Feature {
 
 export function startBacklogFeature(projectRoot: string): Feature | undefined {
 	return openNewFeature(projectRoot);
+}
+
+function pausedFeaturePath(projectRoot: string, id: string): string {
+	return join(projectRoot, ".trume", `paused-${encodeURIComponent(id)}.json`);
 }
 
 function openNewFeature(
@@ -155,28 +162,40 @@ function openNewFeature(
 			if (!item?.name.trim()) return undefined;
 			const { id } = item;
 			requireBaseline(projectRoot, id);
-			const phase = docOrder[0];
-			// Every input not yet digested, even when some others already are.
-			const initialInputFiles = !used.size
-				? pendingInputs(projectRoot).map(({ file }) => file)
-				: [];
-			const units =
-				config.mode === "migration"
-					? migrationUnits(projectRoot, id)
-					: undefined;
-			const feature: Feature = {
-				...stagedFeature(id, `${id}-${slugify(item.name)}`),
-				name: item.name.trim(),
-				route: "feature",
-				phase,
-				testReqs: {},
-				...(initialInputFiles.length && { initialInputFiles }),
-				...(units && { migrationUnits: units }),
-			};
-			if (units) ensureParityDocuments(projectRoot, feature, units);
-			ensureDoc(projectRoot, feature, phase);
+			const paused = backlog
+				? readState(pausedFeaturePath(projectRoot, id))
+				: undefined;
+			let feature = paused?.feature;
+			if (!feature) {
+				const phase = docOrder[0];
+				// Every input not yet digested, even when some others already are.
+				const initialInputFiles = !used.size
+					? pendingInputs(projectRoot).map(({ file }) => file)
+					: [];
+				const units =
+					config.mode === "migration"
+						? migrationUnits(projectRoot, id)
+						: undefined;
+				feature = {
+					...stagedFeature(id, `${id}-${slugify(item.name)}`),
+					name: item.name.trim(),
+					route: "feature",
+					phase,
+					testReqs: {},
+					...(initialInputFiles.length && { initialInputFiles }),
+					...(units && { migrationUnits: units }),
+				};
+				if (units) ensureParityDocuments(projectRoot, feature, units);
+				ensureDoc(projectRoot, feature, phase);
+			}
 			discardTask(projectRoot, state);
+			if (
+				feature.phase === "design" &&
+				feature.design?.rejections === maxAttempts
+			)
+				writeDesignEscalation(projectRoot, feature);
 			state.feature = feature;
+			state.task = paused?.task;
 			return feature;
 		},
 	);
@@ -220,19 +239,42 @@ export function startFix(projectRoot: string, goal: string): Feature {
 	return fix;
 }
 
+export function writeDesignEscalation(projectRoot: string, feature: Feature) {
+	const file = join(projectRoot, runtimeEscalation);
+	if (!existsSync(file))
+		writeAtomic(
+			file,
+			`# Design blocked for ${feature.id}\n\nThe user rejected all three design rounds. Review the feedback in ${designPath(feature, designGrill)}. Run trume resume to start a new set of rounds when ready.\n`,
+		);
+}
+
 export function closeWork(projectRoot: string): string {
 	const current = openFeature(projectRoot);
 	if (!current) return "trume: no feature or fix is open.";
 	if (
 		!setFeature(projectRoot, undefined, current, (state) => {
+			const task = state.task?.id.startsWith(`${current.id}-`)
+				? state.task
+				: undefined;
+			const pause =
+				current.route === "feature" &&
+				current.phase !== "closed" &&
+				backlogItems(projectRoot).some(
+					({ id, done }) => id === current.id && !done,
+				);
+			if (pause) {
+				// Use the runtime state format so task and feature snapshots are
+				// validated by the same reader as the active state.
+				writeAtomic(
+					pausedFeaturePath(projectRoot, current.id),
+					`${JSON.stringify({ feature: current, task })}\n`,
+				);
+			}
 			// The feature's open plan task closes with it, or the next feature
 			// (or a quick fix) would inherit its phase, test lock and file scope.
 			// A fix's tasks (trume task start <id>) carry no FIX- prefix.
-			if (
-				current.route === "fix" ||
-				state.task?.id.startsWith(`${current.id}-`)
-			)
-				discardTask(projectRoot, state);
+			if (current.route === "fix" || task)
+				discardTask(projectRoot, state, pause);
 			if (
 				current.phase !== "design" ||
 				current.design?.rejections !== maxAttempts

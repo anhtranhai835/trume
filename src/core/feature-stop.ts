@@ -24,7 +24,7 @@ import {
 import { advanceTask } from "./feature-tasks.ts";
 import { foundationProblems } from "./foundation.ts";
 import { sha256 } from "./hash.ts";
-import { digestedFiles, sourceMap, unmappedHeadings } from "./inputs.ts";
+import { pendingInputs, sourceMap, unmappedHeadings } from "./inputs.ts";
 import { designOptionFile, designPath, stagePath } from "./layout.ts";
 import { legacyEvidence } from "./migration-parity.ts";
 import {
@@ -99,7 +99,7 @@ function stopDesign(
 			if (JSON.stringify(state.feature) !== JSON.stringify(feature))
 				return false;
 			const spec = readDoc(projectRoot, feature, "spec");
-			if (sha256(spec) !== feature.approvals?.spec) return false;
+			if (!specStillApproved(projectRoot, feature, spec)) return false;
 			// A mockup changed since the check: present the new set instead.
 			const current = designEvidence(root, feature.design?.rejectedOptions);
 			if (designVersion(feature, current.version) !== evidence.version)
@@ -153,10 +153,12 @@ function planEntryProblem(root: string, feature: Feature): string | undefined {
 		feature.id === "F001" || feature.initialInputFiles?.length
 			? unmappedHeadings(root)
 			: [];
-	const indexed = digestedFiles(root, true);
-	const undigested = (feature.initialInputFiles ?? []).filter(
-		(file) => !indexed.has(file),
-	);
+	const initialInputs = feature.initialInputFiles ?? [];
+	const undigested = initialInputs.length
+		? pendingInputs(root)
+				.map(({ file }) => file)
+				.filter((file) => initialInputs.includes(file))
+		: [];
 	const digest = undigested.length
 		? "Digest these inputs before Plan: " +
 			undigested.join(", ") +
@@ -251,7 +253,7 @@ export function featureStop(
 			return { type: "allow" };
 		return {
 			type: "continue",
-			reason: `trume: PLAN — the spec of ${feature.id} changed during Plan.\nNext: Run the independent reviewer on ${stagePath(feature, "spec")}, approve it again after a pass and run trume next.`,
+			reason: `trume: PLAN — the spec or its supporting documents for ${feature.id} changed during Plan.\nNext: Run the independent reviewer on ${stagePath(feature, "spec")}, approve it again after a pass and run trume next.`,
 		};
 	}
 	const missing = missingDocSections(feature, doc, content);
@@ -276,32 +278,22 @@ export function featureStop(
 			explicit,
 		);
 	}
-	if (approvalDocs.includes(doc)) {
-		// The review also covers Research, Brainstorm and Grill: a change to
-		// any of them after approval needs a new review. Older approvals
-		// recorded only the spec hash.
-		const reviewed = feature.approvals?.specReview;
-		const current =
-			reviewed && specReviewVersion(projectRoot, feature, content);
-		const reviewStale = Boolean(current && current !== reviewed);
+	if (
+		approvalDocs.includes(doc) &&
+		!specStillApproved(projectRoot, feature, content)
+	) {
 		// approvalAsked keys the reminder to the version that needs review.
-		const version = reviewStale && current ? current : sha256(content);
-		if (feature.approvals?.[doc] !== sha256(content) || reviewStale) {
-			if (feature.approvalAsked === version && !explicit)
-				return { type: "allow" };
-			if (
-				!setFeature(
-					projectRoot,
-					{ ...feature, approvalAsked: version },
-					feature,
-				)
-			)
-				return { type: "allow" };
-			return {
-				type: "continue",
-				reason: `trume: SPEC — ${stagePath(feature, doc)} is complete and needs a passing review.\nNext: Run the independent reviewer against Research, Brainstorm (if present) and Grill. Fix and re-review any issues. On a pass, run trume approve ${feature.id} ${doc}, relay its notice and run trume next.`,
-			};
-		}
+		const version = specReviewVersion(projectRoot, feature, content);
+		if (feature.approvalAsked === version && !explicit)
+			return { type: "allow" };
+		if (
+			!setFeature(projectRoot, { ...feature, approvalAsked: version }, feature)
+		)
+			return { type: "allow" };
+		return {
+			type: "continue",
+			reason: `trume: SPEC — ${stagePath(feature, doc)} is complete and needs a passing review.\nNext: Run the independent reviewer against Research, Brainstorm (if present) and Grill. Fix and re-review any issues. On a pass, run trume approve ${feature.id} ${doc}, relay its notice and run trume next.`,
+		};
 	}
 	if (doc === "spec" && sectionBodies(content).has("Screens")) {
 		ensureDesignDocs(projectRoot, feature);

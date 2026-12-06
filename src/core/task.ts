@@ -1,7 +1,7 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { gitOutput } from "./git.ts";
-import { taskEscalation } from "./layout.ts";
+import { runtimeEscalation, taskEscalation } from "./layout.ts";
 import { subagentCall } from "./models.ts";
 import {
 	type InstallMode,
@@ -86,9 +86,7 @@ export function openTask(
 			!replaceTest ||
 			Object.keys(open.lockedTests).length)
 	)
-		throw new Error(
-			`Task ${open.id} is still at step ${open.phase.toUpperCase()}. Finish it first.`,
-		);
+		throw unfinishedTaskError(open);
 	rmSync(adviceFilePath(projectRoot), { force: true });
 	rmSync(join(projectRoot, taskEscalation(state.feature, state.task?.id)), {
 		force: true,
@@ -105,6 +103,12 @@ export function openTask(
 	delete state.lastPassFingerprint;
 }
 
+export function unfinishedTaskError(task: TaskState): Error {
+	return new Error(
+		`Task ${task.id} is still at step ${task.phase.toUpperCase()}. Finish it first.`,
+	);
+}
+
 export function startTask(
 	projectRoot: string,
 	options: { id: string; reqs?: string[]; files?: string[] },
@@ -119,11 +123,15 @@ export function startTask(
 
 // Drops the open task with its runtime leftovers (escalation, debugger advice,
 // retry counters): a leftover escalation.md would let every later Stop pass
-// without running the tests.
-export function discardTask(projectRoot: string, state: RuntimeState): void {
-	rmSync(join(projectRoot, taskEscalation(state.feature, state.task?.id)), {
-		force: true,
-	});
+// without running the tests. Only a paused feature keeps its task's escalation.
+export function discardTask(
+	projectRoot: string,
+	state: RuntimeState,
+	preserveEscalation = false,
+): void {
+	const escalation = taskEscalation(state.feature, state.task?.id);
+	if (!preserveEscalation || escalation === runtimeEscalation)
+		rmSync(join(projectRoot, escalation), { force: true });
 	rmSync(adviceFilePath(projectRoot), { force: true });
 	delete state.task;
 	state.attempts = {};
