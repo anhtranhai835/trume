@@ -723,9 +723,7 @@ test("init records the main branch in project.yaml and ignores git init.defaultB
 			},
 		}),
 	);
-	expect(() => startTaskWorktree(trunkRoot, "T01")).toThrow(
-		"never into trunk",
-	);
+	expect(() => startTaskWorktree(trunkRoot, "T01")).toThrow("never into trunk");
 
 	// init.defaultBranch does not turn a feature branch into a protected main.
 	git(root, "config", "init.defaultBranch", "develop");

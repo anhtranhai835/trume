@@ -1639,11 +1639,7 @@ test("review freeze lets the main thread write overlay drafts", () => {
 		),
 	).toMatchObject({ type: "block", category: "trume-system" });
 	expect(
-		guard(
-			write(".trume/overlays/pending/skill--review.json"),
-			"C:/proj",
-			opts,
-		),
+		guard(write(".trume/overlays/pending/skill--review.json"), "C:/proj", opts),
 	).toMatchObject({ type: "block", category: "trume-system" });
 	expect(
 		guard(
