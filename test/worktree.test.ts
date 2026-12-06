@@ -615,10 +615,7 @@ test("cleanup falls back to git branch -d when the merge target is unknown", () 
 		const inside = readState(stateFilePath(started.path));
 		const planned = inside.feature?.tasks?.find((entry) => entry.id === id);
 		if (!planned) throw new Error(`missing ${id}`);
-		writeFileSync(
-			join(started.path, "src", file),
-			`export const ${id} = 1;\n`,
-		);
+		writeFileSync(join(started.path, "src", file), `export const ${id} = 1;\n`);
 		expect(mergeTaskWorktree(started.path, inside, planned)).toBeUndefined();
 		return started;
 	};

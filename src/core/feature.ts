@@ -108,7 +108,7 @@ export function openFeature(projectRoot: string): Feature | undefined {
 // together with its task (as trume done would close it). Otherwise an
 // unfinished task blocks it, and a finished one is dropped, or the new work
 // would inherit its phase and test locks (discardTask, once the work opens).
-function assertCanOpenFeature(projectRoot: string, state: RuntimeState): void {
+function assertCanOpenFeature(state: RuntimeState): void {
 	const current = state.feature;
 	if (current?.route === "feature" && current.phase !== "closed")
 		throw new Error(
@@ -146,7 +146,7 @@ function openNewFeature(
 					(state.task && state.task.phase !== "done"))
 			)
 				return undefined;
-			assertCanOpenFeature(projectRoot, state);
+			assertCanOpenFeature(state);
 			const used = usedFeatureNumbers(projectRoot);
 			const config = readProjectConfig(projectRoot);
 			const item = backlog
@@ -207,7 +207,7 @@ export function startFix(projectRoot: string, goal: string): Feature {
 	};
 	ensureRuntimeDir(projectRoot);
 	updateState(stateFilePath(projectRoot), (state) => {
-		assertCanOpenFeature(projectRoot, state);
+		assertCanOpenFeature(state);
 		discardTask(projectRoot, state);
 		state.feature = fix;
 	});

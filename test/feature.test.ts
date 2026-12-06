@@ -545,9 +545,7 @@ describe("feature flow", () => {
 		startFeature(root, "Login");
 		const target = stagePath(login, "spec");
 		const reviewable = () =>
-			Object.keys(
-				documentReviewVersions(root, readState(stateFilePath(root))),
-			);
+			Object.keys(documentReviewVersions(root, readState(stateFilePath(root))));
 		const setPhase = (phase: runtimeState.Feature["phase"]) =>
 			updateState(stateFilePath(root), (state) => {
 				if (state.feature) state.feature.phase = phase;
