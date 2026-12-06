@@ -563,13 +563,16 @@ describe("feature flow", () => {
 		expect(() => approveDoc(root, "F001", "spec")).toThrow("is closed");
 	});
 
-	test("a Grill change after spec approval needs a new review", () => {
+	test("a legacy approval still detects a Grill change before Plan", () => {
 		startFeature(root, "Login");
 		for (const name of ["research", "brainstorm", "grill", "spec"] as const) {
 			fill(doc(name));
 			featureStop(root);
 		}
 		approveDoc(root, "F001", "spec");
+		updateState(stateFilePath(root), (state) => {
+			delete state.feature?.approvals?.specSupport;
+		});
 		writeFileSync(
 			doc("grill"),
 			`${readFileSync(doc("grill"), "utf8")}\nCorrected answer.\n`,

@@ -99,7 +99,7 @@ function stopDesign(
 			if (JSON.stringify(state.feature) !== JSON.stringify(feature))
 				return false;
 			const spec = readDoc(projectRoot, feature, "spec");
-			if (!specStillApproved(projectRoot, feature)) return false;
+			if (!specStillApproved(projectRoot, feature, spec)) return false;
 			// A mockup changed since the check: present the new set instead.
 			const current = designEvidence(root, feature.design?.rejectedOptions);
 			if (designVersion(feature, current.version) !== evidence.version)
@@ -278,17 +278,16 @@ export function featureStop(
 			explicit,
 		);
 	}
-	if (approvalDocs.includes(doc) && !specStillApproved(projectRoot, feature)) {
+	if (
+		approvalDocs.includes(doc) &&
+		!specStillApproved(projectRoot, feature, content)
+	) {
 		// approvalAsked keys the reminder to the version that needs review.
 		const version = specReviewVersion(projectRoot, feature, content);
 		if (feature.approvalAsked === version && !explicit)
 			return { type: "allow" };
 		if (
-			!setFeature(
-				projectRoot,
-				{ ...feature, approvalAsked: version },
-				feature,
-			)
+			!setFeature(projectRoot, { ...feature, approvalAsked: version }, feature)
 		)
 			return { type: "allow" };
 		return {

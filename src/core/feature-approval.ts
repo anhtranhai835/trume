@@ -298,8 +298,11 @@ function supportingDocsVersion(projectRoot: string, feature: Feature) {
 	return specReviewVersion(projectRoot, feature, "");
 }
 
-export function specStillApproved(projectRoot: string, feature: Feature) {
-	const spec = readDoc(projectRoot, feature, "spec");
+export function specStillApproved(
+	projectRoot: string,
+	feature: Feature,
+	spec = readDoc(projectRoot, feature, "spec"),
+) {
 	const approvals = feature.approvals;
 	if (
 		sha256(spec) !== approvals?.spec ||

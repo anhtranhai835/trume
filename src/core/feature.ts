@@ -133,7 +133,7 @@ export function startBacklogFeature(projectRoot: string): Feature | undefined {
 }
 
 function pausedFeaturePath(projectRoot: string, id: string): string {
-	return join(projectRoot, ".trume", `paused-${id}.json`);
+	return join(projectRoot, ".trume", `paused-${encodeURIComponent(id)}.json`);
 }
 
 function openNewFeature(

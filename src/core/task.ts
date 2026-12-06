@@ -123,7 +123,7 @@ export function startTask(
 
 // Drops the open task with its runtime leftovers (escalation, debugger advice,
 // retry counters): a leftover escalation.md would let every later Stop pass
-// without running the tests.
+// without running the tests. Only a paused feature keeps its task's escalation.
 export function discardTask(
 	projectRoot: string,
 	state: RuntimeState,
