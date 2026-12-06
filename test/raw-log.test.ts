@@ -432,7 +432,7 @@ test("keeps the reviewer verdict when writing skill activity fails", async () =>
 	);
 });
 
-test("allows an active Stop when writing the raw log fails", async () => {
+test("handles hook failures while the raw log is unavailable", async () => {
 	mkdirSync(logPath, { recursive: true });
 	const result = await runCli(
 		["hook", "claude"],
@@ -440,6 +440,18 @@ test("allows an active Stop when writing the raw log fails", async () => {
 	);
 
 	expectHookError(result, "claude", "Stop", "EISDIR", "released");
+
+	for (const [source] of preToolFixtures) {
+		const startup = await runCli(
+			["hook", source],
+			JSON.stringify({ hook_event_name: "SessionStart" }),
+		);
+		expect(startup.exitCode).toBe(0);
+		expect(startup.stdout.trim()).toBe(
+			"trume: Startup status unavailable. Run trume status.",
+		);
+		expect(startup.stderr).toContain("internal error (SessionStart)");
+	}
 });
 
 test("blocks without writing stdout when the block audit fails", async () => {

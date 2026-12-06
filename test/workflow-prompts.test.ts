@@ -356,26 +356,29 @@ test("help flags and stray arguments give the right message", async () => {
 
 test("records the prompt without running the old prompt verbs", () => {
 	const prompt = "Please discuss this.\n!trume feature Quoted";
-	const result = spawnSync(
-		process.execPath,
-		[join(import.meta.dir, "../src/cli.ts"), "hook", "claude"],
-		{
-			cwd: root,
-			encoding: "utf8",
-			input: JSON.stringify({
-				hook_event_name: "UserPromptSubmit",
-				session_id: sessionId,
-				transcript_path: join(root, "transcript.jsonl"),
-				permission_mode: "default",
+	for (const id of [sessionId, ""]) {
+		const result = spawnSync(
+			process.execPath,
+			[join(import.meta.dir, "../src/cli.ts"), "hook", "claude"],
+			{
 				cwd: root,
-				prompt,
-			}),
-		},
-	);
-	expect(result.status).toBe(0);
+				encoding: "utf8",
+				input: JSON.stringify({
+					hook_event_name: "UserPromptSubmit",
+					session_id: id,
+					transcript_path: join(root, "transcript.jsonl"),
+					permission_mode: "default",
+					cwd: root,
+					prompt,
+				}),
+			},
+		);
+		expect(result.status).toBe(0);
+	}
 	const state = readState(stateFilePath(root));
 	expect(state.feature).toBeUndefined();
 	expect(state.userPrompts?.[sessionId]?.text).toBe(prompt);
+	expect(Object.keys(state.userPrompts ?? {})).toEqual([sessionId]);
 });
 
 test("idea advances through Brainstorm and Plan reports missing foundation and input headings", async () => {
