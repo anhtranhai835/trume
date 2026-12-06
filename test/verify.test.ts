@@ -5,10 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { stagePath } from "../src/core/layout.ts";
 import { readProjectConfig } from "../src/core/project.ts";
-import {
-	handleSubagentStart,
-	handleSubagentStop,
-} from "../src/core/review.ts";
+import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
 import * as reviewDiff from "../src/core/review-diff.ts";
 import { readState, updateState, withTask } from "../src/core/state.ts";
 import { startTask } from "../src/core/task.ts";
