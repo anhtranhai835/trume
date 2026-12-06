@@ -13,7 +13,7 @@ import {
 	realPackageFolder,
 } from "./project.ts";
 import { ensureRuntimeDir } from "./raw-log.ts";
-import { type Repo, projectRepos } from "./repos.ts";
+import { projectRepos, type Repo } from "./repos.ts";
 import {
 	type RuntimeState,
 	readState,
