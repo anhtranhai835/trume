@@ -422,14 +422,18 @@ test.each(["claude", "codex"] as const)(
 	},
 );
 
-test("protects pending overlay proposals against direct writes", () => {
-	const path = ".trume/overlays/pending/skill--tdd.json";
-	const event = toolEvent("codex", "Bash", { command: `echo x > ${path}` });
-	expect(guard(event, event.cwd)).toMatchObject({
-		type: "block",
-		category: "trume-system",
-		targets: [path],
-	});
+test("protects pending proposals and approved overlays against direct writes", () => {
+	for (const path of [
+		".trume/overlays/pending/skill--tdd.json",
+		"trume/overlays/skill--tdd.json",
+	]) {
+		const event = toolEvent("codex", "Bash", { command: `echo x > ${path}` });
+		expect(guard(event, event.cwd)).toMatchObject({
+			type: "block",
+			category: "trume-system",
+			targets: [path],
+		});
+	}
 });
 
 test.each(shellCases)(

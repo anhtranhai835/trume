@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import * as fs from "node:fs";
 import {
 	existsSync,
 	mkdirSync,
@@ -36,7 +37,55 @@ beforeEach(() => {
 
 afterEach(() => rmSync(directory, { recursive: true, force: true }));
 
-const recordsDirectory = () => join(root, ".trume", "overlays");
+const recordsDirectory = () => join(root, "trume", "overlays");
+
+test("moves legacy overlays unchanged and locks them in runtime state", async () => {
+	const legacyDir = join(root, ".trume", "overlays");
+	mkdirSync(legacyDir, { recursive: true });
+	const file = "skill--research.json";
+	const legacy = join(legacyDir, file);
+	const target = join(recordsDirectory(), file);
+	const asset = overlayAsset("skill", "research");
+	const record = JSON.stringify(
+		{ base: asset.base, content: "Local\n" },
+		null,
+		2,
+	);
+	writeFileSync(legacy, record);
+	const opens = spyOn(fs, "openSync");
+	try {
+		expect(effectiveOverlay(root, asset)).toBe("Local\n");
+		expect(readFileSync(target, "utf8")).toBe(record);
+		expect(existsSync(legacy)).toBe(false);
+		expect(opens.mock.calls).toContainEqual([`${legacy}.lock`, "wx"]);
+		expect(opens.mock.calls).not.toContainEqual([`${target}.lock`, "wx"]);
+	} finally {
+		opens.mockRestore();
+	}
+
+	writeFileSync(
+		legacy,
+		JSON.stringify({ base: asset.base, content: "Duplicate\n" }),
+	);
+	const doctor = await cli(root, "doctor");
+	expect({
+		content: effectiveOverlay(root, asset),
+		legacyExists: existsSync(legacy),
+		message: doctor.stdout,
+	}).toEqual({
+		content: "Local\n",
+		legacyExists: true,
+		message: expect.stringContaining(`delete ${legacy}`),
+	});
+
+	const template = "template--architecture.json";
+	writeFileSync(join(legacyDir, template), record);
+	expect((await cli(root, "upgrade", "--dry-run")).code).toBe(0);
+	expect(existsSync(join(legacyDir, template))).toBe(true);
+	expect((await cli(root, "upgrade")).code).toBe(0);
+	expect(readFileSync(join(recordsDirectory(), template), "utf8")).toBe(record);
+	expect(existsSync(join(legacyDir, template))).toBe(false);
+});
 
 test.each(["skill", "template"] as const)(
 	"rebases a %s overlay over two successive bundled updates",
