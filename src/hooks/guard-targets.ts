@@ -346,7 +346,6 @@ export function collectGuardTargets(
 		if (owner) otherTaskTargets.set(compare(rel), `${rel} (${owner})`);
 		const foundationFile =
 			options?.foundationPending &&
-			options.feature?.phase === "grill" &&
 			/^(?:.*\/)?(?:package\.json|(?:bun|uv|poetry|Cargo)\.lockb?|(?:pnpm-lock|yarn\.lock)\.ya?ml|package-lock\.json|yarn\.lock|pyproject\.toml|requirements[^/]*\.txt|go\.(?:mod|sum)|Cargo\.toml|(?:vite|vitest|jest)\.config\.[\w.]+)$/.test(
 				rel,
 			);

@@ -73,7 +73,11 @@ import { guard, needsPrompt } from "./guard.ts";
 import { trumeInvocations } from "./shell.ts";
 import type { HookCli } from "./types.ts";
 
-const blockingKinds = new Map<string, HookEvent["kind"]>([
+// Plan cannot start until the foundation is complete, so the stack files stay
+// writable in every step before it.
+const foundationPhases = new Set<string>(["grill", "spec", "design", "plan"]);
+
+const blockingKinds =new Map<string, HookEvent["kind"]>([
 	["PreToolUse", "tool-pre"],
 	["UserPromptSubmit", "prompt"],
 	["Stop", "stop"],
@@ -140,9 +144,14 @@ export async function runHook(
 			envelope = payload;
 		}
 		const cwd = (payload as { cwd?: unknown } | null)?.cwd;
-		projectRoot = findProjectRoot(
-			typeof cwd === "string" ? cwd : process.cwd(),
-		);
+		// Claude's cwd follows the agent out of the project (a sibling
+		// checkout); the project dir stays where the hooks are configured.
+		const owner =
+			source === "claude" && process.env.CLAUDE_PROJECT_DIR
+				? findProjectRoot(process.env.CLAUDE_PROJECT_DIR)
+				: undefined;
+		projectRoot =
+			owner ?? findProjectRoot(typeof cwd === "string" ? cwd : process.cwd());
 		if (!projectRoot) process.exit(0);
 		const config = readProjectConfig(projectRoot);
 		if (
@@ -158,7 +167,7 @@ export async function runHook(
 			source === "claude" ? claudeToEvent(payload) : codexToEvent(payload);
 		if (event.kind === "session-start")
 			recordSessionBaseline(event, projectRoot);
-		if (event.kind === "prompt" && !event.agentId && !event.agentType)
+		if (event.kind === "prompt" && !event.agentId)
 			recordUserPrompt(projectRoot, event.sessionId, event.prompt);
 		const hasBaseline =
 			config.mode === "inherit" || config.mode === "migration";
@@ -171,8 +180,7 @@ export async function runHook(
 			(event.event === "Interrupt" || event.event === "StopFailure");
 		if (
 			(event.kind === "stop" || event.kind === "session-end" || turnBroken) &&
-			!event.agentId &&
-			!event.agentType
+			!event.agentId
 		)
 			endUserTurn(projectRoot, event.sessionId);
 		let decision: HookDecision;
@@ -288,17 +296,16 @@ export async function runHook(
 				skillSignalContext(state).skill ??
 				(step === "baseline" ? "research" : undefined);
 			const workId = openTask?.id ?? active?.id;
-			const { changed } =
-				event.agentId || event.agentType
-					? { changed: false }
-					: workflowAnnouncement(
-							projectRoot,
-							event.sessionId,
-							step ? `${active?.id ?? ""}:${openTask?.id ?? ""}:${step}` : "",
-							startup,
-						);
+			const { changed } = event.agentId
+				? { changed: false }
+				: workflowAnnouncement(
+						projectRoot,
+						event.sessionId,
+						step ? `${active?.id ?? ""}:${openTask?.id ?? ""}:${step}` : "",
+						startup,
+					);
 			const hint =
-				(startup || changed) && !event.agentId && !event.agentType
+				(startup || changed) && !event.agentId
 					? taskContextLine(task, {
 							mainImplements: config.execution === "single",
 							install: config.install,
@@ -357,8 +364,7 @@ export async function runHook(
 				event.kind === "tool-post" &&
 				event.tool.kind === "question" &&
 				event.result.ok !== false &&
-				!event.agentId &&
-				!event.agentType
+				!event.agentId
 			)
 				recordQuestionAnswer(projectRoot, event.sessionId, event.result.output);
 			if (event.kind === "tool-post" && event.result.ok === false) {
@@ -371,7 +377,7 @@ export async function runHook(
 				testConfig: config,
 				execution: config.execution,
 				foundationPending:
-					state.feature?.phase === "grill" &&
+					foundationPhases.has(state.feature?.phase ?? "") &&
 					foundationProblems(projectRoot, config).length > 0,
 				...(state.task && { task: state.task }),
 				...(state.feature && { feature: state.feature }),
@@ -394,7 +400,6 @@ export async function runHook(
 				event.kind === "tool-pre" &&
 				gated.type === "allow" &&
 				!event.agentId &&
-				!event.agentType &&
 				event.tool.kind === "shell"
 			) {
 				const invocations = trumeInvocations(event.tool.input.command);

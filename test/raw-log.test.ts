@@ -297,6 +297,58 @@ test("copies payloads only when raw.jsonl exists and keeps .trume out of git", a
 	expect(readFileSync(join(cwd, ".trume", ".gitignore"), "utf8")).toBe("*\n");
 });
 
+test("guards the project when Claude's cwd is outside it", async () => {
+	const outside = mkdtempSync(join(tmpdir(), "trume-outside-"));
+	const previous = process.env.CLAUDE_PROJECT_DIR;
+	process.env.CLAUDE_PROJECT_DIR = cwd;
+	try {
+		const fixture = await Bun.file(
+			join(
+				import.meta.dir,
+				"fixtures",
+				"claude-code",
+				"PreToolUse-subagent.json",
+			),
+		).json();
+		const result = await runCli(
+			["hook", "claude"],
+			JSON.stringify({
+				...fixture,
+				cwd: outside,
+				tool_name: "Write",
+				tool_input: { file_path: join(cwd, ".trume", "x"), content: "x" },
+			}),
+		);
+		expect(result.exitCode).toBe(0);
+		expect(
+			JSON.parse(result.stdout).hookSpecificOutput.permissionDecision,
+		).toBe("ask");
+	} finally {
+		if (previous === undefined) delete process.env.CLAUDE_PROJECT_DIR;
+		else process.env.CLAUDE_PROJECT_DIR = previous;
+		rmSync(outside, { recursive: true, force: true });
+	}
+});
+
+test("records the prompt of a main thread started with --agent", async () => {
+	const result = await runCli(
+		["hook", "claude"],
+		JSON.stringify({
+			hook_event_name: "UserPromptSubmit",
+			session_id: "main-agent",
+			transcript_path: join(cwd, "transcript.jsonl"),
+			cwd,
+			agent_type: "reviewer",
+			prompt: "go",
+		}),
+	);
+	expect(result.exitCode).toBe(0);
+	const state = JSON.parse(
+		readFileSync(join(cwd, ".trume", "state.json"), "utf8"),
+	);
+	expect(state.userPrompts["main-agent"].text).toBe("go");
+});
+
 test("blocks a payload without hook_event_name and still logs it", async () => {
 	enableRawLog();
 	const payload = { message: "first line\nsecond line", values: [1, null] };
