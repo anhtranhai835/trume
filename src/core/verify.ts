@@ -366,6 +366,8 @@ export async function verifyStop(
 			const details = `${red.reason}\n${log}`;
 			return updateState(statePath, (state) => {
 				if (existsSync(escalationPath)) return allow;
+				// A run that already passes is not red; only failing runs count.
+				const hint = result.passed ? undefined : debuggerHint(config);
 				return recordFailure(
 					state,
 					escalationPath,
@@ -375,8 +377,7 @@ export async function verifyStop(
 					details,
 					(count) =>
 						`trume: TEST step does not pass (attempt ${count}/${maxAttempts}): ${red.reason}\nNext: Run tests that fail for the missing behavior. Use the output below to fix setup or test errors.\n${log}`,
-					// A run that already passes is not red; only failing runs count.
-					result.passed ? undefined : debuggerHint(config),
+					hint,
 				);
 			});
 		}

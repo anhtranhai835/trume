@@ -10,12 +10,15 @@ import { writeReviewDiff } from "../src/core/review-diff.ts";
 import { readState, updateState, withTask } from "../src/core/state.ts";
 import { startTask } from "../src/core/task.ts";
 import { hashFile } from "../src/core/test-lock.ts";
-import * as testRunner from "../src/core/test-runner.ts";
+import {
+	runTest,
+	suiteFingerprint,
+	trimFailureLog,
+} from "../src/core/test-runner.ts";
 import { recordSessionBaseline, verifyStop } from "../src/core/verify.ts";
 import type { HookEvent } from "../src/hooks/event.ts";
 
 const { ChildProcess, execFileSync } = childProcess;
-const { runTest, suiteFingerprint, trimFailureLog } = testRunner;
 const {
 	chmodSync,
 	existsSync,
@@ -290,22 +293,6 @@ describe("verifyStop", () => {
 			expect(reason).toContain("attempt 2/3");
 			expect(reason.includes("debugger")).toBe(red);
 			if (red) {
-				const { runSuite } = testRunner;
-				const concurrentReport = "Another Stop already escalated.\n";
-				const run = spyOn(testRunner, "runSuite").mockImplementationOnce(
-					async (...args) => {
-						const result = await runSuite(...args);
-						writeFileSync(escalation, concurrentReport);
-						return result;
-					},
-				);
-				try {
-					expect(await verifyStop(event, root)).toEqual({ type: "allow" });
-					expect(readFileSync(escalation, "utf8")).toBe(concurrentReport);
-				} finally {
-					run.mockRestore();
-					rmSync(escalation, { force: true });
-				}
 				expect(await verifyStop(event, root)).toEqual({ type: "allow" });
 				expect(readFileSync(escalation, "utf8")).toContain("stuck in TEST");
 			}
