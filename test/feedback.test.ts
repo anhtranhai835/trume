@@ -91,9 +91,9 @@ test("rejects unknown skill and missing fields", () => {
 	expect(() =>
 		appendFeedback(root, "skill:nope | cue: a | lesson: b | evidence: c"),
 	).toThrow();
-	expect(() =>
-		appendFeedback(root, "skill:tdd | cue: a | lesson: b"),
-	).toThrow("an existing project-relative path");
+	expect(() => appendFeedback(root, "skill:tdd | cue: a | lesson: b")).toThrow(
+		"an existing project-relative path",
+	);
 	expect(readFileSync(file(), "utf8")).toBe(before);
 });
 
