@@ -96,8 +96,8 @@ test("a migration feature opens only as its backlog row, with that row's units",
 test("a refused migration feature keeps the finished task and its advice", () => {
 	mkdirSync(join(root, ".trume"), { recursive: true });
 	const advice = join(root, ".trume", "advice.md");
-	writeFileSync(advice, "diagnosis\n");
 	startTask(root, { id: "standalone", reqs: [] });
+	writeFileSync(advice, "diagnosis\n");
 	updateState(stateFilePath(root), (state) => {
 		if (state.task) state.task.phase = "done";
 	});
@@ -194,6 +194,12 @@ test("a migration feature needs legacy runs before Implement and the user's cuto
 		"Review the current parity evidence",
 	);
 	rmSync(join(root, "src/bill.ts"));
+	// So does deleting committed code.
+	rmSync(join(root, "src/legacy.ts"));
+	expect(() => approveFeature(root, ["F001", "cutover"])).toThrow(
+		"Review the current parity evidence",
+	);
+	write("src/legacy.ts", "export {};\n");
 	// A committed report must not close the feature on a fresh clone yet.
 	expect(read(stagePath(started, "evaluation"))).toContain(
 		"verdict: cutover pending",
