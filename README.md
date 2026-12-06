@@ -211,6 +211,8 @@ packages:
 
 Package paths are relative to the root and cannot overlap. Use `packages` in a single checkout, or `repos` in a workspace. On a normal Stop, trume runs the selected tests from their package folders when every file changed in the session belongs to a package with a test. A change to a shared file or a package without a test triggers the full suite, as does an unavailable session baseline. Feature evaluation and task verification also use the full suite.
 
+To include Git-ignored fixtures in the Stop fingerprint, declare their paths in `paths.tests` in `trume/project.yaml` alongside your test globs. Use `paths.ignore` to exclude any generated output that also matches those globs.
+
 ## Inherit an existing project
 
 Run `trume init --mode inherit` from a Git checkout or workspace root with the existing source tracked. The agent maps the modules, commands, test results, and risks in `trume/00-baseline/baseline.md`. If the project has a UI, the agent also documents it in `DESIGN.md`. The agent has a separate reviewer check the baseline and backlog, approves them after a pass, and relays the notice. Changes to the approved documents require a new approval before opening the next feature.

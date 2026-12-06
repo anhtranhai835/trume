@@ -195,17 +195,11 @@ const projectSchema = z.looseObject({
 		.default({ timeout: 300 }),
 	paths: z
 		.looseObject({
-			tests: z
-				.array(nonBlankString)
-				.min(1)
-				.default([...defaultTestGlobs]),
+			tests: z.array(nonBlankString).min(1).optional(),
 			ignore: z.array(nonBlankString).default([...defaultIgnoreGlobs]),
 			source: z.array(nonBlankString).min(1).optional(),
 		})
-		.default({
-			tests: [...defaultTestGlobs],
-			ignore: [...defaultIgnoreGlobs],
-		}),
+		.default({ ignore: [...defaultIgnoreGlobs] }),
 	// single: tasks run one after another; multi: tasks may run in parallel.
 	execution: z.enum(["single", "multi"]).default("single"),
 	maxParallel: z.number().int().positive().default(3),
@@ -255,7 +249,12 @@ export type ProjectConfig = {
 		build?: string;
 		timeout: number;
 	};
-	paths: { tests: string[]; ignore: string[]; source?: string[] };
+	paths: {
+		tests: string[];
+		testsDeclared?: true;
+		ignore: string[];
+		source?: string[];
+	};
 	execution: "single" | "multi";
 	maxParallel: number;
 	ui: { mockups: "ask" | "ascii" | "browser" | "artifact" };
@@ -382,7 +381,12 @@ export function parseProjectConfig(
 			...(characterize !== undefined && { characterize }),
 			timeout,
 		},
-		paths: { tests, ignore, ...(source !== undefined && { source }) },
+		paths: {
+			tests: tests ?? [...defaultTestGlobs],
+			...(tests && { testsDeclared: true }),
+			ignore,
+			...(source !== undefined && { source }),
+		},
 		execution: result.data.execution,
 		maxParallel: result.data.maxParallel,
 		ui: { mockups: result.data.ui.mockups },

@@ -310,12 +310,12 @@ export function trimFailureLog(output: string): string {
 		.join("\n");
 }
 
-// Ignored files that match paths.tests (local fixtures, test env files) feed
-// the tests like tracked ones. Globs are project-relative; a workspace repo
-// sees its files relative to its own folder.
+// Explicit test globs can include ignored inputs such as local fixtures.
+// The default discovery globs also match dependencies and runner output.
 type TestInputs = { globs: string[]; keep: (path: string) => boolean };
 
-function testInputs(config: ProjectConfig, prefix = ""): TestInputs {
+function testInputs(config: ProjectConfig, prefix = ""): TestInputs | undefined {
+	if (!config.paths.testsDeclared) return undefined;
 	const { tests, ignore } = config.paths;
 	return {
 		globs: tests.flatMap((glob) =>
