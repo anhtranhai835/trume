@@ -33,12 +33,12 @@ afterEach(() => {
 	rmSync(root, { recursive: true, force: true });
 });
 
-function openFeature(id: string) {
+function openFeature(id: string, phase = "evaluate") {
 	writeAtomic(
 		stateFilePath(root),
 		`${JSON.stringify({
 			attempts: {},
-			feature: { id, name: "login", route: "feature", phase: "evaluate" },
+			feature: { id, name: "login", route: "feature", phase },
 		})}\n`,
 	);
 }
@@ -53,6 +53,12 @@ test("appends a lesson line with time and open feature", () => {
 		/^- \d{4}-\d{2}-\d{2}T[^ ]+Z skill:tdd feature:F003 \| cue: red tests pass \| lesson: run the suite first \| evidence: T02 log$/,
 	);
 	expect(existsSync(file())).toBe(false);
+});
+
+test("omits the feature once it is closed", () => {
+	openFeature("F003", "closed");
+	appendFeedback(root, "skill:tdd | cue: a | lesson: b | evidence: c");
+	expect(lastLine(lessons())).not.toContain("feature:");
 });
 
 test("omits feature when none is open", () => {

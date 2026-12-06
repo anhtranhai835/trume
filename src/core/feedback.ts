@@ -46,7 +46,9 @@ export function ensureFeedbackFile(root: string): void {
 
 function openFeature(root: string): string | undefined {
 	try {
-		return readState(stateFilePath(root)).feature?.id;
+		const feature = readState(stateFilePath(root)).feature;
+		// A closed feature has no work left to attach a lesson to.
+		return feature?.phase === "closed" ? undefined : feature?.id;
 	} catch {
 		// A broken state file must not stop the user from leaving feedback.
 		return undefined;
