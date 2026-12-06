@@ -3,13 +3,14 @@ import {
 	lstatSync,
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
 	readFileSync,
 	rmdirSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { z } from "zod";
 import { ensureRuntimeDir } from "../core/raw-log.ts";
 import { canonicalSkills } from "../core/skill-names.ts";
@@ -48,27 +49,86 @@ export function overlayKey({ kind, id }: OverlayAsset): string {
 	return `${kind}--${id.replaceAll("/", "_")}`;
 }
 
-function overlayPath(
-	root: string,
-	asset: OverlayAsset,
-	create = false,
-): string {
-	const key = overlayKey(asset);
+function overlayOwner(root: string): string {
 	// Task worktrees belong to the same project as their parent checkout.
-	const owner = readState(stateFilePath(root)).parent?.root ?? root;
-	const runtime = join(owner, ".trume");
-	const dir = join(runtime, "overlays");
-	for (const path of [runtime, dir]) {
+	return readState(stateFilePath(root)).parent?.root ?? root;
+}
+
+function overlayDirectory(owner: string, location: "trume" | ".trume"): string {
+	const parent = join(owner, location);
+	const dir = join(parent, "overlays");
+	for (const path of [parent, dir]) {
 		const stat = lstatSync(path, { throwIfNoEntry: false });
 		if (stat && !stat.isDirectory()) {
 			throw new Error("The trume overlay store must be a local directory.");
 		}
 	}
-	if (create) {
-		ensureRuntimeDir(owner);
-		mkdirSync(dir, { recursive: true });
+	return dir;
+}
+
+function overlayPaths(owner: string, file: string) {
+	return {
+		owner,
+		path: join(overlayDirectory(owner, "trume"), file),
+		legacy: join(overlayDirectory(owner, ".trume"), file),
+	};
+}
+
+type OverlayPaths = ReturnType<typeof overlayPaths>;
+
+function assetPaths(root: string, asset: OverlayAsset): OverlayPaths {
+	return overlayPaths(overlayOwner(root), `${overlayKey(asset)}.json`);
+}
+
+function withStoreLock<T>({ owner, legacy }: OverlayPaths, run: () => T): T {
+	ensureRuntimeDir(owner);
+	mkdirSync(dirname(legacy), { recursive: true });
+	return withFileLock(legacy, `${basename(legacy)} overlay`, run);
+}
+
+function needsMigration({ path, legacy }: OverlayPaths): boolean {
+	return (
+		!lstatSync(path, { throwIfNoEntry: false }) &&
+		Boolean(lstatSync(legacy, { throwIfNoEntry: false }))
+	);
+}
+
+// Caller holds the same runtime lock used for overlay writes.
+function migrateOverlay(paths: OverlayPaths): void {
+	if (!needsMigration(paths)) return;
+	const { path, legacy } = paths;
+	if (!lstatSync(legacy).isFile())
+		throw new Error("An overlay must be a regular file.");
+	mkdirSync(dirname(path), { recursive: true });
+	writeAtomic(path, readFileSync(legacy), true);
+	rmSync(legacy, { force: true });
+}
+
+function legacyOverlays(owner: string): OverlayPaths[] {
+	const directory = overlayDirectory(owner, ".trume");
+	if (!lstatSync(directory, { throwIfNoEntry: false })) return [];
+	return readdirSync(directory, { withFileTypes: true })
+		.filter(
+			(file) =>
+				file.isFile() &&
+				/^(?:skill|template)--[a-z0-9_-]+\.json$/.test(file.name),
+		)
+		.map((file) => overlayPaths(owner, file.name));
+}
+
+export function duplicateLegacyOverlays(owner: string): string[] {
+	return legacyOverlays(owner).flatMap(({ path, legacy }) =>
+		lstatSync(path, { throwIfNoEntry: false }) ? [legacy] : [],
+	);
+}
+
+export function migrateLegacyOverlays(root: string, preview: boolean) {
+	const moves = legacyOverlays(overlayOwner(root)).filter(needsMigration);
+	if (!preview) {
+		for (const paths of moves)
+			withStoreLock(paths, () => migrateOverlay(paths));
 	}
-	return join(dir, `${key}.json`);
+	return moves;
 }
 
 function readOverlay(path: string): SavedOverlay | undefined {
@@ -86,7 +146,17 @@ export function savedOverlay(
 	root: string,
 	asset: OverlayAsset,
 ): SavedOverlay | undefined {
-	return readOverlay(overlayPath(root, asset));
+	return readStoredOverlay(assetPaths(root, asset));
+}
+
+function readStoredOverlay(paths: OverlayPaths): SavedOverlay | undefined {
+	if (needsMigration(paths)) {
+		return withStoreLock(paths, () => {
+			migrateOverlay(paths);
+			return readOverlay(paths.path);
+		});
+	}
+	return readOverlay(paths.path);
 }
 
 function mergeOverlay(
@@ -147,13 +217,11 @@ export function activeOverlay(
 	root: string,
 	asset: OverlayAsset,
 ): string | undefined {
-	const path = overlayPath(root, asset);
-	const saved = readOverlay(path);
+	const paths = assetPaths(root, asset);
+	const saved = readStoredOverlay(paths);
 	if (!saved) return undefined;
 	if (saved.base === asset.base) return saved.content;
-	return withFileLock(path, `${asset.kind} ${asset.id} overlay`, () =>
-		rebaseOverlay(path, asset),
-	);
+	return withStoreLock(paths, () => rebaseOverlay(paths.path, asset));
 }
 
 export function effectiveOverlay(
@@ -162,7 +230,12 @@ export function effectiveOverlay(
 	previewRebase?: (path: string) => void,
 ): string {
 	if (previewRebase) {
-		const path = overlayPath(root, asset);
+		const paths = assetPaths(root, asset);
+		const { path, legacy } = paths;
+		if (needsMigration(paths)) {
+			previewRebase(path);
+			return rebaseOverlay(legacy, asset, () => {}) ?? asset.base;
+		}
 		return rebaseOverlay(path, asset, () => previewRebase(path)) ?? asset.base;
 	}
 	return activeOverlay(root, asset) ?? asset.base;
@@ -177,13 +250,19 @@ export function withOverlayLock<T>(
 		applyOverlay: (content: string, approval?: Approval) => void;
 	}) => T,
 ): T {
-	const path = overlayPath(root, asset, true);
-	return withFileLock(path, `${asset.kind} ${asset.id} overlay`, () =>
+	const paths = assetPaths(root, asset);
+	const { path } = paths;
+	return withStoreLock(paths, () =>
 		operation({
-			effectiveOverlay: () => rebaseOverlay(path, asset) ?? asset.base,
+			effectiveOverlay: () => {
+				migrateOverlay(paths);
+				return rebaseOverlay(path, asset) ?? asset.base;
+			},
 			applyOverlay: (content, approval) => {
 				if (!content.trim())
 					throw new Error("An overlay must contain Markdown.");
+				migrateOverlay(paths);
+				mkdirSync(dirname(path), { recursive: true });
 				saveOverlay(path, {
 					base: asset.base,
 					content: canonicalSkills(content.replaceAll("\r\n", "\n")),
@@ -204,9 +283,13 @@ export function applyOverlay(
 }
 
 export function rollbackOverlay(root: string, asset: OverlayAsset): void {
-	const path = overlayPath(root, asset);
-	if (!lstatSync(path, { throwIfNoEntry: false })) return;
-	withFileLock(path, `${asset.kind} ${asset.id} overlay`, () => {
+	const paths = assetPaths(root, asset);
+	const { path, legacy } = paths;
+	if (!lstatSync(path, { throwIfNoEntry: false }) && !needsMigration(paths))
+		return;
+	withStoreLock(paths, () => {
+		// Explicit rollback must not bring a superseded legacy copy back into use.
+		rmSync(legacy, { force: true });
 		rmSync(path, { force: true });
 	});
 }

@@ -1,5 +1,4 @@
-// User-facing `trume status`, `trume resume` and `trume doctor`. status and
-// doctor only read; resume records the user-provided direction.
+// User-facing status and diagnostics, plus resume to record user direction.
 import { existsSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -8,7 +7,10 @@ import {
 	missingAgentFiles,
 } from "../install/agents.ts";
 import { overlayAsset, skillIds } from "../overlays/overlay-assets.ts";
-import { savedOverlay } from "../overlays/overlay-store.ts";
+import {
+	duplicateLegacyOverlays,
+	savedOverlay,
+} from "../overlays/overlay-store.ts";
 import { featureContextLine } from "./feature-documents.ts";
 import { readSkillLessons, skillLessonReport } from "./feedback.ts";
 import { currentLevels, gates } from "./gates.ts";
@@ -288,16 +290,29 @@ export function doctor(projectRoot: string): { ok: boolean; lines: string[] } {
 
 	let stuck = stuckFiles(projectRoot, {});
 	let isTaskWorktree = false;
+	let overlayOwner: string | undefined;
 	try {
 		const state = readState(stateFilePath(projectRoot));
 		stuck = stuckFiles(projectRoot, state);
 		isTaskWorktree = Boolean(state.parent);
+		overlayOwner = state.parent?.root ?? projectRoot;
 		lines.push("✓ .trume/state.json is valid");
 	} catch {
 		ok = false;
 		lines.push(
 			"✗ .trume/state.json is broken; fix the file or delete it so trume makes a new one (task state is lost).",
 		);
+	}
+	if (overlayOwner) {
+		try {
+			for (const path of duplicateLegacyOverlays(overlayOwner))
+				lines.push(
+					`… A repository overlay supersedes this legacy copy; delete ${path}.`,
+				);
+		} catch (error) {
+			lines.push(`✗ ${error instanceof Error ? error.message : String(error)}`);
+			ok = false;
+		}
 	}
 
 	if (config) {

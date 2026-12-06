@@ -3,6 +3,7 @@ import {
 	chmodSync,
 	closeSync,
 	existsSync,
+	linkSync,
 	openSync,
 	readFileSync,
 	renameSync,
@@ -393,7 +394,11 @@ function renameWithRetry(from: string, to: string): void {
 	}
 }
 
-export function writeAtomic(path: string, content: string | Uint8Array): void {
+export function writeAtomic(
+	path: string,
+	content: string | Uint8Array,
+	createOnly = false,
+): void {
 	const temp = `${path}.${randomUUID()}.tmp`;
 	try {
 		writeFileSync(temp, content, { encoding: "utf8", flag: "wx" });
@@ -401,7 +406,9 @@ export function writeAtomic(path: string, content: string | Uint8Array): void {
 		const mode = statSync(path, { throwIfNoEntry: false })?.mode;
 		if (mode !== undefined && process.platform !== "win32")
 			chmodSync(temp, mode & 0o7777);
-		renameWithRetry(temp, path);
+		// A hard link publishes the complete file without replacing a new target.
+		if (createOnly) linkSync(temp, path);
+		else renameWithRetry(temp, path);
 	} finally {
 		rmSync(temp, { force: true });
 	}

@@ -42,13 +42,14 @@ import codexSubagentStop from "./fixtures/codex/SubagentStop.json";
 let root: string;
 beforeEach(() => {
 	root = mkdtempSync(join(tmpdir(), "trume-m7-"));
-	mkdirSync(join(root, "trume", "overlay-drafts"), { recursive: true });
+	mkdirSync(join(root, "trume"));
+	mkdirSync(join(root, ".trume", "overlay-drafts"), { recursive: true });
 	writeFileSync(join(root, "trume", "project.yaml"), "mode: idea\n");
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 const draftPath = (key: string) =>
-	join(root, "trume", "overlay-drafts", `${key}.md`);
+	join(root, ".trume", "overlay-drafts", `${key}.md`);
 const pendingPath = (key: string) =>
 	join(root, ".trume", "overlays", "pending", `${key}.json`);
 const older = "2026-01-01T00:00:00.000Z";
@@ -85,7 +86,7 @@ test("reviews and approves a scored skill draft, rebases it and compares activit
 	const instructions = userCommand(root, "improve", ["skill", "tdd"])?.();
 	expect(instructions).toContain("trume:tdd");
 	expect(instructions).toContain("trume overlay evidence skill tdd");
-	expect(instructions).toContain("trume/overlay-drafts/skill--tdd.md");
+	expect(instructions).toContain(".trume/overlay-drafts/skill--tdd.md");
 	expect(instructions).toContain("NO CHANGE: <reason>");
 	expect(instructions).toContain("trume overlay propose skill tdd");
 	expect(instructions).toContain("independent reviewer");
@@ -314,7 +315,7 @@ test("rejects drafts and approves reviewed template proposals", async () => {
 		"feature/research",
 	])?.();
 	expect(instructions).toContain(
-		"trume/overlay-drafts/template--feature_research.md",
+		".trume/overlay-drafts/template--feature_research.md",
 	);
 	expect(instructions).not.toContain("trume:feature/research");
 	const draft = draftPath("template--feature_research");
@@ -379,7 +380,7 @@ test("rejects drafts and approves reviewed template proposals", async () => {
 			kind: "subagent-stop",
 			model: "gpt-6.2-sol",
 			lastMessage:
-				"Reviewed: trume/overlay-drafts/template--feature_research.md\nVERDICT: pass",
+				"Reviewed: .trume/overlay-drafts/template--feature_research.md\nVERDICT: pass",
 			stopHookActive: true,
 		},
 		root,
@@ -424,6 +425,11 @@ test("keeps pending drafts separate across task worktrees", () => {
 	const second = asset.base.replace(
 		"Work in vertical slices:",
 		"Check one behavior:",
+	);
+	mkdirSync(join(checkout, "trume", "overlays"), { recursive: true });
+	writeFileSync(
+		join(checkout, "trume", "overlays", "skill--tdd.json"),
+		JSON.stringify({ base: asset.base, content: second }),
 	);
 	writeFileSync(draftPath("skill--tdd"), first);
 	writeFileSync(worktreeDraft, second);
@@ -552,7 +558,7 @@ test("an overlay draft reviewed while a task waits in REVIEW does not review the
 			kind: "subagent-stop",
 			stopHookActive: false,
 			lastMessage:
-				"Reviewed: trume/overlay-drafts/skill--tdd.md\nVERDICT: pass",
+				"Reviewed: .trume/overlay-drafts/skill--tdd.md\nVERDICT: pass",
 		},
 		root,
 	);
@@ -563,9 +569,9 @@ test("an overlay draft reviewed while a task waits in REVIEW does not review the
 	});
 	// The document run no longer stands in for the task's own reviewer.
 	expect(state.task?.activeSubagent).toBeUndefined();
-	expect(state.documentReviews?.["trume/overlay-drafts/skill--tdd.md"]).toEqual(
-		expect.any(String),
-	);
+	expect(
+		state.documentReviews?.[".trume/overlay-drafts/skill--tdd.md"],
+	).toEqual(expect.any(String));
 	// A Reviewed: line naming a document trume does not track is still not
 	// the task's code review.
 	const other = { ...reviewer, agentId: "review-2" };
@@ -599,11 +605,15 @@ test("an overlay draft reviewed while a task waits in REVIEW does not review the
 
 test("a damaged pending proposal does not stop other reviews", () => {
 	const draft = draftPath("skill--tdd");
-	mkdirSync(join(root, "trume", "overlay-drafts"), { recursive: true });
+	mkdirSync(join(root, ".trume", "overlay-drafts"), { recursive: true });
 	mkdirSync(join(root, ".trume", "overlays", "pending"), { recursive: true });
 	writeFileSync(draft, "# TDD draft\n");
 	writeFileSync(pendingPath("skill--tdd"), '{"draftHash": "ab');
 	expect(pendingOverlayReviews(root)).toEqual({});
+	rmSync(draft);
+	expect(() => proposeOverlay(root, overlayAsset("skill", "tdd"))).toThrow(
+		"Overlay draft not found: .trume/overlay-drafts/skill--tdd.md.",
+	);
 });
 
 test("an applied overlay lets an open session count again", () => {

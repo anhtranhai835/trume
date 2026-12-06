@@ -42,7 +42,7 @@ const [root, bundledPath] = process.argv.slice(2);
 const bundled = readFileSync(bundledPath, "utf8");
 const base = "# Previous bundled header\n\n" + bundled;
 const local = "\nInclude checked project evidence.\n";
-const record = join(root, ".trume", "overlays", "skill--research.json");
+const record = join(root, "trume", "overlays", "skill--research.json");
 writeFileSync(record, JSON.stringify({base, content: base + local}));
 writeFileSync(join(root, "rebased.md"), bundled + local);
 NODE

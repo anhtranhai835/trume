@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import {
 	appendFileSync,
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -18,8 +19,9 @@ import { stateFilePath, writeAtomic } from "../src/core/state.ts";
 
 let root: string;
 const file = () => join(root, feedbackFile);
-const lastLine = () =>
-	readFileSync(file(), "utf8").trimEnd().split("\n").at(-1);
+const lessons = () => join(root, ".trume", "skill-lessons.md");
+const lastLine = (path: string) =>
+	readFileSync(path, "utf8").trimEnd().split("\n").at(-1);
 
 beforeEach(() => {
 	root = mkdtempSync(join(tmpdir(), "trume-feedback-"));
@@ -47,19 +49,19 @@ test("appends a lesson line with time and open feature", () => {
 		root,
 		"skill:tdd | cue: red tests pass | lesson: run the suite first | evidence: T02 log",
 	);
-	expect(lastLine()).toMatch(
+	expect(lastLine(lessons())).toMatch(
 		/^- \d{4}-\d{2}-\d{2}T[^ ]+Z skill:tdd feature:F003 \| cue: red tests pass \| lesson: run the suite first \| evidence: T02 log$/,
 	);
+	expect(existsSync(file())).toBe(false);
 });
 
 test("omits feature when none is open", () => {
 	appendFeedback(root, "skill:tdd | cue: a | lesson: b | evidence: c");
-	expect(lastLine()).toContain(" skill:tdd | cue: a");
-	expect(lastLine()).not.toContain("feature:");
+	expect(lastLine(lessons())).toContain(" skill:tdd | cue: a");
+	expect(lastLine(lessons())).not.toContain("feature:");
 	writeFileSync(stateFilePath(root), "invalid JSON");
 	appendFeedback(root, "skill:tdd | cue: a | lesson: b | evidence: c");
-	expect(lastLine()).not.toContain("feature:");
-	rmSync(file());
+	expect(lastLine(lessons())).not.toContain("feature:");
 	mkdirSync(file());
 	expect(() => appendFeedback(root, "Plain note.")).toThrow(
 		"must be a regular file",
@@ -97,7 +99,9 @@ test("rejects empty cue or lesson", () => {
 
 test("accepts other casing", () => {
 	appendFeedback(root, "Skill: TDD | Cue: a | Lesson: b | Evidence: c");
-	expect(lastLine()).toContain(" skill:tdd | cue: a | lesson: b | evidence: c");
+	expect(lastLine(lessons())).toContain(
+		" skill:tdd | cue: a | lesson: b | evidence: c",
+	);
 });
 
 test("keeps a pipe inside evidence", () => {
@@ -110,7 +114,7 @@ test("keeps a pipe inside evidence", () => {
 
 test("free text unchanged", () => {
 	appendFeedback(root, "Add a review example.");
-	expect(lastLine()).toBe("- Add a review example.");
+	expect(lastLine(file())).toBe("- Add a review example.");
 	expect(readSkillLessons(root)).toEqual([]);
 });
 

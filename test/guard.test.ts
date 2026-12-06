@@ -422,14 +422,18 @@ test.each(["claude", "codex"] as const)(
 	},
 );
 
-test("protects pending overlay proposals against direct writes", () => {
-	const path = ".trume/overlays/pending/skill--tdd.json";
-	const event = toolEvent("codex", "Bash", { command: `echo x > ${path}` });
-	expect(guard(event, event.cwd)).toMatchObject({
-		type: "block",
-		category: "trume-system",
-		targets: [path],
-	});
+test("protects pending proposals and approved overlays against direct writes", () => {
+	for (const path of [
+		".trume/overlays/pending/skill--tdd.json",
+		"trume/overlays/skill--tdd.json",
+	]) {
+		const event = toolEvent("codex", "Bash", { command: `echo x > ${path}` });
+		expect(guard(event, event.cwd)).toMatchObject({
+			type: "block",
+			category: "trume-system",
+			targets: [path],
+		});
+	}
 });
 
 test.each(shellCases)(
@@ -1476,10 +1480,19 @@ test("review freeze lets the main thread write overlay drafts", () => {
 			content: "x",
 		});
 	expect(
-		guard(write("trume/overlay-drafts/skill--review.md"), "C:/proj", opts),
+		guard(write(".trume/overlay-drafts/skill--review.md"), "C:/proj", opts),
 	).toEqual({
 		type: "allow",
 	});
+	expect(
+		guard(
+			mainToolEvent("claude", "Bash", {
+				command: "mkdir -p .trume/overlay-drafts",
+			}),
+			"C:/proj",
+			opts,
+		),
+	).toEqual({ type: "allow" });
 	expect(guard(write("trume/notes.md"), "C:/proj", opts)).toMatchObject({
 		type: "block",
 		category: "task-guard",

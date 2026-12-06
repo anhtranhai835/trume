@@ -60,6 +60,7 @@ function featureWriteReason(
 
 const protectedPaths = [
 	".trume",
+	"trume/overlays",
 	"trume/project.yaml",
 	appliedVersionFile,
 	workflowFile,
@@ -433,7 +434,17 @@ export function collectGuardTargets(
 		const absolute = slashes(path.resolve(cwd, hostPath(normalized)));
 		const key = compare(absolute);
 		const relative = slashes(path.relative(root, absolute));
-		if (protectsPath(compare(relative), key, via)) {
+		// The main thread can save an improvement draft, including during review.
+		const relKey = compare(relative);
+		const overlayDraft =
+			!event.agentId &&
+			!readOnlyRole &&
+			(/^\.trume\/overlay-drafts\/(?:skill|template)--[a-z0-9_-]+\.md$/.test(
+				relKey,
+			) ||
+				(relKey === ".trume/overlay-drafts" &&
+					/^(?:mkdir|md|new-item)$/.test(via)));
+		if (protectsPath(relKey, key, via) && !overlayDraft) {
 			const display = relative || ".";
 			trumeTargets.set(compare(display), display);
 			trumeMethods.add(via);
@@ -445,7 +456,7 @@ export function collectGuardTargets(
 			checkLocked(key);
 		if (contains(rootKey, key)) {
 			const rel = wholeGitWorktree ? "." : relative;
-			checkFeature(rel);
+			if (!overlayDraft) checkFeature(rel);
 			if (
 				activeTask?.phase === "test" &&
 				rel &&
@@ -456,15 +467,6 @@ export function collectGuardTargets(
 			) {
 				sourceTargets.set(compare(rel), rel);
 			}
-			// The main thread can save an improvement draft during review.
-			const overlayDraft =
-				!event.agentId &&
-				!readOnlyRole &&
-				(/^trume\/overlay-drafts\/(?:skill|template)--[a-z0-9_-]+\.md$/.test(
-					compare(rel),
-				) ||
-					(compare(rel) === "trume/overlay-drafts" &&
-						/^(?:mkdir|md|new-item)$/.test(via)));
 			if (isReviewPhase && rel && !overlayDraft) {
 				phaseWriteTargets.set(compare(rel), rel);
 			} else if (

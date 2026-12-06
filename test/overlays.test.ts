@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import * as fs from "node:fs";
 import {
 	existsSync,
 	mkdirSync,
@@ -36,7 +37,64 @@ beforeEach(() => {
 
 afterEach(() => rmSync(directory, { recursive: true, force: true }));
 
-const recordsDirectory = () => join(root, ".trume", "overlays");
+const recordsDirectory = () => join(root, "trume", "overlays");
+
+test("moves legacy overlays unchanged and locks them in runtime state", async () => {
+	const legacyDir = join(root, ".trume", "overlays");
+	mkdirSync(legacyDir, { recursive: true });
+	const file = "skill--research.json";
+	const legacy = join(legacyDir, file);
+	const target = join(recordsDirectory(), file);
+	const asset = overlayAsset("skill", "research");
+	const record = JSON.stringify(
+		{ base: asset.base, content: "Local\n" },
+		null,
+		2,
+	);
+	writeFileSync(legacy, record);
+	const opens = spyOn(fs, "openSync");
+	try {
+		expect(effectiveOverlay(root, asset)).toBe("Local\n");
+		expect(readFileSync(target, "utf8")).toBe(record);
+		expect(existsSync(legacy)).toBe(false);
+		expect(opens.mock.calls).toContainEqual([`${legacy}.lock`, "wx"]);
+		expect(opens.mock.calls).not.toContainEqual([`${target}.lock`, "wx"]);
+	} finally {
+		opens.mockRestore();
+	}
+
+	writeFileSync(
+		legacy,
+		JSON.stringify({ base: asset.base, content: "Duplicate\n" }),
+	);
+	const doctor = await cli(root, "doctor");
+	expect({
+		content: effectiveOverlay(root, asset),
+		legacyExists: existsSync(legacy),
+		message: doctor.stdout,
+	}).toEqual({
+		content: "Local\n",
+		legacyExists: true,
+		message: expect.stringContaining(`delete ${legacy}`),
+	});
+
+	const template = "template--architecture.json";
+	writeFileSync(join(legacyDir, template), record);
+	const preview = await cli(root, "upgrade", "--dry-run");
+	expect(preview.code).toBe(0);
+	expect(preview.stdout).toContain(`trume/overlays/${template}`);
+	expect(existsSync(join(legacyDir, template))).toBe(true);
+	expect((await cli(root, "upgrade")).code).toBe(0);
+	expect(readFileSync(join(recordsDirectory(), template), "utf8")).toBe(record);
+	expect(existsSync(join(legacyDir, template))).toBe(false);
+	rollbackOverlay(root, asset);
+	expect(effectiveOverlay(root, asset)).toBe(asset.base);
+
+	mkdirSync(legacy);
+	expect(() => effectiveOverlay(root, asset)).toThrow(
+		"An overlay must be a regular file.",
+	);
+});
 
 test.each(["skill", "template"] as const)(
 	"rebases a %s overlay over two successive bundled updates",
@@ -323,6 +381,13 @@ test("uses the effective template for a new feature and keeps existing documents
 	expect(() =>
 		effectiveOverlay(root, overlayAsset("template", "feature/research")),
 	).toThrow("overlay store must be a local directory");
+	writeFileSync(
+		join(root, ".trume", "overlays", "template--feature_research.json"),
+		"{}",
+	);
+	expect((await cli(root, "doctor")).stdout).toContain(
+		"overlay store must be a local directory",
+	);
 });
 
 test("a pending proposal whose draft is a folder does not stop other reviews", () => {
@@ -333,7 +398,7 @@ test("a pending proposal whose draft is a folder does not stop other reviews", (
 			join(root, ".trume", "overlays", "pending", "skill--tdd.json"),
 			"{}\n",
 		);
-		mkdirSync(join(root, "trume", "overlay-drafts", "skill--tdd.md"), {
+		mkdirSync(join(root, ".trume", "overlay-drafts", "skill--tdd.md"), {
 			recursive: true,
 		});
 		expect(pendingOverlayReviews(root)).toEqual({});

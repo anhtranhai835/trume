@@ -1,10 +1,11 @@
 import { lstatSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 import { appliedVersionFile } from "../core/install-paths.ts";
 import { cliSelection, parseProjectConfig } from "../core/project.ts";
 import { withProjectClis } from "../core/project-yaml.ts";
 import { findProjectRoot } from "../core/raw-log.ts";
 import type { HookCli } from "../hooks/types.ts";
+import { migrateLegacyOverlays } from "../overlays/overlay-store.ts";
 import {
 	agentChanges,
 	clashMessage,
@@ -128,17 +129,30 @@ export function runUpgradeCli(
 
 		const agents = agentChanges(root, next);
 		const legacy = legacyAgentFiles(root, next, dropped);
+		const moves = migrateLegacyOverlays(root, dryRun);
+		const displayPath = (path: string) =>
+			relative(root, path).split(sep).join("/");
 		if (dryRun) {
 			printFilePlan(
 				{
-					write: [...plan.write.keys(), ...agents.files.map(([path]) => path)],
+					write: [
+						...plan.write.keys(),
+						...agents.files.map(([path]) => path),
+						...moves.map(({ path }) => displayPath(path)),
+					],
 					keep: [...plan.keep, ...agents.existing, ...agents.clashes],
-					remove: [...plan.remove.keys(), ...legacy],
+					remove: [
+						...plan.remove.keys(),
+						...legacy,
+						...moves.map(({ legacy }) => displayPath(legacy)),
+					],
 				},
 				(line) => console.log(line),
 			);
 			return 0;
 		}
+		for (const { legacy, path } of moves)
+			console.log(`✓ moved ${displayPath(legacy)} to ${displayPath(path)}`);
 		const write = (path: string, content: string | Buffer) => {
 			writeProjectFile(root, path, content);
 			console.log(`✓ wrote ${path}`);
@@ -165,6 +179,7 @@ export function runUpgradeCli(
 			!plan.remove.size &&
 			!agents.files.length &&
 			!legacy.length &&
+			!moves.length &&
 			!agents.clashes.length
 		)
 			console.log("✓ already up to date");
