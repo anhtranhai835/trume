@@ -443,6 +443,20 @@ describe("task lifecycle and test locking", () => {
 		expect(audit).toContain("the test has the wrong boundary");
 	});
 
+	test("does not reopen the tests of a finished task", () => {
+		const started = startTask(root, { id: "T01" });
+		const statePath = stateFilePath(root);
+		writeFileSync(
+			statePath,
+			`${JSON.stringify({
+				...readState(statePath),
+				task: { ...started, phase: "done", reviewStatus: "approved" },
+			})}\n`,
+		);
+		expect(() => reopenTest(root, "reason")).toThrow("is done");
+		expect(readState(statePath).task?.phase).toBe("done");
+	});
+
 	test("generates concise context lines and status summaries", () => {
 		expect(taskContextLine(undefined)).toBeUndefined();
 		expect(formatTaskStatus(undefined)).toContain("No trume task is open");

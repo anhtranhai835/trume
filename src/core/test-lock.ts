@@ -256,6 +256,11 @@ export function reopenTest(projectRoot: string, reason: string): TaskState {
 				`Task ${state.task.id} is at the Test step (its tests are not locked yet).`,
 			);
 		}
+		if (state.task.phase === "done") {
+			throw new Error(
+				`Task ${state.task.id} is done. Open a new task for further changes.`,
+			);
+		}
 		unlockedTests = Object.keys(state.task.lockedTests);
 		signal = skillSignalContext(state);
 		const reopenLog = [
