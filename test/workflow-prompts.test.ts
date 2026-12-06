@@ -596,15 +596,30 @@ test("gh pr merge needs a user message that asks for that merge", () => {
 	for (const text of [
 		"Looks good, thanks.",
 		"do not merge yet",
+		"fix the merge conflict, then push",
+		"revert the merge commit",
 		"merge #7",
 		"merge https://github.com/acme/app/pull/7",
 	]) {
 		recordUserPrompt(root, sessionId, text);
 		expect(check("gh pr merge 42").type).toBe("block");
 	}
-	for (const text of ["merge it", "Merge #42 please"]) {
+	recordUserPrompt(root, sessionId, "merge #42");
+	for (const command of [
+		"gh pr merge --squash 7",
+		"gh pr merge -b 'for #42' --squash 7",
+		"gh pr merge 42 && gh pr merge 7",
+	]) {
+		expect(check(command).type).toBe("block");
+	}
+	for (const text of [
+		"merge it",
+		"Merge #42 please",
+		"fix the merge conflict, then merge #42",
+	]) {
 		recordUserPrompt(root, sessionId, text);
 		expect(check("gh pr merge 42")).toEqual({ type: "allow" });
+		expect(check("gh pr merge --squash 42")).toEqual({ type: "allow" });
 	}
 });
 

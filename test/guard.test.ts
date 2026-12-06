@@ -749,8 +749,8 @@ test("hard-blocks editing or deleting locked test files in code phase across Edi
 	}
 });
 
-test("a trume file in the same command does not turn a locked test into a question", () => {
-	for (const cli of ["claude", "codex"] as const)
+test("a trume file in the same command does not turn a hard block into a question", () => {
+	for (const cli of ["claude", "codex"] as const) {
 		expect(
 			guard(
 				toolEvent(cli, "Bash", {
@@ -760,6 +760,64 @@ test("a trume file in the same command does not turn a locked test into a questi
 				{ task: codePhaseTask, paths: defaultPaths },
 			),
 		).toMatchObject({ type: "block", category: "locked-test" });
+		expect(
+			guard(
+				mainToolEvent(cli, "Bash", {
+					command: "echo x > .trume/a && echo cheat > src/calc.ts",
+				}),
+				"C:/proj",
+				{
+					task: { ...codePhaseTask, phase: "review" },
+					paths: defaultPaths,
+				},
+			),
+		).toMatchObject({ type: "block", category: "task-guard" });
+	}
+	const mixedProduct = mainToolEvent("claude", "Bash", {
+		command: "echo x > .trume/a && echo cheat > src/calc.ts",
+	});
+	expect(
+		guard(mixedProduct, "C:/proj", {
+			task: testPhaseTask,
+			paths: defaultPaths,
+		}),
+	).toMatchObject({ type: "block", category: "task-guard" });
+	expect(
+		guard(mixedProduct, "C:/proj", {
+			feature: {
+				id: "F001",
+				name: "Login",
+				route: "feature",
+				phase: "spec",
+				dir: "trume/06-implementation/F001-login",
+			},
+			paths: defaultPaths,
+		}),
+	).toMatchObject({ type: "block", category: "task-guard" });
+	expect(
+		guard(mixedProduct, "C:/proj", {
+			otherTaskFiles: { "src/calc.ts": "T02" },
+			paths: defaultPaths,
+		}),
+	).toMatchObject({ type: "block", category: "task-guard" });
+	expect(
+		guard(
+			subagentToolEvent("codex", "reviewer", "Bash", {
+				command: "echo x > .trume/a && echo cheat > src/calc.ts",
+			}),
+			"C:/proj",
+			{ paths: defaultPaths },
+		),
+	).toMatchObject({ type: "block", category: "reviewer-readonly" });
+	expect(
+		guard(
+			subagentToolEvent("claude", "implementer", "Bash", {
+				command: "echo x > .trume/a && echo cheat > test/calc.test.ts",
+			}),
+			"C:/proj",
+			{ execution: "multi", task: testPhaseTask, paths: defaultPaths },
+		),
+	).toMatchObject({ type: "block", category: "task-guard" });
 });
 
 function subagentToolEvent(
