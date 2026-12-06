@@ -427,6 +427,9 @@ test("merges only the changed repo and marks the task and lock complete", () => 
 	);
 	expect(existsSync(join(root, reviews, "T01-review-notes.md"))).toBe(false);
 	expect(existsSync(join(root, reviews, "T02-review.md"))).toBe(false);
+	// Cleanup keeps files the merge did not carry back; these two are test input.
+	rmSync(join(workspace, reviews, "T01-review-notes.md"));
+	rmSync(join(workspace, reviews, "T02-review.md"));
 	expect(readFileSync(join(root, catalog), "utf8")).toContain("### New input");
 	const feature = readState(stateFilePath(root)).feature;
 	expect(feature).toMatchObject({
