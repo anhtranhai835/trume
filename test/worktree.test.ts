@@ -15,6 +15,7 @@ import * as gitCommands from "../src/core/git.ts";
 import { stagePath } from "../src/core/layout.ts";
 import { readProjectConfig } from "../src/core/project.ts";
 import { resume, statusReport } from "../src/core/project-commands.ts";
+import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import {
 	blockedWorktrees,
@@ -24,6 +25,7 @@ import {
 	readLocks,
 	updateLocks,
 } from "../src/core/task-locks.ts";
+import { suiteFingerprint } from "../src/core/test-runner.ts";
 import { startTaskWorktree } from "../src/core/worktree.ts";
 import { mergeTaskWorktree } from "../src/core/worktree-merge.ts";
 import { pruneMergedWorktrees } from "../src/core/worktree-prune.ts";
@@ -91,7 +93,7 @@ afterEach(() => {
 	rmSync(temp, { recursive: true, force: true });
 });
 
-test("runs tasks in their own worktrees, locks their files and merges them back", async () => {
+test("runs tasks in locked worktrees and keeps review approval on a merge retry", async () => {
 	const featurePlan = readState(stateFilePath(root)).feature;
 	if (!featurePlan) throw new Error("missing feature");
 	const plan = stagePath(featurePlan, "plan");
@@ -166,9 +168,45 @@ test("runs tasks in their own worktrees, locks their files and merges them back"
 	writeFileSync(join(root, "src", "b.js"), "export const b = 'main';\n");
 	git(root, "commit", "--quiet", "-am", "change b on feat");
 	writeFileSync(join(t02.path, "src", "b.js"), "export const b = 'task';\n");
-	expect(await finish(t02.path)).toMatchObject({
+	const newFile = "src/new file.js";
+	writeFileSync(join(t02.path, newFile), "export const added = true;\n");
+	const config = readProjectConfig(t02.path);
+	updateState(stateFilePath(t02.path), (state) => {
+		if (!state.task) throw new Error("missing task");
+		state.task.phase = "review";
+		state.task.reviewFingerprint = suiteFingerprint(t02.path, config, true);
+	});
+	const reviewer = {
+		cli: "claude",
+		sessionId: "review",
+		cwd: t02.path,
+		agentId: "reviewer",
+		agentType: "reviewer",
+	} as const;
+	handleSubagentStart({ ...reviewer, kind: "subagent-start" }, t02.path);
+	handleSubagentStop(
+		{
+			...reviewer,
+			kind: "subagent-stop",
+			stopHookActive: false,
+			lastMessage: "Reviewed: task F001-T02\nVERDICT: pass",
+		},
+		t02.path,
+	);
+	const approval = readState(stateFilePath(t02.path)).task;
+	expect(approval).toMatchObject({
+		phase: "done",
+		reviewStatus: "approved",
+		reviewedProduct: expect.any(String),
+	});
+	expect(await featureTaskStop(t02.path, "review", config)).toMatchObject({
 		reason: expect.stringContaining("merge conflict: src/b.js"),
 	});
+	expect(git(t02.path, "show", `HEAD:${newFile}`)).toBe(
+		"export const added = true;",
+	);
+	await featureTaskStop(t02.path, "review", config);
+	expect(readState(stateFilePath(t02.path)).task).toEqual(approval);
 	expect(existsSync(join(root, ".git", "MERGE_HEAD"))).toBe(false);
 	expect(readLocks(root).T02?.merged).toBeUndefined();
 	expect(pruneMergedWorktrees(root)).toEqual([]);

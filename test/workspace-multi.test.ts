@@ -209,6 +209,40 @@ test("a failed second branch switch puts the first repo back, so a retry is not 
 	expect(git(api, "branch", "--show-current")).toBe(featureBranch);
 }, 30_000);
 
+test.each(["main", "detached"])(
+	"a failed HEAD read rolls back every repo switched from a %s checkout",
+	(start) => {
+		const api = join(root, "api");
+		const web = join(root, "code/web");
+		const head = git(web, "rev-parse", "HEAD");
+		if (start === "detached") git(web, "switch", "--detach", head);
+		const realGit = gitCommands.git;
+		const readHead = spyOn(gitCommands, "git").mockImplementation(
+			(cwd, args) =>
+				cwd === web &&
+				args.join(" ") === "rev-parse HEAD" &&
+				git(web, "branch", "--show-current") === featureBranch
+					? { ok: false, out: "HEAD is temporarily unavailable" }
+					: realGit(cwd, args),
+		);
+		try {
+			expect(() => startTaskWorktree(root, "T01")).toThrow(
+				"web: could not read HEAD: HEAD is temporarily unavailable",
+			);
+		} finally {
+			readHead.mockRestore();
+		}
+		expect(git(api, "branch", "--show-current")).toBe("main");
+		expect(git(web, "branch", "--show-current")).toBe(
+			start === "detached" ? "" : start,
+		);
+		expect(git(web, "rev-parse", "HEAD")).toBe(head);
+		expect(readState(stateFilePath(root)).feature?.repos).toBeUndefined();
+		expect(startTaskWorktree(root, "T01").path).toBe(workspace);
+	},
+	30_000,
+);
+
 test("a failed child worktree add rolls back the earlier worktree and the lock", () => {
 	mkdirSync(workspace);
 	expect(() => startTaskWorktree(root, "T01")).toThrow("is not a workspace");

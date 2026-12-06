@@ -451,8 +451,28 @@ describe("verifyStop", () => {
 		expect(readFileSync(escalation, "utf8")).toContain("kept changing");
 	}, 30_000);
 
-	test("reruns when an ignored file that matches paths.tests changes", () => {
+	test("stays stable when a test writes ignored output under the default test paths", async () => {
 		writeFileSync(config, "commands:\n  test: node record.cjs\n");
+		writeFileSync(join(root, ".gitignore"), "tests/output.txt\n");
+		writeFileSync(
+			join(root, "record.cjs"),
+			[
+				'const fs = require("node:fs");',
+				'fs.mkdirSync("tests", { recursive: true });',
+				'fs.appendFileSync("tests/output.txt", "x");',
+			].join("\n"),
+		);
+		initGit();
+		expect(await verifyStop(event, root)).toEqual({ type: "allow" });
+		expect(readState(state).lastPassFingerprint).toBeString();
+		expect(readFileSync(join(root, "tests/output.txt"), "utf8")).toBe("x");
+	});
+
+	test("reruns when an ignored file that matches declared paths.tests changes", () => {
+		writeFileSync(
+			config,
+			'commands:\n  test: node record.cjs\npaths:\n  tests: ["tests/local.json"]\n',
+		);
 		writeFileSync(join(root, ".gitignore"), "tests/local.json\n");
 		mkdirSync(join(root, "tests"));
 		writeFileSync(join(root, "tests", "local.json"), "a");
