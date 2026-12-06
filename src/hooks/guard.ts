@@ -102,6 +102,22 @@ export function needsPrompt(
 	}
 }
 
+// The user's message must ask for the merge, and may not name another PR.
+function asksForMerge(prompt: string, detail: string): boolean {
+	if (
+		!/\bmerge\b/i.test(prompt) ||
+		/\b(?:not|never|without|don'?t|dont)\b[^.!?\n]{0,20}\bmerge\b/i.test(
+			prompt,
+		)
+	)
+		return false;
+	const named = [...prompt.matchAll(/(?:#|\bpulls?\/|\bPR\s*)(\d+)/gi)].map(
+		(match) => match[1],
+	);
+	const merged = /\bmerge\s+(?:\S*\/pull\/|#)?(\d+)\b/.exec(detail)?.[1];
+	return !named.length || !merged || named.includes(merged);
+}
+
 function askDecision(
 	risk: RiskSummary,
 	targets: string[],
@@ -244,7 +260,13 @@ export function guard(
 					// A task that passed review but is not closed yet still holds
 					// its test locks: `task reopen-test` would drop them.
 					(verb === "task" &&
-						(activeTask || isClosingTask(options?.task, state.feature)))
+						(activeTask ||
+							isClosingTask(options?.task, state.feature) ||
+							// Starting a task by hand skips the plan's step order,
+							// dependencies and parked tasks.
+							(args[1] === "start" &&
+								state.feature?.route === "feature" &&
+								state.feature.phase !== "closed")))
 				)
 					return {
 						verb,
@@ -507,17 +529,20 @@ export function guard(
 				`Direct changes to protected files are blocked (${targets.join(", ")}).`,
 				"Use the matching command in trume/WORKFLOW.md.",
 			);
-		return askDecision(
-			{
-				kind: "trume-system",
+		// Approving one file of a batch must not wave through a locked test or
+		// trume command in it: those always stay hard blocks below.
+		if (!lockedTargets.size && !commandBlock)
+			return askDecision(
+				{
+					kind: "trume-system",
+					targets,
+					via: [...trumeMethods].join(", "),
+				},
 				targets,
-				via: [...trumeMethods].join(", "),
-			},
-			targets,
-			fallbackDeny,
-			step,
-			command,
-		);
+				fallbackDeny,
+				step,
+				command,
+			);
 	}
 
 	// Priority 3: workflow command authorization
@@ -651,12 +676,20 @@ export function guard(
 
 	// Priority 9: merging belongs to the main agent in the user's turn.
 	const prMerge = ghPrActions.find((action) => action.subcommand === "merge");
-	if (prMerge && (!userPrompt || subagent)) {
+	if (
+		prMerge &&
+		(!userPrompt ||
+			subagent ||
+			!asksForMerge(
+				state.userPrompts?.[event.sessionId ?? ""]?.text ?? "",
+				prMerge.detail,
+			))
+	) {
 		return {
 			...blockDecision(
 				"gh-pr-merge",
 				[prMerge.detail],
-				"Merging a PR requires the main agent to act in the user's turn.",
+				"Merging a PR requires the user to ask for that merge in their current message.",
 				"Wait for the user to request the merge in plain words, then run gh pr merge in that turn.",
 			),
 			requiresAuthorization: true,

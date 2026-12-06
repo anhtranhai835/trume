@@ -949,8 +949,8 @@ function inlineTrumeInvocations(code: string): string[][] {
 }
 
 export function shellArguments(command: string): string[] {
-	return [...commands(command)].flatMap(
-		({ words, inputs, substitutions, stdin }) => {
+	return [...located(command)].flatMap(
+		({ words, inputs, substitutions, stdin, dir }) => {
 			const executable = commandStart(words);
 			const name =
 				words[executable]?.value
@@ -959,14 +959,24 @@ export function shellArguments(command: string): string[] {
 					?.toLowerCase()
 					.replace(/\.exe$/, "") ?? "";
 			const script = shellScript(name, words.slice(executable + 1), stdin);
-			return [
+			const own = script
+				? shellArguments(script)
+				: words.map(({ value }) =>
+						value.replace(/^-(?:literalpath|path):/i, ""),
+					);
+			// Relative arguments name files under the directory a previous cd
+			// moved to; the program and the words before it are not paths.
+			const program = script ? 0 : executable + 1;
+			const operands = [
 				...inputs,
 				...substitutions.flatMap(shellArguments),
-				...(script
-					? shellArguments(script)
-					: words.map(({ value }) =>
-							value.replace(/^-(?:literalpath|path):/i, ""),
-						)),
+				...own.slice(program),
+			];
+			return [
+				...own.slice(0, program),
+				...operands.map((argument) =>
+					argument.startsWith("-") ? argument : within(dir, argument),
+				),
 			];
 		},
 	);

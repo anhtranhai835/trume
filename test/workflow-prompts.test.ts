@@ -570,6 +570,22 @@ test("workflow checks name a next action without a command for the user", () => 
 	expect(check("gh pr merge 42").type).toBe("block");
 });
 
+test("gh pr merge needs a user message that asks for that merge", () => {
+	for (const text of [
+		"Looks good, thanks.",
+		"do not merge yet",
+		"merge #7",
+		"merge https://github.com/acme/app/pull/7",
+	]) {
+		recordUserPrompt(root, sessionId, text);
+		expect(check("gh pr merge 42").type).toBe("block");
+	}
+	for (const text of ["merge it", "Merge #42 please"]) {
+		recordUserPrompt(root, sessionId, text);
+		expect(check("gh pr merge 42")).toEqual({ type: "allow" });
+	}
+});
+
 test("a questions subsection does not satisfy the research Options check", () => {
 	const feature = startFeature(root, "Intake");
 	write(
@@ -654,6 +670,7 @@ test("new and changed originals are announced once and refreshed only in an auth
 	recordUserPrompt(root, sessionId, "Please digest the new input.");
 	expect(check("trume inputs digest")).toEqual({ type: "allow" });
 	expect(check(`cat ${input}`).type).toBe("block");
+	expect(check("cd trume/00-inputs && cat requirements.md").type).toBe("block");
 	expect(
 		(
 			await runCli(

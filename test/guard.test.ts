@@ -651,7 +651,7 @@ test("adapters encode ask differently for Claude (ask) and Codex (deny fallback)
 	const codexOut = JSON.parse(codexResponse(codexEvent, codexDecision).stdout);
 	expect(codexOut.hookSpecificOutput.permissionDecision).toBe("deny");
 	expect(codexOut.hookSpecificOutput.permissionDecisionReason).toContain(
-		"confirmation",
+		"project operator",
 	);
 });
 
@@ -747,6 +747,19 @@ test("hard-blocks editing or deleting locked test files in code phase across Edi
 			expect(decision.reason).toContain("test/calc.test.ts");
 		}
 	}
+});
+
+test("a trume file in the same command does not turn a locked test into a question", () => {
+	for (const cli of ["claude", "codex"] as const)
+		expect(
+			guard(
+				toolEvent(cli, "Bash", {
+					command: "echo x > .trume/a && echo cheat > test/calc.test.ts",
+				}),
+				"C:/proj",
+				{ task: codePhaseTask, paths: defaultPaths },
+			),
+		).toMatchObject({ type: "block", category: "locked-test" });
 });
 
 function subagentToolEvent(
@@ -1157,6 +1170,23 @@ test("blocks trume task commands while a reviewed task waits to close", () => {
 		);
 	expect(run(false)).toMatchObject({ category: "trume-command" });
 	expect(run(true)).toEqual({ type: "allow" });
+});
+
+test("blocks trume task start while a feature is open", () => {
+	const run = (route: "feature" | "fix", phase: "implement" | "closed") =>
+		guard(
+			mainToolEvent("claude", "Bash", { command: "trume task start F001-T02" }),
+			"C:/proj",
+			{
+				state: { attempts: {}, feature: { id: "F001", route, phase } as never },
+				paths: defaultPaths,
+			},
+		);
+	expect(run("feature", "implement")).toMatchObject({
+		category: "trume-command",
+	});
+	expect(run("fix", "implement")).toEqual({ type: "allow" });
+	expect(run("feature", "closed")).toEqual({ type: "allow" });
 });
 
 test("reviewer and debugger may run only read-only trume commands", () => {
