@@ -1727,6 +1727,14 @@ describe("project install with the Node bundle", () => {
 		expect(read("trume/vendor/package.json")).toContain("0.0.1");
 	}, 30_000);
 
+	test("init keeps the recorded version when the vendored package.json is unreadable", () => {
+		cli("init", "--yes", "--install", "vendor");
+		write("trume/vendor/package.json", "not json");
+		write("trume/version", "0.0.1\n");
+		cli("init", "--yes");
+		expect(read("trume/version")).toBe("0.0.1\n");
+	}, 30_000);
+
 	test("upgrade to vendor writes the vendored package.json after the files it describes", () => {
 		cli("init", "--yes", "--install", "link");
 		const wrote = cli("upgrade", "--install", "vendor")

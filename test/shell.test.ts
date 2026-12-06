@@ -538,3 +538,13 @@ test("an inline script keeps the directory a previous cd moved to", () => {
 		{ target: "fs.writeFileSync('a.ts', 'x')", via: "node", dir: "src" },
 	]);
 });
+
+test("an inline script in a substitution keeps the enclosing cd directory", () => {
+	expect(
+		shellWriteTargets(
+			`cd src && echo $(node -e "fs.writeFileSync('a.ts', 'x')")`,
+		),
+	).toEqual([
+		{ target: "fs.writeFileSync('a.ts', 'x')", via: "node", dir: "src" },
+	]);
+});

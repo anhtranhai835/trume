@@ -435,6 +435,37 @@ describe("handleSubagentStop", () => {
 		).toContain("Clean.");
 	});
 
+	test("skips handback lines that are blank or not transcript entries", () => {
+		seedTask("review");
+		const transcript = join(root, "reviewer-skip.jsonl");
+		const handback = (input: unknown) =>
+			JSON.stringify({
+				type: "assistant",
+				message: {
+					role: "assistant",
+					content: [{ type: "tool_use", name: "SubagentHandback", input }],
+				},
+			});
+		writeFileSync(
+			transcript,
+			[
+				handback({ message: "## Summary\nClean.\n\nVERDICT: pass" }),
+				handback({ message: "  " }),
+				"SubagentHandback is not json",
+			].join("\n"),
+		);
+		expect(
+			handleSubagentStop(
+				subagentStopEvent({
+					lastMessage: "Report delivered.",
+					agentTranscriptPath: transcript,
+				}),
+				root,
+			),
+		).toEqual({ type: "allow" });
+		expect(readState(statePath).task?.phase).toBe("done");
+	});
+
 	test("a pass for code that changed during review sends the task back to CODE", () => {
 		seedTask("review");
 		updateState(statePath, (state) => {
