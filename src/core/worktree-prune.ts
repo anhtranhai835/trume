@@ -81,7 +81,10 @@ export function removeWorkspaceCopies(
 }
 
 // Never follow a task directory that was replaced with a symlink or junction.
-function workspaceDirectory(root: string, path: string): boolean {
+function workspaceDirectory(root: string, target: string): boolean {
+	// A trailing slash ("api/") would skip the check of "api" itself, and lstat
+	// of "file/" throws ENOTDIR on POSIX.
+	const path = resolve(target);
 	const parent = dirname(path);
 	if (path !== root && (path === parent || !workspaceDirectory(root, parent)))
 		return false;
