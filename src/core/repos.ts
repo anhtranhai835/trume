@@ -129,9 +129,10 @@ export function prepareTaskRepos(
 			throw new Error(`${repo.key} has uncommitted changes; commit first.`);
 		const named = git(repo.dir, ["symbolic-ref", "--short", "HEAD"]);
 		const current = named.ok ? named.out : undefined;
-		const original = current !== undefined
-			? ["switch", current]
-			: ["switch", "--detach", detachedHead(repo)];
+		const original =
+			current !== undefined
+				? ["switch", current]
+				: ["switch", "--detach", detachedHead(repo)];
 		const expected = feature.repos?.[repo.key]?.branch;
 		if (
 			expected &&
@@ -156,7 +157,13 @@ export function prepareTaskRepos(
 				);
 			if (branch !== current) {
 				switched.push(checkout);
-				auditRepoBranch(root, repo, feature, current ?? "detached HEAD", branch);
+				auditRepoBranch(
+					root,
+					repo,
+					feature,
+					current ?? "detached HEAD",
+					branch,
+				);
 			}
 			const head = git(repo.dir, ["rev-parse", "HEAD"]);
 			if (!head.ok)
