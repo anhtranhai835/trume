@@ -365,6 +365,16 @@ export function collectGuardTargets(
 		loweredCommand.includes(name.toLowerCase()),
 	);
 
+	// The main thread can save an improvement draft, including during review.
+	const isOverlayDraft = (relKey: string, via = "") =>
+		!event.agentId &&
+		!readOnlyRole &&
+		(/^\.trume\/overlay-drafts\/(?:skill|template)--[a-z0-9_-]+\.md$/.test(
+			relKey,
+		) ||
+			(relKey === ".trume/overlay-drafts" &&
+				/^(?:mkdir|md|new-item)$/.test(via)));
+
 	const pathChecks: {
 		target: string;
 		via: string;
@@ -373,6 +383,9 @@ export function collectGuardTargets(
 	}[] = [...writes, ...extraPathChecks];
 	for (const { target, via, dir, isDelete } of pathChecks) {
 		if (isInlineInterpreter(via)) {
+			// Relative literals start where a previous cd left the script.
+			const base = dir === undefined ? cwd : path.resolve(cwd, hostPath(dir));
+			const homeDir = dir !== undefined && /^~(?:[/\\]|$)/.test(dir);
 			for (const mention of inlineTargets(
 				target,
 				root,
@@ -380,14 +393,15 @@ export function collectGuardTargets(
 				projectSkillDirs,
 			)) {
 				const display = slashes(
-					path.relative(root, path.resolve(cwd, hostPath(mention))),
+					path.relative(root, path.resolve(base, hostPath(mention))),
 				);
 				if (
 					// Inline code mentions match case-insensitively on every OS.
-					!names.some((name) =>
+					(!names.some((name) =>
 						contains(name.toLowerCase(), display.toLowerCase()),
 					) &&
-					!isProtectedSkill(display.toLowerCase())
+						!isProtectedSkill(display.toLowerCase())) ||
+					isOverlayDraft(compare(display))
 				)
 					continue;
 				trumeTargets.set(compare(display), display);
@@ -401,9 +415,6 @@ export function collectGuardTargets(
 			}
 			const phaseRules =
 				activeTask?.phase === "test" || isNonImplementerInCode || isReviewPhase;
-			// Relative literals start where a previous cd left the script.
-			const base = dir === undefined ? cwd : path.resolve(cwd, hostPath(dir));
-			const homeDir = dir !== undefined && /^~(?:[/\\]|$)/.test(dir);
 			for (const literal of inlineWriteLiterals(target)) {
 				const home =
 					literal.startsWith("~") ||
@@ -414,21 +425,23 @@ export function collectGuardTargets(
 				const key = compare(absolute);
 				if (home || !contains(rootKey, key)) continue;
 				const rel = slashes(path.relative(root, absolute));
-				if (protectsPath(compare(rel), key, via)) {
-					trumeTargets.set(compare(rel), rel);
+				const relKey = compare(rel);
+				const overlayDraft = isOverlayDraft(relKey);
+				if (protectsPath(relKey, key, via) && !overlayDraft) {
+					trumeTargets.set(relKey, rel);
 					trumeMethods.add(via);
 				}
 				checkLocked(key);
-				checkFeature(rel);
+				if (!overlayDraft) checkFeature(rel);
 				if (!phaseRules || !rel) continue;
 				if (activeTask?.phase === "test") {
 					if (
 						!matchesAnyGlob(rel, ignoreGlobs) &&
 						!matchesAnyGlob(rel, testGlobs)
 					)
-						sourceTargets.set(compare(rel), rel);
-				} else if (frozenWrite(rel)) {
-					phaseWriteTargets.set(compare(rel), rel);
+						sourceTargets.set(relKey, rel);
+				} else if (!(isReviewPhase && overlayDraft) && frozenWrite(rel)) {
+					phaseWriteTargets.set(relKey, rel);
 				}
 			}
 			if (enforceReadOnly && inlineWriteCall.test(target)) {
@@ -462,16 +475,8 @@ export function collectGuardTargets(
 		const absolute = slashes(path.resolve(cwd, hostPath(normalized)));
 		const key = compare(absolute);
 		const relative = slashes(path.relative(root, absolute));
-		// The main thread can save an improvement draft, including during review.
 		const relKey = compare(relative);
-		const overlayDraft =
-			!event.agentId &&
-			!readOnlyRole &&
-			(/^\.trume\/overlay-drafts\/(?:skill|template)--[a-z0-9_-]+\.md$/.test(
-				relKey,
-			) ||
-				(relKey === ".trume/overlay-drafts" &&
-					/^(?:mkdir|md|new-item)$/.test(via)));
+		const overlayDraft = isOverlayDraft(relKey, via);
 		if (protectsPath(relKey, key, via) && !overlayDraft) {
 			const display = relative || ".";
 			trumeTargets.set(compare(display), display);
