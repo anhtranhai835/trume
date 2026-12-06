@@ -17,7 +17,7 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 - Commit approved overlays under `trume/overlays/`. View history with `git log -p trume/overlays/<file>` and restore an older version with `git checkout <rev> -- trume/overlays/<file>`. `trume overlay rollback` restores the bundled version. Accessing an overlay or running `trume upgrade` migrates legacy files. The repository copy takes precedence when both exist, and `trume doctor` reports the legacy path to delete. Drafts, pending proposals, locks, skill signals and new skill lessons live in `.trume/`.
 - TEST and feature evaluation check the `REQ-n` mentions added by the feature's tasks. The evaluation report lists the locked test files that still contain those mentions. Features started before the upgrade keep their repository-wide scan.
 - Older CLI versions cannot read runtime state written by this version.
-- Trume no longer tracks context tokens or writes handoff files. Generated `CLAUDE.md` and `AGENTS.md` ask the agent to suggest a new chat once near 150,000 context tokens.
+- Trume no longer tracks context tokens or writes handoff files.
 - The `trume approve` CLI checks the independent review against the current version of the spec, baseline or overlay draft when it records the approval.
 - The Design step builds its three HTML options with taste-skill (`trume add taste`). The bundled `ui-craft` skill is gone. Another UI skill is used only when you name it in a prompt.
 - The SIMPLIFY step and its `simplify:` setting are gone: a green CODE goes straight to REVIEW. A task saved at SIMPLIFY resumes at CODE.
@@ -25,6 +25,7 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 - Subagent models are configured in the host's agent files. Init and upgrade create missing role files and preserve existing ones. The project YAML model settings and the `trume agents sync` command have been retired.
 - Drive the workflow with plain prompts. The CLI records the user turn when the agent records a decision. Use `init`, `upgrade`, and `doctor` directly. Task status is included in `trume status`, and `trume docs read --markdown` writes document copies.
 - Sessions start with a compact workflow status. Stop shows a bounded test preview and saves the complete captured output in `.trume/last-test.log`. Skill listings and the first input-digest guidance use less context.
+- `trume init` records the checked-out branch as `mainBranch` in `trume/project.yaml` (or per child repo in a workspace). That branch is protected alongside `main`, `master` and `origin/HEAD` so task worktrees do not merge into it.
 
 ### Fixed
 
@@ -32,6 +33,28 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 - Starting a task preserves any current task that has locked tests or advanced past TEST.
 - Reopening a workspace task reuses retained child worktrees and branches. Resuming a blocked task respects the parallel limit from either checkout.
 - When startup status is unavailable, the session continues with a prompt to run `trume status`. Prompt records require a session ID.
+- `gh pr merge` requires the current user message to ask for that merge, ignores phrases such as "merge conflict" or "merge commit", checks every merge in a command and rejects a PR number other than the one named.
+- Hard workflow blocks (locked tests, read-only roles, task and phase freezes, blocked commands and PR gates) override confirmation prompts for `trume` files in the same command. Codex denial text for protected `trume` edits no longer suggests approving by reply.
+- Agents cannot run `trume task start` while a feature is open, and `trume task reopen-test` refuses to reopen a finished task.
+- Shell and write checks count unscoped `git clean` (including `.trume/` under `-x`/`-X`), PowerShell comma-separated `-Path`/`-LiteralPath` arrays, folder moves or deletes that touch another task's files, and reads or inline writes after `cd`. Inline writes follow the same REVIEW freeze as direct edits, allowing main-agent overlay drafts while keeping pending proposals blocked, and TEST allows creating the default test folder.
+- Claude Code hooks load policy from the project directory even when a tool runs from another checkout, and a main session started with `--agent` keeps its user prompts instead of being treated as a child subagent while read-only roles stay enforced. Stack and foundation files stay writable through Plan while foundation checks still fail.
+- Reviewer verdicts count only from a reviewer registered for the current review and task, implementer checks require a subagent started in the current CODE step, and reviewer reports are also read from handback tool calls.
+- A passing review records a content snapshot of the reviewed code before the final check (including in projects nested below a Git root): edits made after review return the task to CODE, while staging, committing or retrying a merge conflict keeps the approval. Concurrent sessions no longer overwrite a newly started task.
+- Stop binds a green test run and its review diff to the same checkout snapshot, rejects deleting an existing baseline test during TEST, drops a stale TEST failure if the task moved on, and counts repeated unstable Stops toward the retry limit.
+- Workspace test caching keys each child repo on its own files and shared root test inputs, including declared ignored fixtures matching custom `paths.tests` globs while excluding built-in discovery globs so runner scratch output and environment folders do not invalidate runs. Sequential repo or package runs in Stop share one timeout.
+- Pausing an open backlog feature keeps its active task, completed tasks, requirement evidence and any blocked Design escalation, and restores them when you resume the feature.
+- Withdrawing an undigested original input file no longer blocks Plan, while remaining undigested originals still do. Plan also requires a current input digest.
+- Editing Research, Brainstorm or Grill after spec approval requires a fresh spec review before Implement, while automatic design annotations in the spec keep the approval valid. A slower evaluation Stop no longer overwrites a closed feature's passing report.
+- Revised specs can be reviewed in any open feature phase, and `trume approve` rejects a closed feature's spec. Blank feature or fix names are refused, a refused start keeps the existing task and advice, and `trume revise` refuses to run while a task is open.
+- Migration cutover approval is bound to the evaluated target code in each repo, advancing a feature step clears any pending approval prompt so it does not leak into Evaluate, and an explicit `trume next` repeats unchanged Design, checklist and evaluation problems.
+- `trume resume` rechecks task state under the lock, keeps every completed task's locked tests when resuming a parked task, and strips `F<n>-` prefixes regardless of case. Skill lessons recorded after a feature closes omit the closed feature ID.
+- Task worktrees work for projects in a subdirectory of a Git repository. Workspace task merges copy every review report for the task and ignore another feature's merged lock.
+- Merged worktree cleanup keeps user-owned agent files and unmerged task-local files under `trume/`, and checks ancestry against the recorded merge target before removing a checkout. When workspace task setup fails mid-way, every child repo already switched rolls back to its original branch or detached commit.
+- Inherit mode keeps staged file deletions in the inventory on re-init and drops characterization proofs for removed files.
+- Folder globs accept Windows backslash paths, `trume docs` keeps document names that differ only in case separate, and CRLF-only edits no longer reset overlay approvals or skill signals. Comment stripping and backlog closure skip fenced and inline code, `## Tasks` headings with trailing comments parse, and backlog bullets containing `|` are preserved.
+- `install.sh` and `install.ps1` verify that the installed package provides a `trume` command instead of succeeding via an older shim on `PATH`.
+- Switching to `link` through `trume init --install link` retires the vendored runtime and manifest, switching away from `link` drops link-skill ignore lines, and init and upgrade recognise and retire legacy Claude permission blocks without a `deny` key.
+- `trume init` keeps the recorded version when retaining an older vendored runtime, tolerates unreadable vendored `package.json` files, stops reporting an unchanged version file in dry runs, skips creating an empty `.claude/settings.json` in plugin mode, and exits with code 1 when plugin setup fails (exiting 0 when declined). `trume upgrade` writes the vendored `package.json` together with its manifest.
 
 ## 0.5.0-beta.4
 
