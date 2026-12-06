@@ -214,8 +214,12 @@ test.each(["main", "detached"])(
 	(start) => {
 		const api = join(root, "api");
 		const web = join(root, "code/web");
+		if (start === "detached") {
+			git(web, "branch", featureBranch);
+			git(web, "switch", "--detach");
+			git(web, "commit", "--allow-empty", "-qm", "detached commit");
+		}
 		const head = git(web, "rev-parse", "HEAD");
-		if (start === "detached") git(web, "switch", "--detach", head);
 		const realGit = gitCommands.git;
 		const readHead = spyOn(gitCommands, "git").mockImplementation(
 			(cwd, args) =>
