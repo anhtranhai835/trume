@@ -4,6 +4,7 @@ import { existsSync, lstatSync, readFileSync, readlinkSync } from "node:fs";
 import { join, posix } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { gitOutput } from "./git.ts";
+import { matchesAnyGlob } from "./globs.ts";
 import { sha256 } from "./hash.ts";
 import { installPathspecs } from "./install-paths.ts";
 import {
@@ -86,7 +87,8 @@ export function suiteFingerprint(
 	allRepos = false,
 ): string | undefined {
 	const rootTest = config.commands.test;
-	if (!config.repos) return fingerprint(projectRoot, rootTest ?? "");
+	if (!config.repos)
+		return fingerprint(projectRoot, rootTest ?? "", testInputs(config));
 	// The workspace root is no git checkout: a root command covers every repo
 	// and the root's own files (its scripts, configs).
 	const repos = projectRepos(projectRoot, config);
@@ -94,19 +96,23 @@ export function suiteFingerprint(
 		.filter((repo) => allRepos || rootTest || repo.commands.test)
 		.map((repo) => [
 			repo.key,
-			fingerprint(repo.dir, rootTest ?? repo.commands.test ?? ""),
-		]);
-	// ponytail: walks every root file outside the repos on each check.
-	if (rootTest)
-		parts.push([
-			"(root)",
-			JSON.stringify(
-				snapshotFiles(
-					projectRoot,
-					(path) => !repos.some((repo) => path.startsWith(repo.prefix)),
-				),
+			fingerprint(
+				repo.dir,
+				rootTest ?? repo.commands.test ?? "",
+				testInputs(config, repo.prefix),
 			),
 		]);
+	// A repo's tests may read the root's fixtures, so its files always count.
+	// ponytail: walks every root file outside the repos on each check.
+	parts.push([
+		"(root)",
+		JSON.stringify(
+			snapshotFiles(
+				projectRoot,
+				(path) => !repos.some((repo) => path.startsWith(repo.prefix)),
+			),
+		),
+	]);
 	if (parts.some(([, part]) => part === undefined)) return undefined;
 	return sha256(JSON.stringify(parts));
 }
@@ -144,21 +150,28 @@ export async function runSuite(
 	const known = onlyChanged
 		? (readState(stateFilePath(projectRoot)).repoPasses ?? {})
 		: {};
+	const run = sharedTimeout(timeout);
+	// A repo's tests may read another repo's files or the root's, so a pass
+	// holds only while the whole workspace is unchanged.
+	const passKey = (repoKey: string) => {
+		const workspace = suiteFingerprint(projectRoot, config, true);
+		return workspace && sha256(`${repoKey}\0${workspace}`);
+	};
 	const passes: Record<string, string> = {};
 	const outputs: string[] = [];
 	let failed: TestResult | undefined;
 	for (const repo of projectRepos(projectRoot, config)) {
 		const test = repo.commands.test;
 		if (!test) continue;
-		const before = fingerprint(repo.dir, test);
+		const before = passKey(repo.key);
 		if (before && known[repo.key] === before) {
 			passes[repo.key] = before;
 			continue;
 		}
-		const result = await runTest(test, repo.dir, timeout);
+		const result = await run(test, repo.dir);
 		outputs.push(`[${repo.key}] ${test}\n${result.output}`);
 		if (result.passed) {
-			if (before && fingerprint(repo.dir, test) === before) {
+			if (before && passKey(repo.key) === before) {
 				passes[repo.key] = before;
 				// Save each pass at once: a Stop hook that times out on a later
 				// repo must not rerun the repos that already passed.
@@ -244,17 +257,18 @@ export function stopSuite(
 	const packages = packageTests(root, config, baseline);
 	if (!packages) return fullSuiteCheck(root, config);
 	return {
-		fingerprint: fingerprint(root, JSON.stringify(packages)),
+		fingerprint: fingerprint(
+			root,
+			JSON.stringify(packages),
+			testInputs(config),
+		),
 		label: packages.map(({ name, test }) => `${name}: ${test}`).join(" · "),
 		run: async () => {
+			const run = sharedTimeout(config.commands.timeout);
 			const outputs: string[] = [];
 			let failed: TestResult | undefined;
 			for (const { name, path, test } of packages) {
-				const result = await runTest(
-					test,
-					join(root, path),
-					config.commands.timeout,
-				);
+				const result = await run(test, join(root, path));
 				outputs.push(`[${name}] ${test}\n${result.output}`);
 				if (!result.passed)
 					failed ??= {
@@ -283,7 +297,30 @@ export function trimFailureLog(output: string): string {
 		.join("\n");
 }
 
-function fingerprint(cwd: string, command: string): string | undefined {
+// Ignored files that match paths.tests (local fixtures, test env files) feed
+// the tests like tracked ones. Globs are project-relative; a workspace repo
+// sees its files relative to its own folder.
+type TestInputs = { globs: string[]; keep: (path: string) => boolean };
+
+function testInputs(config: ProjectConfig, prefix = ""): TestInputs {
+	const { tests, ignore } = config.paths;
+	return {
+		globs: tests.flatMap((glob) =>
+			!prefix || glob.startsWith("**")
+				? [glob]
+				: glob.startsWith(prefix)
+					? [glob.slice(prefix.length)]
+					: [],
+		),
+		keep: (path) => !matchesAnyGlob(`${prefix}${path}`, ignore),
+	};
+}
+
+function fingerprint(
+	cwd: string,
+	command: string,
+	inputs?: TestInputs,
+): string | undefined {
 	const paths = ["--", ".", ":(exclude).trume", ...installPathspecs];
 	try {
 		const status = gitOutput(cwd, [
@@ -303,7 +340,20 @@ function fingerprint(cwd: string, command: string): string | undefined {
 			"-z",
 			...paths,
 		]);
-		if (!index || !untracked) return undefined;
+		const ignored = inputs?.globs.length
+			? gitOutput(cwd, [
+					"ls-files",
+					"--others",
+					"--ignored",
+					"--exclude-standard",
+					"-z",
+					"--",
+					...inputs.globs.map((glob) => `:(glob)${glob}`),
+					":(exclude).trume",
+					":(exclude,glob)**/node_modules/**",
+				])
+			: Buffer.alloc(0);
+		if (!index || !untracked || !ignored) return undefined;
 		const hash = createHash("sha256");
 		const add = (data: Buffer) => hash.update(`${data.length}:`).update(data);
 		add(Buffer.from(command));
@@ -334,6 +384,10 @@ function fingerprint(cwd: string, command: string): string | undefined {
 			...decode(untracked)
 				.split("\0")
 				.filter(Boolean)
+				.map((name) => [name, join(cwd, name)] as const),
+			...decode(ignored)
+				.split("\0")
+				.filter((name) => name && inputs?.keep(name))
 				.map((name) => [name, join(cwd, name)] as const),
 		];
 		for (const [filename, path] of files) {
@@ -394,6 +448,21 @@ function killTree(child: ChildProcess): void {
 	} catch {
 		child.kill("SIGKILL");
 	}
+}
+
+// One budget for the repos or packages a Stop runs one after another, so
+// together they stay within the configured timeout instead of N times it.
+function sharedTimeout(timeout: number) {
+	const end = Date.now() + timeout * 1_000;
+	return (command: string, cwd: string): Promise<TestResult> => {
+		const left = Math.ceil((end - Date.now()) / 1_000);
+		return left > 0
+			? runTest(command, cwd, left)
+			: Promise.resolve({
+					output: "",
+					problem: `could not verify (timed out after ${timeout}s)`,
+				});
+	};
 }
 
 export function runTest(

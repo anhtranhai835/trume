@@ -23,6 +23,7 @@ import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import { changedFiles } from "../src/core/task-changes.ts";
 import * as locks from "../src/core/task-locks.ts";
 import { hashFile } from "../src/core/test-lock.ts";
+import { runSuite } from "../src/core/test-runner.ts";
 import { verifyStop } from "../src/core/verify.ts";
 import { startTaskWorktree } from "../src/core/worktree.ts";
 import { mergeTaskWorktree } from "../src/core/worktree-merge.ts";
@@ -254,6 +255,40 @@ test("changed files, the review diff and Stop use the child repos in the task wo
 	expect(readFileSync(join(workspace, reviewDiffFile), "utf8")).toContain(
 		"diff --git a/api/app.js b/api/app.js",
 	);
+}, 30_000);
+
+test("a repo's pass holds only while the whole workspace is unchanged", async () => {
+	const marker = join(temp, "marker.txt");
+	for (const repo of repos)
+		writeFileSync(
+			join(root, repo, "test.cjs"),
+			`require("node:fs").appendFileSync(${JSON.stringify(marker)}, "x");`,
+		);
+	const config = readProjectConfig(root);
+	const runs = () => readFileSync(marker, "utf8").length;
+	await runSuite(root, config);
+	expect(runs()).toBe(2);
+	await runSuite(root, config);
+	expect(runs()).toBe(2);
+	// A fixture at the workspace root feeds every repo's tests.
+	writeFileSync(join(root, "fixture.json"), "{}");
+	await runSuite(root, config);
+	expect(runs()).toBe(4);
+	// So do the files of another repo.
+	writeFileSync(join(root, "api", "data.json"), "{}");
+	await runSuite(root, config);
+	expect(runs()).toBe(6);
+}, 30_000);
+
+test("the repos of a workspace share one test timeout", async () => {
+	for (const repo of repos)
+		writeFileSync(join(root, repo, "test.cjs"), "setTimeout(() => {}, 2000);");
+	const path = join(root, "trume", "project.yaml");
+	const project = readFileSync(path, "utf8");
+	writeFileSync(path, `${project}commands:\n  timeout: 3\n`);
+	const result = await runSuite(root, readProjectConfig(root));
+	expect(result.passed).toBeUndefined();
+	expect(result.problem).toContain("web: could not verify (timed out");
 }, 30_000);
 
 test("keeps the catalog entries a workspace task added, next to entries merged since", () => {
