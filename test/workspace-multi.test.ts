@@ -391,6 +391,11 @@ test("merges only the changed repo and marks the task and lock complete", () => 
 	const review = "trume/06-implementation/F001-login/T01-review.md";
 	mkdirSync(dirname(join(workspace, review)), { recursive: true });
 	writeFileSync(join(workspace, review), "VERDICT: pass\n");
+	// A resumed task numbers its reports past the first three.
+	const reviews = dirname(review);
+	writeFileSync(join(workspace, reviews, "T01-review-4.md"), "VERDICT: fail\n");
+	writeFileSync(join(workspace, reviews, "T01-review-notes.md"), "Notes\n");
+	writeFileSync(join(workspace, reviews, "T02-review.md"), "Other task\n");
 	const catalog = "trume/component-catalog.md";
 	writeFileSync(join(workspace, catalog), "# Catalog\n\n### New input\n");
 	writeFileSync(join(workspace, "api", "app.js"), "export const login = 1;\n");
@@ -417,6 +422,11 @@ test("merges only the changed repo and marks the task and lock complete", () => 
 	expect(git(api, "show", "HEAD:app.js")).toBe("export const login = 1;");
 	expect(git(web, "rev-parse", "HEAD")).toBe(before);
 	expect(readFileSync(join(root, review), "utf8")).toBe("VERDICT: pass\n");
+	expect(readFileSync(join(root, reviews, "T01-review-4.md"), "utf8")).toBe(
+		"VERDICT: fail\n",
+	);
+	expect(existsSync(join(root, reviews, "T01-review-notes.md"))).toBe(false);
+	expect(existsSync(join(root, reviews, "T02-review.md"))).toBe(false);
 	expect(readFileSync(join(root, catalog), "utf8")).toContain("### New input");
 	const feature = readState(stateFilePath(root)).feature;
 	expect(feature).toMatchObject({

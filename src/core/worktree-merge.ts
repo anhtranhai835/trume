@@ -1,6 +1,12 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import {
+	existsSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	writeFileSync,
+} from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { carryCharacterizationProofs } from "./characterize.ts";
 import { git, isDefaultBranch } from "./git.ts";
 import { skillIgnores, vendorDir } from "./install-paths.ts";
@@ -11,7 +17,6 @@ import { appendTaskAudit } from "./raw-log.ts";
 import { projectRepos, type Repo } from "./repos.ts";
 import {
 	type Feature,
-	maxAttempts,
 	type RuntimeState,
 	readState,
 	stateFilePath,
@@ -121,13 +126,21 @@ export function mergeTaskWorktree(
 					branch,
 				);
 				if (failure) return failure;
-				for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-					const file = taskReview(feature, `${feature.id}-${task.id}`, attempt);
-					const source = join(projectRoot, file);
-					if (!file.startsWith("trume/") || !existsSync(source)) continue;
-					const destination = join(parent.root, file);
+				// Every report of the task: a resumed task numbers them past the
+				// first attempts, and a failed one keeps its earlier reports.
+				const first = taskReview(feature, `${feature.id}-${task.id}`, 1);
+				const reportDir = dirname(first);
+				const stem = basename(first, ".md");
+				const isReport = (file: string) =>
+					first.startsWith("trume/") &&
+					file.startsWith(stem) &&
+					/^(?:-\d+)?\.md$/.test(file.slice(stem.length));
+				const source = join(projectRoot, reportDir);
+				const reports = existsSync(source) ? readdirSync(source) : [];
+				for (const name of reports.filter(isReport)) {
+					const destination = join(parent.root, reportDir, name);
 					mkdirSync(dirname(destination), { recursive: true });
-					writeAtomic(destination, readFileSync(source));
+					writeAtomic(destination, readFileSync(join(source, name)));
 				}
 				if (plan !== undefined) writeAtomic(parentPlan, plan);
 				const catalogFailure = mergeCatalog(projectRoot, parent.root);
