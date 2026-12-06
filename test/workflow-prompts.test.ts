@@ -165,7 +165,7 @@ test("agent opens work with no user turn and needs a prompt for design, cutover 
 		sessionId,
 		`   I choose B. ${"a".repeat(300)}  `,
 	);
-	expect(prompt.text).toHaveLength(300);
+	expect(prompt?.text).toHaveLength(300);
 	for (const command of commands) {
 		expect(check(command)).toEqual({ type: "allow" });
 		const denied = check(command, "child");

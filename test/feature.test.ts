@@ -214,6 +214,7 @@ describe("UI design", () => {
 		prepareDesign();
 		featureStop(root);
 		const prompt = recordUserPrompt(root, "session-1", "  I pick B.  ");
+		if (!prompt) throw new Error("Expected the recorded design answer");
 		const choose = userCommand(
 			root,
 			"approve",
