@@ -9,7 +9,11 @@ export type PromptInput = Readable & {
 export type PromptOutput = Writable & { isTTY?: boolean; columns?: number };
 type SelectOption = { label: string; hint?: string };
 
-export class PromptCancelled extends Error {}
+export class PromptCancelled extends Error {
+	constructor(...args: [message?: string, options?: ErrorOptions]) {
+		super(...args);
+	}
+}
 
 export function nextIndex(index: number, key: string, count: number): number {
 	if (count < 1) return index;

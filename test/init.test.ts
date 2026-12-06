@@ -1299,6 +1299,7 @@ describe("trume init", () => {
 				...settings,
 				permissions: {
 					...legacyClaudeSettings.permissions,
+					deny: oldDeny,
 					ask: legacyClaudeSettings.permissions.ask.filter(
 						(rule) => rule !== "Edit(.codex/**)",
 					),
