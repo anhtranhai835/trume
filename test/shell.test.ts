@@ -448,6 +448,11 @@ test("PowerShell here-strings keep their body", () => {
 			(write) => write.target,
 		),
 	).toContain("src");
+	expect(shellWriteTargets("echo @'quoted' > notes.txt", true)).toEqual([
+		{ target: "notes.txt", via: "redirect" },
+	]);
+	expect(shellWriteTargets("echo x <<", true)).toEqual([]);
+	expect(shellWriteTargets('echo "$(echo <<)"', true)).toEqual([]);
 	expect(shellWriteTargets("git checkout -b feature", true)).toEqual([
 		{ target: ".git", via: "git" },
 	]);

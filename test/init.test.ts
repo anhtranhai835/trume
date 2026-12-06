@@ -23,7 +23,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { PassThrough, Writable } from "node:stream";
 import { pathToFileURL } from "node:url";
 import { stripVTControlCharacters } from "node:util";
@@ -56,6 +56,9 @@ import {
 	readInstallInventory,
 	vendorManifest,
 } from "../src/install/install-assets.ts";
+import legacyClaudeSettings from "../src/install/legacy-claude-settings.json" with {
+	type: "json",
+};
 import legacyCodexRules from "../src/install/legacy-trume.rules" with {
 	type: "text",
 };
@@ -420,7 +423,8 @@ describe("trume init", () => {
 		write("package.json", "{broken");
 		expect(() => initProject(root, { ...options, dryRun: true })).not.toThrow();
 		write(".trume/init.json", "{broken");
-		write("package.json", '{"name": "a$&b"}');
+		write("package.json", '{"name":"a$&b","scripts":{"test":"node --test"}}');
+		expect(detectInit(root).tests).toEqual(["npm run test"]);
 		initProject(root, { ...options, language: "English 2" });
 		expect(readProjectConfig(root).language).toBe("English 2");
 		expect(read("trume/architecture.md")).toContain("a$&b");
@@ -1289,6 +1293,27 @@ describe("trume init", () => {
 		expect(existsSync(join(root, ".trume/claude-permissions.json"))).toBe(
 			false,
 		);
+		write(
+			".claude/settings.json",
+			JSON.stringify({
+				...settings,
+				permissions: {
+					...legacyClaudeSettings.permissions,
+					ask: legacyClaudeSettings.permissions.ask.filter(
+						(rule) => rule !== "Edit(.codex/**)",
+					),
+				},
+			}),
+		);
+		const again = spyOn(console, "log").mockImplementation(() => {});
+		try {
+			expect(runUpgradeCli([], root)).toBe(0);
+		} finally {
+			again.mockRestore();
+		}
+		expect(
+			JSON.parse(read(".claude/settings.json")).permissions,
+		).toBeUndefined();
 	});
 
 	test("init --force regenerates an edited file in an existing project", async () => {
@@ -1672,6 +1697,29 @@ describe("project install with the Node bundle", () => {
 		expect(read("AGENTS.md")).toContain("reply to the user in Vietnamese");
 	}, 30_000);
 
+	test("rejects incomplete or invalid metadata from the built plugin", () => {
+		const graph = readFileSync("plugin/dist/.trume-bundle.json", "utf8");
+		const parse = JSON.parse;
+		for (const [outputs, expected] of [
+			[{}, "Missing trume.js in the trume bundle graph"],
+			[
+				{ "./trume.js": { imports: [{ path: "../unbuilt.js" }] } },
+				"Invalid chunk in the trume bundle graph",
+			],
+		] as const) {
+			const read = spyOn(JSON, "parse").mockImplementation((text, reviver) =>
+				text === graph ? { outputs } : parse(text, reviver),
+			);
+			try {
+				expect(() =>
+					planAssets(root, "vendor", "plugin", "init", ["claude"]),
+				).toThrow(expected);
+			} finally {
+				read.mockRestore();
+			}
+		}
+	});
+
 	test("honors the inventory of a vendored runtime when planning another install", async () => {
 		expect(await runInitCli(["--yes", "--install", "vendor"], terminal())).toBe(
 			0,
@@ -1711,6 +1759,17 @@ describe("project install with the Node bundle", () => {
 			"Invalid trume file inventory",
 		);
 		write(vendorManifest, original);
+
+		const target = join(root, "teammate");
+		const firstLink = planAssets(target, "link", "plugin", "init", ["claude"]);
+		for (const [file, bytes] of firstLink.write) {
+			mkdirSync(dirname(join(target, file)), { recursive: true });
+			writeFileSync(join(target, file), bytes);
+		}
+		writeFileSync(join(target, tracked), "# Locally edited skill\n");
+		const keepLocal = planAssets(target, "link", "link", "init", ["claude"]);
+		expect(keepLocal.keep).toContain(tracked);
+		expect(keepLocal.write.has(tracked)).toBe(false);
 	}, 30_000);
 
 	test("previews, upgrades, and switches installs while preserving user files", async () => {
