@@ -171,10 +171,16 @@ export function backlogEntries(content: string) {
 	for (const { line: raw, fenced } of markdownLines(content)) {
 		if (fenced) continue;
 		const line = raw.replace(/\r$/, "");
-		// GFM rows may leave out the edge pipes, as the Migration backlog may.
-		const cells = line.includes("|")
-			? tableCells(`|${line.trim().replace(/^\||\|$/g, "")}|`)
-			: [];
+		const bullet =
+			/^\s*[-*]\s+(?:\[([ xX])\]\s+)?(F\d+)\s*(?:[:–—-]\s*|\s+)(.+)$/i.exec(
+				line,
+			);
+		// GFM rows may leave out the edge pipes, as the Migration backlog may. A
+		// bullet's own | belongs to its name, not to a table.
+		const cells =
+			!bullet && line.includes("|")
+				? tableCells(`|${line.trim().replace(/^\||\|$/g, "")}|`)
+				: [];
 		if (/^id$/i.test(cells[0] ?? "")) {
 			statusColumn = cells.findIndex((cell) => /^status$/i.test(cell));
 			dependsColumn = cells.findIndex((cell) =>
@@ -182,10 +188,6 @@ export function backlogEntries(content: string) {
 			);
 			continue;
 		}
-		const bullet =
-			/^\s*[-*]\s+(?:\[([ xX])\]\s+)?(F\d+)\s*(?:[:–—-]\s*|\s+)(.+)$/i.exec(
-				line,
-			);
 		const id = (cells[0] ?? bullet?.[2])?.toUpperCase();
 		const name = cells[1] ?? bullet?.[3]?.trim();
 		const status = cells[statusColumn] ?? "";
@@ -228,11 +230,15 @@ export function markBacklogClosed(content: string, id: string): string {
 			? `${bullet[1]}[x] ${bullet[2]}${bullet[3]}`
 			: line;
 	};
-	// Keep Windows line endings: mark the line without its \r.
-	return content
-		.split("\n")
-		.map((line) =>
-			line.endsWith("\r") ? `${mark(line.slice(0, -1))}\r` : mark(line),
+	// Keep Windows line endings: mark the line without its \r. A fenced
+	// example is not an entry.
+	return markdownLines(content)
+		.map(({ line, fenced }) =>
+			fenced
+				? line
+				: line.endsWith("\r")
+					? `${mark(line.slice(0, -1))}\r`
+					: mark(line),
 		)
 		.join("\n");
 }
@@ -272,10 +278,14 @@ function validDigestDate(value?: string): boolean {
 	return /^digested:\s*\d{4}-\d{2}-\d{2}$/.test(value ?? "");
 }
 
-export function digestedFiles(root: string): Set<string> {
+// With `current`, a file edited since its digest is not counted.
+export function digestedFiles(root: string, current = false): Set<string> {
+	const stale = new Set(
+		current ? pendingInputs(root).map(({ file }) => file) : [],
+	);
 	return new Set(
 		indexedInputs(root).flatMap(([file, , , date]) =>
-			file && validDigestDate(date) ? [file] : [],
+			file && validDigestDate(date) && !stale.has(file) ? [file] : [],
 		),
 	);
 }

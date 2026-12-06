@@ -53,13 +53,47 @@ function headingParts(content: string, marker: string): string[] {
 	return parts.map((lines) => lines.join("\n"));
 }
 
+// The `<!-- … -->` comments outside fenced blocks and inline code spans, so
+// an example that shows `<!--` does not hide the text after it.
+// ponytail: a fence marker inside a comment still counts as a fence.
+function commentRanges(content: string): [number, number][] {
+	const ranges: [number, number][] = [];
+	let from: number | undefined;
+	for (const { line, start, fenced } of markdownLines(content)) {
+		if (fenced && from === undefined) continue;
+		const token = /(`+)|<!--|-->/g;
+		for (let m = token.exec(line); m; m = token.exec(line)) {
+			if (from !== undefined) {
+				if (m[0] !== "-->") continue;
+				ranges.push([from, start + m.index + 3]);
+				from = undefined;
+			} else if (m[1]) {
+				// Skip to the end of the code span; an unclosed run is plain text.
+				const close = line.indexOf(m[1], token.lastIndex);
+				if (close >= 0) token.lastIndex = close + m[1].length;
+			} else if (m[0] === "<!--") from = start + m.index;
+		}
+	}
+	return ranges;
+}
+
+// The content without its comments, or with them blanked (line breaks kept)
+// so offsets still point into the original.
+export function stripComments(content: string, blank = false): string {
+	let result = "";
+	let at = 0;
+	for (const [from, to] of commentRanges(content)) {
+		result += content.slice(at, from);
+		if (blank) result += content.slice(from, to).replace(/[^\r\n]/g, " ");
+		at = to;
+	}
+	return result + content.slice(at);
+}
+
 // `## Heading` -> section text without guidance comments.
 export function sectionBodies(content: string): Map<string, string> {
 	const sections = new Map<string, string>();
-	for (const part of headingParts(
-		content.replace(/<!--[\s\S]*?-->/g, ""),
-		"## ",
-	)) {
+	for (const part of headingParts(stripComments(content), "## ")) {
 		const newline = part.indexOf("\n");
 		const heading = (newline === -1 ? part : part.slice(0, newline)).trim();
 		const body = newline === -1 ? "" : part.slice(newline + 1);
@@ -415,12 +449,10 @@ export function copyTaskBlock(
 ): string | undefined {
 	const range = (text: string): [number, number] | undefined => {
 		// Skip fenced examples and guidance comments, as taskBlocks does.
-		const comments = [...text.matchAll(/<!--[\s\S]*?-->/g)].map(
-			(match) => [match.index, match.index + match[0].length] as const,
-		);
-		const lines = markdownLines(text).filter(
-			({ fenced, start }) =>
-				!fenced && !comments.some(([from, to]) => start >= from && start < to),
+		// Blanked comments keep every offset, and a heading with a trailing
+		// comment (## Tasks <!-- … -->) still reads as the heading.
+		const lines = markdownLines(stripComments(text, true)).filter(
+			({ fenced }) => !fenced,
 		);
 		// Only ## Tasks holds tasks, the same section taskBlocks reads.
 		const tasks = lines.findIndex(({ line }) => /^## +Tasks\s*$/.test(line));

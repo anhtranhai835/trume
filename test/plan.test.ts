@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { plannedFilesOverlap } from "../src/core/globs.ts";
+import { plannedFile, plannedFilesOverlap } from "../src/core/globs.ts";
 import {
 	approvedSpecRevision,
 	checklistProblems,
@@ -7,6 +7,7 @@ import {
 	markdownLines,
 	parallelOverlaps,
 	parsePlan,
+	sectionBodies,
 	specProblems,
 	specReqs,
 } from "../src/core/plan.ts";
@@ -141,6 +142,11 @@ describe("plan parser", () => {
 		);
 		expect(plannedFilesOverlap("src/auth/**", "src/**/login.ts")).toBe(true);
 		expect(plannedFilesOverlap("src/auth/**", "test/**/login.ts")).toBe(false);
+	});
+
+	test("a backslash folder entry covers the files inside it", () => {
+		expect(plannedFile("src/auth/login.ts", ["src\\auth\\"])).toBe(true);
+		expect(plannedFile("src/other/login.ts", ["src\\auth\\"])).toBe(false);
 	});
 
 	test("a lowercase dependency still names the task", () => {
@@ -333,6 +339,23 @@ describe("fenced examples", () => {
 		const doc = (mark: string) =>
 			`## Tasks\n<!--\n### T01 Example\n- [ ] example\n-->\n\n### T01 Do\n- [${mark}] check\n`;
 		expect(copyTaskBlock(doc(" "), doc("x"), "T01")).toBe(doc("x"));
+	});
+
+	test("copyTaskBlock finds the tasks heading when it ends in a comment", () => {
+		const doc = (mark: string) =>
+			`## Tasks <!-- one block per task -->\n\n### T01 Do\n- [${mark}] check\n`;
+		expect(copyTaskBlock(doc(" "), doc("x"), "T01")).toBe(doc("x"));
+	});
+
+	test("a comment marker in code does not hide the sections after it", () => {
+		const inline =
+			"## Notes\nStart a comment with `<!--`.\n\n## Screens\n- Login\n\n## End\nClose it with `-->`.\n";
+		expect(sectionBodies(inline).get("Screens")).toBe("- Login");
+		const fenced = `## Notes\n\`\`\`md\n<!--\n\`\`\`\n\n## Screens\n- Login\n\n\`\`\`md\n-->\n\`\`\`\n`;
+		expect(sectionBodies(fenced).get("Screens")).toContain("- Login");
+		expect(sectionBodies("## A\nkept <!-- gone --> text\n").get("A")).toBe(
+			"kept  text",
+		);
 	});
 
 	test("fields inside a fenced example are not the task's own", () => {

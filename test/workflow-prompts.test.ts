@@ -500,6 +500,28 @@ test("Brainstorm can still read an initial input that has no digest", () => {
 	expect(check(`cat ${input}`)).toEqual({ type: "allow" });
 });
 
+test("Plan waits for a digest of the input as it is now", () => {
+	write(input, "# Scope\n");
+	startFeature(root, "Intake");
+	const fingerprint = pendingInputs(root)[0]?.sha256.slice(0, 12);
+	write(digest, "## Source Headings\n- Scope\n");
+	write(
+		"trume/00-inputs/INDEX.md",
+		`| requirements.md | ${fingerprint} | ${digest} | digested: 2026-11-28 |\n`,
+	);
+	write(input, "# Scope\n# Changed\n");
+	updateState(stateFilePath(root), (state) => {
+		if (state.feature) state.feature.phase = "plan";
+	});
+	const decision = featureStop(root, sessionId, true);
+	expect(decision).toMatchObject({
+		type: "continue",
+		reason: expect.stringContaining(
+			"Digest these inputs before Plan: requirements.md",
+		),
+	});
+});
+
 test("pausing keeps the feature in the backlog and continue reopens it", () => {
 	write(
 		"trume/00-baseline/backlog.md",

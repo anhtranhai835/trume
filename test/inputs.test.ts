@@ -3,10 +3,13 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+	backlogEntries,
 	changedInputs,
+	digestedFiles,
 	duplicateSourceIds,
 	markBacklogClosed,
 	nextBacklogFeature,
+	pendingInputs,
 } from "../src/core/inputs.ts";
 
 test("lists unindexed and changed inputs, skipping matching hashes", () => {
@@ -49,6 +52,41 @@ test("marks a closed feature in the backlog table or bullet list", () => {
 	expect(markBacklogClosed("- [ ] F001 Login\r\n- F002 B\r\n", "F001")).toBe(
 		"- [x] F001 Login\r\n- F002 B\r\n",
 	);
+});
+
+test("a fenced example is not marked closed", () => {
+	expect(
+		markBacklogClosed("```md\n- F001: Example\n```\n- F001: Login\n", "F001"),
+	).toBe("```md\n- F001: Example\n```\n- [x] F001: Login\n");
+});
+
+test("a bullet feature name may contain a pipe", () => {
+	expect(
+		backlogEntries("- F001: Login | Logout\n- [x] F002 Export | Import\n"),
+	).toMatchObject([
+		{ id: "F001", name: "Login | Logout", done: false },
+		{ id: "F002", name: "Export | Import", done: true },
+	]);
+});
+
+test("a digest counts as current only while its input is unchanged", () => {
+	const root = mkdtempSync(join(tmpdir(), "trume-digest-"));
+	try {
+		mkdirSync(join(root, "trume/00-inputs"), { recursive: true });
+		const input = join(root, "trume/00-inputs/requirements.md");
+		writeFileSync(input, "# Scope\n");
+		const fingerprint = pendingInputs(root)[0]?.sha256.slice(0, 12);
+		writeFileSync(
+			join(root, "trume/00-inputs/INDEX.md"),
+			`| requirements.md | ${fingerprint} | trume/00-baseline/inputs/requirements.md.md | digested: 2026-11-28 |\n`,
+		);
+		expect(digestedFiles(root, true).has("requirements.md")).toBe(true);
+		writeFileSync(input, "# Scope\n# Changed\n");
+		expect(digestedFiles(root).has("requirements.md")).toBe(true);
+		expect(digestedFiles(root, true).has("requirements.md")).toBe(false);
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
 });
 
 test("picks the next feature from the baseline backlog, skipping passed evaluations", () => {

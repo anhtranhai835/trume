@@ -35,6 +35,18 @@ test("records the design choice in a Changelog that ends the spec", () => {
 	);
 });
 
+test("a comment marker in inline code does not hide the Screens heading", () => {
+	const spec =
+		"## Goal\nStart a comment with `<!--`.\n\n## Screens\n- Login\n\n## Notes\nClose it with `-->`.\n\n## Changelog\n| Date | Change | Why |\n| --- | --- | --- |";
+	const updated = recordSpecDesign(
+		spec,
+		{ id: "F001" },
+		"B",
+		"## Options\n- A: plain\n- B: bold\n- C: dense\n",
+	);
+	expect(updated).toContain("Chosen option: [Option B]");
+});
+
 test("keeps a fenced example heading inside Screens", () => {
 	const spec =
 		"## Screens\n```md\n## Example\n```\n- Login\n\n## Changelog\n| Date | Change | Why |\n| --- | --- | --- |";

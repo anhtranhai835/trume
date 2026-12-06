@@ -148,7 +148,7 @@ function planEntryProblem(root: string, feature: Feature): string | undefined {
 		feature.id === "F001" || feature.initialInputFiles?.length
 			? unmappedHeadings(root)
 			: [];
-	const indexed = digestedFiles(root);
+	const indexed = digestedFiles(root, true);
 	const undigested = (feature.initialInputFiles ?? []).filter(
 		(file) => !indexed.has(file),
 	);

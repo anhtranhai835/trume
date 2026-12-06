@@ -9,7 +9,7 @@ import {
 	type FeatureLocation,
 	stagePath,
 } from "./layout.ts";
-import { markdownLines, sectionBodies } from "./plan.ts";
+import { markdownLines, sectionBodies, stripComments } from "./plan.ts";
 import type { ProjectConfig } from "./project.ts";
 import { type RuntimeState, writeAtomic } from "./state.ts";
 import { projectTemplate } from "./template-assets.ts";
@@ -84,9 +84,7 @@ function updateSpecSection(
 	update: (body: string) => string,
 ): string {
 	// Keep offsets into the original, but ignore example headings in comments.
-	const visible = spec.replace(/<!--[\s\S]*?-->/g, (comment) =>
-		comment.replace(/[^\r\n]/g, " "),
-	);
+	const visible = stripComments(spec, true);
 	// Example headings in fenced code are not sections either.
 	const headings = markdownLines(visible).flatMap(({ line, start, fenced }) => {
 		const title = fenced ? undefined : /^## +(.+?)\s*\r?$/.exec(line)?.[1];
