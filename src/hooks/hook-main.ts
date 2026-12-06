@@ -301,12 +301,18 @@ export async function runHook(
 				skillSignalContext(state).skill ??
 				(step === "baseline" ? "research" : undefined);
 			const workId = openTask?.id ?? active?.id;
+			const failedReview =
+				!startup && task?.phase === "code" && task.reviewStatus === "failed"
+					? task.lastReviewFile
+					: undefined;
 			const { changed } = event.agentId
 				? { changed: false }
 				: workflowAnnouncement(
 						projectRoot,
 						event.sessionId,
-						step ? `${active?.id ?? ""}:${openTask?.id ?? ""}:${step}` : "",
+						step
+							? `${active?.id ?? ""}:${openTask?.id ?? ""}:${step}${failedReview ? `:${failedReview}` : ""}`
+							: "",
 						startup,
 					);
 			const hint =
@@ -359,6 +365,9 @@ export async function runHook(
 					? featureContextLine(active, config.install, projectRoot)
 					: undefined,
 				hint,
+				hint && failedReview
+					? "Reusable rule? Log a skill lesson citing the review report. Project-specific? Fix trume/glossary.md, trume/component-catalog.md or an ADR in this fix."
+					: undefined,
 				startup || changed ? projectSkillHint(projectRoot, skill) : undefined,
 			].filter((line): line is string => line !== undefined);
 			decision = lines.length

@@ -259,7 +259,9 @@ The first two failures of each session block the stop and return up to 20 lines 
 
 Ask the agent to record where the workflow got stuck. It adds the entry to `trume/FEEDBACK.md`. Commit the file with your project so the team can review the feedback.
 
-To record a skill lesson, tell the agent what to notice, what to do next time and where it happened. trume adds the time and the open feature, and rejects an unknown skill or a missing field. The agent records one when a shipped feature hit a problem that is likely to repeat. `trume status` and `trume doctor` flag a skill after 2 lessons from 2 different features, counting only lessons recorded since the skill's overlay was last approved. Lessons recorded outside a feature are not counted. Ask the agent to show the lessons and signals for a skill.
+To record a skill lesson, use `trume feedback "skill:<id> | cue: <what to notice> | lesson: <what to do next time> | evidence: <project-relative path>"`. Start the evidence with the path to an existing review report under `.trume/reviews/`, a task or runtime escalation file, or `.trume/last-test.log`. You can add a note after the path. trume records the time and open feature and rejects an unknown skill, a missing field, or invalid evidence.
+
+`trume status` and `trume doctor` flag a skill after 2 lessons from 2 different features, counting only lessons recorded since the skill's overlay was last approved. Lessons recorded outside a feature are not counted. Ask the agent to show the lessons and signals for a skill.
 
 ### Project overlays
 

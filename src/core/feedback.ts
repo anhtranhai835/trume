@@ -2,9 +2,12 @@ import {
 	appendFileSync,
 	lstatSync,
 	readFileSync,
+	realpathSync,
 	writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+import { runtimeEscalation, stageDirectory } from "./layout.ts";
+import { relativePackagePath } from "./project.ts";
 import { ensureRuntimeDir } from "./raw-log.ts";
 import { skillIds } from "./skill-names.ts";
 import { readState, stateFilePath } from "./state.ts";
@@ -28,6 +31,9 @@ const lessonInput =
 	/^skill:\s*(\S+)\s*\|\s*cue:\s*([^\s|].*?)\s*\|\s*lesson:\s*([^\s|].*?)\s*\|\s*evidence:\s*([^\s|].*)$/i;
 const lessonLine =
 	/^- (\S+Z) skill:(\S+)(?: feature:(\S+))? \| cue: (.+?) \| lesson: (.+?) \| evidence: (.+)$/;
+const implementation = `${stageDirectory("implement")}/`;
+const evidenceHelp =
+	"Evidence must start with an existing project-relative path to a review report under .trume/reviews/, a task or runtime escalation file, or .trume/last-test.log.";
 
 export function ensureFeedbackFile(root: string): void {
 	const path = join(root, feedbackFile);
@@ -55,19 +61,47 @@ function openFeature(root: string): string | undefined {
 	}
 }
 
+function hasLessonEvidence(root: string, evidence: string): boolean {
+	// The path can contain spaces, and a note can follow its extension.
+	for (const end of evidence.matchAll(/\.(?:md|log)(?= |$)/g)) {
+		const pathEnd = (end.index ?? 0) + end[0].length;
+		const path = relativePackagePath(evidence.slice(0, pathEnd));
+		if (!path) continue;
+		const taskEscalation =
+			path.startsWith(implementation) &&
+			/^[^/]+\/[\w.-]+-escalation\.md$/.test(path.slice(implementation.length));
+		if (
+			path !== runtimeEscalation &&
+			path !== ".trume/last-test.log" &&
+			!/^\.trume\/reviews\/.+\.md$/.test(path) &&
+			!taskEscalation
+		)
+			continue;
+		try {
+			const file = join(realpathSync(root), path);
+			if (lstatSync(file).isFile() && realpathSync(file) === file) return true;
+		} catch {
+			// A missing or unreadable file cannot serve as evidence.
+		}
+	}
+	return false;
+}
+
 function lessonEntry(root: string, message: string): string {
 	const match = lessonInput.exec(message);
 	const skill = match?.[1]?.toLowerCase();
-	if (!match || !skill)
+	const evidence = match?.[4];
+	if (!match || !skill || !evidence)
 		throw new Error(
-			'A skill lesson needs every field: trume feedback "skill:<skill> | cue: <...> | lesson: <...> | evidence: <...>"',
+			`A skill lesson needs every field: trume feedback "skill:<skill> | cue: <...> | lesson: <...> | evidence: <...>". ${evidenceHelp}`,
 		);
 	if (!skillIds.has(skill))
 		throw new Error(
 			`Unknown skill "${skill}". Use one of: ${[...skillIds].join(", ")}.`,
 		);
+	if (!hasLessonEvidence(root, evidence)) throw new Error(evidenceHelp);
 	const feature = openFeature(root);
-	return `${new Date().toISOString()} skill:${skill}${feature ? ` feature:${feature}` : ""} | cue: ${match[2]} | lesson: ${match[3]} | evidence: ${match[4]}`;
+	return `${new Date().toISOString()} skill:${skill}${feature ? ` feature:${feature}` : ""} | cue: ${match[2]} | lesson: ${match[3]} | evidence: ${evidence}`;
 }
 
 export function appendFeedback(root: string, text: string): string {
