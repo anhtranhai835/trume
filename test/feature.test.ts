@@ -370,8 +370,16 @@ describe("UI design", () => {
 			featureStop(root);
 			userCommand(root, "approve", ["design", "reject"])?.();
 		}
+		const backlog = join(root, inputBacklog);
+		mkdirSync(dirname(backlog), { recursive: true });
+		writeFileSync(backlog, "- [ ] F001 Login\n");
+		const escalation = join(root, ".trume", "escalation.md");
+		const notice = readFileSync(escalation, "utf8");
 		expect(closeWork(root)).toContain("paused feature");
-		expect(existsSync(join(root, ".trume", "escalation.md"))).toBe(false);
+		expect(existsSync(escalation)).toBe(false);
+		userCommand(root, "next", [])?.();
+		expect(readFileSync(escalation, "utf8")).toBe(notice);
+		expect(resume(root)).toContain("new round");
 	});
 });
 
