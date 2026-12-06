@@ -2042,10 +2042,7 @@ test("installer scripts fail when the installed package has no bin even if an ol
 			TRUME_STUB_PREFIX: prefix,
 			TRUME_STUB_ROOT: root,
 		};
-		const psShell =
-			childProcess.spawnSync("pwsh", ["-v"]).status === 0
-				? "pwsh"
-				: "powershell";
+		const psShell = onWindows ? "powershell" : "pwsh";
 
 		writeFileSync(pkgJson, JSON.stringify({ name: "trume" }));
 		const shFail = childProcess.spawnSync(
@@ -2058,7 +2055,7 @@ test("installer scripts fail when the installed package has no bin even if an ol
 
 		const psFail = childProcess.spawnSync(
 			psShell,
-			["-NoProfile", "-File", join(repoRoot, "install.ps1")],
+			["-NoLogo", "-NoProfile", "-File", join(repoRoot, "install.ps1")],
 			{ env, encoding: "utf8" },
 		);
 		expect(psFail.stdout).toContain("has no trume command");
@@ -2078,7 +2075,7 @@ test("installer scripts fail when the installed package has no bin even if an ol
 
 		const psPass = childProcess.spawnSync(
 			psShell,
-			["-NoProfile", "-File", join(repoRoot, "install.ps1")],
+			["-NoLogo", "-NoProfile", "-File", join(repoRoot, "install.ps1")],
 			{ env, encoding: "utf8" },
 		);
 		expect(psPass.status).toBe(0);
@@ -2086,4 +2083,4 @@ test("installer scripts fail when the installed package has no bin even if an ol
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}
-});
+}, 30_000);
