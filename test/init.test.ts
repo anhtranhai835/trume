@@ -471,6 +471,7 @@ describe("trume init", () => {
 			content: "Old template",
 		});
 		write(legacy, outdated);
+		write(".trume/.gitignore", "*\n");
 		write("trume/README.md", "# Keep this\n");
 		const before = files(root).sort();
 		const plan = initProject(root, { ...options, dryRun: true });

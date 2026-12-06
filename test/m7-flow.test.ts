@@ -42,6 +42,7 @@ import codexSubagentStop from "./fixtures/codex/SubagentStop.json";
 let root: string;
 beforeEach(() => {
 	root = mkdtempSync(join(tmpdir(), "trume-m7-"));
+	mkdirSync(join(root, "trume"));
 	mkdirSync(join(root, ".trume", "overlay-drafts"), { recursive: true });
 	writeFileSync(join(root, "trume", "project.yaml"), "mode: idea\n");
 });
