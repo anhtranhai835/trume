@@ -3,10 +3,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { carryCharacterizationProofs } from "./characterize.ts";
 import { git, isDefaultBranch } from "./git.ts";
-import { installPathspecs, skillIgnores, vendorDir } from "./install-paths.ts";
+import { skillIgnores, vendorDir } from "./install-paths.ts";
 import { stagePath, taskReview } from "./layout.ts";
-import { agentFilePath, agentRoles } from "./models.ts";
-import { copyTaskBlock } from "./plan.ts";
+import { copyTaskBlock, type PlanTask } from "./plan.ts";
 import { type ProjectConfig, readProjectConfig } from "./project.ts";
 import { appendTaskAudit } from "./raw-log.ts";
 import { projectRepos, type Repo } from "./repos.ts";
@@ -26,11 +25,7 @@ import {
 	withWorkspaceWorktrees,
 } from "./task-locks.ts";
 import { featureTestReqs } from "./test-lock.ts";
-import type { PlanTask } from "./worktree.ts";
-
-export const catalog = "trume/component-catalog.md";
-
-export const catalogBase = ".trume/catalog-base.md";
+import { agentPaths, catalog, catalogBase } from "./worktree-paths.ts";
 
 // A workspace task edits a copy of the catalog that cleanup deletes. Merge its
 // entries into the parent's catalog, keeping entries other tasks added since.
@@ -69,21 +64,11 @@ function mergeCatalog(
 // Stage everything but the runtime folder and the files trume regenerates in
 // every worktree (agents, installed skills, vendor copy). `:(exclude).trume`
 // exits 1 when .trume is gitignored, so it cannot tell a real add failure apart.
-const agentPaths = (["claude", "codex"] as const).flatMap((cli) =>
-	agentRoles.map((role) => agentFilePath(cli, role)),
-);
-
 const unstaged = [
 	".trume",
 	vendorDir,
 	...skillIgnores.map((path) => `:(glob)${path}**`),
 	...agentPaths,
-];
-
-// The same files never hold a task's unmerged work.
-export const generatedExcludes = [
-	...installPathspecs,
-	...agentPaths.map((path) => `:(exclude)${path}`),
 ];
 
 function stageAll(dir: string): { ok: boolean; out: string } {

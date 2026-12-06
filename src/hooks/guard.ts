@@ -3,6 +3,7 @@ import {
 	configuredTestCommand,
 	parseTestCommandArgs,
 } from "../core/foundation.ts";
+import type { GuardCategory, GuardDecision } from "../core/gates.ts";
 import { digestedFiles } from "../core/inputs.ts";
 import { isInstallAsset } from "../core/install-paths.ts";
 import {
@@ -12,7 +13,7 @@ import {
 	workspaceDirectory,
 } from "../core/layout.ts";
 import { resolveAgentRole, subagentCall } from "../core/models.ts";
-import { type ProjectConfig } from "../core/project.ts";
+import type { ProjectConfig } from "../core/project.ts";
 import {
 	isClosingTask,
 	type RuntimeState,
@@ -20,7 +21,7 @@ import {
 } from "../core/state.ts";
 import { approvalArgs, needsUserAnswer } from "../core/user-turn.ts";
 import { workflowFile } from "../core/workflow.ts";
-import type { HookDecision, HookEvent } from "./event.ts";
+import type { HookEvent } from "./event.ts";
 import { explainRisk, type RiskSummary } from "./explain.ts";
 import {
 	collectGuardTargets,
@@ -40,16 +41,6 @@ import {
 } from "./shell.ts";
 import type { HookCli } from "./types.ts";
 
-export type GuardCategory =
-	| RiskSummary["kind"]
-	| "gh-pr-merge"
-	| "trume-command"
-	| "locked-test"
-	| "readonly-repository"
-	| "task-guard"
-	| "reviewer-readonly"
-	| "pr-review-gate";
-
 export type GuardOptions = {
 	clis?: readonly HookCli[];
 	readOnly?: readonly string[];
@@ -64,15 +55,6 @@ export type GuardOptions = {
 	otherTaskFiles?: Record<string, string>;
 	needsCharacterization?: (path: string) => boolean;
 };
-
-export type GuardDecision =
-	| Extract<HookDecision, { type: "allow" }>
-	| (Extract<HookDecision, { type: "ask" | "block" }> & {
-			category: GuardCategory;
-			targets: string[];
-			command?: string;
-			requiresAuthorization?: true;
-	  });
 
 const promptCommands = new Set([
 	"add",

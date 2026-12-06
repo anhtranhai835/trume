@@ -21,7 +21,8 @@ export function recordUserPrompt(
 	root: string,
 	sessionId: string,
 	text: string,
-): UserPrompt {
+): UserPrompt | undefined {
+	if (!sessionId.trim()) return undefined;
 	const prompt = {
 		sessionId,
 		at: new Date().toISOString(),

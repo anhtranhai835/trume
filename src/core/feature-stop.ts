@@ -1,6 +1,5 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import type { HookDecision } from "../hooks/event.ts";
 import {
 	designEvidence,
 	designPresentation,
@@ -45,12 +44,7 @@ import {
 } from "./state.ts";
 import { renderFeatureDoc } from "./templates.ts";
 import { specReviewVersion } from "./user-turn.ts";
-import { documentOrder as docOrder } from "./workflow.ts";
-
-export type StopDecision = Extract<
-	HookDecision,
-	{ type: "allow" | "continue" }
->;
+import { documentOrder as docOrder, type StopDecision } from "./workflow.ts";
 
 function stopDesign(
 	projectRoot: string,

@@ -170,7 +170,7 @@ Upgrade làm mới hướng dẫn, hook, skill và agent theo phiên bản trume
 
 ## Lệnh
 
-Bạn có thể yêu cầu agent mở feature, sửa lỗi, báo tiến độ, tiếp tục hoặc tạm dừng bằng lời bình thường. Agent tự chạy các lệnh workflow.
+Bạn có thể yêu cầu agent mở feature, sửa lỗi, báo tiến độ, tiếp tục hoặc tạm dừng bằng lời bình thường. Agent tự chạy các lệnh workflow. Nếu hook không lấy được trạng thái đầu phiên, nó nhắc agent chạy `trume status`.
 
 | Lệnh terminal | Công dụng |
 | --- | --- |

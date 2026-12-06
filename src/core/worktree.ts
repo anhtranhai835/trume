@@ -1,13 +1,11 @@
 import { cpSync, existsSync, mkdirSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { installMissingAgents } from "../install/agents.ts";
-import {
-	installSettingsPaths,
-	setupTaskWorkspaceInstall,
-} from "../install/project-install.ts";
+import { setupTaskWorkspaceInstall } from "../install/project-install.ts";
 import { git, isDefaultBranch } from "./git.ts";
 import { plannedFilesOverlap } from "./globs.ts";
-import { isInstallAsset, skillDir } from "./install-paths.ts";
+import { isInstallAsset } from "./install-paths.ts";
+import type { PlanTask } from "./plan.ts";
 import { type ProjectConfig, readProjectConfig } from "./project.ts";
 import { appendTaskAudit } from "./raw-log.ts";
 import { prepareTaskRepos, projectRepos, type Repo } from "./repos.ts";
@@ -25,11 +23,15 @@ import {
 	updateLocks,
 	withWorkspaceWorktrees,
 } from "./task-locks.ts";
-import { catalog, catalogBase, generatedExcludes } from "./worktree-merge.ts";
-import { workspaceDirectory } from "./worktree-paths.ts";
+import {
+	catalog,
+	catalogBase,
+	checkWorkspaceRepoPaths,
+	copiedDirs,
+	generatedExcludes,
+	workspaceDirectory,
+} from "./worktree-paths.ts";
 import { removeWorkspaceCopies } from "./worktree-prune.ts";
-
-export type PlanTask = NonNullable<Feature["tasks"]>[number];
 
 // `trume task worktree <Txx>` in the main checkout.
 export function startTaskWorktree(
@@ -250,42 +252,6 @@ function seedTaskWorktree(
 		files: task.files,
 	});
 	installMissingAgents(path);
-}
-
-export const copiedDirs = ["trume", ".trume"];
-
-export function checkWorkspaceRepoPaths(
-	root: string,
-	repos: Repo[],
-	config: ProjectConfig,
-): void {
-	const occupied = [
-		...copiedDirs,
-		...config.clis.map((cli) => `.${cli}/agents`),
-		...(config.install !== "plugin"
-			? [
-					...config.clis.map((cli) => skillDir[cli]),
-					...installSettingsPaths(config.clis),
-				]
-			: []),
-	].map((name) => (process.platform === "win32" ? name.toLowerCase() : name));
-	for (const repo of repos) {
-		const path = relative(root, repo.dir).replaceAll("\\", "/");
-		const name = process.platform === "win32" ? path.toLowerCase() : path;
-		if (
-			!name ||
-			occupied.some(
-				(dir) =>
-					dir === name ||
-					dir.startsWith(`${name}/`) ||
-					name.startsWith(`${dir}/`),
-			)
-		)
-			throw new Error(
-				`${repo.key}: ${repo.dir} overlaps another task workspace directory.`,
-			);
-		occupied.push(name);
-	}
 }
 
 function addWorkspaceWorktrees(

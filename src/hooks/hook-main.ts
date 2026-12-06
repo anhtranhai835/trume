@@ -461,7 +461,17 @@ export async function runHook(
 		// Codex ignores exit 2 (and any JSON sent with it), so block with the
 		// JSON + exit 0 shape both CLIs honour. Events with nothing to block exit 2.
 		const kind = allowStop ? undefined : blockingKinds.get(event);
-		if (kind) {
+		if (event === "SessionStart") {
+			const response = encodeHookResponse(
+				{ cli: source, kind: "session-start" },
+				{
+					type: "context",
+					text: "trume: Startup status unavailable. Run trume status.",
+				},
+			);
+			process.stdout.write(response.stdout);
+			process.exitCode = response.exitCode;
+		} else if (kind) {
 			const blockedReason = `${reason}\nNext: ${conflict ? "Inspect the saved and bundled versions, then resolve the overlay conflict." : "Read .trume/errors.jsonl if available, fix the cause, then retry the current step."}`;
 			const decision =
 				kind === "stop" || kind === "subagent-stop"

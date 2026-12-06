@@ -31,6 +31,7 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 - Evaluation reports stay delivery-pending until delivery checks pass and the feature closes.
 - Starting a task preserves any current task that has locked tests or advanced past TEST.
 - Reopening a workspace task reuses retained child worktrees and branches. Resuming a blocked task respects the parallel limit from either checkout.
+- When startup status is unavailable, the session continues with a prompt to run `trume status`. Prompt records require a session ID.
 
 ## 0.5.0-beta.4
 

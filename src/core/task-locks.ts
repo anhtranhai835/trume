@@ -14,7 +14,6 @@ import {
 	withFileLock,
 	writeAtomic,
 } from "./state.ts";
-import { pruneMergedWorktrees } from "./worktree-prune.ts";
 
 const locksSchema = z.record(
 	z.string(),
@@ -124,8 +123,6 @@ export function multiTaskLine(
 	root: string,
 	feature: Feature,
 ): string | undefined {
-	const left: string[] = [];
-	pruneMergedWorktrees(root, left);
 	const locks = readLocks(root);
 	const config = readProjectConfig(root);
 	const workspace = Boolean(config.repos);
@@ -175,15 +172,11 @@ export function multiTaskLine(
 				" in the user's answer turn.",
 		)
 		.join(" ");
-	if (!ready.length) {
-		const line =
-			running.length || blocked.length
-				? `trume (execution: multi): no more tasks can start yet.${runningPart} ${blockedPart}`
-				: undefined;
-		return [...left, line].filter(Boolean).join("\n") || undefined;
-	}
+	if (!ready.length)
+		return running.length || blocked.length
+			? `trume (execution: multi): no more tasks can start yet.${runningPart} ${blockedPart}`
+			: undefined;
 	const command = `${trumeCommand()} task worktree`;
 	const target = workspace ? "the workspace feature branches" : "this branch";
-	const line = `trume (execution: multi): tasks ready now: ${ready.map((task) => task.id).join(", ")}. Commit the current changes, then for each task run \`${command} <Txx>\`. Use the task workspace for TEST with the tester → CODE with the implementer → REVIEW with the independent reviewer. Only tasks with satisfied dependencies can start, up to maxParallel. Each passed task merges into ${target}. The orchestrator coordinates and handles blockers in plain words.${runningPart} ${blockedPart}`;
-	return [...left, line].join("\n");
+	return `trume (execution: multi): tasks ready now: ${ready.map((task) => task.id).join(", ")}. Commit the current changes, then for each task run \`${command} <Txx>\`. Use the task workspace for TEST with the tester → CODE with the implementer → REVIEW with the independent reviewer. Only tasks with satisfied dependencies can start, up to maxParallel. Each passed task merges into ${target}. The orchestrator coordinates and handles blockers in plain words.${runningPart} ${blockedPart}`;
 }

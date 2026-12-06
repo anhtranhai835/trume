@@ -13,13 +13,13 @@ import {
 	categoryGate,
 	clearOverride,
 	effectiveLevels,
+	type GuardDecision,
 	parseDuration,
 	setOverride,
 } from "../src/core/gates.ts";
 import { readProjectConfig } from "../src/core/project.ts";
 import { readState, stateFilePath, writeAtomic } from "../src/core/state.ts";
 import { startTask } from "../src/core/task.ts";
-import type { GuardDecision } from "../src/hooks/guard.ts";
 
 let root: string;
 const hour = 3_600_000;

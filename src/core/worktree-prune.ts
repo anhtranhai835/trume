@@ -18,9 +18,12 @@ import {
 	updateLocks,
 	withWorkspaceWorktrees,
 } from "./task-locks.ts";
-import { checkWorkspaceRepoPaths, copiedDirs } from "./worktree.ts";
-import { generatedExcludes } from "./worktree-merge.ts";
-import { workspaceDirectory } from "./worktree-paths.ts";
+import {
+	checkWorkspaceRepoPaths,
+	copiedDirs,
+	generatedExcludes,
+	workspaceDirectory,
+} from "./worktree-paths.ts";
 
 function removeEmptyDirectory(path: string): boolean {
 	const entry = lstatSync(path, { throwIfNoEntry: false });

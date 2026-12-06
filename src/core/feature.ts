@@ -1,10 +1,7 @@
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { requireBaseline } from "./baseline.ts";
-import { isInheritedSource } from "./characterize.ts";
 import { ensureDoc } from "./feature-documents.ts";
-import type { StopDecision } from "./feature-stop.ts";
-import { gitOutput } from "./git.ts";
 import { sha256 } from "./hash.ts";
 import { backlogItems, nextBacklogFeature, pendingInputs } from "./inputs.ts";
 import {
@@ -17,7 +14,6 @@ import { migrationUnits } from "./migration-baseline.ts";
 import { ensureParityDocuments } from "./migration-parity.ts";
 import { type ProjectConfig, readProjectConfig } from "./project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
-import { projectRepos } from "./repos.ts";
 import {
 	type Feature,
 	maxAttempts,
@@ -28,7 +24,7 @@ import {
 } from "./state.ts";
 import { discardTask } from "./task.ts";
 import { dropFeatureLocks } from "./task-locks.ts";
-import { documentOrder as docOrder } from "./workflow.ts";
+import { documentOrder as docOrder, type StopDecision } from "./workflow.ts";
 
 export function slugify(name: string): string {
 	const slug = name
@@ -40,8 +36,6 @@ export function slugify(name: string): string {
 		.replace(/^-+|-+$/g, "");
 	return slug || "feature";
 }
-
-export const awaitingCutover = "Awaiting user approval";
 
 // F-numbers that already have a feature document.
 function usedFeatureNumbers(projectRoot: string): Set<number> {
@@ -108,46 +102,6 @@ export function setFeature(
 
 export function openFeature(projectRoot: string): Feature | undefined {
 	return readState(stateFilePath(projectRoot)).feature;
-}
-
-export function hasSource(root: string, config: ProjectConfig): boolean {
-	const source =
-		/\.(?:[cm]?[jt]sx?|py|go|rs|java|kt|cs|rb|php|swift|dart|vue|svelte|c|cc|cpp|h|scala|exs?|lua|zig|html|css|sql)$/i;
-	function walk(dir: string, prefix: string): boolean {
-		return readdirSync(dir, { withFileTypes: true }).some((entry) => {
-			const file = prefix + entry.name;
-			if (
-				entry.name.startsWith(".") ||
-				["node_modules", "trume", "vendor", "dist"].includes(entry.name)
-			)
-				return false;
-			return entry.isDirectory()
-				? walk(join(dir, entry.name), `${file}/`)
-				: entry.isFile() &&
-						source.test(file) &&
-						isInheritedSource(file, config);
-		});
-	}
-	return projectRepos(root, config).some((repo) => {
-		const files = gitOutput(repo.dir, [
-			"ls-files",
-			"-z",
-			"--cached",
-			"--others",
-			"--exclude-standard",
-		]);
-		if (!files) return walk(repo.dir, repo.prefix);
-		return files
-			.toString("utf8")
-			.split("\0")
-			.some(
-				(file) =>
-					file &&
-					source.test(file) &&
-					isInheritedSource(repo.prefix + file, config) &&
-					existsSync(join(repo.dir, file)),
-			);
-	});
 }
 
 // New work starts clean. An open feature blocks it; an open fix is replaced

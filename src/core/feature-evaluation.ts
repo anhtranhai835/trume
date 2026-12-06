@@ -1,7 +1,6 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { requireBaseline } from "./baseline.ts";
-import { awaitingCutover } from "./feature.ts";
 import { readDoc } from "./feature-documents.ts";
 import { gitOutput } from "./git.ts";
 import { sha256 } from "./hash.ts";
@@ -139,6 +138,8 @@ export async function evaluationProblems(
 	}
 	return { problems, test, exitCode, requirements };
 }
+
+export const awaitingCutover = "Awaiting user approval";
 
 export function writeEvaluation(
 	projectRoot: string,

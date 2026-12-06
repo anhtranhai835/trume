@@ -1,13 +1,9 @@
 import { join } from "node:path";
 import { agentClashes, clashMessage } from "../install/agents.ts";
-import {
-	awaitingCutover,
-	backlogCloseLine,
-	remindOnce,
-	setFeature,
-} from "./feature.ts";
+import { backlogCloseLine, remindOnce, setFeature } from "./feature.ts";
 import { readDoc } from "./feature-documents.ts";
 import {
+	awaitingCutover,
 	cutoverEvidence,
 	evaluationProblems,
 	evaluationReportProblems,
@@ -16,7 +12,6 @@ import {
 	staleDeliveryRows,
 	writeEvaluation,
 } from "./feature-evaluation.ts";
-import type { StopDecision } from "./feature-stop.ts";
 import { plannedFilesOverlap } from "./globs.ts";
 import { stagePath, taskEscalation } from "./layout.ts";
 import { agentFilePath } from "./models.ts";
@@ -35,6 +30,7 @@ import {
 import { discardTask, startTask } from "./task.ts";
 import { multiTaskLine } from "./task-locks.ts";
 import { featureTestReqs, verifyLockedTestHashes } from "./test-lock.ts";
+import type { StopDecision } from "./workflow.ts";
 import { mergeTaskWorktree } from "./worktree-merge.ts";
 import { pruneMergedWorktrees } from "./worktree-prune.ts";
 
@@ -72,7 +68,10 @@ export function startNextTask(
 	// opens one worktree per task instead of running tasks in place.
 	const config = readProjectConfig(projectRoot);
 	if (config.execution === "multi") {
-		return multiTaskLine(projectRoot, feature);
+		const left: string[] = [];
+		pruneMergedWorktrees(projectRoot, left);
+		const line = multiTaskLine(projectRoot, feature);
+		return [...left, line].filter(Boolean).join("\n") || undefined;
 	}
 	if (!force && sessionId === feature.lastSession) return undefined;
 	const tasks = feature.tasks ?? [];

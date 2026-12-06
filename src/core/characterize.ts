@@ -1,6 +1,5 @@
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { StopDecision } from "./feature-stop.ts";
 import { gitOutput } from "./git.ts";
 import { matchesAnyGlob, plannedFile } from "./globs.ts";
 import { sha256 } from "./hash.ts";
@@ -16,6 +15,7 @@ import {
 	updateState,
 } from "./state.ts";
 import { hashFile, snapshotTestFiles } from "./test-lock.ts";
+import type { StopDecision } from "./workflow.ts";
 
 export const inventoryFile = ".trume/inherited-files.json";
 type Proofs = NonNullable<RuntimeState["characterized"]>;

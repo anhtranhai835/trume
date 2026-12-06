@@ -1,8 +1,15 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
+import { isInheritedSource } from "./characterize.ts";
 import { designEvidence, designReference } from "./design.ts";
-import { hasSource } from "./feature.ts";
 import { foundationProblems } from "./foundation.ts";
+import { gitOutput } from "./git.ts";
 import { sha256 } from "./hash.ts";
 import {
 	duplicateSourceIds,
@@ -18,13 +25,58 @@ import {
 	specProblems,
 	specReqs,
 } from "./plan.ts";
-import { type InstallMode, readProjectConfig } from "./project.ts";
+import {
+	type InstallMode,
+	type ProjectConfig,
+	readProjectConfig,
+} from "./project.ts";
+import { projectRepos } from "./repos.ts";
 import { skillName } from "./skill-names.ts";
 import { type Feature, maxAttempts } from "./state.ts";
 import { type FeatureDoc, featureDocs, renderFeatureDoc } from "./templates.ts";
 import { documentOrder as docOrder } from "./workflow.ts";
 
 export const approvalDocs: FeatureDoc[] = ["spec"];
+
+function hasSource(root: string, config: ProjectConfig): boolean {
+	const source =
+		/\.(?:[cm]?[jt]sx?|py|go|rs|java|kt|cs|rb|php|swift|dart|vue|svelte|c|cc|cpp|h|scala|exs?|lua|zig|html|css|sql)$/i;
+	function walk(dir: string, prefix: string): boolean {
+		return readdirSync(dir, { withFileTypes: true }).some((entry) => {
+			const file = prefix + entry.name;
+			if (
+				entry.name.startsWith(".") ||
+				["node_modules", "trume", "vendor", "dist"].includes(entry.name)
+			)
+				return false;
+			return entry.isDirectory()
+				? walk(join(dir, entry.name), `${file}/`)
+				: entry.isFile() &&
+						source.test(file) &&
+						isInheritedSource(file, config);
+		});
+	}
+	return projectRepos(root, config).some((repo) => {
+		const files = gitOutput(repo.dir, [
+			"ls-files",
+			"-z",
+			"--cached",
+			"--others",
+			"--exclude-standard",
+		]);
+		if (!files) return walk(repo.dir, repo.prefix);
+		return files
+			.toString("utf8")
+			.split("\0")
+			.some(
+				(file) =>
+					file &&
+					source.test(file) &&
+					isInheritedSource(repo.prefix + file, config) &&
+					existsSync(join(repo.dir, file)),
+			);
+	});
+}
 
 const phaseGuide: Record<FeatureDoc, string> = {
 	research:

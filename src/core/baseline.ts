@@ -1,4 +1,3 @@
-import type { StopDecision } from "./feature-stop.ts";
 import { sha256 } from "./hash.ts";
 import { backlogEntries } from "./inputs.ts";
 import {
@@ -18,6 +17,7 @@ import {
 	updateState,
 } from "./state.ts";
 import { projectTemplate } from "./template-assets.ts";
+import type { StopDecision } from "./workflow.ts";
 
 export { baselineFile };
 

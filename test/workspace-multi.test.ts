@@ -24,11 +24,9 @@ import { changedFiles } from "../src/core/task-changes.ts";
 import * as locks from "../src/core/task-locks.ts";
 import { hashFile } from "../src/core/test-lock.ts";
 import { verifyStop } from "../src/core/verify.ts";
-import {
-	checkWorkspaceRepoPaths,
-	startTaskWorktree,
-} from "../src/core/worktree.ts";
+import { startTaskWorktree } from "../src/core/worktree.ts";
 import { mergeTaskWorktree } from "../src/core/worktree-merge.ts";
+import { checkWorkspaceRepoPaths } from "../src/core/worktree-paths.ts";
 import { pruneMergedWorktrees } from "../src/core/worktree-prune.ts";
 
 const { readLocks } = locks;

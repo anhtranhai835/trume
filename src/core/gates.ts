@@ -1,6 +1,5 @@
 // Gate levels and time-limited user overrides for trume's workflow checks.
 
-import type { GuardCategory, GuardDecision } from "../hooks/guard.ts";
 import type { GateLevel, ProjectConfig } from "./project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
 import {
@@ -15,6 +14,26 @@ export const gates = ["verify", "tdd", "guard", "lock", "system"] as const;
 export type Gate = (typeof gates)[number];
 type Override = NonNullable<NonNullable<RuntimeState["overrides"]>[Gate]>;
 type Duration = { ms: number } | "task";
+
+export type GuardCategory =
+	| "trume-system"
+	| "gh-pr-merge"
+	| "trume-command"
+	| "locked-test"
+	| "readonly-repository"
+	| "task-guard"
+	| "reviewer-readonly"
+	| "pr-review-gate";
+
+export type GuardDecision =
+	| { type: "allow" }
+	| (({ type: "ask" } | { type: "block" }) & {
+			reason: string;
+			category: GuardCategory;
+			targets: string[];
+			command?: string;
+			requiresAuthorization?: true;
+	  });
 
 const hour = 3_600_000;
 const maxOverrideMs = 24 * hour;
