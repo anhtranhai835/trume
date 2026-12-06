@@ -146,6 +146,23 @@ test("execution: multi matches folder and glob Files of another task", () => {
 	}
 });
 
+test("execution: multi blocks moving or deleting a folder that holds another task's file", () => {
+	const others: GuardOptions = {
+		feature: feature("implement"),
+		otherTaskFiles: { "src/b.ts": "T02" },
+	};
+	for (const command of ["rm -r src", "mv src lib"]) {
+		expect(guard(claudeBash(command), root, others)).toMatchObject({
+			type: "block",
+			category: "task-guard",
+			targets: ["src (T02)"],
+		});
+	}
+	for (const command of ["mkdir -p src", "rm -r srcx"]) {
+		expect(guard(claudeBash(command), root, others).type).toBe("allow");
+	}
+});
+
 test("before Implement only trume/ can be written", () => {
 	const spec = opts(feature("spec"));
 	for (const event of [

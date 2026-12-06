@@ -1491,6 +1491,32 @@ test("allows native Claude Agent background scheduling", () => {
 	).toEqual({ type: "allow" });
 });
 
+test("review freeze covers ignored files for inline writes like direct writes", () => {
+	const opts: GuardOptions = {
+		task: { ...codePhaseTask, phase: "review" },
+		paths: defaultPaths,
+	};
+	for (const command of [
+		"echo x > notes.md",
+		`node -e "require('fs').writeFileSync('notes.md', 'x')"`,
+	]) {
+		expect(
+			guard(mainToolEvent("claude", "Bash", { command }), "C:/proj", opts),
+		).toMatchObject({ type: "block", category: "task-guard" });
+	}
+});
+
+test("test phase lets the main thread create the test folder but not a source folder", () => {
+	const opts: GuardOptions = { task: testPhaseTask, paths: defaultPaths };
+	const run = (command: string) =>
+		guard(mainToolEvent("claude", "Bash", { command }), "C:/proj", opts);
+	expect(run("mkdir tests")).toEqual({ type: "allow" });
+	expect(run("mkdir src")).toMatchObject({
+		type: "block",
+		category: "task-guard",
+	});
+});
+
 test("review freeze lets the main thread write overlay drafts", () => {
 	const opts: GuardOptions = {
 		task: { ...codePhaseTask, phase: "review" },

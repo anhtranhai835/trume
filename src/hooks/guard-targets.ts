@@ -270,6 +270,11 @@ export function collectGuardTargets(
 	const reviewerWriteTargets = new Map<string, string>();
 	const scopedTargets = new Set<string>();
 	const dynamicTarget = /\$(?:[\w{(])|%[^%]+%|\x60/;
+	const folderCommand = /^(?:mkdir|md|new-item)$/;
+	// A test folder itself can be created or deleted, not just the files in it.
+	const isTestPath = (rel: string, folderOp: boolean) =>
+		matchesAnyGlob(rel, testGlobs) ||
+		(folderOp && matchesAnyGlob(`${rel}/_`, testGlobs));
 	const checkScope = (target: string, via?: string) => {
 		if (ignoredTargets.has(target.toLowerCase())) return;
 		const absolute = slashes(path.resolve(cwd, hostPath(target)));
@@ -283,9 +288,7 @@ export function collectGuardTargets(
 				? contains(workspaceDirectory, compare(rel))
 				: !needsTester &&
 					activeTask?.phase === "test" &&
-					(matchesAnyGlob(rel, testGlobs) ||
-						(/^(?:mkdir|md|new-item)$/.test(via ?? "") &&
-							matchesAnyGlob(`${rel}/_`, testGlobs))));
+					isTestPath(rel, folderCommand.test(via ?? "")));
 		if (!allowed) scopedTargets.add(rel);
 	};
 	if (scopedRole) {
@@ -310,6 +313,10 @@ export function collectGuardTargets(
 			? subagent
 			: !event.agentId || agentRole !== "implementer");
 	const isReviewPhase = activeTask?.phase === "review";
+	// Review freezes every path; a non-implementer in Code skips ignored ones.
+	const frozenWrite = (rel: string) =>
+		isReviewPhase ||
+		(isNonImplementerInCode && !matchesAnyGlob(rel, ignoreGlobs));
 	const guardsFeature = options?.feature?.route === "feature";
 	const featureTargets = new Map<string, string>();
 	const featureReasons = new Set<"outside" | "stray">();
@@ -319,11 +326,23 @@ export function collectGuardTargets(
 	);
 	const otherTaskTargets = new Map<string, string>();
 	const legacyTargets = new Map<string, string>();
-	const checkFeature = (rel: string) => {
+	// Moving or deleting a folder also takes the files another task owns in it.
+	const ownsInside = (rel: string, file: string) =>
+		rel !== "." &&
+		contains(
+			compare(rel),
+			(file.split(/[*?[{]/)[0] ?? "").replace(/^(?:\.\/)+/, ""),
+		);
+	const checkFeature = (rel: string, wholeFolder = false) => {
 		if (rel && options?.needsCharacterization?.(rel))
 			legacyTargets.set(compare(rel), rel);
 		const owner =
-			rel && owners.find(([file]) => plannedFile(compare(rel), [file]))?.[1];
+			rel &&
+			owners.find(
+				([file]) =>
+					plannedFile(compare(rel), [file]) ||
+					(wholeFolder && ownsInside(rel, file)),
+			)?.[1];
 		if (owner) otherTaskTargets.set(compare(rel), `${rel} (${owner})`);
 		const foundationFile =
 			options?.foundationPending &&
@@ -402,11 +421,14 @@ export function collectGuardTargets(
 				}
 				checkLocked(key);
 				checkFeature(rel);
-				if (!phaseRules || !rel || matchesAnyGlob(rel, ignoreGlobs)) continue;
+				if (!phaseRules || !rel) continue;
 				if (activeTask?.phase === "test") {
-					if (!matchesAnyGlob(rel, testGlobs))
+					if (
+						!matchesAnyGlob(rel, ignoreGlobs) &&
+						!matchesAnyGlob(rel, testGlobs)
+					)
 						sourceTargets.set(compare(rel), rel);
-				} else {
+				} else if (frozenWrite(rel)) {
 					phaseWriteTargets.set(compare(rel), rel);
 				}
 			}
@@ -463,24 +485,17 @@ export function collectGuardTargets(
 			checkLocked(key);
 		if (contains(rootKey, key)) {
 			const rel = wholeGitWorktree ? "." : relative;
-			if (!overlayDraft) checkFeature(rel);
+			if (!overlayDraft)
+				checkFeature(rel, isDelete || /^(?:mv|move|move-item|git)$/.test(via));
 			if (
 				activeTask?.phase === "test" &&
 				rel &&
-				!matchesAnyGlob(rel, testGlobs) &&
-				!matchesAnyGlob(rel, ignoreGlobs) &&
-				// A deleted test folder is checked with the delete actions below.
-				!(isDelete && matchesAnyGlob(`${rel}/_`, testGlobs))
+				!isTestPath(rel, Boolean(isDelete) || folderCommand.test(via)) &&
+				!matchesAnyGlob(rel, ignoreGlobs)
 			) {
 				sourceTargets.set(compare(rel), rel);
 			}
-			if (isReviewPhase && rel && !overlayDraft) {
-				phaseWriteTargets.set(compare(rel), rel);
-			} else if (
-				isNonImplementerInCode &&
-				rel &&
-				!matchesAnyGlob(rel, ignoreGlobs)
-			) {
+			if (rel && !(isReviewPhase && overlayDraft) && frozenWrite(rel)) {
 				phaseWriteTargets.set(compare(rel), rel);
 			}
 		}
@@ -492,7 +507,7 @@ export function collectGuardTargets(
 			for (const target of action.targets) {
 				const absolute = slashes(path.resolve(cwd, hostPath(target)));
 				if (contains(rootKey, compare(absolute))) {
-					checkFeature(slashes(path.relative(root, absolute)));
+					checkFeature(slashes(path.relative(root, absolute)), true);
 				}
 			}
 		}
@@ -510,9 +525,7 @@ export function collectGuardTargets(
 				const key = compare(absolute);
 				if (!contains(rootKey, key)) continue;
 				const rel = slashes(path.relative(root, absolute)) || ".";
-				if (isReviewPhase || !matchesAnyGlob(rel, ignoreGlobs)) {
-					phaseWriteTargets.set(compare(rel), rel);
-				}
+				if (frozenWrite(rel)) phaseWriteTargets.set(compare(rel), rel);
 			}
 		}
 	}
