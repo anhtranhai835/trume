@@ -2,7 +2,7 @@
 
 schemaVersion: 1
 name: {name}
-
+{mainBranch}
 # Chosen at init: idea | docs | inherit | migration
 mode: {mode}
 

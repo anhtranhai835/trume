@@ -337,8 +337,12 @@ test("init lists the child git repos with their own commands", () => {
 	initProject(root, { mode: "idea", language: "English", force: false });
 	const config = readProjectConfig(root);
 	expect(config.repos).toEqual({
-		backend: { path: "backend", commands: { test: "npm run test" } },
-		frontend: { path: "frontend", commands: {} },
+		backend: {
+			path: "backend",
+			mainBranch: "main",
+			commands: { test: "npm run test" },
+		},
+		frontend: { path: "frontend", mainBranch: "main", commands: {} },
 	});
 	expect(existsSync(join(root, ".git"))).toBe(false);
 });

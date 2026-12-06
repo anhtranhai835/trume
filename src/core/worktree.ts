@@ -75,7 +75,7 @@ function startWorktree(
 	const branch = branchFor(feature, taskId);
 	const path = join(dirname(root), `${basename(root)}.${feature.id}-${taskId}`);
 	const repos = config.repos ? projectRepos(root, config) : undefined;
-	const parentBranch = repos ? undefined : singleRepoBase(root);
+	const parentBranch = repos ? undefined : singleRepoBase(root, config);
 	if (repos) {
 		checkWorkspaceRepoPaths(root, repos, config);
 		feature.repos = prepareTaskRepos(root, repos, feature);
@@ -154,7 +154,7 @@ function startWorktree(
 	return { path, branch };
 }
 
-function singleRepoBase(root: string): string {
+function singleRepoBase(root: string, config: ProjectConfig): string {
 	const dirty = git(root, [
 		"status",
 		"--porcelain",
@@ -175,7 +175,7 @@ function singleRepoBase(root: string): string {
 			"The main checkout must be on a branch (the feature branch).",
 		);
 	}
-	if (isDefaultBranch(root, head.out)) {
+	if (isDefaultBranch(root, head.out, config.mainBranch)) {
 		throw new Error(
 			`The main checkout is on ${head.out}; task worktrees merge into the feature branch, never into ${head.out}. Create or switch to the feature branch, then run this again.`,
 		);

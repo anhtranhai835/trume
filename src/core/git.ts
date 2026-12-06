@@ -34,17 +34,27 @@ export function git(cwd: string, args: string[]): { ok: boolean; out: string } {
 	};
 }
 
-// The repository's main branch; a task worktree never merges into it. Without
-// origin/HEAD (no remote, or one added after init) the configured initial
-// branch name is the only other record of a custom main branch such as trunk.
-export function isDefaultBranch(root: string, branch: string): boolean {
+export function currentBranch(dir: string): string | undefined {
+	const branch = gitOutput(dir, ["symbolic-ref", "--short", "HEAD"])
+		?.toString("utf8")
+		.trim();
+	return branch || undefined;
+}
+
+// The repository's main branch; a task worktree never merges into it. Projects
+// record their main branch in project.yaml at init; older configs fall back to
+// main, master or origin/HEAD.
+export function isDefaultBranch(
+	root: string,
+	branch: string,
+	configured?: string,
+): boolean {
+	if (configured) return branch === configured;
 	const remote = git(root, [
 		"symbolic-ref",
 		"--short",
 		"refs/remotes/origin/HEAD",
 	]);
 	const remoteDefault = remote.ok ? remote.out.replace(/^origin\//, "") : "";
-	const initial = git(root, ["config", "--get", "init.defaultBranch"]);
-	const initialName = initial.ok ? initial.out : "";
-	return ["main", "master", remoteDefault, initialName].includes(branch);
+	return ["main", "master", remoteDefault].includes(branch);
 }

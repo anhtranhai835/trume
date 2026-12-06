@@ -201,7 +201,13 @@ function mergeIntoParent(
 	if (current.out !== parent.branch) {
 		return `the main checkout is on branch ${current.out}, not ${parent.branch}`;
 	}
-	if (isDefaultBranch(parent.root, parent.branch)) {
+	if (
+		isDefaultBranch(
+			parent.root,
+			parent.branch,
+			readProjectConfig(parent.root).mainBranch,
+		)
+	) {
 		return `${parent.branch} is the main branch; merge tasks into a feature branch instead`;
 	}
 	const mergeHead = ["rev-parse", "--verify", "-q", "MERGE_HEAD"];
@@ -277,7 +283,7 @@ function mergeWorkspaceRepos(
 		const current = git(repo.dir, ["symbolic-ref", "--short", "HEAD"]);
 		if (!current.ok || current.out !== base)
 			return `${repo.key}: the parent checkout must be on ${base} (found ${current.ok ? current.out : "no branch"})`;
-		if (isDefaultBranch(repo.dir, base))
+		if (isDefaultBranch(repo.dir, base, repo.mainBranch))
 			return `${repo.key}: ${base} is the default branch; merge tasks into a feature branch instead`;
 		const status = git(repo.dir, [
 			"status",
