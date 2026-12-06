@@ -8,6 +8,7 @@ import { matchesAnyGlob } from "./globs.ts";
 import { sha256 } from "./hash.ts";
 import { installPathspecs } from "./install-paths.ts";
 import {
+	defaultTestGlobs,
 	type ProjectConfig,
 	packagePathKey,
 	realPackageFolder,
@@ -310,15 +311,17 @@ export function trimFailureLog(output: string): string {
 		.join("\n");
 }
 
-// Ignored files that match paths.tests (local fixtures, test env files) feed
-// the tests like tracked ones. Globs are project-relative; a workspace repo
-// sees its files relative to its own folder.
+// Custom test globs can include ignored inputs such as local fixtures.
+// The built-in discovery globs in the init template also match runner output.
 type TestInputs = { globs: string[]; keep: (path: string) => boolean };
 
 function testInputs(config: ProjectConfig, prefix = ""): TestInputs {
 	const { tests, ignore } = config.paths;
+	const declared = tests.filter(
+		(glob) => !defaultTestGlobs.some((pattern) => pattern === glob),
+	);
 	return {
-		globs: tests.flatMap((glob) =>
+		globs: declared.flatMap((glob) =>
 			!prefix || glob.startsWith("**")
 				? [glob]
 				: glob.startsWith(prefix)

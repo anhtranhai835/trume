@@ -1,13 +1,6 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import {
-	existsSync,
-	mkdirSync,
-	mkdtempSync,
-	readFileSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
+import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { featureTaskStop, startNextTask } from "../src/core/feature-tasks.ts";
@@ -15,6 +8,8 @@ import * as gitCommands from "../src/core/git.ts";
 import { stagePath } from "../src/core/layout.ts";
 import { readProjectConfig } from "../src/core/project.ts";
 import { resume, statusReport } from "../src/core/project-commands.ts";
+import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
+import { productSnapshot } from "../src/core/review-diff.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import {
 	blockedWorktrees,
@@ -24,10 +19,21 @@ import {
 	readLocks,
 	updateLocks,
 } from "../src/core/task-locks.ts";
+import { suiteFingerprint } from "../src/core/test-runner.ts";
 import { startTaskWorktree } from "../src/core/worktree.ts";
 import { mergeTaskWorktree } from "../src/core/worktree-merge.ts";
 import { pruneMergedWorktrees } from "../src/core/worktree-prune.ts";
 import { runCli } from "./fixtures/cli.ts";
+
+const {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} = fs;
 
 let temp: string;
 let root: string;
@@ -91,7 +97,7 @@ afterEach(() => {
 	rmSync(temp, { recursive: true, force: true });
 });
 
-test("runs tasks in their own worktrees, locks their files and merges them back", async () => {
+test("runs tasks in locked worktrees and keeps review approval on a merge retry", async () => {
 	const featurePlan = readState(stateFilePath(root)).feature;
 	if (!featurePlan) throw new Error("missing feature");
 	const plan = stagePath(featurePlan, "plan");
@@ -166,13 +172,93 @@ test("runs tasks in their own worktrees, locks their files and merges them back"
 	writeFileSync(join(root, "src", "b.js"), "export const b = 'main';\n");
 	git(root, "commit", "--quiet", "-am", "change b on feat");
 	writeFileSync(join(t02.path, "src", "b.js"), "export const b = 'task';\n");
-	expect(await finish(t02.path)).toMatchObject({
+	const newFile = "src/new file.js";
+	writeFileSync(join(t02.path, newFile), "export const added = true;\n");
+	const config = readProjectConfig(t02.path);
+	updateState(stateFilePath(t02.path), (state) => {
+		if (!state.task) throw new Error("missing task");
+		state.task.phase = "review";
+		state.task.reviewFingerprint = suiteFingerprint(t02.path, config, true);
+	});
+	const reviewer = {
+		cli: "claude",
+		sessionId: "review",
+		cwd: t02.path,
+		agentId: "reviewer",
+		agentType: "reviewer",
+	} as const;
+	handleSubagentStart({ ...reviewer, kind: "subagent-start" }, t02.path);
+	handleSubagentStop(
+		{
+			...reviewer,
+			kind: "subagent-stop",
+			stopHookActive: false,
+			lastMessage: "Reviewed: task F001-T02\nVERDICT: pass",
+		},
+		t02.path,
+	);
+	const approval = readState(stateFilePath(t02.path)).task;
+	expect(approval).toMatchObject({
+		phase: "done",
+		reviewStatus: "approved",
+		reviewedProduct: expect.any(String),
+	});
+	expect(await featureTaskStop(t02.path, "review", config)).toMatchObject({
 		reason: expect.stringContaining("merge conflict: src/b.js"),
 	});
+	expect(git(t02.path, "show", `HEAD:${newFile}`)).toBe(
+		"export const added = true;",
+	);
+	await featureTaskStop(t02.path, "review", config);
+	expect(readState(stateFilePath(t02.path)).task).toEqual(approval);
 	expect(existsSync(join(root, ".git", "MERGE_HEAD"))).toBe(false);
 	expect(readLocks(root).T02?.merged).toBeUndefined();
 	expect(pruneMergedWorktrees(root)).toEqual([]);
 }, 30_000);
+
+test("binds a review snapshot to file contents, removals and Git links through staging", () => {
+	const { path } = startTaskWorktree(root, "T01");
+	const task = readState(stateFilePath(path)).task;
+	if (!task) throw new Error("missing task");
+	const project = join(path, "src");
+	mkdirSync(join(project, "trume"));
+	writeFileSync(join(project, "trume", "project.yaml"), "mode: idea\n");
+	const snapshot = () => productSnapshot(project, task);
+	const base = snapshot();
+	const removed = "a.js";
+	rmSync(join(project, removed));
+	const deletion = snapshot();
+	expect(deletion).toBeString();
+	expect(deletion).not.toBe(base);
+	const file = process.platform === "win32" ? "space file" : 'quote" and\nline';
+	writeFileSync(join(project, file), "new content\n");
+	if (process.platform !== "win32")
+		symlinkSync("missing.js", join(project, "a-link"));
+	const nested = join(project, "nested");
+	mkdirSync(nested);
+	git(nested, "init", "-q");
+	writeFileSync(join(nested, "README.md"), "Nested repo\n");
+	git(nested, "add", "README.md");
+	git(nested, "commit", "-qm", "nested seed");
+	const before = snapshot();
+	expect(before).toBeString();
+	expect(before).not.toBe(deletion);
+	git(project, "add", "--", removed, file, "nested");
+	if (process.platform !== "win32") git(project, "add", "--", "a-link");
+	expect(snapshot()).toBe(before);
+	git(project, "commit", "-qm", "reviewed changes");
+	expect(snapshot()).toBe(before);
+	git(nested, "commit", "--allow-empty", "-qm", "new nested commit");
+	expect(snapshot()).not.toBe(before);
+	const stat = spyOn(fs, "lstatSync").mockImplementationOnce(() => {
+		throw new Error("cannot read working-tree path");
+	});
+	try {
+		expect(snapshot()).toBeUndefined();
+	} finally {
+		stat.mockRestore();
+	}
+});
 
 test("a late worktree of a closed feature cannot finish the next feature's T01", () => {
 	const t01 = startTaskWorktree(root, "T01");
