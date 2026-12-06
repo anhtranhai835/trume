@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { HookDecision, HookEvent } from "../hooks/event.ts";
 import { baselineEvidence, baselineFile } from "./baseline.ts";
@@ -343,11 +343,44 @@ function finishDocumentReview(
 	return { type: "allow" };
 }
 
+// A Claude subagent that reports through SubagentHandback ends with closing
+// text that is not the report; the report is the last handback call's message
+// in the subagent's own transcript.
+function handbackReport(event: SubagentStopEvent): string | undefined {
+	if (event.cli !== "claude" || !event.agentTranscriptPath) return undefined;
+	let lines: string[];
+	try {
+		lines = readFileSync(event.agentTranscriptPath, "utf8").split("\n");
+	} catch {
+		return undefined;
+	}
+	for (const line of lines.reverse()) {
+		if (!line.includes("SubagentHandback")) continue;
+		try {
+			const { message } = JSON.parse(line);
+			for (const part of [...(message?.content ?? [])].reverse()) {
+				if (part?.name === "SubagentHandback") {
+					const report = part.input?.message;
+					if (typeof report === "string" && report.trim()) return report;
+				}
+			}
+		} catch {
+			// A line that is not a transcript entry cannot hold the report.
+		}
+	}
+	return undefined;
+}
+
 export function handleSubagentStop(
-	event: SubagentStopEvent,
+	stop: SubagentStopEvent,
 	projectRoot: string,
 ): SubagentStopDecision {
-	const role = resolveAgentRole(event.agentType, projectRoot, event.cli);
+	const lastMessage = handbackReport(stop) ?? stop.lastMessage;
+	const event: SubagentStopEvent = {
+		...stop,
+		...(lastMessage !== undefined && { lastMessage }),
+	};
+	const role =resolveAgentRole(event.agentType, projectRoot, event.cli);
 	if (role === "debugger") {
 		saveDiagnosis(event, projectRoot);
 		return { type: "allow" };

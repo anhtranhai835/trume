@@ -395,6 +395,46 @@ describe("handleSubagentStop", () => {
 		expect(reviewDoc).toContain("VERDICT: pass");
 	});
 
+	test("reads the verdict from the SubagentHandback report, not the closing text", () => {
+		seedTask("review");
+		const transcript = join(root, "reviewer.jsonl");
+		const entry = (content: unknown[]) =>
+			JSON.stringify({
+				type: "assistant",
+				message: { role: "assistant", content },
+			});
+		writeFileSync(
+			transcript,
+			[
+				entry([{ type: "text", text: "Reading the diff." }]),
+				entry([
+					{
+						type: "tool_use",
+						name: "SubagentHandback",
+						input: { message: "## Summary\nClean.\n\nVERDICT: pass" },
+					},
+				]),
+				entry([{ type: "text", text: "Report delivered." }]),
+			].join("\n"),
+		);
+		expect(
+			handleSubagentStop(
+				subagentStopEvent({
+					lastMessage: "Report delivered.",
+					agentTranscriptPath: transcript,
+				}),
+				root,
+			),
+		).toEqual({ type: "allow" });
+		expect(readState(statePath).task?.phase).toBe("done");
+		expect(
+			readFileSync(
+				join(root, ".trume", "reviews", "T01", "review-1.md"),
+				"utf8",
+			),
+		).toContain("Clean.");
+	});
+
 	test("a pass for code that changed during review sends the task back to CODE", () => {
 		seedTask("review");
 		updateState(statePath, (state) => {
