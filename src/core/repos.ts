@@ -138,27 +138,40 @@ export function prepareTaskRepos(
 		return { repo, current: head.out };
 	});
 	const recorded: NonNullable<Feature["repos"]> = {};
-	for (const { repo, current } of heads) {
-		const branch = featureBranch(root, repo, feature, current);
-		if (!branch)
-			throw new Error(
-				`${repo.key}: could not switch from ${current} to the feature branch.`,
-			);
-		const head = git(repo.dir, ["rev-parse", "HEAD"]);
-		if (!head.ok)
-			throw new Error(`${repo.key}: could not read HEAD: ${head.out}`);
-		const known = feature.repos?.[repo.key];
-		recorded[repo.key] = {
-			branch,
-			lastCommit: head.out,
-			...(known ? known.base && { base: known.base } : { base: head.out }),
-		};
+	try {
+		for (const { repo, current } of heads) {
+			const branch = featureBranch(root, repo, feature, current);
+			if (!branch)
+				throw new Error(
+					`${repo.key}: could not switch from ${current} to the feature branch.`,
+				);
+			const head = git(repo.dir, ["rev-parse", "HEAD"]);
+			if (!head.ok)
+				throw new Error(`${repo.key}: could not read HEAD: ${head.out}`);
+			const known = feature.repos?.[repo.key];
+			recorded[repo.key] = {
+				branch,
+				lastCommit: head.out,
+				...(known ? known.base && { base: known.base } : { base: head.out }),
+			};
+		}
+		updateState(stateFilePath(root), (state) => {
+			if (
+				state.feature?.id !== feature.id ||
+				state.feature.phase !== "implement"
+			)
+				throw new Error(`${feature.id} is no longer at the Implement step.`);
+			state.feature.repos = { ...state.feature.repos, ...recorded };
+		});
+	} catch (error) {
+		// Every checkout was clean, so switching back loses nothing; a retry
+		// would otherwise find them on a branch the state never recorded.
+		for (const { repo, current } of heads) {
+			const branch = recorded[repo.key]?.branch;
+			if (branch && branch !== current) git(repo.dir, ["switch", current]);
+		}
+		throw error;
 	}
-	updateState(stateFilePath(root), (state) => {
-		if (state.feature?.id !== feature.id || state.feature.phase !== "implement")
-			throw new Error(`${feature.id} is no longer at the Implement step.`);
-		state.feature.repos = { ...state.feature.repos, ...recorded };
-	});
 	return recorded;
 }
 

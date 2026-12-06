@@ -1,8 +1,8 @@
-import { lstatSync } from "node:fs";
-import { dirname, relative, resolve } from "node:path";
+import { existsSync, lstatSync, readFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
 import { installSettingsPaths } from "../install/project-install.ts";
 import { installPathspecs, skillDir } from "./install-paths.ts";
-import { agentFilePath, agentRoles } from "./models.ts";
+import { agentFilePath, agentMarker, agentRoles } from "./models.ts";
 import type { ProjectConfig } from "./project.ts";
 import type { Repo } from "./repos.ts";
 
@@ -14,11 +14,21 @@ export const agentPaths = (["claude", "codex"] as const).flatMap((cli) =>
 	agentRoles.map((role) => agentFilePath(cli, role)),
 );
 
-// The same files never hold a task's unmerged work.
-export const generatedExcludes = [
-	...installPathspecs,
-	...agentPaths.map((path) => `:(exclude)${path}`),
-];
+// The same files never hold a task's unmerged work. An agent file without the
+// marker line is the user's own, so its changes still count.
+export function generatedExcludes(dir: string): string[] {
+	return [
+		...installPathspecs,
+		...agentPaths
+			.filter((path) => {
+				const file = join(dir, path);
+				return (
+					existsSync(file) && readFileSync(file, "utf8").includes(agentMarker)
+				);
+			})
+			.map((path) => `:(exclude)${path}`),
+	];
+}
 
 export const copiedDirs = ["trume", ".trume"];
 

@@ -1,17 +1,20 @@
 import {
 	existsSync,
 	lstatSync,
+	readdirSync,
 	readFileSync,
 	rmdirSync,
 	rmSync,
 } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, posix, resolve } from "node:path";
 import { removeTaskWorkspaceInstall } from "../install/project-install.ts";
 import { git } from "./git.ts";
-import { skillDir } from "./install-paths.ts";
+import { isInstallAsset, skillDir } from "./install-paths.ts";
+import { stagePath } from "./layout.ts";
 import { agentFilePath, agentMarker, agentRoles } from "./models.ts";
 import { type ProjectConfig, readProjectConfig } from "./project.ts";
 import { projectRepos, type Repo } from "./repos.ts";
+import { readState, stateFilePath } from "./state.ts";
 import {
 	type Locks,
 	readLocks,
@@ -19,6 +22,7 @@ import {
 	withWorkspaceWorktrees,
 } from "./task-locks.ts";
 import {
+	catalog,
 	checkWorkspaceRepoPaths,
 	copiedDirs,
 	generatedExcludes,
@@ -40,17 +44,64 @@ function removeEmptyDirectory(path: string): boolean {
 	}
 }
 
+function sameContent(a: string, b: string): boolean {
+	try {
+		return readFileSync(a).equals(readFileSync(b));
+	} catch {
+		return false;
+	}
+}
+
+// Delete the task's copy of trume/, but keep each file the merge did not carry
+// back to the main checkout. The plan and catalog are merged entry by entry;
+// installed assets are regenerated.
+function removeTaskDocs(path: string, root: string): void {
+	let plan: string | undefined;
+	try {
+		const feature = readState(stateFilePath(path)).feature;
+		plan = feature && stagePath(feature, "plan");
+	} catch {
+		// An unreadable state leaves the plan to the comparison below.
+	}
+	const walk = (dir: string) => {
+		for (const entry of readdirSync(join(path, dir), { withFileTypes: true })) {
+			const file = posix.join(dir, entry.name);
+			if (entry.isDirectory()) walk(file);
+			else if (
+				file === catalog ||
+				file === plan ||
+				isInstallAsset(file) ||
+				sameContent(join(path, file), join(root, file))
+			)
+				rmSync(join(path, file), { force: true });
+		}
+		removeEmptyDirectory(join(path, dir));
+	};
+	walk("trume");
+}
+
+// root: the main checkout the task merged into. With it, task-local files in
+// trume/ that the merge did not carry back stay; without it, everything goes.
 export function removeWorkspaceCopies(
 	path: string,
 	repos: Repo[],
 	config: ProjectConfig,
+	root?: string,
 ): boolean {
 	const entry = lstatSync(path, { throwIfNoEntry: false });
 	if (!entry?.isDirectory()) return !entry;
 	if (workspaceDirectory(path, join(path, ".trume")))
 		removeTaskWorkspaceInstall(path);
-	for (const dir of copiedDirs)
-		rmSync(join(path, dir), { recursive: true, force: true });
+	for (const dir of copiedDirs) {
+		const folder = join(path, dir);
+		if (
+			root &&
+			dir === "trume" &&
+			lstatSync(folder, { throwIfNoEntry: false })?.isDirectory()
+		)
+			removeTaskDocs(path, root);
+		else rmSync(folder, { recursive: true, force: true });
+	}
 	for (const cli of config.clis) {
 		for (const role of agentRoles) {
 			const file = join(path, agentFilePath(cli, role));
@@ -112,6 +163,21 @@ function keptFiles(status: string): string[] {
 		const folder = line.slice(3, -1).split("/").pop() ?? "";
 		return !rebuiltFolders.has(folder);
 	});
+}
+
+// The branch the task merged into, as its worktree recorded it; undefined
+// when the worktree or that branch is gone.
+function receivingBranch(root: string, worktree: string): string | undefined {
+	try {
+		const branch = readState(stateFilePath(worktree)).parent?.branch;
+		if (!branch) return undefined;
+		const ref = `refs/heads/${branch}`;
+		return git(root, ["show-ref", "--verify", "--quiet", ref]).ok
+			? branch
+			: undefined;
+	} catch {
+		return undefined;
+	}
 }
 
 function pruneWorkspace(
@@ -181,7 +247,8 @@ function pruneWorkspace(
 			removed = false;
 	}
 	if (!removed) return false;
-	if (!removeWorkspaceCopies(workspace, repos, repoConfig)) left.push(retained);
+	if (!removeWorkspaceCopies(workspace, repos, repoConfig, root))
+		left.push(retained);
 	return true;
 }
 
@@ -211,6 +278,7 @@ function pruneWorktrees(
 			if (pruneWorkspace(root, lock, config, left)) removed.push(taskId);
 			continue;
 		}
+		let receiving: string | undefined;
 		if (existsSync(lock.worktree)) {
 			const current = git(lock.worktree, ["symbolic-ref", "--short", "HEAD"]);
 			const status = git(lock.worktree, [
@@ -221,7 +289,7 @@ function pruneWorktrees(
 				"--",
 				".",
 				":(exclude).trume",
-				...generatedExcludes,
+				...generatedExcludes(lock.worktree),
 			]);
 			// ponytail: an ignored folder (node_modules/, dist/) is rebuilt output;
 			// an ignored file (.env.local) may be the only copy, so it is kept.
@@ -235,6 +303,24 @@ function pruneWorktrees(
 				left.push(`left ${lock.worktree}: it has changes that were not merged`);
 				continue;
 			}
+			receiving = receivingBranch(root, lock.worktree);
+		}
+		// Not -d: it compares with the branch's upstream (or the checked-out
+		// branch), not the branch the task merged into. Check before the checkout
+		// is removed, so a commit added after the merge keeps both.
+		if (
+			receiving &&
+			!git(root, [
+				"merge-base",
+				"--is-ancestor",
+				`refs/heads/${lock.branch}`,
+				`refs/heads/${receiving}`,
+			]).ok
+		) {
+			left.push(
+				`left branch ${lock.branch}: it has commits that were not merged`,
+			);
+			continue;
 		}
 		const worktree = git(root, [
 			"worktree",
@@ -245,7 +331,7 @@ function pruneWorktrees(
 		if (!worktree.ok && existsSync(lock.worktree)) continue;
 		// A commit added after the merge makes -d refuse: keep the lock so the
 		// branch stays tracked instead of being forgotten.
-		const branch = git(root, ["branch", "-d", lock.branch]);
+		const branch = git(root, ["branch", receiving ? "-D" : "-d", lock.branch]);
 		if (
 			!branch.ok &&
 			git(root, [

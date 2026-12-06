@@ -566,3 +566,45 @@ test("a kept worktree of a closed feature does not block the next feature's T01"
 	expect(locks.T01?.branch).toBe("trume/F002-T01");
 	expect(locks["trume/F001-T01"]?.worktree).toBe(t01.path);
 }, 30_000);
+
+test("cleanup keeps a worktree whose agent file is the user's own", () => {
+	const t01 = startTaskWorktree(root, "T01");
+	const inside = readState(stateFilePath(t01.path));
+	const planT01 = inside.feature?.tasks?.[0];
+	if (!planT01) throw new Error("missing T01");
+	writeFileSync(join(t01.path, "src", "a.js"), "export const a = 1;\n");
+	expect(mergeTaskWorktree(t01.path, inside, planT01)).toBeUndefined();
+	// A generated agent file is rebuilt in every worktree; a user's is not.
+	const agent = join(t01.path, ".claude", "agents", "implementer.md");
+	writeFileSync(agent, "# My implementer\n");
+	const left: string[] = [];
+	expect(pruneMergedWorktrees(root, left)).toEqual([]);
+	expect(readFileSync(agent, "utf8")).toBe("# My implementer\n");
+	expect(left.join("\n")).toContain("not merged");
+}, 30_000);
+
+test("cleanup compares with the branch the task merged into, not its upstream", () => {
+	const t01 = startTaskWorktree(root, "T01");
+	const inside = readState(stateFilePath(t01.path));
+	const planT01 = inside.feature?.tasks?.[0];
+	if (!planT01) throw new Error("missing T01");
+	writeFileSync(join(t01.path, "src", "a.js"), "export const a = 1;\n");
+	expect(mergeTaskWorktree(t01.path, inside, planT01)).toBeUndefined();
+	writeFileSync(join(t01.path, "src", "a.js"), "export const a = 2;\n");
+	git(t01.path, "commit", "--quiet", "-am", "late");
+	// git branch -d accepts a branch its upstream already contains.
+	git(root, "branch", "backup", t01.branch);
+	git(root, "branch", "--set-upstream-to=backup", t01.branch);
+	const left: string[] = [];
+	expect(pruneMergedWorktrees(root, left)).toEqual([]);
+	expect(left.join("\n")).toContain(`left branch ${t01.branch}`);
+	expect(existsSync(t01.path)).toBe(true);
+	expect(git(root, "branch", "--list", t01.branch)).toContain(t01.branch);
+}, 30_000);
+
+test("a configured initial branch name is a main branch without origin/HEAD", () => {
+	expect(gitCommands.isDefaultBranch(root, "trunk")).toBe(false);
+	git(root, "config", "init.defaultBranch", "trunk");
+	expect(gitCommands.isDefaultBranch(root, "trunk")).toBe(true);
+	expect(gitCommands.isDefaultBranch(root, "feat")).toBe(false);
+});

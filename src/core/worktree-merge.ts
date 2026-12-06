@@ -93,7 +93,7 @@ export function mergeTaskWorktree(
 		try {
 			return withWorkspaceWorktrees(parent.root, () => {
 				const lock = readLocks(parent.root)[task.id];
-				if (lock?.merged) return undefined;
+				if (lock?.merged && lock.branch === branch) return undefined;
 				const main = readState(stateFilePath(parent.root)).feature;
 				if (lock?.branch !== branch || main?.id !== feature.id)
 					return `${task.id} no longer has an active lock for ${feature.id}`;

@@ -29,7 +29,9 @@ export function git(cwd: string, args: string[]): { ok: boolean; out: string } {
 	};
 }
 
-// The repository's main branch; a task worktree never merges into it.
+// The repository's main branch; a task worktree never merges into it. Without
+// origin/HEAD (no remote, or one added after init) the configured initial
+// branch name is the only other record of a custom main branch such as trunk.
 export function isDefaultBranch(root: string, branch: string): boolean {
 	const remote = git(root, [
 		"symbolic-ref",
@@ -37,5 +39,7 @@ export function isDefaultBranch(root: string, branch: string): boolean {
 		"refs/remotes/origin/HEAD",
 	]);
 	const remoteDefault = remote.ok ? remote.out.replace(/^origin\//, "") : "";
-	return ["main", "master", remoteDefault].includes(branch);
+	const initial = git(root, ["config", "--get", "init.defaultBranch"]);
+	const initialName = initial.ok ? initial.out : "";
+	return ["main", "master", remoteDefault, initialName].includes(branch);
 }
