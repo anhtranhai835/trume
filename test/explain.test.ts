@@ -40,7 +40,8 @@ test("adds fallbackDeny guidance for CLIs without hook ask support", () => {
 	expect(message).toContain("\n• Impact: ");
 	expect(message).toContain("\n• Undo: ");
 	expect(message).toContain("\n• Check: ");
-	expect(message).toContain("confirmation");
+	expect(message).toContain("project operator");
+	expect(message).not.toContain("confirmation");
 	expect(message).toContain("the user");
 	expect(message).not.toContain("Do you allow it?");
 });

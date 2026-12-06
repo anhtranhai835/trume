@@ -52,7 +52,7 @@ export function explainRisk(
 ): string {
 	const { title, impact, undo, check } = riskCard(risk);
 	const closing = fallbackDeny
-		? `${check} Stop, show this warning to the user clearly and wait for their confirmation before doing it.`
+		? "This edit is blocked and a reply cannot allow it. Stop, tell the user which change is needed and let the project operator make it outside the agent."
 		: `${check} Do you allow it?`;
 	if (fallbackDeny && step)
 		return `trume: ${step} — ━━━ ⚠️ TRUME: ${title} ━━━ ${impact} Undo: ${undo}\nNext: ${closing}`;
