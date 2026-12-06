@@ -610,6 +610,10 @@ test("a damaged pending proposal does not stop other reviews", () => {
 	writeFileSync(draft, "# TDD draft\n");
 	writeFileSync(pendingPath("skill--tdd"), '{"draftHash": "ab');
 	expect(pendingOverlayReviews(root)).toEqual({});
+	rmSync(draft);
+	expect(() => proposeOverlay(root, overlayAsset("skill", "tdd"))).toThrow(
+		"Overlay draft not found: .trume/overlay-drafts/skill--tdd.md.",
+	);
 });
 
 test("an applied overlay lets an open session count again", () => {
