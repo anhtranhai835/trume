@@ -21,8 +21,9 @@ import {
 	readState,
 	stateFilePath,
 	updateState,
+	writeAtomic,
 } from "./state.ts";
-import { discardTask } from "./task.ts";
+import { discardTask, unfinishedTaskError } from "./task.ts";
 import { dropFeatureLocks } from "./task-locks.ts";
 import { documentOrder as docOrder, type StopDecision } from "./workflow.ts";
 
@@ -94,6 +95,8 @@ export function setFeature(
 		if (expected && JSON.stringify(state.feature) !== JSON.stringify(expected))
 			return false;
 		beforeSave?.(state);
+		if (next?.route === "feature" && next.phase === "closed")
+			rmSync(pausedFeaturePath(projectRoot, next.id), { force: true });
 		if (next) state.feature = next;
 		else delete state.feature;
 		return true;
@@ -116,9 +119,7 @@ function assertCanOpenFeature(state: RuntimeState): void {
 		);
 	const replacingFix = current?.route === "fix" && current.phase !== "closed";
 	if (!replacingFix && state.task && state.task.phase !== "done")
-		throw new Error(
-			`Task ${state.task.id} is still at step ${state.task.phase.toUpperCase()}. Finish it first.`,
-		);
+		throw unfinishedTaskError(state.task);
 }
 
 export function startFeature(projectRoot: string, name: string): Feature {
@@ -129,6 +130,10 @@ export function startFeature(projectRoot: string, name: string): Feature {
 
 export function startBacklogFeature(projectRoot: string): Feature | undefined {
 	return openNewFeature(projectRoot);
+}
+
+function pausedFeaturePath(projectRoot: string, id: string): string {
+	return join(projectRoot, ".trume", `paused-${id}.json`);
 }
 
 function openNewFeature(
@@ -155,6 +160,15 @@ function openNewFeature(
 			if (!item?.name.trim()) return undefined;
 			const { id } = item;
 			requireBaseline(projectRoot, id);
+			if (backlog) {
+				const paused = readState(pausedFeaturePath(projectRoot, id));
+				if (paused.feature) {
+					discardTask(projectRoot, state);
+					state.feature = paused.feature;
+					state.task = paused.task;
+					return paused.feature;
+				}
+			}
 			const phase = docOrder[0];
 			// Every input not yet digested, even when some others already are.
 			const initialInputFiles = !used.size
@@ -225,14 +239,28 @@ export function closeWork(projectRoot: string): string {
 	if (!current) return "trume: no feature or fix is open.";
 	if (
 		!setFeature(projectRoot, undefined, current, (state) => {
+			const task = state.task?.id.startsWith(`${current.id}-`)
+				? state.task
+				: undefined;
+			const pause =
+				current.route === "feature" &&
+				current.phase !== "closed" &&
+				backlogItems(projectRoot).some(
+					({ id, done }) => id === current.id && !done,
+				);
+			if (pause) {
+				// Use the runtime state format so task and feature snapshots are
+				// validated by the same reader as the active state.
+				writeAtomic(
+					pausedFeaturePath(projectRoot, current.id),
+					`${JSON.stringify({ feature: current, task })}\n`,
+				);
+			}
 			// The feature's open plan task closes with it, or the next feature
 			// (or a quick fix) would inherit its phase, test lock and file scope.
 			// A fix's tasks (trume task start <id>) carry no FIX- prefix.
-			if (
-				current.route === "fix" ||
-				state.task?.id.startsWith(`${current.id}-`)
-			)
-				discardTask(projectRoot, state);
+			if (current.route === "fix" || task)
+				discardTask(projectRoot, state, pause);
 			if (
 				current.phase !== "design" ||
 				current.design?.rejections !== maxAttempts

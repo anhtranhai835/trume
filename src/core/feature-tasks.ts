@@ -315,12 +315,19 @@ export async function featureTaskStop(
 					? "Approved by configuration (approvals.migrationCutover: false)"
 					: "Approved by user"
 		: undefined;
-	const report = writeEvaluation(
-		projectRoot,
-		feature,
-		evaluated,
-		cutoverStatus,
-	);
+	// An evaluation that outlived this feature cannot replace its report.
+	const evaluatedFeature = feature;
+	const report = updateState(stateFilePath(projectRoot), (latest) => {
+		if (JSON.stringify(latest.feature) !== JSON.stringify(evaluatedFeature))
+			return undefined;
+		return writeEvaluation(
+			projectRoot,
+			evaluatedFeature,
+			evaluated,
+			cutoverStatus,
+		);
+	});
+	if (report === undefined) return { type: "allow" };
 	if (problems.length) {
 		const decision = remindOnce(
 			projectRoot,

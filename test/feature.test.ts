@@ -1107,6 +1107,7 @@ describe("tasks from the plan", () => {
 			if (handoff?.type === "continue")
 				expect(handoff.reason).toContain("trume next");
 			expect(feature()?.tasks?.[0]?.done).toBe(true);
+			const reviewedTask = readState(stateFilePath(root)).task;
 			const backlog = join(root, inputBacklog);
 			mkdirSync(dirname(backlog), { recursive: true });
 			writeFileSync(backlog, "- [ ] F001 Login\n");
@@ -1122,6 +1123,7 @@ describe("tasks from the plan", () => {
 				],
 				testReqs: { [file]: ["REQ-1"] },
 			});
+			expect(readState(stateFilePath(root)).task).toEqual(reviewedTask);
 			expect(userCommand(root, "next", [], "session-3")?.()).toContain("T02");
 		});
 

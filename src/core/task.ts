@@ -86,9 +86,7 @@ export function openTask(
 			!replaceTest ||
 			Object.keys(open.lockedTests).length)
 	)
-		throw new Error(
-			`Task ${open.id} is still at step ${open.phase.toUpperCase()}. Finish it first.`,
-		);
+		throw unfinishedTaskError(open);
 	rmSync(adviceFilePath(projectRoot), { force: true });
 	rmSync(join(projectRoot, taskEscalation(state.feature, state.task?.id)), {
 		force: true,
@@ -103,6 +101,12 @@ export function openTask(
 	}
 	state.attempts = {};
 	delete state.lastPassFingerprint;
+}
+
+export function unfinishedTaskError(task: TaskState): Error {
+	return new Error(
+		`Task ${task.id} is still at step ${task.phase.toUpperCase()}. Finish it first.`,
+	);
 }
 
 export function startTask(
@@ -120,10 +124,15 @@ export function startTask(
 // Drops the open task with its runtime leftovers (escalation, debugger advice,
 // retry counters): a leftover escalation.md would let every later Stop pass
 // without running the tests.
-export function discardTask(projectRoot: string, state: RuntimeState): void {
-	rmSync(join(projectRoot, taskEscalation(state.feature, state.task?.id)), {
-		force: true,
-	});
+export function discardTask(
+	projectRoot: string,
+	state: RuntimeState,
+	preserveEscalation = false,
+): void {
+	if (!preserveEscalation)
+		rmSync(join(projectRoot, taskEscalation(state.feature, state.task?.id)), {
+			force: true,
+		});
 	rmSync(adviceFilePath(projectRoot), { force: true });
 	delete state.task;
 	state.attempts = {};
