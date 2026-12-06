@@ -58,6 +58,7 @@ describe("gate levels", () => {
 		seedTask("T01", "code");
 		setOverride(root, "lock", "task", "cli");
 		expect(levels().lock).toBe("shadow");
+		seedTask("T01", "done");
 		startTask(root, { id: "T01", reqs: ["REQ-1"] });
 		expect(levels().lock).toBe("hard");
 	});

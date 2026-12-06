@@ -29,6 +29,7 @@ import {
 	type RuntimeState,
 	readState,
 	stateFilePath,
+	updateState,
 } from "../src/core/state.ts";
 import { startTask } from "../src/core/task.ts";
 import { hashFile } from "../src/core/test-lock.ts";
@@ -421,6 +422,10 @@ test("characterization in a task preserves the red requirement-test phase", asyn
 	expect(state().characterized?.[source]?.[testFile]).toBe(
 		hashFileOf(testFile),
 	);
+	updateState(stateFilePath(root), (current) => {
+		if (!current.task) throw new Error("Expected T01");
+		current.task.phase = "done";
+	});
 	startTask(root, { id: "T02", reqs: ["REQ-2"], files: [source] });
 	expect(await characterizationStop(root, config(), runTest)).toBeUndefined();
 });

@@ -204,7 +204,7 @@ test("a failed child worktree add rolls back the earlier worktree and the lock",
 	expect(readLocks(root)).toEqual({});
 	expect(existsSync(workspace)).toBe(false);
 	expect(git(join(root, "api"), "branch", "--list", taskBranch)).toBe("");
-	expect(git(join(root, "code/web"), "branch", "--list", taskBranch)).toBe(
+	expect(git(join(temp, "competing-task"), "branch", "--show-current")).toBe(
 		taskBranch,
 	);
 }, 30_000);
