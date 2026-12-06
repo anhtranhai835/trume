@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readlinkSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { gitOutput } from "./git.ts";
 import { installPathspecs } from "./install-paths.ts";
 import { readProjectConfig } from "./project.ts";
@@ -130,13 +130,13 @@ export function productSnapshot(
 		const files: string[] = [];
 		try {
 			for (const name of [...names].sort()) {
-				const path = join(repo.dir, name);
+				const path = resolve(repo.dir, name);
 				const entry = lstatSync(path, { throwIfNoEntry: false });
 				if (entry?.isFile()) {
 					entries.push([name, entry.mode & 0o100]);
-					// hash-object --stdin-paths accepts Git's C-quoted paths.
+					// Use absolute paths because Git may run from the checkout root.
 					files.push(
-						`"${name.replace(/["\\]/g, "\\$&").replaceAll("\n", "\\n").replaceAll("\r", "\\r")}"\n`,
+						`"${path.replace(/["\\]/g, "\\$&").replaceAll("\n", "\\n").replaceAll("\r", "\\r")}"\n`,
 					);
 				} else if (entry?.isSymbolicLink()) {
 					entries.push([name, `link:${readlinkSync(path)}`]);
