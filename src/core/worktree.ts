@@ -73,9 +73,18 @@ function startWorktree(
 		);
 	}
 	const branch = branchFor(feature, taskId);
-	const path = join(dirname(root), `${basename(root)}.${feature.id}-${taskId}`);
 	const repos = config.repos ? projectRepos(root, config) : undefined;
-	const parentBranch = repos ? undefined : singleRepoBase(root, config);
+	const base = repos ? undefined : singleRepoBase(root, config);
+	const parentBranch = base?.branch;
+	const prefix = base?.prefix ?? "";
+	const repoRoot = prefix
+		? resolve(root, ...prefix.split("/").map(() => ".."))
+		: root;
+	const checkout = join(
+		dirname(repoRoot),
+		`${basename(repoRoot)}.${feature.id}-${taskId}`,
+	);
+	const path = prefix ? join(checkout, prefix) : checkout;
 	if (repos) {
 		checkWorkspaceRepoPaths(root, repos, config);
 		feature.repos = prepareTaskRepos(root, repos, feature);
@@ -122,17 +131,17 @@ function startWorktree(
 		) {
 			// A reopened task: its merged branch (and maybe its worktree, kept for
 			// an ignored file) is still there, so reattach and catch it up.
-			reattachTaskWorktree(root, path, branch, parentBranch ?? "");
+			reattachTaskWorktree(root, checkout, branch, parentBranch ?? "");
 			seedTaskWorktree(path, feature, task, root, parentBranch ?? "");
 		} else {
-			const added = git(root, ["worktree", "add", "-b", branch, path]);
+			const added = git(root, ["worktree", "add", "-b", branch, checkout]);
 			if (!added.ok) throw new Error(`git worktree add failed: ${added.out}`);
 			try {
 				seedTaskWorktree(path, feature, task, root, parentBranch ?? "");
 			} catch (error) {
 				// A half-made worktree would block the retry as already running.
-				const removed = git(root, ["worktree", "remove", "--force", path]);
-				if (removed.ok || !existsSync(path))
+				const removed = git(root, ["worktree", "remove", "--force", checkout]);
+				if (removed.ok || !existsSync(checkout))
 					git(root, ["branch", "-D", branch]);
 				throw error;
 			}
@@ -154,7 +163,10 @@ function startWorktree(
 	return { path, branch };
 }
 
-function singleRepoBase(root: string, config: ProjectConfig): string {
+function singleRepoBase(
+	root: string,
+	config: ProjectConfig,
+): { branch: string; prefix: string } {
 	const dirty = git(root, [
 		"status",
 		"--porcelain",
@@ -180,7 +192,11 @@ function singleRepoBase(root: string, config: ProjectConfig): string {
 			`The main checkout is on ${head.out}; task worktrees merge into the feature branch, never into ${head.out}. Create or switch to the feature branch, then run this again.`,
 		);
 	}
-	return head.out;
+	const prefix = git(root, ["rev-parse", "--show-prefix"]);
+	return {
+		branch: head.out,
+		prefix: prefix.ok ? prefix.out.replace(/\/+$/, "") : "",
+	};
 }
 
 function reattachTaskWorktree(

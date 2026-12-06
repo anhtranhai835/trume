@@ -153,10 +153,10 @@ const rebuiltFolders = new Set([
 
 // Status lines that block a prune. Rebuilt output folders are skipped;
 // every other ignored file or folder may be the only copy, so it counts.
-function keptFiles(status: string): string[] {
+function keptFiles(status: string, runtimeIgnore = "!! .trume/"): string[] {
 	return status.split(/\r?\n/).filter((line) => {
 		// An exclude pathspec does not hide the ignored .trume/ folder line.
-		if (!line || line === "!! .trume/") return false;
+		if (!line || line === runtimeIgnore) return false;
 		if (!(line.startsWith("!! ") && line.endsWith("/"))) return true;
 		const folder = line.slice(3, -1).split("/").pop() ?? "";
 		return !rebuiltFolders.has(folder);
@@ -276,8 +276,13 @@ function pruneWorktrees(
 			if (pruneWorkspace(root, lock, config, left)) removed.push(taskId);
 			continue;
 		}
+		let checkout = lock.worktree;
 		let receiving: string | undefined;
 		if (existsSync(lock.worktree)) {
+			const top = git(lock.worktree, ["rev-parse", "--show-toplevel"]);
+			if (top.ok && top.out) checkout = resolve(top.out);
+			const prefix = git(lock.worktree, ["rev-parse", "--show-prefix"]);
+			const runtimeIgnore = `!! ${prefix.ok ? prefix.out : ""}.trume/`;
 			const current = git(lock.worktree, ["symbolic-ref", "--short", "HEAD"]);
 			const status = git(lock.worktree, [
 				"status",
@@ -291,7 +296,7 @@ function pruneWorktrees(
 			]);
 			// ponytail: an ignored folder (node_modules/, dist/) is rebuilt output;
 			// an ignored file (.env.local) may be the only copy, so it is kept.
-			const kept = keptFiles(status.out);
+			const kept = keptFiles(status.out, runtimeIgnore);
 			if (
 				!current.ok ||
 				current.out !== lock.branch ||
@@ -320,13 +325,8 @@ function pruneWorktrees(
 			);
 			continue;
 		}
-		const worktree = git(root, [
-			"worktree",
-			"remove",
-			"--force",
-			lock.worktree,
-		]);
-		if (!worktree.ok && existsSync(lock.worktree)) continue;
+		const worktree = git(root, ["worktree", "remove", "--force", checkout]);
+		if (!worktree.ok && existsSync(checkout)) continue;
 		// A commit added after the merge makes -d refuse: keep the lock so the
 		// branch stays tracked instead of being forgotten.
 		const branch = git(root, ["branch", receiving ? "-D" : "-d", lock.branch]);
