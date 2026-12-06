@@ -8,8 +8,8 @@ import { matchesAnyGlob } from "./globs.ts";
 import { sha256 } from "./hash.ts";
 import { installPathspecs } from "./install-paths.ts";
 import {
-	type ProjectConfig,
 	defaultTestGlobs,
+	type ProjectConfig,
 	packagePathKey,
 	realPackageFolder,
 } from "./project.ts";
