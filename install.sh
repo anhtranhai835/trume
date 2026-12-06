@@ -28,7 +28,10 @@ npm install -g "github:anhtranhai835/trume#$ref"
 bin="$(npm prefix -g)/bin"
 [ -e "$bin/trume" ] || bin="$(npm prefix -g)"
 installed="$bin/trume"
-[ -e "$installed" ] ||
+# An older install leaves its trume command behind, so ask the package that was
+# just installed whether it provides one.
+node -e 'process.exit(require(process.argv[1]).bin ? 0 : 1)' "$(npm root -g)/trume/package.json" 2>/dev/null &&
+	[ -e "$installed" ] ||
 	fail "npm installed github:anhtranhai835/trume#$ref, but it has no trume command. Set TRUME_REF to the release branch or a commit on it."
 # type -P ignores aliases and functions: it finds the file the shell would run.
 found="$(type -P trume || true)"
