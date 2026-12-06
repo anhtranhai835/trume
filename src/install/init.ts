@@ -391,6 +391,8 @@ export function initProject(
 			: generate(configPath, () => {
 					const repos = reposBlock(root);
 					const branch = repos ? undefined : currentBranch(root);
+					const sourcePaths =
+						options.mode === "inherit" ? '["**"]' : '["src/**"]';
 					return projectConfigTemplate
 						.replace("{name}", () => yamlString(name))
 						.replace("{mainBranch}", () =>
@@ -408,10 +410,7 @@ export function initProject(
 						.replace("{execution}", options.execution ?? "single")
 						.replace("{commands}", () => detectCommands(root).join("\n"))
 						.replace("{repos}", () => repos)
-						.replace(
-							"{sourcePaths}",
-							options.mode === "inherit" ? '["**"]' : '["src/**"]',
-						);
+						.replace("{sourcePaths}", sourcePaths);
 				}),
 	);
 	if (reuseConfig) {
