@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { approveBaseline } from "./baseline.ts";
 import { type DesignOption, designChoice } from "./design.ts";
-import { openFeature, setFeature } from "./feature.ts";
+import { openFeature, setFeature, writeDesignEscalation } from "./feature.ts";
 import {
 	designChanged,
 	docProblems,
@@ -246,13 +246,7 @@ function approveDesign(
 		};
 		if (
 			!setFeature(projectRoot, next, feature, () => {
-				if (!blocked) return;
-				const escalation = join(projectRoot, runtimeEscalation);
-				if (!existsSync(escalation))
-					writeAtomic(
-						escalation,
-						`# Design blocked for ${feature.id}\n\nThe user rejected all three design rounds. Review the feedback in ${designPath(feature, designGrill)}. Run trume resume to start a new set of rounds when ready.\n`,
-					);
+				if (blocked) writeDesignEscalation(projectRoot, feature);
 			})
 		)
 			throw new Error(designChanged);

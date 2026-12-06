@@ -5,6 +5,8 @@ import { ensureDoc } from "./feature-documents.ts";
 import { sha256 } from "./hash.ts";
 import { backlogItems, nextBacklogFeature, pendingInputs } from "./inputs.ts";
 import {
+	designGrill,
+	designPath,
 	runtimeEscalation,
 	stageDirectory,
 	stagedFeature,
@@ -187,6 +189,11 @@ function openNewFeature(
 				ensureDoc(projectRoot, feature, phase);
 			}
 			discardTask(projectRoot, state);
+			if (
+				feature.phase === "design" &&
+				feature.design?.rejections === maxAttempts
+			)
+				writeDesignEscalation(projectRoot, feature);
 			state.feature = feature;
 			state.task = paused?.task;
 			return feature;
@@ -230,6 +237,15 @@ export function startFix(projectRoot: string, goal: string): Feature {
 		targets: [],
 	});
 	return fix;
+}
+
+export function writeDesignEscalation(projectRoot: string, feature: Feature) {
+	const file = join(projectRoot, runtimeEscalation);
+	if (!existsSync(file))
+		writeAtomic(
+			file,
+			`# Design blocked for ${feature.id}\n\nThe user rejected all three design rounds. Review the feedback in ${designPath(feature, designGrill)}. Run trume resume to start a new set of rounds when ready.\n`,
+		);
 }
 
 export function closeWork(projectRoot: string): string {
