@@ -1,14 +1,6 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import {
-	existsSync,
-	mkdirSync,
-	mkdtempSync,
-	readFileSync,
-	rmSync,
-	symlinkSync,
-	writeFileSync,
-} from "node:fs";
+import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { featureTaskStop, startNextTask } from "../src/core/feature-tasks.ts";
@@ -32,6 +24,16 @@ import { startTaskWorktree } from "../src/core/worktree.ts";
 import { mergeTaskWorktree } from "../src/core/worktree-merge.ts";
 import { pruneMergedWorktrees } from "../src/core/worktree-prune.ts";
 import { runCli } from "./fixtures/cli.ts";
+
+const {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} = fs;
 
 let temp: string;
 let root: string;
@@ -245,6 +247,14 @@ test("binds a review snapshot to file contents, removals and Git links through s
 	expect(snapshot()).toBe(before);
 	git(nested, "commit", "--allow-empty", "-qm", "new nested commit");
 	expect(snapshot()).not.toBe(before);
+	const stat = spyOn(fs, "lstatSync").mockImplementationOnce(() => {
+		throw new Error("cannot read working-tree path");
+	});
+	try {
+		expect(snapshot()).toBeUndefined();
+	} finally {
+		stat.mockRestore();
+	}
 });
 
 test("a late worktree of a closed feature cannot finish the next feature's T01", () => {
