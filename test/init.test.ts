@@ -1123,7 +1123,7 @@ describe("trume init", () => {
 				},
 			},
 		});
-		expect(code).toBe(0);
+		expect(code).toBe(1);
 		expect(tty.errors()).toBe("");
 		expect(seen).toEqual([
 			["claude", "plugin", "list"],
@@ -1144,6 +1144,24 @@ describe("trume init", () => {
 		expect(tty.output().trimEnd().endsWith(nextStep)).toBe(true);
 		expect(readProjectConfig(root).execution).toBe("multi");
 		expect(read("AGENTS.md")).toContain("reply to the user in French");
+
+		const declined = terminal([
+			["Which CLIs should trume set up?", "\r"],
+			["Set up trume here?", "\r"],
+			["Install the trume plugin for Codex now?", "2\r"],
+		]);
+		const declinedCode = await runInitCli([], {
+			...declined,
+			plugins: {
+				find: (name) => name,
+				codexInstalled: () => false,
+				run: async (name) =>
+					name === "claude"
+						? { ok: true, stdout: "trume@trume" }
+						: { ok: false, reason: "exit code 1" },
+			},
+		});
+		expect(declinedCode).toBe(0);
 	});
 
 	test("installs link hooks and skills alongside user hooks", async () => {

@@ -9,7 +9,7 @@ import { stagePath } from "../src/core/layout.ts";
 import { readProjectConfig } from "../src/core/project.ts";
 import { resume, statusReport } from "../src/core/project-commands.ts";
 import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
-import { productSnapshot } from "../src/core/review-diff.ts";
+import * as reviewDiff from "../src/core/review-diff.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import {
 	blockedWorktrees,
@@ -23,6 +23,7 @@ import { suiteFingerprint } from "../src/core/test-runner.ts";
 import { startTaskWorktree } from "../src/core/worktree.ts";
 import { mergeTaskWorktree } from "../src/core/worktree-merge.ts";
 import { pruneMergedWorktrees } from "../src/core/worktree-prune.ts";
+import { initProject } from "../src/install/init.ts";
 import { runCli } from "./fixtures/cli.ts";
 
 const {
@@ -223,7 +224,7 @@ test("binds a review snapshot to file contents, removals and Git links through s
 	const project = join(path, "src");
 	mkdirSync(join(project, "trume"));
 	writeFileSync(join(project, "trume", "project.yaml"), "mode: idea\n");
-	const snapshot = () => productSnapshot(project, task);
+	const snapshot = () => reviewDiff.productSnapshot(project, task);
 	const base = snapshot();
 	const removed = "a.js";
 	rmSync(join(project, removed));
@@ -688,12 +689,197 @@ test("cleanup compares with the branch the task merged into, not its upstream", 
 	expect(git(root, "branch", "--list", t01.branch)).toContain(t01.branch);
 }, 30_000);
 
-test("a configured initial branch name is a main branch without origin/HEAD", () => {
-	expect(gitCommands.isDefaultBranch(root, "trunk")).toBe(false);
-	git(root, "config", "init.defaultBranch", "trunk");
-	expect(gitCommands.isDefaultBranch(root, "trunk")).toBe(true);
-	expect(gitCommands.isDefaultBranch(root, "feat")).toBe(false);
-});
+test("init records the main branch in project.yaml and ignores git init.defaultBranch", () => {
+	// A repo initialized on a custom branch without a remote protects that branch.
+	const trunkRoot = join(temp, "trunk-app");
+	mkdirSync(join(trunkRoot, "src"), { recursive: true });
+	writeFileSync(join(trunkRoot, "src", "a.js"), "export {};\n");
+	git(trunkRoot, "init", "--quiet", "-b", "trunk");
+	initProject(trunkRoot, {
+		mode: "idea",
+		language: "English",
+		force: false,
+		execution: "multi",
+	});
+	const trunkYaml = readFileSync(
+		join(trunkRoot, "trume", "project.yaml"),
+		"utf8",
+	);
+	expect(trunkYaml).toContain("mainBranch: trunk");
+	writeFileSync(join(trunkRoot, ".gitignore"), ".trume/\n");
+	git(trunkRoot, "add", ".");
+	git(trunkRoot, "commit", "--quiet", "-m", "seed");
+	mkdirSync(join(trunkRoot, ".trume"), { recursive: true });
+	writeFileSync(
+		stateFilePath(trunkRoot),
+		JSON.stringify({
+			attempts: {},
+			feature: {
+				id: "F001",
+				name: "Demo",
+				route: "feature",
+				phase: "implement",
+				tasks: [task("T01", ["src/a.js"])],
+			},
+		}),
+	);
+	expect(() => startTaskWorktree(trunkRoot, "T01")).toThrow(
+		"never into trunk",
+	);
+
+	// init.defaultBranch does not turn a feature branch into a protected main.
+	git(root, "config", "init.defaultBranch", "develop");
+	git(root, "branch", "-m", "develop");
+	expect(gitCommands.isDefaultBranch(root, "develop")).toBe(false);
+	expect(startTaskWorktree(root, "T01").branch).toBe("trume/F001-T01");
+}, 30_000);
+
+test("a save after review fingerprint validation cannot close or merge under the old verdict", async () => {
+	const featurePlan = readState(stateFilePath(root)).feature;
+	if (!featurePlan) throw new Error("missing feature");
+	const plan = stagePath(featurePlan, "plan");
+	const planFile = join(root, plan);
+	mkdirSync(dirname(planFile), { recursive: true });
+	writeFileSync(planFile, "## Tasks\n\n### T01 A\n- [x] A\n");
+	git(root, "add", plan);
+	git(root, "commit", "-qm", "track plan");
+
+	const t01 = startTaskWorktree(root, "T01");
+	const config = readProjectConfig(t01.path);
+	writeFileSync(join(t01.path, "src", "a.js"), "export const a = 1;\n");
+	updateState(stateFilePath(t01.path), (state) => {
+		if (!state.task) throw new Error("missing task");
+		state.task.phase = "review";
+		state.task.reviewFingerprint = suiteFingerprint(t01.path, config, true);
+	});
+	const reviewer = {
+		cli: "claude",
+		sessionId: "review",
+		cwd: t01.path,
+		agentId: "reviewer-1",
+		agentType: "reviewer",
+	} as const;
+	handleSubagentStart({ ...reviewer, kind: "subagent-start" }, t01.path);
+
+	const realChanged = reviewDiff.reviewedCodeChanged;
+	const changedSpy = spyOn(
+		reviewDiff,
+		"reviewedCodeChanged",
+	).mockImplementationOnce((projectRoot, currentTask) => {
+		const changed = realChanged(projectRoot, currentTask);
+		// Simulate an edit landing right after fingerprint validation.
+		writeFileSync(
+			join(t01.path, "src", "a.js"),
+			'export const a = "unreviewed";\n',
+		);
+		return changed;
+	});
+	try {
+		handleSubagentStop(
+			{
+				...reviewer,
+				kind: "subagent-stop",
+				stopHookActive: false,
+				lastMessage: "Reviewed: task F001-T01\nVERDICT: pass",
+			},
+			t01.path,
+		);
+	} finally {
+		changedSpy.mockRestore();
+	}
+
+	// The unreviewed edit cannot close or merge under the old pass.
+	if (readState(stateFilePath(t01.path)).task?.phase === "done") {
+		expect(await featureTaskStop(t01.path, "review", config)).toMatchObject({
+			type: "continue",
+			reason: expect.stringContaining("code changed"),
+		});
+	}
+	expect(readState(stateFilePath(t01.path)).task?.phase).toBe("code");
+	expect(readState(stateFilePath(root)).feature?.tasks?.[0]?.done).toBe(false);
+
+	// A Git task must also reject a pass when productSnapshot cannot be captured.
+	updateState(stateFilePath(t01.path), (state) => {
+		if (!state.task) throw new Error("missing task");
+		state.task.phase = "review";
+		state.task.reviewFingerprint = suiteFingerprint(t01.path, config, true);
+	});
+	const secondReviewer = { ...reviewer, agentId: "reviewer-2" } as const;
+	handleSubagentStart({ ...secondReviewer, kind: "subagent-start" }, t01.path);
+	const snapshotSpy = spyOn(reviewDiff, "productSnapshot").mockReturnValueOnce(
+		undefined,
+	);
+	try {
+		expect(
+			handleSubagentStop(
+				{
+					...secondReviewer,
+					kind: "subagent-stop",
+					stopHookActive: false,
+					lastMessage: "Reviewed: task F001-T01\nVERDICT: pass",
+				},
+				t01.path,
+			),
+		).toMatchObject({
+			type: "continue",
+			reason: expect.stringContaining("code changed"),
+		});
+	} finally {
+		snapshotSpy.mockRestore();
+	}
+	expect(readState(stateFilePath(t01.path)).task?.phase).toBe("code");
+}, 30_000);
+
+test("opens, merges and prunes a task worktree for a project nested inside a Git repo", () => {
+	const mono = join(temp, "mono");
+	const nested = join(mono, "apps", "web");
+	mkdirSync(join(nested, "trume"), { recursive: true });
+	mkdirSync(join(nested, "src"), { recursive: true });
+	writeFileSync(
+		join(nested, "trume", "project.yaml"),
+		'execution: multi\ncommands:\n  test: node -e "process.exit(0)"\n',
+	);
+	writeFileSync(join(nested, ".gitignore"), ".trume/\n");
+	writeFileSync(join(nested, "src", "a.js"), "export {};\n");
+	git(mono, "init", "--quiet", "-b", "feat");
+	git(mono, "add", ".");
+	git(mono, "commit", "--quiet", "-m", "seed nested");
+	mkdirSync(join(nested, ".trume"), { recursive: true });
+	writeFileSync(
+		stateFilePath(nested),
+		JSON.stringify({
+			attempts: {},
+			feature: {
+				id: "F001",
+				name: "Demo",
+				route: "feature",
+				phase: "implement",
+				tasks: [task("T01", ["src/a.js"])],
+			},
+		}),
+	);
+
+	const t01 = startTaskWorktree(nested, "T01");
+	expect(existsSync(join(t01.path, "trume", "project.yaml"))).toBe(true);
+	const inside = readState(stateFilePath(t01.path));
+	expect(inside.task).toMatchObject({
+		id: "F001-T01",
+		phase: "test",
+		files: ["src/a.js"],
+	});
+	expect(inside.parent).toEqual({ root: nested, branch: "feat", task: "T01" });
+
+	writeFileSync(join(t01.path, "src", "a.js"), "export const a = 1;\n");
+	const planT01 = inside.feature?.tasks?.[0];
+	if (!planT01) throw new Error("missing T01");
+	expect(mergeTaskWorktree(t01.path, inside, planT01)).toBeUndefined();
+	expect(git(mono, "show", "HEAD:apps/web/src/a.js")).toBe(
+		"export const a = 1;",
+	);
+	expect(pruneMergedWorktrees(nested)).toEqual(["T01"]);
+	expect(existsSync(t01.path)).toBe(false);
+	expect(existsSync(join(temp, "mono.F001-T01"))).toBe(false);
+}, 30_000);
 
 test("cleanup falls back to git branch -d when the merge target is unknown", () => {
 	const merged = (id: "T01" | "T02", file: string) => {
