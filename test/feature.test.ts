@@ -27,7 +27,10 @@ import { resume } from "../src/core/project-commands.ts";
 import * as runtimeState from "../src/core/state.ts";
 import { startTask } from "../src/core/task.ts";
 import { hashFile } from "../src/core/test-lock.ts";
-import { recordUserPrompt } from "../src/core/user-turn.ts";
+import {
+	documentReviewVersions,
+	recordUserPrompt,
+} from "../src/core/user-turn.ts";
 import { verifyStop } from "../src/core/verify.ts";
 import { userCommand } from "../src/core/workflow-actions.ts";
 import { commitAll, headCommit } from "./fixtures/git.ts";
@@ -166,6 +169,18 @@ describe("UI design", () => {
 		fill(doc("plan"));
 		featureStop(root);
 		expect(feature()?.phase).toBe("implement");
+	});
+
+	test("an explicit trume next repeats unchanged design problems", () => {
+		beginDesign();
+		prepareDesign();
+		rmSync(design("option-c.html"));
+		expect(featureStop(root)).toMatchObject({ type: "continue" });
+		expect(featureStop(root)).toEqual({ type: "allow" });
+		expect(featureStop(root, undefined, true)).toMatchObject({
+			type: "continue",
+			reason: expect.stringContaining("option-c.html is missing"),
+		});
 	});
 
 	test("a changed spec and design require a new choice and a revised plan", () => {
@@ -526,6 +541,27 @@ describe("feature flow", () => {
 		);
 	});
 
+	test("a spec edited after approval is reviewed again until the feature closes", () => {
+		startFeature(root, "Login");
+		const target = stagePath(login, "spec");
+		const reviewable = () =>
+			Object.keys(
+				documentReviewVersions(root, readState(stateFilePath(root))),
+			);
+		const setPhase = (phase: runtimeState.Feature["phase"]) =>
+			updateState(stateFilePath(root), (state) => {
+				if (state.feature) state.feature.phase = phase;
+			});
+		const phases = ["spec", "design", "plan", "implement", "evaluate"] as const;
+		for (const phase of phases) {
+			setPhase(phase);
+			expect(reviewable()).toContain(target);
+		}
+		setPhase("closed");
+		expect(reviewable()).not.toContain(target);
+		expect(() => approveDoc(root, "F001", "spec")).toThrow("is closed");
+	});
+
 	test("a Grill change after spec approval needs a new review", () => {
 		startFeature(root, "Login");
 		for (const name of ["research", "brainstorm", "grill", "spec"] as const) {
@@ -644,6 +680,34 @@ describe("feature flow", () => {
 		startFix(root, "logout crash");
 		expect(existsSync(escalation)).toBe(false);
 		expect(readState(stateFilePath(root)).attempts).toEqual({});
+	});
+
+	test("a blank feature or fix name leaves the state untouched and readable", () => {
+		expect(() => startFeature(root, "  \t")).toThrow("Give the feature a name");
+		expect(() => startFix(root, "   ")).toThrow("Say what to fix");
+		expect(feature()).toBeUndefined();
+		expect(startFeature(root, " Login ").name).toBe("Login");
+		expect(feature()?.name).toBe("Login");
+	});
+
+	test("a revision leaves an unfinished task and the evaluation report alone", () => {
+		startFeature(root, "Login");
+		for (const stage of ["spec", "plan", "evaluation"] as const) {
+			mkdirSync(dirname(doc(stage)), { recursive: true });
+			writeFileSync(doc(stage), "# Doc\n");
+		}
+		const report = "---\nverdict: pass\n---\n\n## Delivery\n\nOld commit.\n";
+		writeFileSync(doc("evaluation"), report);
+		updateState(stateFilePath(root), (state) => {
+			if (state.feature) state.feature.phase = "closed";
+		});
+		startTask(root, { id: "standalone", reqs: [] });
+		expect(() => userCommand(root, "revise", [])?.()).toThrow(
+			"Task standalone is still at step TEST",
+		);
+		expect(feature()?.phase).toBe("closed");
+		expect(readState(stateFilePath(root)).task?.id).toBe("standalone");
+		expect(readFileSync(doc("evaluation"), "utf8")).toBe(report);
 	});
 
 	test("a revision forgets the closed feature's repo branches", () => {
@@ -957,6 +1021,13 @@ describe("tasks from the plan", () => {
 			expect(unticked.reason).toContain("write login");
 		expect(await featureTaskStop(root, "session-2", config)).toEqual({
 			type: "allow",
+		});
+		// An explicit trume next repeats the unchanged problem.
+		expect(
+			await featureTaskStop(root, "session-2", config, true),
+		).toMatchObject({
+			type: "continue",
+			reason: expect.stringContaining("write login"),
 		});
 
 		writeFileSync(

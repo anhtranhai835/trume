@@ -49,25 +49,28 @@ export function reviseFeature(projectRoot: string): string {
 		repos: undefined,
 		planToRevise: sha256(readDoc(projectRoot, feature, "plan")),
 	};
+	const file = join(projectRoot, stagePath(feature, "evaluation"));
 	if (
-		!setFeature(projectRoot, next, feature, (state) =>
-			discardTask(projectRoot, state),
-		)
+		!setFeature(projectRoot, next, feature, (state) => {
+			// An unfinished task is not the closed feature's to discard.
+			if (state.task && state.task.phase !== "done")
+				throw new Error(
+					`Task ${state.task.id} is still at step ${state.task.phase.toUpperCase()}. Finish it first.`,
+				);
+			discardTask(projectRoot, state);
+			if (!existsSync(file)) return;
+			writeAtomic(
+				file,
+				readFileSync(file, "utf8")
+					.replace(
+						/^## Delivery\r?\n[\s\S]*?(?=^## |$(?![\s\S]))/m,
+						"## Delivery\n\n",
+					)
+					.replace(/^verdict: pass$/m, "verdict: revision pending"),
+			);
+		})
 	)
 		throw new Error("The active feature changed. Read trume status.");
-	const file = join(projectRoot, stagePath(feature, "evaluation"));
-	if (existsSync(file)) {
-		const report = readFileSync(file, "utf8");
-		writeAtomic(
-			file,
-			report
-				.replace(
-					/^## Delivery\r?\n[\s\S]*?(?=^## |$(?![\s\S]))/m,
-					"## Delivery\n\n",
-				)
-				.replace(/^verdict: pass$/m, "verdict: revision pending"),
-		);
-	}
 	return (
 		"trume: reopened " +
 		feature.id +
@@ -85,6 +88,10 @@ export function approveDoc(
 	if (feature?.route !== "feature") {
 		throw new Error("No feature is open to approve.");
 	}
+	if (feature.phase === "closed")
+		throw new Error(
+			`${feature.id} is closed. Run trume revise to change its spec.`,
+		);
 	if (featureId && featureId.toUpperCase() !== feature.id) {
 		throw new Error(`The open feature is ${feature.id}, not ${featureId}.`);
 	}

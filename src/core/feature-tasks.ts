@@ -155,6 +155,7 @@ export async function featureTaskStop(
 	projectRoot: string,
 	sessionId: string,
 	config: ProjectConfig,
+	explicit = false,
 ): Promise<StopDecision | undefined> {
 	const state = readState(stateFilePath(projectRoot));
 	let feature = state.feature;
@@ -198,6 +199,7 @@ export async function featureTaskStop(
 				feature,
 				`locked:${planTask.id}:${tampered.join(",")}`,
 				`trume: IMPLEMENT — task ${planTask.id} passed review, but locked test files changed afterwards: ${tampered.join(", ")}.\nNext: Restore the locked version, then stop again.`,
+				explicit,
 			);
 		}
 		const planText = readDoc(projectRoot, feature, "plan");
@@ -212,6 +214,7 @@ export async function featureTaskStop(
 				feature,
 				`checklist:${planTask.id}:${planText}`,
 				`trume: IMPLEMENT — task ${planTask.id} passed review but its checklist in ${stagePath(feature, "plan")} is not done: ${problems.join("; ")}.\nNext: Tick [x] the items that are done, or write "— changed: reason" / "— skipped: reason", then stop.`,
+				explicit,
 			);
 		}
 		const tasks = (feature.tasks ?? []).map((task) =>
@@ -228,6 +231,7 @@ export async function featureTaskStop(
 					feature,
 					`merge:${planTask.id}:${failure}`,
 					`trume: IMPLEMENT — task ${planTask.id} passed review but could not be merged into ${target}: ${failure}.\nNext: Resolve the conflict in ${state.parent.root} and stop to retry. Ask in plain words if the resolution needs a product decision.`,
+					explicit,
 				);
 			}
 			setFeature(projectRoot, { ...feature, tasks, lastSession: sessionId });
@@ -294,6 +298,7 @@ export async function featureTaskStop(
 			feature,
 			`evaluate:${problems.join("\n")}`,
 			`trume: EVALUATE — the evaluation of ${feature.id} does not pass: ${problems.join("; ")}.\nNext: Fix the listed problems and run the checks again, then stop.${cleanup}`,
+			explicit,
 		);
 		return decision.type === "allow" && cleanup
 			? { type: "continue", reason: left.join("\n") }
@@ -330,6 +335,7 @@ export async function featureTaskStop(
 			feature,
 			`ship:${closeProblems.join(",")}`,
 			`trume: EVALUATE — verification passed and the delivery record is incomplete. ${closeProblems.join(". ")}.\nNext: Use ${skillName("ship", config.install)} and record the commit, branch, PR and green CI in ## Delivery of ${stagePath(feature, "evaluation")}, then stop to close the feature.`,
+			explicit,
 		);
 	}
 	const evaluation = stagePath(feature, "evaluation");

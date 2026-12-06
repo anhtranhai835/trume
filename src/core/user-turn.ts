@@ -145,13 +145,23 @@ export function promptNotice(
 	return `${result.trimEnd()} (user's message: ${JSON.stringify(prompt.text)})`;
 }
 
+const specReviewPhases = new Set<string>([
+	"spec",
+	"design",
+	"plan",
+	"implement",
+	"evaluate",
+]);
+
 export function documentReviewVersions(
 	root: string,
 	state: RuntimeState,
 ): Record<string, string> {
 	const versions = pendingOverlayReviews(root);
 	const feature = state.feature;
-	if (feature?.phase === "spec")
+	// A spec edited after its approval is reviewed and approved again from any
+	// phase until the feature closes.
+	if (feature?.route === "feature" && specReviewPhases.has(feature.phase))
 		versions[stagePath(feature, "spec")] = specReviewVersion(root, feature);
 	if (!feature || feature.phase === "closed") {
 		const mode = readProjectConfig(root).mode;

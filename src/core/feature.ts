@@ -107,7 +107,7 @@ export function openFeature(projectRoot: string): Feature | undefined {
 // New work starts clean. An open feature blocks it; an open fix is replaced
 // together with its task (as trume done would close it). Otherwise an
 // unfinished task blocks it, and a finished one is dropped, or the new work
-// would inherit its phase and test locks.
+// would inherit its phase and test locks (discardTask, once the work opens).
 function assertCanOpenFeature(projectRoot: string, state: RuntimeState): void {
 	const current = state.feature;
 	if (current?.route === "feature" && current.phase !== "closed")
@@ -119,7 +119,6 @@ function assertCanOpenFeature(projectRoot: string, state: RuntimeState): void {
 		throw new Error(
 			`Task ${state.task.id} is still at step ${state.task.phase.toUpperCase()}. Finish it first.`,
 		);
-	discardTask(projectRoot, state);
 }
 
 export function startFeature(projectRoot: string, name: string): Feature {
@@ -153,7 +152,7 @@ function openNewFeature(
 			const item = backlog
 				? nextBacklogFeature(projectRoot, state.feature?.id)
 				: { id: nextFeatureId(projectRoot, used, name, config.mode), name };
-			if (!item?.name) return undefined;
+			if (!item?.name.trim()) return undefined;
 			const { id } = item;
 			requireBaseline(projectRoot, id);
 			const phase = docOrder[0];
@@ -176,6 +175,7 @@ function openNewFeature(
 			};
 			if (units) ensureParityDocuments(projectRoot, feature, units);
 			ensureDoc(projectRoot, feature, phase);
+			discardTask(projectRoot, state);
 			state.feature = feature;
 			return feature;
 		},
@@ -198,6 +198,7 @@ export function backlogCloseLine(root: string, closedId?: string): string {
 }
 
 export function startFix(projectRoot: string, goal: string): Feature {
+	if (!goal.trim()) throw new Error("Say what to fix.");
 	const fix: Feature = {
 		id: "FIX",
 		name: goal.trim(),
@@ -207,6 +208,7 @@ export function startFix(projectRoot: string, goal: string): Feature {
 	ensureRuntimeDir(projectRoot);
 	updateState(stateFilePath(projectRoot), (state) => {
 		assertCanOpenFeature(projectRoot, state);
+		discardTask(projectRoot, state);
 		state.feature = fix;
 	});
 	appendTaskAudit(projectRoot, {

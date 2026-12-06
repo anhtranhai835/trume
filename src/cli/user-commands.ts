@@ -255,6 +255,7 @@ async function runUserCli(
 					root,
 					sessionId ?? "",
 					readProjectConfig(root),
+					true,
 				);
 				if (step) {
 					console.log(

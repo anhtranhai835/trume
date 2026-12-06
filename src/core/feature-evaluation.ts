@@ -10,7 +10,7 @@ import { stagePath } from "./layout.ts";
 import { migrationUnits } from "./migration-baseline.ts";
 import { parityEvidence } from "./migration-parity.ts";
 import { decisionRows, sectionBodies, specReqs, tableCells } from "./plan.ts";
-import type { ProjectConfig } from "./project.ts";
+import { type ProjectConfig, readProjectConfig } from "./project.ts";
 import { projectRepos } from "./repos.ts";
 import {
 	type Feature,
@@ -63,6 +63,7 @@ export function cutoverEvidence(root: string, feature: Feature) {
 				proof.version,
 				readDoc(root, feature, "spec"),
 				readState(stateFilePath(root)).baselineApproval,
+				targetSource(root),
 			]),
 		),
 	};
@@ -262,6 +263,38 @@ const codePaths = [
 ];
 
 const codeStatus = ["status", "--porcelain", ...codePaths];
+
+// What the user approves at cutover is the target code as it stands: a later
+// edit to it needs a new decision. Contents, not commits, so committing the
+// same code does not void it. ponytail: reads every code file per check.
+function targetSource(root: string): string {
+	const repos = projectRepos(root, readProjectConfig(root));
+	return sha256(
+		JSON.stringify(
+			repos.map((repo) => {
+				const listed = gitOutput(repo.dir, [
+					"ls-files",
+					"-z",
+					"--cached",
+					"--others",
+					"--exclude-standard",
+					...codePaths,
+				]);
+				const files = listed?.toString("utf8").split("\0").filter(Boolean);
+				return [
+					repo.key,
+					(files ?? []).sort().map((file) => {
+						try {
+							return [file, sha256(readFileSync(join(repo.dir, file)))];
+						} catch {
+							return [file, "unreadable"];
+						}
+					}),
+				];
+			}),
+		),
+	);
+}
 
 // Each row's commit must hold the code in the checkout now: CI on an older
 // commit, or a checkout with later edits, does not cover what closes.

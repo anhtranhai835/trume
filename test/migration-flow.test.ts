@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import {
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -16,7 +17,8 @@ import { featureTaskStop } from "../src/core/feature-tasks.ts";
 import { stagePath } from "../src/core/layout.ts";
 import { legacyEvidence } from "../src/core/migration-parity.ts";
 import { readProjectConfig } from "../src/core/project.ts";
-import { readState, stateFilePath } from "../src/core/state.ts";
+import { readState, stateFilePath, updateState } from "../src/core/state.ts";
+import { startTask } from "../src/core/task.ts";
 import { initProject } from "../src/install/init.ts";
 import { runCli } from "./fixtures/cli.ts";
 import { commitAll, headCommit } from "./fixtures/git.ts";
@@ -89,6 +91,21 @@ test("a migration feature opens only as its backlog row, with that row's units",
 	expect(feature()).toBeUndefined();
 	expect(startFeature(root, "migrate billing")?.id).toBe("F001");
 	expect(feature()?.migrationUnits).toEqual(["bill"]);
+});
+
+test("a refused migration feature keeps the finished task and its advice", () => {
+	mkdirSync(join(root, ".trume"), { recursive: true });
+	const advice = join(root, ".trume", "advice.md");
+	writeFileSync(advice, "diagnosis\n");
+	startTask(root, { id: "standalone", reqs: [] });
+	updateState(stateFilePath(root), (state) => {
+		if (state.task) state.task.phase = "done";
+	});
+	expect(() => startFeature(root, "Billing")).toThrow(
+		"not in the migration backlog",
+	);
+	expect(existsSync(advice)).toBe(true);
+	expect(readState(stateFilePath(root)).task?.id).toBe("standalone");
 });
 
 test("a migration feature needs legacy runs before Implement and the user's cutover approval to close", async () => {
@@ -171,6 +188,12 @@ test("a migration feature needs legacy runs before Implement and the user's cuto
 		stdout: expect.stringContaining("run trume status for the current step"),
 	});
 	expect(feature()?.phase).toBe("evaluate");
+	// A target change after the question needs a new decision.
+	write("src/bill.ts", "export const total = 1;\n");
+	expect(() => approveFeature(root, ["F001", "cutover"])).toThrow(
+		"Review the current parity evidence",
+	);
+	rmSync(join(root, "src/bill.ts"));
 	// A committed report must not close the feature on a fresh clone yet.
 	expect(read(stagePath(started, "evaluation"))).toContain(
 		"verdict: cutover pending",

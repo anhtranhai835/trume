@@ -83,6 +83,7 @@ function stopDesign(
 			feature,
 			`design:${evidence.version}`,
 			`trume: DESIGN — the design options are not ready: ${evidence.problems.join("; ")}.\nNext: ${designGuide(feature, readProjectConfig(projectRoot).install)}`,
+			explicit,
 		);
 	}
 	const choice = feature.design?.selected;
