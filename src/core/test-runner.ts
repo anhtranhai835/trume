@@ -119,15 +119,41 @@ function rootInputs(
 	repos: Repo[],
 ): string {
 	const { tests, ignore } = config.paths;
-	return JSON.stringify(
-		snapshotFiles(
-			projectRoot,
-			(path) =>
-				!repos.some((repo) => path.startsWith(repo.prefix)) &&
-				(config.commands.test !== undefined ||
-					(matchesAnyGlob(path, tests) && !matchesAnyGlob(path, ignore))),
-		),
+	const outsideRepos = (path: string) =>
+		!repos.some((repo) => path.startsWith(repo.prefix));
+	const files = snapshotFiles(
+		projectRoot,
+		(path) =>
+			outsideRepos(path) &&
+			(config.commands.test !== undefined ||
+				(matchesAnyGlob(path, tests) && !matchesAnyGlob(path, ignore))),
 	);
+	const inputs = testInputs(config);
+	if (inputs.globs.length) {
+		const ignored = gitOutput(projectRoot, [
+			"ls-files",
+			"--others",
+			"--ignored",
+			"--exclude-standard",
+			"-z",
+			"--",
+			...inputs.globs.map((glob) => `:(glob)${glob}`),
+			":(exclude).trume",
+			":(exclude,glob)**/node_modules/**",
+			...repos
+				.filter((repo) => repo.prefix)
+				.map((repo) => `:(exclude)${repo.prefix.replace(/\/$/, "")}`),
+		]);
+		for (const file of ignored?.toString("utf8").split("\0") ?? []) {
+			if (!file || !outsideRepos(file) || !inputs.keep(file)) continue;
+			const absolute = join(projectRoot, file);
+			if (lstatSync(absolute, { throwIfNoEntry: false })?.isFile())
+				files[file] = sha256(readFileSync(absolute));
+		}
+	}
+	const sorted: Record<string, string | undefined> = {};
+	for (const key of Object.keys(files).sort()) sorted[key] = files[key];
+	return JSON.stringify(sorted);
 }
 
 // Every repo, changed or not; stable: false when files moved during the run.
