@@ -656,8 +656,8 @@ function commandStart(words: readonly Word[]): number {
 		else return i;
 		i += skip;
 		// Options, env assignments and timeout's duration before the program.
-		for (;;) {
-			const arg = words[i]?.value ?? "";
+		for (let option = words[i]; option; option = words[i]) {
+			const arg = option.value;
 			if (arg === "--") {
 				i++;
 				break;
