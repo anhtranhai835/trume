@@ -1,4 +1,11 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import {
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	spyOn,
+	test,
+} from "bun:test";
 import {
 	existsSync,
 	mkdirSync,
@@ -21,10 +28,11 @@ import {
 	statusReport,
 } from "../src/core/project-commands.ts";
 import { appendLog } from "../src/core/raw-log.ts";
-import { readState, stateFilePath, writeAtomic } from "../src/core/state.ts";
+import * as runtimeState from "../src/core/state.ts";
 import { installMissingAgents } from "../src/install/agents.ts";
 import { runCli } from "./fixtures/cli.ts";
 
+const { readState, stateFilePath, writeAtomic } = runtimeState;
 let root: string;
 const escalation = () => join(root, ".trume", "escalation.md");
 
@@ -256,6 +264,140 @@ describe("resume", () => {
 			"test/t01.test.ts": own,
 			"test/t02.test.ts": later,
 		});
+	});
+
+	test("a resumed task keeps the tests of every task finished while it waited", () => {
+		const hash = (letter: string) => letter.repeat(64);
+		const planTask = (id: string, done: boolean) => ({
+			id,
+			title: id,
+			reqs: [],
+			files: [],
+			depends: [],
+			done,
+		});
+		const blocked = (id: string, lockedTests: Record<string, string>) => ({
+			id,
+			phase: "blocked",
+			blockedFrom: "code",
+			reqs: [],
+			baseTestSnapshots: {},
+			lockedTests,
+		});
+		writeAtomic(
+			stateFilePath(root),
+			`${JSON.stringify({
+				attempts: {},
+				feature: {
+					id: "F001",
+					name: "Demo",
+					route: "feature",
+					phase: "implement",
+					tasks: [
+						{
+							...planTask("T01", false),
+							blockedTask: blocked("F001-T01", {
+								"test/t01.test.ts": hash("a"),
+							}),
+						},
+						planTask("T02", true),
+						planTask("T03", false),
+					],
+				},
+				task: blocked("F001-T03", {
+					"test/t01.test.ts": hash("a"),
+					"test/t02.test.ts": hash("b"),
+				}),
+			})}\n`,
+		);
+		expect(resume(root, "T01")).toContain("task F001-T01 is back");
+		const state = readState(stateFilePath(root));
+		expect(state.task?.lockedTests).toEqual({
+			"test/t01.test.ts": hash("a"),
+			"test/t02.test.ts": hash("b"),
+		});
+		expect(state.feature?.tasks?.[2]?.blockedTask?.id).toBe("F001-T03");
+	});
+
+	test("accepts the feature prefix of a task id in any case", () => {
+		writeAtomic(
+			stateFilePath(root),
+			`${JSON.stringify({
+				attempts: {},
+				feature: {
+					id: "F001",
+					name: "Demo",
+					route: "feature",
+					phase: "implement",
+				},
+				task: {
+					id: "F001-T01",
+					phase: "blocked",
+					blockedFrom: "code",
+					reqs: [],
+					baseTestSnapshots: {},
+					lockedTests: {},
+				},
+			})}\n`,
+		);
+		expect(resume(root, "f001-T01")).toContain("task F001-T01 is back");
+	});
+
+	test("rechecks the task that changed after the first read", () => {
+		const task = (phase: string) => ({
+			id: "F001-T02",
+			phase,
+			...(phase === "blocked" && { blockedFrom: "code" }),
+			reqs: [],
+			baseTestSnapshots: {},
+			lockedTests: {},
+		});
+		const seed = (phase: string) =>
+			writeAtomic(
+				stateFilePath(root),
+				`${JSON.stringify({
+					attempts: {},
+					feature: {
+						id: "F001",
+						name: "Demo",
+						route: "feature",
+						phase: "implement",
+						tasks: [
+							{
+								id: "T01",
+								title: "T01",
+								reqs: [],
+								files: [],
+								depends: [],
+								done: false,
+								blockedTask: { ...task("blocked"), id: "F001-T01" },
+							},
+							{
+								id: "T02",
+								title: "T02",
+								reqs: [],
+								files: [],
+								depends: [],
+								done: false,
+							},
+						],
+					},
+					task: task(phase),
+				})}\n`,
+			);
+		seed("blocked");
+		const stale = readState(stateFilePath(root));
+		// The blocked task passed review and waits to close before the update.
+		seed("done");
+		const read = spyOn(runtimeState, "readState").mockReturnValueOnce(stale);
+		try {
+			expect(() => resume(root)).toThrow("not closed yet");
+		} finally {
+			read.mockRestore();
+		}
+		const state = readState(stateFilePath(root));
+		expect(state.task).toMatchObject({ id: "F001-T02", phase: "done" });
+		expect(state.feature?.tasks?.[0]?.blockedTask?.id).toBe("F001-T01");
 	});
 
 	test("is harmless when nothing is stuck", () => {

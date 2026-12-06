@@ -41,14 +41,14 @@ export const staleLockMs = 60_000;
 export function resume(projectRoot: string, givenId?: string): string {
 	const before = readState(stateFilePath(projectRoot));
 	// Escalations name the full id (F001-T01); plan tasks and locks use T01.
-	const taskId = givenId?.replace(/^F\d+-/, "");
+	const taskId = givenId?.replace(/^F\d+-/i, "");
 	const featureId = /^(F\d+)-/i.exec(givenId ?? "")?.[1]?.toUpperCase();
 	if (featureId && featureId !== before.feature?.id)
 		throw new Error(`No blocked task ${givenId}`);
 	if (before.parent) {
 		// Task starts reserve slots under the same parent state lock.
 		return updateState(stateFilePath(before.parent.root), () =>
-			resumeHere(projectRoot, before, taskId),
+			resumeHere(projectRoot, taskId),
 		);
 	}
 	if (readProjectConfig(projectRoot).execution === "multi") {
@@ -62,44 +62,38 @@ export function resume(projectRoot: string, givenId?: string): string {
 			);
 		if (candidates[0]) return resume(candidates[0].worktree);
 	}
-	return resumeHere(projectRoot, before, taskId);
+	return resumeHere(projectRoot, taskId);
 }
 
-function resumeHere(
-	projectRoot: string,
-	before: RuntimeState,
-	taskId?: string,
-): string {
-	// Task state ids are "F001-T01"; the user may name "T01".
-	const named = (id: string) =>
-		!taskId || id === taskId || id === `${before.feature?.id}-${taskId}`;
-	if (
-		taskId &&
-		!(before.task && named(before.task.id)) &&
-		!before.feature?.tasks?.some(
-			(task) => task.id === taskId && task.blockedTask,
-		)
-	)
-		throw new Error(`No blocked task ${taskId}`);
-	const parked = before.feature?.tasks?.filter(
-		(task) => task.blockedTask && (!taskId || task.id === taskId),
-	);
-	const current = before.task;
-	if (current && parked?.length && !(taskId && named(current.id))) {
-		const waiting = parked.map((task) => task.id).join(", ");
-		if (isClosingTask(current, before.feature))
-			throw new Error(
-				`Task ${current.id} passed review but is not closed yet. Stop once to close it, then resume ${waiting}.`,
-			);
-		if (current.phase !== "done" && current.phase !== "blocked")
-			throw new Error(
-				`Task ${current.id} is in progress; resume ${waiting} after it finishes.`,
-			);
-	}
+function resumeHere(projectRoot: string, taskId?: string): string {
 	ensureRuntimeDir(projectRoot);
 	const result = updateState(stateFilePath(projectRoot), (state) => {
 		const feature = state.feature;
 		const current = state.task;
+		// Task state ids are "F001-T01"; the user may name "T01".
+		const named = (id: string) =>
+			!taskId || id === taskId || id === `${feature?.id}-${taskId}`;
+		// Checked on the state this update changes: a task may have just ended.
+		if (
+			taskId &&
+			!(current && named(current.id)) &&
+			!feature?.tasks?.some((task) => task.id === taskId && task.blockedTask)
+		)
+			throw new Error(`No blocked task ${taskId}`);
+		const blocked = feature?.tasks?.filter(
+			(task) => task.blockedTask && (!taskId || task.id === taskId),
+		);
+		if (current && blocked?.length && !(taskId && named(current.id))) {
+			const waiting = blocked.map((task) => task.id).join(", ");
+			if (isClosingTask(current, feature))
+				throw new Error(
+					`Task ${current.id} passed review but is not closed yet. Stop once to close it, then resume ${waiting}.`,
+				);
+			if (current.phase !== "done" && current.phase !== "blocked")
+				throw new Error(
+					`Task ${current.id} is in progress; resume ${waiting} after it finishes.`,
+				);
+		}
 		if (state.parent && current?.phase === "blocked") {
 			const { root, task } = state.parent;
 			const { maxParallel } = readProjectConfig(root);
@@ -127,12 +121,14 @@ function resumeHere(
 			);
 			if (parked?.blockedTask) {
 				// Tests that tasks finished while this one waited stay locked: the
-				// last finished task's locks cover every test written before it.
-				const finished =
-					state.task?.phase === "done" ? state.task.lockedTests : {};
+				// locks of the finished task, or of the one just parked, cover every
+				// test written before it.
 				state.task = {
 					...parked.blockedTask,
-					lockedTests: { ...parked.blockedTask.lockedTests, ...finished },
+					lockedTests: {
+						...parked.blockedTask.lockedTests,
+						...current?.lockedTests,
+					},
 				};
 				delete parked.blockedTask;
 			}
