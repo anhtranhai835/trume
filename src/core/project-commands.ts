@@ -48,7 +48,7 @@ export function resume(projectRoot: string, givenId?: string): string {
 	if (before.parent) {
 		// Task starts reserve slots under the same parent state lock.
 		return updateState(stateFilePath(before.parent.root), () =>
-			resumeHere(projectRoot, before, taskId, givenId),
+			resumeHere(projectRoot, before, taskId),
 		);
 	}
 	if (readProjectConfig(projectRoot).execution === "multi") {
@@ -62,14 +62,13 @@ export function resume(projectRoot: string, givenId?: string): string {
 			);
 		if (candidates[0]) return resume(candidates[0].worktree);
 	}
-	return resumeHere(projectRoot, before, taskId, givenId);
+	return resumeHere(projectRoot, before, taskId);
 }
 
 function resumeHere(
 	projectRoot: string,
 	before: RuntimeState,
 	taskId?: string,
-	givenId?: string,
 ): string {
 	// Task state ids are "F001-T01"; the user may name "T01".
 	const named = (id: string) =>

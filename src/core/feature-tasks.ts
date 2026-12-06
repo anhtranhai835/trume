@@ -334,7 +334,10 @@ export async function featureTaskStop(
 		);
 	}
 	const evaluation = stagePath(feature, "evaluation");
-	const passed = report.replace(/^verdict: delivery pending$/m, "verdict: pass");
+	const passed = report.replace(
+		/^verdict: delivery pending$/m,
+		"verdict: pass",
+	);
 	const closeReport = `${passed.trimEnd()}\n\n${backlogCloseLine(projectRoot, feature.id)}\n`;
 	// The tests ran for a while: close only the feature that was evaluated.
 	if (
