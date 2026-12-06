@@ -7,6 +7,7 @@ import { stagePath } from "./layout.ts";
 import { readProjectConfig } from "./project.ts";
 import { appendLog, ensureRuntimeDir } from "./raw-log.ts";
 import {
+	type Feature,
 	type RuntimeState,
 	readState,
 	stateFilePath,
@@ -145,7 +146,7 @@ export function promptNotice(
 	return `${result.trimEnd()} (user's message: ${JSON.stringify(prompt.text)})`;
 }
 
-const specReviewPhases = new Set<string>([
+const specReviewPhases = new Set<Feature["phase"]>([
 	"spec",
 	"design",
 	"plan",
