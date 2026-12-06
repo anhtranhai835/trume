@@ -160,37 +160,35 @@ function openNewFeature(
 			if (!item?.name.trim()) return undefined;
 			const { id } = item;
 			requireBaseline(projectRoot, id);
-			if (backlog) {
-				const paused = readState(pausedFeaturePath(projectRoot, id));
-				if (paused.feature) {
-					discardTask(projectRoot, state);
-					state.feature = paused.feature;
-					state.task = paused.task;
-					return paused.feature;
-				}
+			const paused = backlog
+				? readState(pausedFeaturePath(projectRoot, id))
+				: undefined;
+			let feature = paused?.feature;
+			if (!feature) {
+				const phase = docOrder[0];
+				// Every input not yet digested, even when some others already are.
+				const initialInputFiles = !used.size
+					? pendingInputs(projectRoot).map(({ file }) => file)
+					: [];
+				const units =
+					config.mode === "migration"
+						? migrationUnits(projectRoot, id)
+						: undefined;
+				feature = {
+					...stagedFeature(id, `${id}-${slugify(item.name)}`),
+					name: item.name.trim(),
+					route: "feature",
+					phase,
+					testReqs: {},
+					...(initialInputFiles.length && { initialInputFiles }),
+					...(units && { migrationUnits: units }),
+				};
+				if (units) ensureParityDocuments(projectRoot, feature, units);
+				ensureDoc(projectRoot, feature, phase);
 			}
-			const phase = docOrder[0];
-			// Every input not yet digested, even when some others already are.
-			const initialInputFiles = !used.size
-				? pendingInputs(projectRoot).map(({ file }) => file)
-				: [];
-			const units =
-				config.mode === "migration"
-					? migrationUnits(projectRoot, id)
-					: undefined;
-			const feature: Feature = {
-				...stagedFeature(id, `${id}-${slugify(item.name)}`),
-				name: item.name.trim(),
-				route: "feature",
-				phase,
-				testReqs: {},
-				...(initialInputFiles.length && { initialInputFiles }),
-				...(units && { migrationUnits: units }),
-			};
-			if (units) ensureParityDocuments(projectRoot, feature, units);
-			ensureDoc(projectRoot, feature, phase);
 			discardTask(projectRoot, state);
 			state.feature = feature;
+			state.task = paused?.task;
 			return feature;
 		},
 	);

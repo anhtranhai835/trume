@@ -1,7 +1,7 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { gitOutput } from "./git.ts";
-import { taskEscalation } from "./layout.ts";
+import { runtimeEscalation, taskEscalation } from "./layout.ts";
 import { subagentCall } from "./models.ts";
 import {
 	type InstallMode,
@@ -129,10 +129,9 @@ export function discardTask(
 	state: RuntimeState,
 	preserveEscalation = false,
 ): void {
-	if (!preserveEscalation)
-		rmSync(join(projectRoot, taskEscalation(state.feature, state.task?.id)), {
-			force: true,
-		});
+	const escalation = taskEscalation(state.feature, state.task?.id);
+	if (!preserveEscalation || escalation === runtimeEscalation)
+		rmSync(join(projectRoot, escalation), { force: true });
 	rmSync(adviceFilePath(projectRoot), { force: true });
 	delete state.task;
 	state.attempts = {};
