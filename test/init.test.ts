@@ -790,6 +790,27 @@ describe("trume init", () => {
 		);
 	}, 60_000);
 
+	test("a plugin install creates no Claude settings file of its own", () => {
+		initProject(root, { ...options, install: "plugin", clis: ["claude"] });
+		expect(existsSync(join(root, ".claude/settings.json"))).toBe(false);
+		write(".claude/settings.json", '{"model":"opus"}\n');
+		initProject(root, { ...options, install: "plugin", clis: ["claude"] });
+		expect(JSON.parse(read(".claude/settings.json"))).toEqual({
+			model: "opus",
+		});
+	});
+
+	test("a dry run lists the applied version file only when it would change", () => {
+		initProject(root, options);
+		expect(initProject(root, { ...options, dryRun: true }).write).not.toContain(
+			"trume/version",
+		);
+		write("trume/version", "0.0.1\n");
+		expect(initProject(root, { ...options, dryRun: true }).write).toContain(
+			"trume/version",
+		);
+	});
+
 	test("the confirmation summary names the repos init will clone", () => {
 		expect(
 			summarizeFilePlan({
@@ -1326,6 +1347,26 @@ describe("trume init", () => {
 		).toBeUndefined();
 	});
 
+	test("upgrade drops a legacy Claude permission block that has no deny key", async () => {
+		expect(await runInitCli(["--yes", "--cli=claude"], terminal())).toBe(0);
+		const settings = JSON.parse(read(".claude/settings.json"));
+		settings.permissions = {
+			ask: legacyClaudeSettings.permissions.ask.filter(
+				(rule) => rule !== "Edit(.codex/**)",
+			),
+		};
+		write(".claude/settings.json", JSON.stringify(settings));
+		const output = spyOn(console, "log").mockImplementation(() => {});
+		try {
+			expect(runUpgradeCli([], root)).toBe(0);
+		} finally {
+			output.mockRestore();
+		}
+		expect(
+			JSON.parse(read(".claude/settings.json")).permissions,
+		).toBeUndefined();
+	});
+
 	test("init --force regenerates an edited file in an existing project", async () => {
 		expect(await runInitCli(["--yes"], terminal())).toBe(0);
 		const readme = read("trume/README.md");
@@ -1649,6 +1690,58 @@ describe("project install with the Node bundle", () => {
 		expect(vendorStart).not.toContain("refreshed project skills");
 		expect(read(marker)).toBe("old\n");
 	});
+
+	test("init --install link retires the vendored runtime and keeps the link skills", () => {
+		cli("init", "--yes", "--install", "vendor");
+		cli("init", "--yes", "--install", "link");
+		for (const path of [entry, "trume/vendor/package.json", vendorManifest])
+			expect(existsSync(join(root, path))).toBe(false);
+		expect(read(skill)).toContain("name: trume-tdd");
+		expect(existsSync(join(root, ".trume/skill-install.json"))).toBe(true);
+		expect(cli("upgrade")).not.toContain("✓ removed .agents/skills");
+		expect(read(skill)).toContain("name: trume-tdd");
+	}, 30_000);
+
+	test("moving to vendor drops the link skill ignore lines when no skill copies are on disk", () => {
+		cli("init", "--yes", "--install", "link");
+		expect(read(".gitignore")).toContain(".claude/skills/trume-*/");
+		rmSync(join(root, ".claude/skills"), { recursive: true });
+		rmSync(join(root, ".agents/skills"), { recursive: true });
+		write(
+			"trume/project.yaml",
+			read("trume/project.yaml").replace(/^install: \w+$/m, "install: vendor"),
+		);
+		cli("upgrade");
+		expect(read(".gitignore")).not.toContain("skills/trume-*/");
+	}, 30_000);
+
+	test("init keeps the recorded version while it keeps an older vendored runtime", () => {
+		cli("init", "--yes", "--install", "vendor");
+		write(
+			"trume/vendor/package.json",
+			`${JSON.stringify({ type: "module", private: true, version: "0.0.1" }, null, 2)}\n`,
+		);
+		write("trume/version", "0.0.1\n");
+		cli("init", "--yes");
+		expect(read("trume/version")).toBe("0.0.1\n");
+		expect(read("trume/vendor/package.json")).toContain("0.0.1");
+	}, 30_000);
+
+	test("upgrade to vendor writes the vendored package.json after the files it describes", () => {
+		cli("init", "--yes", "--install", "link");
+		const wrote = cli("upgrade", "--install", "vendor")
+			.split("\n")
+			.filter((line) => line.startsWith("✓ wrote "))
+			.map((line) => line.slice("✓ wrote ".length));
+		const manifest = wrote.indexOf(vendorManifest);
+		expect(manifest).toBeGreaterThan(-1);
+		expect(wrote[manifest + 1]).toBe("trume/vendor/package.json");
+		expect(
+			wrote
+				.filter((path) => path.startsWith("trume/vendor/dist/"))
+				.every((path) => wrote.indexOf(path) < manifest),
+		).toBe(true);
+	}, 30_000);
 
 	test("a re-run applies the settings passed as flags without asking", async () => {
 		cli(

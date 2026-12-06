@@ -142,9 +142,12 @@ function ownedClaudePermissions(
 	}
 	// Legacy installs did not track individual additions. An exact bundled
 	// block in a trume install can be removed, while mixed rules are preserved.
+	// Older blocks omit the empty deny list.
+	const { deny, ask, ...rest } = current ?? {};
 	const unretired = current && {
-		...current,
-		deny: current.deny?.filter((rule) => !retiredClaudeRules.has(rule)),
+		deny: (deny ?? []).filter((rule) => !retiredClaudeRules.has(rule)),
+		ask: ask ?? [],
+		...rest,
 	};
 	if (
 		isLegacyInstall &&
@@ -289,16 +292,12 @@ function withBlock(current: string | undefined, block: string): string {
 function gitignore(
 	current: string | undefined,
 	install: InstallMode,
-	previous: InstallMode,
 	clis: readonly HookCli[],
 	dropped: readonly HookCli[],
 ): string | undefined {
 	let next = current;
 	// Only link keeps git-ignored skill copies.
-	const retire =
-		previous === "link" && install !== "link"
-			? skillIgnores
-			: dropped.map(skillIgnore);
+	const retire = install !== "link" ? skillIgnores : dropped.map(skillIgnore);
 	if (retire.length && next)
 		next = next
 			.split(/(?<=\n)/)
@@ -383,7 +382,9 @@ export function planProjectInstall(
 		const next = withProjectHooks({ ...settings }, "claude", install);
 		if (Object.keys(permissions).length) next.permissions = permissions;
 		else delete next.permissions;
-		add(settingsPath, current, `${JSON.stringify(next, null, 2)}\n`);
+		// A plugin install brings its own hooks: do not create the project file.
+		if (install !== "plugin" || current !== undefined)
+			add(settingsPath, current, `${JSON.stringify(next, null, 2)}\n`);
 		if (permissionRecord !== undefined)
 			remove.set(claudePermissionInventory, installDigest(permissionRecord));
 	}
@@ -479,11 +480,7 @@ export function planProjectInstall(
 		renderWorkflow(config, cliGuide(install)),
 	);
 	const ignore = readText(join(root, ".gitignore"));
-	add(
-		".gitignore",
-		ignore,
-		gitignore(ignore, install, previous, clis, dropped),
-	);
+	add(".gitignore", ignore, gitignore(ignore, install, clis, dropped));
 
 	const assets = planAssets(root, install, previous, operation, clis, dropped);
 	// Finish writing the runtime before publishing any new hook commands.

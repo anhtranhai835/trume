@@ -1,6 +1,6 @@
 import { lstatSync } from "node:fs";
 import { join, relative, sep } from "node:path";
-import { appliedVersionFile } from "../core/install-paths.ts";
+import { appliedVersionFile, vendorDir } from "../core/install-paths.ts";
 import { cliSelection, parseProjectConfig } from "../core/project.ts";
 import { withProjectClis } from "../core/project-yaml.ts";
 import { findProjectRoot } from "../core/raw-log.ts";
@@ -30,6 +30,14 @@ import { stageScaffold } from "./stage-scaffold.ts";
 const usage =
 	"Usage: trume upgrade [--install link|vendor] [--cli claude|codex|both] [--dry-run]";
 const configPath = "trume/project.yaml";
+// Written last: the vendored package.json marks a vendored install, so it must
+// not exist before its manifest does, and project.yaml follows the files it names.
+const commitLast = [
+	vendorManifest,
+	`${vendorDir}/package.json`,
+	configPath,
+	appliedVersionFile,
+];
 
 function withInstall(config: string, install: "link" | "vendor"): string {
 	const line = /^(\uFEFF?)install:[^\r\n]*/m;
@@ -158,8 +166,7 @@ export function runUpgradeCli(
 			console.log(`✓ wrote ${path}`);
 		};
 		for (const [path, content] of plan.write) {
-			if (![vendorManifest, configPath, appliedVersionFile].includes(path))
-				write(path, content);
+			if (!commitLast.includes(path)) write(path, content);
 		}
 		if (agents.files.length || legacy.length) {
 			installMissingAgents(root, agents, legacy);
@@ -168,7 +175,7 @@ export function runUpgradeCli(
 		}
 		for (const path of removeInstallFiles(root, plan.remove))
 			console.log(`✓ removed ${path}`);
-		for (const path of [vendorManifest, configPath, appliedVersionFile]) {
+		for (const path of commitLast) {
 			const content = plan.write.get(path);
 			if (content !== undefined) write(path, content);
 		}

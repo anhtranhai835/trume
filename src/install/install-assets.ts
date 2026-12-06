@@ -329,13 +329,14 @@ export function planAssets(
 		return plan;
 	}
 
-	// Leave the old tracked skill paths deleted on a vendor-to-link switch.
-	// Link copies are generated on the next init or SessionStart.
-	const retiringVendor =
-		vendorFilesOnDisk && install === "link" && operation === "upgrade";
-	const files: Assets = retiringVendor
-		? new Map()
-		: skillCopies(root, clis, operation === "refresh");
+	// Retire the vendored runtime on any switch to link. An upgrade also leaves
+	// the old tracked skill paths deleted; link copies are generated on the next
+	// init or SessionStart.
+	const retiringVendor = vendorFilesOnDisk && install === "link";
+	const files: Assets =
+		retiringVendor && operation === "upgrade"
+			? new Map()
+			: skillCopies(root, clis, operation === "refresh");
 	if (install === "vendor") {
 		for (const [path, bytes] of vendorFiles()) files.set(path, bytes);
 		if (
@@ -431,7 +432,7 @@ export function planAssets(
 		if (files.has(path)) continue;
 		if (
 			belongsTo(path, dropped) ||
-			(operation === "upgrade" && activeAsset(path))
+			((operation === "upgrade" || retiringVendor) && activeAsset(path))
 		)
 			remove(path, digest);
 	}

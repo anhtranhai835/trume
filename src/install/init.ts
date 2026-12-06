@@ -10,7 +10,7 @@ import {
 import { ensureFeedbackFile, feedbackFile } from "../core/feedback.ts";
 import { gitOutput } from "../core/git.ts";
 import { sha256 } from "../core/hash.ts";
-import { appliedVersionFile } from "../core/install-paths.ts";
+import { appliedVersionFile, vendorDir } from "../core/install-paths.ts";
 import { migrationTemplates } from "../core/migration-baseline.ts";
 import {
 	defaultClis,
@@ -32,7 +32,7 @@ import {
 	legacyAgentFiles,
 } from "./agents.ts";
 import { recordAppliedVersion } from "./changelog.ts";
-import { removeInstallFiles } from "./install-assets.ts";
+import { removeInstallFiles, trumeVersion } from "./install-assets.ts";
 import {
 	installedMode,
 	planProjectInstall,
@@ -261,6 +261,15 @@ export function detectInit(root: string) {
 				? undefined
 				: "Warning: this folder is not a Git repository. trume needs Git to close features (Evaluate), ship PRs and run parallel tasks. Run git init, then git add -A and git commit before you start a feature.",
 	};
+}
+
+function vendoredVersion(root: string): unknown {
+	try {
+		const text = readText(join(root, vendorDir, "package.json")) ?? "";
+		return JSON.parse(text).version;
+	} catch {
+		return undefined;
+	}
 }
 
 export function initProject(
@@ -579,10 +588,18 @@ export function initProject(
 		(manifestText !== undefined || Object.keys(manifest).length)
 	)
 		schedule(manifestPath, nextManifest);
-	plan.write.push(appliedVersionFile);
+	// A cloned vendored runtime stays at the version it was committed with, so
+	// this run has not brought the project to the current version.
+	const keptRuntime =
+		installation.keep.includes(`${vendorDir}/package.json`) &&
+		vendoredVersion(root) !== trumeVersion;
+	const recordVersion =
+		!keptRuntime &&
+		readText(join(root, appliedVersionFile))?.trim() !== trumeVersion;
+	if (recordVersion) plan.write.push(appliedVersionFile);
 	if (options.dryRun) return plan;
 	for (const apply of actions) apply();
-	recordAppliedVersion(root);
+	if (recordVersion) recordAppliedVersion(root);
 	if (plan.workspace) lines.push(plan.workspace);
 	return lines;
 }
