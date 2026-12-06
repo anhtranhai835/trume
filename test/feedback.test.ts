@@ -58,6 +58,14 @@ test("appends a lesson line with time and open feature", () => {
 	expect(lastLine(lessons())).toMatch(
 		/^- \d{4}-\d{2}-\d{2}T[^ ]+Z skill:tdd feature:F003 \| cue: red tests pass \| lesson: run the suite first \| evidence: \.trume\/reviews\/T02\/review-1\.md$/,
 	);
+	const featureReport = "trume/06-implementation/F003-login/T02-review-2.md";
+	mkdirSync(dirname(join(root, featureReport)), { recursive: true });
+	writeFileSync(join(root, featureReport), "VERDICT: fail\n");
+	appendFeedback(
+		root,
+		`skill:tdd | cue: a | lesson: b | evidence: ${featureReport}`,
+	);
+	expect(lastLine(lessons())).toContain(`evidence: ${featureReport}`);
 	expect(existsSync(file())).toBe(false);
 });
 
