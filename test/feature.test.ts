@@ -17,6 +17,7 @@ import {
 	missingSections,
 	missingSourceCitations,
 } from "../src/core/feature-documents.ts";
+import * as featureEvaluation from "../src/core/feature-evaluation.ts";
 import { evaluationProblems } from "../src/core/feature-evaluation.ts";
 import { featureStop } from "../src/core/feature-stop.ts";
 import { featureTaskStop, startNextTask } from "../src/core/feature-tasks.ts";
@@ -603,31 +604,54 @@ describe("feature flow", () => {
 		expect(feature()?.approvalAsked).toBeUndefined();
 	});
 
-	test("a filled plan moves the feature to implement", () => {
+	test("an undigested original blocks Plan until the user withdraws it", () => {
+		const original = join(root, "trume/00-inputs/brief.md");
+		mkdirSync(dirname(original), { recursive: true });
+		writeFileSync(original, "Login requirements.\n");
 		startFeature(root, "Login");
 		for (const name of ["research", "brainstorm", "grill", "spec"] as const) {
 			fill(doc(name));
 			featureStop(root);
 		}
 		approveDoc(root, "F001", "spec");
-		updateState(stateFilePath(root), (state) => {
-			if (state.feature) state.feature.initialInputFiles = ["brief.md"];
-		});
 		expect(featureStop(root)).toMatchObject({
 			reason: expect.stringContaining(
 				"Digest these inputs before Plan: brief.md",
 			),
 		});
 		expect(feature()?.phase).toBe("spec");
-		updateState(stateFilePath(root), (state) => {
-			if (state.feature) delete state.feature.initialInputFiles;
-		});
+		rmSync(original);
 		featureStop(root);
+		expect(feature()?.phase).toBe("plan");
 		fill(doc("plan"));
 		expect(featureStop(root)?.type).toBe("continue");
 		expect(feature()?.phase).toBe("implement");
 		// From here the normal test verification owns Stop.
 		expect(featureStop(root)).toBeUndefined();
+	});
+
+	test("a Grill edit during Plan requires a fresh spec review", () => {
+		startFeature(root, "Login");
+		for (const name of ["research", "brainstorm", "grill", "spec"] as const) {
+			fill(doc(name));
+			featureStop(root);
+		}
+		approveDoc(root, "F001", "spec");
+		featureStop(root);
+		expect(feature()?.phase).toBe("plan");
+		fill(doc("plan"));
+		writeFileSync(
+			doc("grill"),
+			`${readFileSync(doc("grill"), "utf8")}\nCorrected answer.\n`,
+		);
+		expect(featureStop(root)).toMatchObject({
+			type: "continue",
+			reason: expect.stringContaining("independent reviewer"),
+		});
+		expect(feature()?.phase).toBe("spec");
+		expect(featureStop(root)).toMatchObject({
+			reason: expect.stringContaining("needs a passing review"),
+		});
 	});
 
 	test("closeWork ends a fix or a feature", () => {
@@ -1062,8 +1086,17 @@ describe("tasks from the plan", () => {
 			});
 		}
 
-		test("the checklist and the review report do not count as code changes", async () => {
+		test("a reviewed task lands with its checklist and survives a backlog pause", async () => {
 			passReview();
+			const file = "test/login.test.ts";
+			mkdirSync(join(root, "test"));
+			writeFileSync(join(root, file), "// REQ-1\n");
+			updateState(stateFilePath(root), (state) => {
+				if (!state.task) throw new Error("Expected an active task");
+				state.task.testReqs = { [file]: ["REQ-1"] };
+				state.task.lockedTests = { [file]: hashFile(join(root, file)) };
+				state.task.reviewedProduct = productSnapshot(root, state.task);
+			});
 			writeFileSync(
 				doc("plan"),
 				planText.replace("- [ ] write login", "- [x] write login"),
@@ -1074,6 +1107,19 @@ describe("tasks from the plan", () => {
 			if (handoff?.type === "continue")
 				expect(handoff.reason).toContain("trume next");
 			expect(feature()?.tasks?.[0]?.done).toBe(true);
+			const backlog = join(root, inputBacklog);
+			mkdirSync(dirname(backlog), { recursive: true });
+			writeFileSync(backlog, "- [ ] F001 Login\n");
+			expect(closeWork(root)).toContain("paused feature F001");
+			expect(readState(stateFilePath(root)).task).toBeUndefined();
+			userCommand(root, "next", [], "session-3")?.();
+			expect(feature()).toMatchObject({
+				id: "F001",
+				phase: "implement",
+				tasks: [{ id: "T01", done: true }, { id: "T02", done: false }],
+				testReqs: { [file]: ["REQ-1"] },
+			});
+			expect(userCommand(root, "next", [], "session-3")?.()).toContain("T02");
 		});
 
 		test.each([
@@ -1400,7 +1446,7 @@ describe("tasks from the plan", () => {
 		]);
 	});
 
-	test("the last task leads to evaluation, which closes the feature", async () => {
+	test("a slower evaluation leaves the closed feature's passing report intact", async () => {
 		toImplement();
 		writeFileSync(
 			join(root, "trume", "project.yaml"),
@@ -1475,17 +1521,35 @@ describe("tasks from the plan", () => {
 			expect(report).toContain("verdict: delivery pending");
 		}
 		writeFileSync(join(root, "test", "errors.test.ts"), "// REQ-2\n");
-		const closed = await featureTaskStop(root, "s3", config);
-		expect(closed).toMatchObject({
-			type: "continue",
-			reason: expect.stringContaining("is closed"),
+		const evaluated = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		const runEvaluation = evaluationProblems;
+		const evaluate = spyOn(
+			featureEvaluation,
+			"evaluationProblems",
+		).mockImplementationOnce(async (...args) => {
+			const result = await runEvaluation(...args).finally(evaluated.resolve);
+			await release.promise;
+			return result;
 		});
+		const slower = featureTaskStop(root, "other-session", config);
+		try {
+			await evaluated.promise;
+			expect(await featureTaskStop(root, "s3", config)).toMatchObject({
+				type: "continue",
+				reason: expect.stringContaining("is closed"),
+			});
+		} finally {
+			release.resolve();
+			evaluate.mockRestore();
+			await slower;
+		}
 		expect(feature()?.phase).toBe("closed");
 		expect(readFileSync(backlog, "utf8")).toContain("| F001 | Login | done |");
-		expect(readFileSync(doc("evaluation"), "utf8")).toContain("REQ-2");
-		expect(readFileSync(doc("evaluation"), "utf8").trimEnd()).toEndWith(
-			"Say what to build next.",
-		);
+		const finalReport = readFileSync(doc("evaluation"), "utf8");
+		expect(finalReport).toMatch(/^verdict: pass$/m);
+		expect(finalReport).toContain("REQ-2");
+		expect(finalReport.trimEnd()).toEndWith("Say what to build next.");
 	});
 });
 
