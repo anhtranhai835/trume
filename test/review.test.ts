@@ -25,6 +25,7 @@ import {
 } from "../src/core/state.ts";
 import { hashFile } from "../src/core/test-lock.ts";
 import type { HookEvent } from "../src/hooks/event.ts";
+import { runCli } from "./fixtures/cli.ts";
 
 describe("parseReviewVerdict", () => {
 	test("parses unambiguous VERDICT lines and frontmatter", () => {
@@ -544,7 +545,7 @@ describe("handleSubagentStop", () => {
 		expect(task?.reviewFingerprint).toBeUndefined();
 	});
 
-	test("bounces back to code on the first failed review and escalates on the second", () => {
+	test("bounces back to code on the first failed review and escalates on the second", async () => {
 		seedTask("review", 0);
 		for (const attempt of [1]) {
 			handleSubagentStop(
@@ -564,6 +565,35 @@ describe("handleSubagentStop", () => {
 				`.trume/reviews/T01/review-${attempt}.md`,
 			);
 			expect(task?.codeVerifiedBy).toBeUndefined();
+			for (const cli of ["claude", "codex"]) {
+				const invoke = (event: object) =>
+					runCli(
+						root,
+						["hook", cli],
+						JSON.stringify({
+							cwd: root,
+							session_id: cli,
+							transcript_path: join(root, "transcript.jsonl"),
+							...event,
+						}),
+					);
+				const startup = await invoke({
+					hook_event_name: "SessionStart",
+					source: "startup",
+				});
+				expect(startup.stdout).toContain("The last review failed.");
+				expect(startup.stdout).not.toContain("skill lesson");
+				const prompt = {
+					hook_event_name: "UserPromptSubmit",
+					prompt: "Apply the review fixes.",
+				};
+				const retry = await invoke(prompt);
+				expect(retry.stdout).toContain(
+					"Reusable rule? Log a skill lesson citing the review report. Project-specific? Fix trume/glossary.md, trume/component-catalog.md or an ADR in this fix.",
+				);
+				expect(retry.stdout).toContain(".trume/reviews/T01/review-1.md");
+				expect((await invoke(prompt)).stdout).toBe("");
+			}
 			seedTask("review", attempt);
 		}
 

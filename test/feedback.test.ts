@@ -6,10 +6,11 @@ import {
 	mkdtempSync,
 	readFileSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
 	appendFeedback,
 	feedbackFile,
@@ -20,6 +21,7 @@ import { stateFilePath, writeAtomic } from "../src/core/state.ts";
 let root: string;
 const file = () => join(root, feedbackFile);
 const lessons = () => join(root, ".trume", "skill-lessons.md");
+const testLog = ".trume/last-test.log";
 const lastLine = (path: string) =>
 	readFileSync(path, "utf8").trimEnd().split("\n").at(-1);
 
@@ -27,6 +29,7 @@ beforeEach(() => {
 	root = mkdtempSync(join(tmpdir(), "trume-feedback-"));
 	mkdirSync(join(root, "trume"), { recursive: true });
 	mkdirSync(join(root, ".trume"), { recursive: true });
+	writeFileSync(join(root, testLog), "Test failed.\n");
 });
 
 afterEach(() => {
@@ -45,28 +48,31 @@ function openFeature(id: string, phase = "evaluate") {
 
 test("appends a lesson line with time and open feature", () => {
 	openFeature("F003");
+	const report = ".trume/reviews/T02/review-1.md";
+	mkdirSync(dirname(join(root, report)), { recursive: true });
+	writeFileSync(join(root, report), "VERDICT: fail\n");
 	appendFeedback(
 		root,
-		"skill:tdd | cue: red tests pass | lesson: run the suite first | evidence: T02 log",
+		`skill:tdd | cue: red tests pass | lesson: run the suite first | evidence: ${report}`,
 	);
 	expect(lastLine(lessons())).toMatch(
-		/^- \d{4}-\d{2}-\d{2}T[^ ]+Z skill:tdd feature:F003 \| cue: red tests pass \| lesson: run the suite first \| evidence: T02 log$/,
+		/^- \d{4}-\d{2}-\d{2}T[^ ]+Z skill:tdd feature:F003 \| cue: red tests pass \| lesson: run the suite first \| evidence: \.trume\/reviews\/T02\/review-1\.md$/,
 	);
 	expect(existsSync(file())).toBe(false);
 });
 
 test("omits the feature once it is closed", () => {
 	openFeature("F003", "closed");
-	appendFeedback(root, "skill:tdd | cue: a | lesson: b | evidence: c");
+	appendFeedback(root, `skill:tdd | cue: a | lesson: b | evidence: ${testLog}`);
 	expect(lastLine(lessons())).not.toContain("feature:");
 });
 
 test("omits feature when none is open", () => {
-	appendFeedback(root, "skill:tdd | cue: a | lesson: b | evidence: c");
+	appendFeedback(root, `skill:tdd | cue: a | lesson: b | evidence: ${testLog}`);
 	expect(lastLine(lessons())).toContain(" skill:tdd | cue: a");
 	expect(lastLine(lessons())).not.toContain("feature:");
 	writeFileSync(stateFilePath(root), "invalid JSON");
-	appendFeedback(root, "skill:tdd | cue: a | lesson: b | evidence: c");
+	appendFeedback(root, `skill:tdd | cue: a | lesson: b | evidence: ${testLog}`);
 	expect(lastLine(lessons())).not.toContain("feature:");
 	mkdirSync(file());
 	expect(() => appendFeedback(root, "Plain note.")).toThrow(
@@ -87,8 +93,35 @@ test("rejects unknown skill and missing fields", () => {
 	).toThrow();
 	expect(() =>
 		appendFeedback(root, "skill:tdd | cue: a | lesson: b"),
-	).toThrow();
+	).toThrow("an existing project-relative path");
 	expect(readFileSync(file(), "utf8")).toBe(before);
+});
+
+test("rejects evidence outside the allowed verifier files without recording a lesson", () => {
+	const reviews = join(root, ".trume", "reviews");
+	mkdirSync(join(reviews, "directory.md"), { recursive: true });
+	writeFileSync(join(root, "trume", "notes.md"), "A note.\n");
+	symlinkSync(join(root, "trume"), join(reviews, "linked"), "junction");
+	const allowed =
+		/\.trume\/reviews\/.*task or runtime escalation.*\.trume\/last-test\.log/;
+	for (const evidence of [
+		"a free-text explanation",
+		"trume/notes.md",
+		".trume/reviews/missing.md",
+		".trume/reviews/directory.md",
+		".trume/reviews/linked/notes.md",
+		".trume/reviews/../../trume/notes.md",
+		join(root, testLog),
+		`${testLog}.bak`,
+	]) {
+		expect(() =>
+			appendFeedback(
+				root,
+				`skill:tdd | cue: a | lesson: b | evidence: ${evidence}`,
+			),
+		).toThrow(allowed);
+	}
+	expect(existsSync(lessons())).toBe(false);
 });
 
 test("rejects empty cue or lesson", () => {
@@ -104,18 +137,26 @@ test("rejects empty cue or lesson", () => {
 });
 
 test("accepts other casing", () => {
-	appendFeedback(root, "Skill: TDD | Cue: a | Lesson: b | Evidence: c");
+	const escalation = ".trume/escalation.md";
+	writeFileSync(join(root, escalation), "Verification stuck.\n");
+	appendFeedback(
+		root,
+		`Skill: TDD | Cue: a | Lesson: b | Evidence: ${escalation}`,
+	);
 	expect(lastLine(lessons())).toContain(
-		" skill:tdd | cue: a | lesson: b | evidence: c",
+		` skill:tdd | cue: a | lesson: b | evidence: ${escalation}`,
 	);
 });
 
 test("keeps a pipe inside evidence", () => {
+	const escalation = "trume/06-implementation/F001-login/T01-escalation.md";
+	mkdirSync(dirname(join(root, escalation)), { recursive: true });
+	writeFileSync(join(root, escalation), "Task stuck in CODE.\n");
 	appendFeedback(
 		root,
-		"skill:tdd | cue: a | lesson: b | evidence: ls | grep x",
+		`skill:tdd | cue: a | lesson: b | evidence: ${escalation} ls | grep x`,
 	);
-	expect(readSkillLessons(root)[0]?.evidence).toBe("ls | grep x");
+	expect(readSkillLessons(root)[0]?.evidence).toBe(`${escalation} ls | grep x`);
 });
 
 test("free text unchanged", () => {
@@ -134,9 +175,11 @@ test("ignores lines without a timestamp or with an unknown skill", () => {
 	expect(readSkillLessons(root)).toEqual([]);
 });
 
-test("reads lessons back with their fields", () => {
-	openFeature("F001");
-	appendFeedback(root, "skill:review | cue: a | lesson: b | evidence: c");
+test("reads existing lessons with free-text evidence and their original fields", () => {
+	writeFileSync(
+		lessons(),
+		"- 2026-01-01T00:00:00.000Z skill:review feature:F001 | cue: a | lesson: b | evidence: c\n",
+	);
 	const [lesson] = readSkillLessons(root);
 	expect(lesson).toMatchObject({
 		skill: "review",
