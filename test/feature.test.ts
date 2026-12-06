@@ -24,6 +24,7 @@ import { inputBacklog, sourceMap } from "../src/core/inputs.ts";
 import { designPath, stagedFeature, stagePath } from "../src/core/layout.ts";
 import { readProjectConfig } from "../src/core/project.ts";
 import { resume } from "../src/core/project-commands.ts";
+import { productSnapshot } from "../src/core/review-diff.ts";
 import * as runtimeState from "../src/core/state.ts";
 import { startTask } from "../src/core/task.ts";
 import { hashFile } from "../src/core/test-lock.ts";
@@ -988,6 +989,93 @@ describe("tasks from the plan", () => {
 		});
 		// Already running: nothing new starts.
 		expect(startNextTask(root, "session-3")).toBeUndefined();
+	});
+
+	test("a task another session started stays when this session loses the race", () => {
+		toImplement();
+		const setFeature = featureState.setFeature;
+		const save = spyOn(featureState, "setFeature").mockImplementation(
+			(...args) => {
+				updateState(stateFilePath(root), (state) => {
+					if (state.feature) state.feature.lastSession = "other-session";
+					state.task = {
+						id: "F001-T01",
+						phase: "test",
+						reqs: ["REQ-1"],
+						baseTestSnapshots: {},
+						lockedTests: {},
+					};
+				});
+				return setFeature(...args);
+			},
+		);
+		try {
+			expect(startNextTask(root, "session-2")).toContain(
+				"feature changed while its next task",
+			);
+		} finally {
+			save.mockRestore();
+		}
+		expect(readState(stateFilePath(root)).task).toMatchObject({
+			id: "F001-T01",
+			phase: "test",
+		});
+		expect(feature()?.lastSession).toBe("other-session");
+	});
+
+	describe("after the reviewer's pass", () => {
+		const config = () => readProjectConfig(root);
+
+		function passReview() {
+			toImplement();
+			mkdirSync(join(root, "src"));
+			writeFileSync(join(root, "src", "login.ts"), "export const login = 1;\n");
+			commitAll(root);
+			startNextTask(root, "session-2");
+			updateState(stateFilePath(root), (state) => {
+				if (!state.task) throw new Error("Expected an active task");
+				state.task.phase = "done";
+				state.task.reviewStatus = "approved";
+				state.task.reviewFingerprint = "0".repeat(64);
+				state.task.reviewedProduct = productSnapshot(root, state.task);
+			});
+		}
+
+		test("the checklist and the review report do not count as code changes", async () => {
+			passReview();
+			writeFileSync(
+				doc("plan"),
+				planText.replace("- [ ] write login", "- [x] write login"),
+			);
+			writeFileSync(join(root, "trume", "T01-review.md"), "VERDICT: pass\n");
+			const handoff = await featureTaskStop(root, "session-2", config());
+			expect(handoff?.type).toBe("continue");
+			if (handoff?.type === "continue")
+				expect(handoff.reason).toContain("trume next");
+			expect(feature()?.tasks?.[0]?.done).toBe(true);
+		});
+
+		test.each([
+			["an edited file", "src/login.ts"],
+			["a new file", "src/session.ts"],
+		])("%s sends the task back to CODE", async (_, file) => {
+			passReview();
+			writeFileSync(join(root, file), "export const changed = 1;\n");
+			expect(await featureTaskStop(root, "session-2", config())).toMatchObject({
+				type: "continue",
+				reason: expect.stringContaining("code changed afterwards"),
+			});
+			const task = readState(stateFilePath(root)).task;
+			expect(task).toMatchObject({
+				id: "F001-T01",
+				phase: "code",
+				reviewStatus: "pending",
+				reviewRejectedReason: "the code changed after the review passed",
+			});
+			expect(task?.reviewedProduct).toBeUndefined();
+			expect(task?.reviewFingerprint).toBeUndefined();
+			expect(feature()?.tasks?.[0]?.done).toBe(false);
+		});
 	});
 
 	test("a finished task needs its checklist, then tells the agent to advance", async () => {

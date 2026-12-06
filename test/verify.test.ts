@@ -5,7 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { stagePath } from "../src/core/layout.ts";
 import { readProjectConfig } from "../src/core/project.ts";
-import { handleSubagentStop } from "../src/core/review.ts";
+import {
+	handleSubagentStart,
+	handleSubagentStop,
+} from "../src/core/review.ts";
 import * as reviewDiff from "../src/core/review-diff.ts";
 import { readState, updateState, withTask } from "../src/core/state.ts";
 import { startTask } from "../src/core/task.ts";
@@ -143,6 +146,24 @@ describe("verifyStop", () => {
 			stopHookActive: false,
 		};
 	});
+
+	function startSubagent(
+		agentId: string,
+		agentType: "implementer" | "reviewer",
+		cli: "claude" | "codex" = "claude",
+	) {
+		handleSubagentStart(
+			{
+				cli,
+				sessionId: "session-a",
+				cwd: root,
+				kind: "subagent-start",
+				agentId,
+				agentType,
+			},
+			root,
+		);
+	}
 
 	function removeTempDir(dir: string) {
 		if (!existsSync(dir)) return;
@@ -885,6 +906,7 @@ describe("verifyStop", () => {
 			implTranscript,
 			'{"type":"assistant","message":{"role":"assistant","model":"claude-haiku-5-5","content":[]}}\n',
 		);
+		startSubagent("impl-1", "implementer");
 		handleSubagentStop(
 			{
 				cli: "claude",
@@ -916,6 +938,7 @@ describe("verifyStop", () => {
 			revTranscript,
 			'{"type":"assistant","message":{"role":"assistant","model":"claude-sonnet-5-5","content":[]}}\n',
 		);
+		startSubagent("rev-1", "reviewer");
 		handleSubagentStop(
 			{
 				cli: "claude",
@@ -925,7 +948,7 @@ describe("verifyStop", () => {
 				agentId: "rev-1",
 				agentType: "reviewer",
 				agentTranscriptPath: revTranscript,
-				lastMessage: "## Issues\nNeeds cleanup.\n\nVERDICT: fail",
+				lastMessage: "Reviewed: task T01\nNeeds cleanup.\n\nVERDICT: fail",
 				stopHookActive: false,
 			},
 			root,
@@ -934,6 +957,7 @@ describe("verifyStop", () => {
 		expect(readState(state).task?.codeVerifiedBy).toBeUndefined();
 
 		// 10. Implementer fixes -> code -> review -> reviewer pass -> done -> Stop allows
+		startSubagent("impl-2", "implementer");
 		handleSubagentStop(
 			{
 				cli: "claude",
@@ -951,6 +975,7 @@ describe("verifyStop", () => {
 			type: "continue",
 			reason: expect.stringContaining("reviewer"),
 		});
+		startSubagent("rev-2", "reviewer");
 		handleSubagentStop(
 			{
 				cli: "claude",
@@ -960,7 +985,7 @@ describe("verifyStop", () => {
 				agentId: "rev-2",
 				agentType: "reviewer",
 				agentTranscriptPath: revTranscript,
-				lastMessage: "## Summary\nClean.\n\nVERDICT: pass",
+				lastMessage: "Reviewed: task T01\nClean.\n\nVERDICT: pass",
 				stopHookActive: false,
 			},
 			root,
@@ -998,7 +1023,8 @@ describe("verifyStop", () => {
 			writeFileSync(source, green);
 			writeFileSync(unrelated, "// unrelated work\n");
 			const codexStop = { ...event, cli: "codex" as const };
-			if (execution === "multi")
+			if (execution === "multi") {
+				startSubagent("implementer", "implementer", "codex");
 				handleSubagentStop(
 					{
 						...codexStop,
@@ -1009,6 +1035,7 @@ describe("verifyStop", () => {
 					},
 					root,
 				);
+			}
 			expect(await verifyStop(codexStop, root)).toMatchObject({
 				type: "continue",
 				reason: expect.stringContaining("reviewer"),

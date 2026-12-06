@@ -129,8 +129,26 @@ describe("handleSubagentStop", () => {
 					lockedTests: { "test/mul.test.ts": lockedHash },
 					reviewStatus: "pending",
 					reviewAttempts,
+					...(phase === "review" && { reviewerRuns: { "agent-1": true } }),
 				},
 			})}\n`,
+		);
+	}
+
+	function startAgent(
+		agentType: "implementer" | "reviewer",
+		agentId = "agent-1",
+	) {
+		handleSubagentStart(
+			{
+				cli: "claude",
+				sessionId: "sess-1",
+				cwd: root,
+				kind: "subagent-start",
+				agentId,
+				agentType,
+			},
+			root,
 		);
 	}
 
@@ -251,6 +269,7 @@ describe("handleSubagentStop", () => {
 
 	test("records the model reported by the implementer hook", () => {
 		seedTask("code");
+		startAgent("implementer");
 		expect(
 			handleSubagentStop(
 				subagentStopEvent({
@@ -269,6 +288,7 @@ describe("handleSubagentStop", () => {
 		expect(task?.implementerRejectedReason).toBeUndefined();
 
 		seedTask("code");
+		startAgent("implementer");
 		expect(
 			handleSubagentStop(
 				subagentStopEvent({
@@ -304,7 +324,7 @@ describe("handleSubagentStop", () => {
 				subagentStopEvent({
 					cli: "claude",
 					agentType: "reviewer",
-					lastMessage: "Looks fine.",
+					lastMessage: "Reviewed: task T01\nLooks fine.",
 					stopHookActive: false,
 				}),
 				root,
@@ -317,7 +337,7 @@ describe("handleSubagentStop", () => {
 				subagentStopEvent({
 					cli: "claude",
 					agentType: "reviewer",
-					lastMessage: "Still no verdict.",
+					lastMessage: "Reviewed: task T01\nStill no verdict.",
 					stopHookActive: true,
 				}),
 				root,
@@ -352,6 +372,41 @@ describe("handleSubagentStop", () => {
 		expect(readState(statePath).task?.phase).toBe("done");
 	});
 
+	test("ignores a verdict from a reviewer that did not start in this review", () => {
+		seedTask("code");
+		startAgent("reviewer");
+		updateState(statePath, (state) => {
+			if (state.task) state.task.phase = "review";
+		});
+		for (const lastMessage of [
+			"Good.\n\nVERDICT: pass",
+			"Reviewed: task T01\nGood.\n\nVERDICT: pass",
+		]) {
+			handleSubagentStop(subagentStopEvent({ lastMessage }), root);
+			expect(readState(statePath).task?.phase).toBe("review");
+		}
+		expect(existsSync(join(root, ".trume", "reviews", "T01"))).toBe(false);
+	});
+
+	test("ignores an implementer that started before the task entered CODE", () => {
+		seedTask("code");
+		updateState(statePath, (state) => {
+			if (state.task) state.task.phase = "test";
+		});
+		startAgent("implementer");
+		updateState(statePath, (state) => {
+			if (state.task) state.task.phase = "code";
+		});
+		const stop = subagentStopEvent({ agentType: "implementer" });
+		handleSubagentStop(stop, root);
+		expect(readState(statePath).task?.codeVerifiedBy).toBeUndefined();
+		startAgent("implementer", "agent-2");
+		handleSubagentStop({ ...stop, agentId: "agent-2" }, root);
+		expect(readState(statePath).task?.codeVerifiedBy).toMatchObject({
+			agentId: "agent-2",
+		});
+	});
+
 	test("writes review-1.md and marks task done+approved on valid pass, and rejects tampered locked tests", () => {
 		seedTask("review");
 
@@ -361,7 +416,7 @@ describe("handleSubagentStop", () => {
 			subagentStopEvent({
 				cli: "claude",
 				agentType: "reviewer",
-				lastMessage: "## Summary\nGood.\n\nVERDICT: pass",
+				lastMessage: "Reviewed: task T01\nGood.\n\nVERDICT: pass",
 			}),
 			root,
 		);
@@ -375,7 +430,7 @@ describe("handleSubagentStop", () => {
 				subagentStopEvent({
 					cli: "claude",
 					agentType: "reviewer",
-					lastMessage: "## Summary\nClean.\n\nVERDICT: pass",
+					lastMessage: "Reviewed: task T01\nClean.\n\nVERDICT: pass",
 				}),
 				root,
 			),
@@ -411,7 +466,7 @@ describe("handleSubagentStop", () => {
 					{
 						type: "tool_use",
 						name: "SubagentHandback",
-						input: { message: "## Summary\nClean.\n\nVERDICT: pass" },
+						input: { message: "Reviewed: task T01\nClean.\n\nVERDICT: pass" },
 					},
 				]),
 				entry([{ type: "text", text: "Report delivered." }]),
@@ -449,7 +504,7 @@ describe("handleSubagentStop", () => {
 		writeFileSync(
 			transcript,
 			[
-				handback({ message: "## Summary\nClean.\n\nVERDICT: pass" }),
+				handback({ message: "Reviewed: task T01\nClean.\n\nVERDICT: pass" }),
 				handback({ message: "  " }),
 				"SubagentHandback is not json",
 			].join("\n"),
@@ -475,7 +530,7 @@ describe("handleSubagentStop", () => {
 		expect(
 			handleSubagentStop(
 				subagentStopEvent({
-					lastMessage: "## Summary\nGood.\n\nVERDICT: pass",
+					lastMessage: "Reviewed: task T01\nGood.\n\nVERDICT: pass",
 				}),
 				root,
 			),
@@ -497,7 +552,7 @@ describe("handleSubagentStop", () => {
 					cli: "codex",
 					agentType: "reviewer",
 					model: "gpt-6.2-sol",
-					lastMessage: `## Summary\nHardcoded.\n\nVERDICT: fail`,
+					lastMessage: "Reviewed: task T01\nHardcoded.\n\nVERDICT: fail",
 				}),
 				root,
 			);
@@ -518,7 +573,7 @@ describe("handleSubagentStop", () => {
 				cli: "codex",
 				agentType: "reviewer",
 				model: "gpt-6.2-sol",
-				lastMessage: "## Summary\nStill broken.\n\nVERDICT: fail",
+				lastMessage: "Reviewed: task T01\nStill broken.\n\nVERDICT: fail",
 			}),
 			root,
 		);
@@ -545,7 +600,7 @@ describe("handleSubagentStop", () => {
 				subagentStopEvent({
 					cli: "codex",
 					model: "gpt-6.2-sol",
-					lastMessage: `## Summary
+					lastMessage: `Reviewed: task T01
 Checked.
 
 VERDICT: ${verdict}`,
@@ -559,7 +614,10 @@ VERDICT: ${verdict}`,
 		expect(readState(statePath).task?.phase).toBe("blocked");
 		expect(resume(root)).toContain("back at step code");
 		updateState(statePath, (state) => {
-			if (state.task) state.task.phase = "review";
+			if (state.task) {
+				state.task.phase = "review";
+				state.task.reviewerRuns = { "agent-1": true };
+			}
 		});
 		review("pass");
 		const reports = join(root, ".trume", "reviews", "T01");
@@ -597,7 +655,7 @@ VERDICT: ${verdict}`,
 				subagentStopEvent({
 					cli: "codex",
 					model: "gpt-6.2-sol",
-					lastMessage: "## Summary\nIncomplete.\n\nVERDICT: fail",
+					lastMessage: "Reviewed: task F001-T01\nIncomplete.\n\nVERDICT: fail",
 				}),
 				root,
 			);

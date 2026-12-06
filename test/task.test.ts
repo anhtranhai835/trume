@@ -15,6 +15,7 @@ import { defaultIgnoreGlobs, defaultTestGlobs } from "../src/core/project.ts";
 import { readState, stateFilePath } from "../src/core/state.ts";
 import {
 	formatTaskStatus,
+	openTask,
 	startTask,
 	taskContextLine,
 } from "../src/core/task.ts";
@@ -527,6 +528,18 @@ describe("task lifecycle and test locking", () => {
 		expect(snapshotFiles(root, (file) => file.endsWith(".txt"))).toEqual({
 			"nested/notes.txt": hashFile(file),
 		});
+	});
+
+	test("an open TEST task is replaced only when the caller allows it", () => {
+		const started = startTask(root, { id: "T01" });
+		const state = readState(stateFilePath(root));
+		const next = { ...started, id: "T02" };
+		expect(() => openTask(root, state, next, false)).toThrow(
+			"Task T01 is still at step TEST",
+		);
+		expect(state.task?.id).toBe("T01");
+		openTask(root, state, next);
+		expect(state.task?.id).toBe("T02");
 	});
 
 	test("reads an empty legacy {} state.json as default attempts map", () => {

@@ -73,6 +73,8 @@ const taskObject = z.strictObject({
 	reviewStatus: z.enum(["pending", "approved", "failed"]).optional(),
 	// The checkout the reviewer was given: a pass covers only this version.
 	reviewFingerprint: fingerprintSchema.optional(),
+	// The product code a pass approved: finishing the task needs it unchanged.
+	reviewedProduct: fingerprintSchema.optional(),
 	reviewerRuns: sessionMap(z.literal(true)).optional(),
 	reviewAttempts: z.number().int().nonnegative().optional(),
 	lastReviewFile: z.string().min(1).optional(),

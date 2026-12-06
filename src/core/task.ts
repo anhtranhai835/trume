@@ -21,7 +21,8 @@ import {
 import { emptyTree, taskChanges } from "./task-changes.ts";
 import { snapshotTestFiles, testReqCounts } from "./test-lock.ts";
 
-export function startTask(
+// Everything a new task records from the checkout; nothing is saved yet.
+export function newTask(
 	projectRoot: string,
 	options: { id: string; reqs?: string[]; files?: string[] },
 ): TaskState {
@@ -54,45 +55,64 @@ export function startTask(
 				: [];
 		}),
 	);
+	return {
+		id,
+		phase: "test",
+		reqs,
+		...(files.length && { files }),
+		...(baseChanges && { baseChanges }),
+		...(Object.keys(baseCommits).length && { baseCommits }),
+		baseTestSnapshots,
+		baseTestReqs,
+		lockedTests: {},
+		reviewStatus: "pending",
+		reviewAttempts: 0,
+	};
+}
+
+// Make `task` the open task of `state`. An unfinished task blocks it; an open
+// TEST step with no locked tests is replaced unless `replaceTest` is false.
+export function openTask(
+	projectRoot: string,
+	state: RuntimeState,
+	task: TaskState,
+	replaceTest = true,
+): void {
+	const open = state.task;
+	if (
+		open &&
+		open.phase !== "done" &&
+		(open.phase !== "test" ||
+			!replaceTest ||
+			Object.keys(open.lockedTests).length)
+	)
+		throw new Error(
+			`Task ${open.id} is still at step ${open.phase.toUpperCase()}. Finish it first.`,
+		);
+	rmSync(adviceFilePath(projectRoot), { force: true });
+	rmSync(join(projectRoot, taskEscalation(state.feature, state.task?.id)), {
+		force: true,
+	});
+	rmSync(join(projectRoot, taskEscalation(state.feature, task.id)), {
+		force: true,
+	});
+	state.task = task;
+	for (const [gate, override] of Object.entries(state.overrides ?? {})) {
+		if (override?.task && state.overrides)
+			delete state.overrides[gate as keyof typeof state.overrides];
+	}
+	state.attempts = {};
+	delete state.lastPassFingerprint;
+}
+
+export function startTask(
+	projectRoot: string,
+	options: { id: string; reqs?: string[]; files?: string[] },
+): TaskState {
+	const task = newTask(projectRoot, options);
 	ensureRuntimeDir(projectRoot);
-	const statePath = stateFilePath(projectRoot);
-	return updateState(statePath, (state) => {
-		const open = state.task;
-		if (
-			open &&
-			open.phase !== "done" &&
-			(open.phase !== "test" || Object.keys(open.lockedTests).length)
-		)
-			throw new Error(
-				`Task ${open.id} is still at step ${open.phase.toUpperCase()}. Finish it first.`,
-			);
-		rmSync(adviceFilePath(projectRoot), { force: true });
-		rmSync(join(projectRoot, taskEscalation(state.feature, state.task?.id)), {
-			force: true,
-		});
-		rmSync(join(projectRoot, taskEscalation(state.feature, id)), {
-			force: true,
-		});
-		const task: TaskState = {
-			id,
-			phase: "test",
-			reqs,
-			...(files.length && { files }),
-			...(baseChanges && { baseChanges }),
-			...(Object.keys(baseCommits).length && { baseCommits }),
-			baseTestSnapshots,
-			baseTestReqs,
-			lockedTests: {},
-			reviewStatus: "pending",
-			reviewAttempts: 0,
-		};
-		state.task = task;
-		for (const [gate, override] of Object.entries(state.overrides ?? {})) {
-			if (override?.task && state.overrides)
-				delete state.overrides[gate as keyof typeof state.overrides];
-		}
-		state.attempts = {};
-		delete state.lastPassFingerprint;
+	return updateState(stateFilePath(projectRoot), (state) => {
+		openTask(projectRoot, state, task);
 		return task;
 	});
 }

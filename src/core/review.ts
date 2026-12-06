@@ -7,7 +7,7 @@ import { type AgentRole, resolveAgentRole } from "./models.ts";
 import { markdownLines } from "./plan.ts";
 import { readProjectConfig } from "./project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
-import { reviewedCodeChanged } from "./review-diff.ts";
+import { productSnapshot, reviewedCodeChanged } from "./review-diff.ts";
 import { skillSignalContext } from "./skill-signals.ts";
 import {
 	maxReviewFailures,
@@ -408,17 +408,16 @@ export function handleSubagentStop(
 	if (!current.task || current.task.phase !== phaseForRole[role])
 		return { type: "allow" };
 	const taskId = current.task.id;
-	// SubagentStart recorded which run this phase waits for; another run of
-	// the same role (a parallel session, a late result) is not its verdict.
+	// SubagentStart recorded which run this phase waits for. A run that started
+	// before the task entered this phase, another run of the same role (a
+	// parallel session, a late result) or a reviewer that does not name this
+	// task is not its verdict.
 	const active = current.task.activeSubagent;
-	const trackedTaskReview =
-		namedTask && (registeredReviewer || active?.agentId === agent);
-	if (
-		namedTask
-			? !trackedTaskReview
-			: active?.role === role && active.agentId !== agent
-	)
-		return { type: "allow" };
+	const tracked =
+		role === "reviewer"
+			? namedTask && (registeredReviewer || active?.agentId === agent)
+			: active?.agentId === agent;
+	if (!tracked) return { type: "allow" };
 
 	const config = readProjectConfig(projectRoot);
 	const model = event.model?.trim() || "unknown";
@@ -551,6 +550,7 @@ export function handleSubagentStop(
 					...reviewed,
 					phase: "done",
 					reviewStatus: "approved",
+					reviewedProduct: productSnapshot(projectRoot, task),
 				});
 				return { type: "allow" };
 			}

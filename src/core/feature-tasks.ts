@@ -18,6 +18,7 @@ import { agentFilePath } from "./models.ts";
 import { checklistProblems } from "./plan.ts";
 import { type ProjectConfig, readProjectConfig } from "./project.ts";
 import { appendTaskAudit } from "./raw-log.ts";
+import { productSnapshot } from "./review-diff.ts";
 import { skillName } from "./skill-names.ts";
 import {
 	type Feature,
@@ -25,9 +26,10 @@ import {
 	readState,
 	stateFilePath,
 	updateState,
+	withTask,
 	writeAtomic,
 } from "./state.ts";
-import { discardTask, startTask } from "./task.ts";
+import { newTask, openTask } from "./task.ts";
 import { multiTaskLine } from "./task-locks.ts";
 import { featureTestReqs, verifyLockedTestHashes } from "./test-lock.ts";
 import type { StopDecision } from "./workflow.ts";
@@ -130,18 +132,23 @@ export function startNextTask(
 			return undefined;
 		feature.tasks = parked;
 	}
-	const id = `${feature.id}-${next.id}`;
-	startTask(projectRoot, { id, reqs: next.reqs, files: next.files });
-	// Another session may have closed or paused the feature meanwhile (trume
-	// done): never write the old feature back, and drop the task just opened.
+	const task = newTask(projectRoot, {
+		id: `${feature.id}-${next.id}`,
+		reqs: next.reqs,
+		files: next.files,
+	});
+	// One save checks the feature, opens the task and records the session:
+	// another session may have started a task or closed or paused the feature
+	// (trume done) meanwhile, and what it saved stays.
 	if (
-		!setFeature(projectRoot, { ...feature, lastSession: sessionId }, feature)
-	) {
-		updateState(stateFilePath(projectRoot), (latest) => {
-			if (latest.task?.id === id) discardTask(projectRoot, latest);
-		});
+		!setFeature(
+			projectRoot,
+			{ ...feature, lastSession: sessionId },
+			feature,
+			(latest) => openTask(projectRoot, latest, task, false),
+		)
+	)
 		return "trume: the feature changed while its next task was starting. Run trume status.";
-	}
 	const inherit =
 		config.mode === "inherit"
 			? " First pin the current behavior of any inherited task files that lack verified characterization and stop to record the passing tests."
@@ -201,6 +208,28 @@ export async function featureTaskStop(
 				`trume: IMPLEMENT — task ${planTask.id} passed review, but locked test files changed afterwards: ${tampered.join(", ")}.\nNext: Restore the locked version, then stop again.`,
 				explicit,
 			);
+		}
+		// The pass covers the code the reviewer was given; later edits are new work.
+		const approved = state.task.reviewedProduct;
+		if (
+			approved !== undefined &&
+			productSnapshot(projectRoot, state.task) !== approved
+		) {
+			const reviewedId = state.task.id;
+			updateState(stateFilePath(projectRoot), (latest) => {
+				if (latest.task?.id === reviewedId && latest.task.phase === "done")
+					latest.task = withTask(latest.task, {
+						phase: "code",
+						reviewStatus: "pending",
+						reviewFingerprint: undefined,
+						reviewedProduct: undefined,
+						reviewRejectedReason: "the code changed after the review passed",
+					});
+			});
+			return {
+				type: "continue",
+				reason: `trume: IMPLEMENT — task ${planTask.id} passed review, but the code changed afterwards, so the pass does not cover it.\nNext: Stop again to rerun the tests, then have the reviewer review the new diff.`,
+			};
 		}
 		const planText = readDoc(projectRoot, feature, "plan");
 		const problems = checklistProblems(
