@@ -118,7 +118,10 @@ export function renderInheritInventory(
 	const previous = readInventory(root);
 	const entries = new Map<string, string>();
 	for (const { repo, tracked, dirty } of checkouts) {
-		for (const relative of tracked.toString("utf8").split("\0")) {
+		// A deletion that is only staged still leaves the file in HEAD: it stays
+		// inherited until the deletion is committed.
+		const listed = new Set(tracked.toString("utf8").split("\0"));
+		for (const relative of new Set([...listed, ...dirty])) {
 			if (!relative) continue;
 			const file = `${repo.prefix}${relative}`;
 			if (!isInheritedSource(file, config)) continue;
@@ -137,15 +140,16 @@ export function renderInheritInventory(
 	return `${JSON.stringify(Object.fromEntries(entries))}\n`;
 }
 
-// A rerun took a new baseline for some files (a pull changed them): their
-// proofs ran on the old code, so they must run again before an edit.
+// A rerun took a new baseline for some files (a pull changed them) or no
+// longer lists them (removed): their proofs ran on the old code, so they must
+// run again before an edit, also for new code at the same path.
 export function forgetRebaselinedProofs(root: string, next: string): void {
 	if (!existsSync(stateFilePath(root))) return;
 	const before = readInventory(root);
 	if (!before) return;
 	const after = JSON.parse(next) as Record<string, string>;
 	const changed = [...before].flatMap(([file, hash]) =>
-		after[file] !== undefined && after[file] !== hash ? [file] : [],
+		after[file] !== hash ? [file] : [],
 	);
 	if (!changed.length) return;
 	updateState(stateFilePath(root), (state) => {

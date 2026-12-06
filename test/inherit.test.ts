@@ -548,6 +548,38 @@ test("a pulled change to characterized source needs its tests to run again", asy
 	expect(editTarget(source).type).toBe("block");
 });
 
+test("rerunning init keeps a file inherited while its deletion is only staged", () => {
+	write("lib/other.cjs", legacy);
+	git("add", "--", "lib/other.cjs");
+	commit("seed");
+	initProject(root, settings);
+	const before = inventoryOf(root)["lib/other.cjs"];
+	expect(before).toBeDefined();
+	git("rm", "-q", "--", "lib/other.cjs");
+	initProject(root, settings);
+	expect(inventoryOf(root)["lib/other.cjs"]).toBe(before);
+	commit("remove");
+	initProject(root, settings);
+	expect(inventoryOf(root)["lib/other.cjs"]).toBeUndefined();
+});
+
+test("a proof does not carry over to new code at the path of a removed file", async () => {
+	write(testFile, originalTest);
+	git("add", "--", testFile);
+	commit("seed");
+	await characterizationStop(root, config(), runTest);
+	expect(editTarget(source).type).toBe("allow");
+	git("rm", "-q", "--", source);
+	commit("remove");
+	initProject(root, settings);
+	expect(state().characterized?.[source]).toBeUndefined();
+	write(source, "module.exports = (value) => value.trimEnd();\n");
+	git("add", "--", source);
+	commit("rewrite");
+	initProject(root, settings);
+	expect(editTarget(source).type).toBe("block");
+});
+
 test("init in a subfolder keeps an edited file at its committed version", () => {
 	const web = join(root, "apps/web");
 	write("apps/web/src/cart.cjs", "module.exports = 1;\n");
