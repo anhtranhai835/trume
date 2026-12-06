@@ -139,7 +139,7 @@ Mỗi repo chạy test riêng trong thư mục của nó. Stop bỏ qua test ở
 
 **Monorepo:** chạy init trong repo như bình thường. Trong bước Grill, agent khai báo các package bằng `trume config test --package <path> "<lệnh>"`. Khi Stop cần chạy test, hook chỉ chạy test của các package đã sửa nếu mọi file thay đổi đều thuộc package có lệnh test. Hook chạy toàn bộ test nếu có thay đổi ở file dùng chung, có package đã sửa thiếu lệnh test, hoặc không xác định được trạng thái đầu phiên.
 
-Để Stop tính fingerprint cho các fixture bị Git bỏ qua, hãy khai báo đường dẫn của chúng cùng các glob test trong `paths.tests` của `trume/project.yaml`. Dùng `paths.ignore` để loại các tệp đầu ra được tạo khi chạy test nếu chúng cũng khớp các glob đó.
+Để Stop tính fingerprint cho các fixture bị Git bỏ qua, hãy thêm đường dẫn hoặc glob của chúng vào `paths.tests` trong `trume/project.yaml`. Các glob có sẵn dùng để tìm tệp test. Dùng `paths.ignore` để loại tệp đầu ra khớp với glob tự khai báo.
 
 ---
 

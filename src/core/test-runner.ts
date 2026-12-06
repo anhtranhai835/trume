@@ -9,6 +9,7 @@ import { sha256 } from "./hash.ts";
 import { installPathspecs } from "./install-paths.ts";
 import {
 	type ProjectConfig,
+	defaultTestGlobs,
 	packagePathKey,
 	realPackageFolder,
 } from "./project.ts";
@@ -310,18 +311,17 @@ export function trimFailureLog(output: string): string {
 		.join("\n");
 }
 
-// Explicit test globs can include ignored inputs such as local fixtures.
-// The default discovery globs also match dependencies and runner output.
+// Custom test globs can include ignored inputs such as local fixtures.
+// The built-in discovery globs in the init template also match runner output.
 type TestInputs = { globs: string[]; keep: (path: string) => boolean };
 
-function testInputs(
-	config: ProjectConfig,
-	prefix = "",
-): TestInputs | undefined {
-	if (!config.paths.testsDeclared) return undefined;
+function testInputs(config: ProjectConfig, prefix = ""): TestInputs {
 	const { tests, ignore } = config.paths;
+	const declared = tests.filter(
+		(glob) => !defaultTestGlobs.some((pattern) => pattern === glob),
+	);
 	return {
-		globs: tests.flatMap((glob) =>
+		globs: declared.flatMap((glob) =>
 			!prefix || glob.startsWith("**")
 				? [glob]
 				: glob.startsWith(prefix)

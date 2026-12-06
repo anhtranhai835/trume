@@ -478,7 +478,7 @@ describe("verifyStop", () => {
 	test("reruns when an ignored file that matches declared paths.tests changes", () => {
 		writeFileSync(
 			config,
-			'commands:\n  test: node record.cjs\npaths:\n  tests: ["tests/local.json"]\n',
+			`commands:\n  test: node record.cjs\npaths:\n  tests: ${JSON.stringify([...defaultTestGlobs, "tests/local.json"])}\n`,
 		);
 		writeFileSync(join(root, ".gitignore"), "tests/local.json\n");
 		mkdirSync(join(root, "tests"));

@@ -109,7 +109,6 @@ test("defaults timeout, paths, and leaves verification disabled without a test c
 		migrationCutover: true,
 		paths: {
 			tests: ["spec/**/*.spec.ts"],
-			testsDeclared: true,
 			ignore: ["docs/**"],
 		},
 		execution: "single",

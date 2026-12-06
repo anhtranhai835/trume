@@ -211,7 +211,7 @@ packages:
 
 Package paths are relative to the root and cannot overlap. Use `packages` in a single checkout, or `repos` in a workspace. On a normal Stop, trume runs the selected tests from their package folders when every file changed in the session belongs to a package with a test. A change to a shared file or a package without a test triggers the full suite, as does an unavailable session baseline. Feature evaluation and task verification also use the full suite.
 
-To include Git-ignored fixtures in the Stop fingerprint, declare their paths in `paths.tests` in `trume/project.yaml` alongside your test globs. Use `paths.ignore` to exclude any generated output that also matches those globs.
+To include Git-ignored fixtures in the Stop fingerprint, add their paths or a fixture glob to `paths.tests` in `trume/project.yaml`. The built-in globs are used for test discovery. Use `paths.ignore` to exclude generated output that also matches a custom glob.
 
 ## Inherit an existing project
 
