@@ -102,17 +102,22 @@ export function needsPrompt(
 	}
 }
 
+const mergeRequest = /\bmerge\b(?![\s-]+(?:conflicts?|commits?)\b)/i;
+const mergeRefusal =
+	/\b(?:not|never|without|don'?t|dont)\b[^.!?\n]{0,20}\bmerge\b(?![\s-]+(?:conflicts?|commits?)\b)/i;
+
 // The user's message must ask for the merge, and may not name another PR.
-function asksForMerge(prompt: string, detail: string): boolean {
-	if (
-		!/\bmerge\b/i.test(prompt) ||
-		/\b(?:not|never|without|don'?t|dont)\b[^.!?\n]{0,20}\bmerge\b/i.test(prompt)
-	)
-		return false;
+function asksForMerge(
+	prompt: string,
+	mergeOperands: readonly string[],
+): boolean {
+	if (!mergeRequest.test(prompt) || mergeRefusal.test(prompt)) return false;
 	const named = [...prompt.matchAll(/(?:#|\bpulls?\/|\bPR\s*)(\d+)/gi)].map(
 		(match) => match[1],
 	);
-	const merged = /\bmerge\s+(?:\S*\/pull\/|#)?(\d+)\b/.exec(detail)?.[1];
+	const merged = mergeOperands
+		.map((operand) => /^(?:\S*\/pull\/|#)?(\d+)(?:\/.*)?$/i.exec(operand)?.[1])
+		.find((number): number is string => number !== undefined);
 	return !named.length || !merged || named.includes(merged);
 }
 
@@ -203,7 +208,7 @@ export function guard(
 	});
 	const userPrompt =
 		event.sessionId && Object.hasOwn(state.userPrompts ?? {}, event.sessionId);
-	const subagent = Boolean(event.agentId || event.agentType || agentRole);
+	const subagent = Boolean(event.agentId);
 	const needsTester =
 		activeTask?.phase === "test" &&
 		options?.execution === "multi" &&
@@ -477,27 +482,9 @@ export function guard(
 		writes,
 	});
 
-	// trume's own files fall under the system gate first: a shadowed tdd gate
-	// must not let a scoped subagent write them.
-	if (
-		scopedTargets.size &&
-		!lockedTargets.size &&
-		!trumeTargets.size &&
-		!readOnlyRole
-	) {
-		const targets = [...scopedTargets];
-		const scope =
-			scopedRole === "tester"
-				? `Only ${subagentCall("tester")} may write test files during this TEST step.`
-				: `The planner may write only within ${workspaceDirectory}/.`;
-		return blockDecision(
-			"task-guard",
-			targets,
-			`${scope} Blocked targets: ${targets.join(", ")}.`,
-			"Keep changes within the assigned role and step.",
-		);
-	}
-	// Priority 1: trume-system
+	let trumeAsk: GuardDecision | undefined;
+	// Priority 1: trume-system (hard blocks win immediately; an ask waits until
+	// every hard block below has passed so approving it cannot wave one through).
 	if (trumeTargets.size) {
 		const targets = [...trumeTargets.values()];
 		if (
@@ -527,20 +514,17 @@ export function guard(
 				`Direct changes to protected files are blocked (${targets.join(", ")}).`,
 				"Use the matching command in trume/WORKFLOW.md.",
 			);
-		// Approving one file of a batch must not wave through a locked test or
-		// trume command in it: those always stay hard blocks below.
-		if (!lockedTargets.size && !commandBlock)
-			return askDecision(
-				{
-					kind: "trume-system",
-					targets,
-					via: [...trumeMethods].join(", "),
-				},
+		trumeAsk = askDecision(
+			{
+				kind: "trume-system",
 				targets,
-				fallbackDeny,
-				step,
-				command,
-			);
+				via: [...trumeMethods].join(", "),
+			},
+			targets,
+			fallbackDeny,
+			step,
+			command,
+		);
 	}
 
 	// Priority 3: workflow command authorization
@@ -595,8 +579,24 @@ export function guard(
 		);
 	}
 
-	// Priority 7: task-guard (another running task's files, the feature flow,
-	// then test / code / review rules)
+	// Priority 7: task-guard (role scope, another running task's files, the
+	// feature flow, then test / code / review rules). trume's own files stay
+	// under the system gate so a shadowed tdd gate cannot waive them.
+	const nonTrumeScoped = [...scopedTargets].filter(
+		(target) => !trumeTargets.has(compare(target)),
+	);
+	if (nonTrumeScoped.length && !readOnlyRole) {
+		const scope =
+			scopedRole === "tester"
+				? `Only ${subagentCall("tester")} may write test files during this TEST step.`
+				: `The planner may write only within ${workspaceDirectory}/.`;
+		return blockDecision(
+			"task-guard",
+			nonTrumeScoped,
+			`${scope} Blocked targets: ${nonTrumeScoped.join(", ")}.`,
+			"Keep changes within the assigned role and step.",
+		);
+	}
 	if (otherTaskTargets.size) {
 		const targets = [...otherTaskTargets.values()];
 		return blockDecision(
@@ -673,20 +673,21 @@ export function guard(
 	}
 
 	// Priority 9: merging belongs to the main agent in the user's turn.
-	const prMerge = ghPrActions.find((action) => action.subcommand === "merge");
-	if (
-		prMerge &&
-		(!userPrompt ||
-			subagent ||
-			!asksForMerge(
-				state.userPrompts?.[event.sessionId ?? ""]?.text ?? "",
-				prMerge.detail,
-			))
-	) {
+	const blockedMerge = ghPrActions.find(
+		(action) =>
+			action.subcommand === "merge" &&
+			(!userPrompt ||
+				subagent ||
+				!asksForMerge(
+					state.userPrompts?.[event.sessionId ?? ""]?.text ?? "",
+					action.operands,
+				)),
+	);
+	if (blockedMerge) {
 		return {
 			...blockDecision(
 				"gh-pr-merge",
-				[prMerge.detail],
+				[blockedMerge.detail],
 				"Merging a PR requires the user to ask for that merge in their current message.",
 				"Wait for the user to request the merge in plain words, then run gh pr merge in that turn.",
 			),
@@ -694,5 +695,5 @@ export function guard(
 		};
 	}
 
-	return { type: "allow" };
+	return trumeAsk ?? { type: "allow" };
 }

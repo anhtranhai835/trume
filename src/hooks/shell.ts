@@ -1013,10 +1013,13 @@ export function trumeInvocations(command: string): string[][] {
 type GhPrAction = {
 	subcommand: "create" | "merge";
 	detail: string;
+	operands: string[];
 };
 
 const ghGlobalValueOption = /^(?:-R|--repo|--hostname|-H)$/;
 const ghPrValueOption = /^(?:-R|--repo)$/;
+const ghPrMergeValueOption =
+	/^(?:-A|--author-email|-b|--body|-F|--body-file|--match-head-commit|-t|--subject|-R|--repo)$/;
 
 function positionalAfterFlags(
 	args: readonly string[],
@@ -1057,6 +1060,7 @@ export function shellGhPrActions(command: string): GhPrAction[] {
 		actions.push({
 			subcommand: sub.value,
 			detail: `gh pr ${sub.value}${sub.rest.length ? ` ${sub.rest.join(" ")}` : ""}`,
+			operands: operands(sub.rest, ghPrMergeValueOption),
 		});
 	}
 	return actions;
