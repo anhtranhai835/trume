@@ -14,6 +14,7 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 
 ### Changed
 
+- Commit approved overlays under `trume/overlays/`. View history with `git log -p trume/overlays/<file>` and restore an older version with `git checkout <rev> -- trume/overlays/<file>`. `trume overlay rollback` restores the bundled version. Accessing an overlay or running `trume upgrade` migrates legacy files. The repository copy takes precedence when both exist, and `trume doctor` reports the legacy path to delete. Drafts, pending proposals, locks, skill signals and new skill lessons live in `.trume/`.
 - TEST and feature evaluation check the `REQ-n` mentions added by the feature's tasks. The evaluation report lists the locked test files that still contain those mentions. Features started before the upgrade keep their repository-wide scan.
 - Older CLI versions cannot read runtime state written by this version.
 - Trume no longer tracks context tokens or writes handoff files. Generated `CLAUDE.md` and `AGENTS.md` ask the agent to suggest a new chat once near 150,000 context tokens.

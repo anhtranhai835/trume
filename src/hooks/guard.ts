@@ -513,7 +513,11 @@ export function guard(
 			);
 		if (
 			trumeMethods.has("truncate") ||
-			targets.some((target) => contains(".trume/overlays", compare(target)))
+			targets.some((target) =>
+				[".trume/overlays", "trume/overlays"].some((directory) =>
+					contains(directory, compare(target)),
+				),
+			)
 		)
 			return blockDecision(
 				"trume-system",

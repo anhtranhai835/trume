@@ -464,25 +464,33 @@ describe("trume init", () => {
 	});
 
 	test("previews kept files and overlay rebases without writing anything", () => {
-		const override = ".trume/overlays/template--architecture.json";
+		const legacy = ".trume/overlays/template--architecture.json";
+		const override = "trume/overlays/template--architecture.json";
 		const outdated = JSON.stringify({
 			base: "Old template",
 			content: "Old template",
 		});
-		write(override, outdated);
+		write(legacy, outdated);
 		write("trume/README.md", "# Keep this\n");
 		const before = files(root).sort();
 		const plan = initProject(root, { ...options, dryRun: true });
 		expect(files(root).sort()).toEqual(before);
-		expect(read(override)).toBe(outdated);
+		expect(read(legacy)).toBe(outdated);
 		expect(plan.keep).toContain("trume/README.md");
 		expect(plan.write).toContain(override);
 		initProject(root, options);
 		expect(files(root).sort()).toEqual(
-			[...new Set([...before, ...plan.write])].sort(),
+			[...new Set([...before, ...plan.write])]
+				.filter((path) => path !== legacy)
+				.sort(),
 		);
 		expect(read(override)).not.toBe(outdated);
 		expect(read("trume/README.md")).toBe("# Keep this\n");
+		write(override, outdated);
+		expect(initProject(root, { ...options, dryRun: true }).write).toContain(
+			override,
+		);
+		expect(read(override)).toBe(outdated);
 	});
 
 	test("previews the inherited inventory and writes it only on apply", () => {

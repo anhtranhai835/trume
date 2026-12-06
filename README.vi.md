@@ -178,6 +178,12 @@ Bạn có thể yêu cầu agent mở feature, sửa lỗi, báo tiến độ, t
 | `trume upgrade` | Cập nhật project lên phiên bản trume đang cài |
 | `trume doctor` | Kiểm tra cài đặt khi hook hoặc agent gặp lỗi |
 
+### Overlay của project
+
+Commit các overlay đã duyệt trong `trume/overlays/` để chia sẻ với nhóm. Worktree của task dùng overlay từ checkout cha. Xem lịch sử bằng `git log -p trume/overlays/<file>` và khôi phục bản cũ bằng `git checkout <rev> -- trume/overlays/<file>`. `trume overlay rollback` đưa các lần sử dụng sau về bản đi kèm trume. Tài liệu đã tạo giữ nguyên nội dung.
+
+Khi đọc hoặc ghi overlay cũ lần đầu, trume chuyển tệp từ `.trume/overlays/` sang `trume/overlays/`. `trume upgrade` chuyển các overlay còn lại. Nếu có cả hai bản, trume dùng bản trong repo và `trume doctor` chỉ đường dẫn của tệp cũ cần xóa. Bản nháp, đề xuất đang chờ duyệt, khóa, tín hiệu và bài học skill mới nằm trong `.trume/`.
+
 ---
 
 ## Bảo vệ

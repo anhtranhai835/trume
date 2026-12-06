@@ -1480,10 +1480,19 @@ test("review freeze lets the main thread write overlay drafts", () => {
 			content: "x",
 		});
 	expect(
-		guard(write("trume/overlay-drafts/skill--review.md"), "C:/proj", opts),
+		guard(write(".trume/overlay-drafts/skill--review.md"), "C:/proj", opts),
 	).toEqual({
 		type: "allow",
 	});
+	expect(
+		guard(
+			mainToolEvent("claude", "Bash", {
+				command: "mkdir -p .trume/overlay-drafts",
+			}),
+			"C:/proj",
+			opts,
+		),
+	).toEqual({ type: "allow" });
 	expect(guard(write("trume/notes.md"), "C:/proj", opts)).toMatchObject({
 		type: "block",
 		category: "task-guard",

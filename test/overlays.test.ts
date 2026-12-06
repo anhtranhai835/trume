@@ -80,11 +80,20 @@ test("moves legacy overlays unchanged and locks them in runtime state", async ()
 
 	const template = "template--architecture.json";
 	writeFileSync(join(legacyDir, template), record);
-	expect((await cli(root, "upgrade", "--dry-run")).code).toBe(0);
+	const preview = await cli(root, "upgrade", "--dry-run");
+	expect(preview.code).toBe(0);
+	expect(preview.stdout).toContain(`trume/overlays/${template}`);
 	expect(existsSync(join(legacyDir, template))).toBe(true);
 	expect((await cli(root, "upgrade")).code).toBe(0);
 	expect(readFileSync(join(recordsDirectory(), template), "utf8")).toBe(record);
 	expect(existsSync(join(legacyDir, template))).toBe(false);
+	rollbackOverlay(root, asset);
+	expect(effectiveOverlay(root, asset)).toBe(asset.base);
+
+	mkdirSync(legacy);
+	expect(() => effectiveOverlay(root, asset)).toThrow(
+		"An overlay must be a regular file.",
+	);
 });
 
 test.each(["skill", "template"] as const)(
@@ -372,6 +381,13 @@ test("uses the effective template for a new feature and keeps existing documents
 	expect(() =>
 		effectiveOverlay(root, overlayAsset("template", "feature/research")),
 	).toThrow("overlay store must be a local directory");
+	writeFileSync(
+		join(root, ".trume", "overlays", "template--feature_research.json"),
+		"{}",
+	);
+	expect((await cli(root, "doctor")).stdout).toContain(
+		"overlay store must be a local directory",
+	);
 });
 
 test("a pending proposal whose draft is a folder does not stop other reviews", () => {
@@ -382,7 +398,7 @@ test("a pending proposal whose draft is a folder does not stop other reviews", (
 			join(root, ".trume", "overlays", "pending", "skill--tdd.json"),
 			"{}\n",
 		);
-		mkdirSync(join(root, "trume", "overlay-drafts", "skill--tdd.md"), {
+		mkdirSync(join(root, ".trume", "overlay-drafts", "skill--tdd.md"), {
 			recursive: true,
 		});
 		expect(pendingOverlayReviews(root)).toEqual({});

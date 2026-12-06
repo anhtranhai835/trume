@@ -5,10 +5,12 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+import { ensureRuntimeDir } from "./raw-log.ts";
 import { skillIds } from "./skill-names.ts";
 import { readState, stateFilePath } from "./state.ts";
 
 export const feedbackFile = "trume/FEEDBACK.md";
+const lessonFile = ".trume/skill-lessons.md";
 
 // A lesson about one trume skill, read by the session that improves the skill.
 export type SkillLesson = {
@@ -69,26 +71,36 @@ function lessonEntry(root: string, message: string): string {
 export function appendFeedback(root: string, text: string): string {
 	const message = text.trim().replace(/\s+/g, " ");
 	if (!message) throw new Error('Usage: trume feedback "<text>"');
-	const entry = /^skill:/i.test(message) ? lessonEntry(root, message) : message;
-	ensureFeedbackFile(root);
-	const path = join(root, feedbackFile);
-	if (!lstatSync(path).isFile()) {
-		throw new Error(`${feedbackFile} must be a regular file.`);
+	const isLesson = /^skill:/i.test(message);
+	const entry = isLesson ? lessonEntry(root, message) : message;
+	const file = isLesson ? lessonFile : feedbackFile;
+	if (isLesson) ensureRuntimeDir(root);
+	else ensureFeedbackFile(root);
+	const path = join(root, file);
+	const stat = lstatSync(path, { throwIfNoEntry: false });
+	if (stat && !stat.isFile()) {
+		throw new Error(`${file} must be a regular file.`);
 	}
-	const current = readFileSync(path, "utf8");
+	const current = stat ? readFileSync(path, "utf8") : "";
 	const separator = current && !current.endsWith("\n") ? "\n" : "";
 	appendFileSync(path, `${separator}- ${entry}\n`, "utf8");
-	return `trume: appended feedback to ${feedbackFile}.`;
+	return `trume: appended feedback to ${file}.`;
+}
+
+function readLessonFile(path: string): string {
+	let text: string;
+	try {
+		text = readFileSync(path, "utf8");
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return "";
+		throw error;
+	}
+	return text;
 }
 
 export function readSkillLessons(root: string): SkillLesson[] {
-	let text: string;
-	try {
-		text = readFileSync(join(root, feedbackFile), "utf8");
-	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
-		throw error;
-	}
+	// Existing lessons in the shared feedback log still count.
+	const text = `${readLessonFile(join(root, feedbackFile))}\n${readLessonFile(join(root, lessonFile))}`;
 	return text.split(/\r?\n/).flatMap((line) => {
 		const match = lessonLine.exec(line);
 		if (!match) return [];

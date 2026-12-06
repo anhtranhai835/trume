@@ -263,7 +263,9 @@ To record a skill lesson, tell the agent what to notice, what to do next time an
 
 Ask the agent to customize a skill or workflow template for this project. To undo it, ask the agent to restore the bundled version. The feature template IDs are `feature/research`, `feature/brainstorm`, `feature/grill`, `feature/spec`, `feature/plan`, `feature/design`, and `feature/grill-ui`. Project templates also include `architecture`, `workspace-readme`, `baseline/inherit`, `baseline/migration`, and `migration/unit-map`, `migration/legacy-semantics`, `migration/deviation-log`, and `migration/parity-evidence`.
 
-Overlays live in `.trume/overlays/` and apply to the project and its task worktrees. Rollback restores the bundled content for future uses. Generated documents keep their contents.
+Commit approved overlays in `trume/overlays/` so the project can share them. Task worktrees use the parent checkout's overlays. View history with `git log -p trume/overlays/<file>` and restore an older version with `git checkout <rev> -- trume/overlays/<file>`. `trume overlay rollback` restores the bundled version for future uses. Generated documents keep their contents.
+
+The first read or write of a legacy overlay moves it from `.trume/overlays/` to `trume/overlays/`. `trume upgrade` moves the remaining overlays. When both copies exist, trume uses the repository copy and `trume doctor` shows which legacy file to delete. Drafts, pending proposals, locks, skill signals and new skill lessons stay in `.trume/`.
 
 The first use after a plugin update rebases each changed asset with Git. A clean merge saves the new base and the merged overlay. A conflict leaves the saved overlay as it was and asks for a decision. Ask the agent to show the three versions before you decide which to keep.
 
