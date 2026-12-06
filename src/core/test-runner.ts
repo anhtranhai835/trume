@@ -314,7 +314,10 @@ export function trimFailureLog(output: string): string {
 // The default discovery globs also match dependencies and runner output.
 type TestInputs = { globs: string[]; keep: (path: string) => boolean };
 
-function testInputs(config: ProjectConfig, prefix = ""): TestInputs | undefined {
+function testInputs(
+	config: ProjectConfig,
+	prefix = "",
+): TestInputs | undefined {
 	if (!config.paths.testsDeclared) return undefined;
 	const { tests, ignore } = config.paths;
 	return {

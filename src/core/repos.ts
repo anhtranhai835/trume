@@ -78,9 +78,10 @@ const featureBranchName = (feature: Feature) => `feat/${featureKey(feature)}`;
 function featureBranch(
 	repo: Repo,
 	feature: Feature,
-	current: string,
+	current: string | undefined,
 ): string | undefined {
-	if (current !== "HEAD" && !isDefaultBranch(repo.dir, current)) return current;
+	if (current !== undefined && !isDefaultBranch(repo.dir, current))
+		return current;
 	const branch = featureBranchName(feature);
 	// switch -c keeps uncommitted changes on the new branch for single mode.
 	if (
@@ -127,19 +128,19 @@ export function prepareTaskRepos(
 		if (status.out)
 			throw new Error(`${repo.key} has uncommitted changes; commit first.`);
 		const named = git(repo.dir, ["symbolic-ref", "--short", "HEAD"]);
-		const current = named.ok ? named.out : "HEAD";
-		const original = named.ok
+		const current = named.ok ? named.out : undefined;
+		const original = current !== undefined
 			? ["switch", current]
 			: ["switch", "--detach", detachedHead(repo)];
 		const expected = feature.repos?.[repo.key]?.branch;
 		if (
 			expected &&
-			current !== expected &&
+			(current ?? "HEAD") !== expected &&
 			(expected !== featureBranchName(feature) ||
-				(current !== "HEAD" && !isDefaultBranch(repo.dir, current)))
+				(current !== undefined && !isDefaultBranch(repo.dir, current)))
 		)
 			throw new Error(
-				`${repo.key}: switch from ${current} to the feature branch ${expected} first.`,
+				`${repo.key}: switch from ${current ?? "detached HEAD"} to the feature branch ${expected} first.`,
 			);
 		return { repo, current, original };
 	});
@@ -151,11 +152,11 @@ export function prepareTaskRepos(
 			const branch = featureBranch(repo, feature, current);
 			if (!branch)
 				throw new Error(
-					`${repo.key}: could not switch from ${current} to the feature branch.`,
+					`${repo.key}: could not switch from ${current ?? "detached HEAD"} to the feature branch.`,
 				);
 			if (branch !== current) {
 				switched.push(checkout);
-				auditRepoBranch(root, repo, feature, current, branch);
+				auditRepoBranch(root, repo, feature, current ?? "detached HEAD", branch);
 			}
 			const head = git(repo.dir, ["rev-parse", "HEAD"]);
 			if (!head.ok)
@@ -178,7 +179,8 @@ export function prepareTaskRepos(
 	} catch (error) {
 		// Every checkout was clean, so switching back loses nothing; a retry
 		// would otherwise find them on a branch the state never recorded.
-		for (const { repo, original } of switched.reverse()) git(repo.dir, original);
+		for (const { repo, original } of switched.reverse())
+			git(repo.dir, original);
 		throw error;
 	}
 	return recorded;
@@ -186,7 +188,8 @@ export function prepareTaskRepos(
 
 function detachedHead(repo: Repo): string {
 	const head = git(repo.dir, ["rev-parse", "--verify", "HEAD"]);
-	if (!head.ok) throw new Error(`${repo.key}: could not read HEAD: ${head.out}`);
+	if (!head.ok)
+		throw new Error(`${repo.key}: could not read HEAD: ${head.out}`);
 	return head.out;
 }
 
@@ -245,7 +248,8 @@ export function syncRepoBranches(root: string): string | undefined {
 				);
 				continue;
 			}
-			if (branch !== current) auditRepoBranch(root, repo, feature, current, branch);
+			if (branch !== current)
+				auditRepoBranch(root, repo, feature, current, branch);
 			// base lets Delivery skip a repo whose changes were never committed.
 			const base = known?.base ?? head;
 			recorded[repo.key] = {
