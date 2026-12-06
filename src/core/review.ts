@@ -20,6 +20,7 @@ import {
 	writeAtomic,
 } from "./state.ts";
 import { verifyLockedTestHashes } from "./test-lock.ts";
+import { inGitCheckout } from "./test-runner.ts";
 import { documentReviewVersions } from "./user-turn.ts";
 
 type SubagentStopEvent = Extract<HookEvent, { kind: "subagent-stop" }>;
@@ -474,8 +475,14 @@ export function handleSubagentStop(
 		return { type: "allow" };
 	}
 
+	const reviewedProduct =
+		verdict === "pass" ? productSnapshot(projectRoot, current.task) : undefined;
 	// A pass covers only the code the reviewer was given.
-	if (verdict === "pass" && reviewedCodeChanged(projectRoot, current.task)) {
+	if (
+		verdict === "pass" &&
+		(reviewedCodeChanged(projectRoot, current.task) ||
+			(reviewedProduct === undefined && inGitCheckout(projectRoot, config)))
+	) {
 		patchTask(
 			projectRoot,
 			"review",
@@ -550,7 +557,7 @@ export function handleSubagentStop(
 					...reviewed,
 					phase: "done",
 					reviewStatus: "approved",
-					reviewedProduct: productSnapshot(projectRoot, task),
+					reviewedProduct,
 				});
 				return { type: "allow" };
 			}

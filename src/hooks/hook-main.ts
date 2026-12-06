@@ -44,7 +44,7 @@ import {
 	recordSkillSession,
 	skillSignalContext,
 } from "../core/skill-signals.ts";
-import { readState, stateFilePath } from "../core/state.ts";
+import { type Feature, readState, stateFilePath } from "../core/state.ts";
 import { taskContextLine } from "../core/task.ts";
 import { filesOfOtherTasks } from "../core/task-locks.ts";
 import { relockTests } from "../core/test-lock.ts";
@@ -75,7 +75,12 @@ import type { HookCli } from "./types.ts";
 
 // Plan cannot start until the foundation is complete, so the stack files stay
 // writable in every step before it.
-const foundationPhases = new Set<string>(["grill", "spec", "design", "plan"]);
+const foundationPhases = new Set<Feature["phase"]>([
+	"grill",
+	"spec",
+	"design",
+	"plan",
+]);
 
 const blockingKinds = new Map<string, HookEvent["kind"]>([
 	["PreToolUse", "tool-pre"],
@@ -377,7 +382,8 @@ export async function runHook(
 				testConfig: config,
 				execution: config.execution,
 				foundationPending:
-					foundationPhases.has(state.feature?.phase ?? "") &&
+					state.feature !== undefined &&
+					foundationPhases.has(state.feature.phase) &&
 					foundationProblems(projectRoot, config).length > 0,
 				...(state.task && { task: state.task }),
 				...(state.feature && { feature: state.feature }),

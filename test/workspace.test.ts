@@ -12,7 +12,11 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { startFeature } from "../src/core/feature.ts";
 import { foundationProblems } from "../src/core/foundation.ts";
-import { parseProjectConfig, readProjectConfig } from "../src/core/project.ts";
+import {
+	defaultTestGlobs,
+	parseProjectConfig,
+	readProjectConfig,
+} from "../src/core/project.ts";
 import { findProjectRoot } from "../src/core/raw-log.ts";
 import { syncRepoBranches } from "../src/core/repos.ts";
 import { reviewedCodeChanged } from "../src/core/review-diff.ts";
@@ -333,8 +337,12 @@ test("init lists the child git repos with their own commands", () => {
 	initProject(root, { mode: "idea", language: "English", force: false });
 	const config = readProjectConfig(root);
 	expect(config.repos).toEqual({
-		backend: { path: "backend", commands: { test: "npm run test" } },
-		frontend: { path: "frontend", commands: {} },
+		backend: {
+			path: "backend",
+			mainBranch: "main",
+			commands: { test: "npm run test" },
+		},
+		frontend: { path: "frontend", mainBranch: "main", commands: {} },
 	});
 	expect(existsSync(join(root, ".git"))).toBe(false);
 });
@@ -471,3 +479,61 @@ test("a change in a repo without its own test command voids the review", async (
 	write("frontend/src/app.js", "export const f = 2;\n");
 	expect(reviewedCodeChanged(root, task)).toBe(true);
 });
+
+test("Stop reruns a child repo when an ignored root fixture declared in paths.tests changes", async () => {
+	write(
+		"trume/project.yaml",
+		[
+			"schemaVersion: 1",
+			"repos:",
+			"  frontend:",
+			"    path: frontend",
+			"    commands:",
+			"      test: node check.cjs",
+			"  backend:",
+			"    path: backend",
+			"    commands:",
+			"      test: node record.cjs",
+			"paths:",
+			`  tests: ${JSON.stringify([...defaultTestGlobs, "fixtures/local.json", "fixtures/notes.md"])}`,
+			"",
+		].join("\n"),
+	);
+	write(
+		"frontend/check.cjs",
+		[
+			'const fs = require("node:fs");',
+			'fs.appendFileSync("../runs.txt", "frontend ");',
+			'if (JSON.parse(fs.readFileSync("../fixtures/local.json", "utf8")).ok !== true) process.exit(1);',
+			"",
+		].join("\n"),
+	);
+	write(".gitignore", "/frontend/\n/backend/\nfixtures/\nruns.txt\n.trume/\n");
+	write("fixtures/local.json", '{"ok":true}\n');
+	write("fixtures/notes.md", "v1\n");
+	git(".", "init", "-q", "-b", "main");
+	git(".", "add", ".gitignore", "trume/project.yaml");
+	git(".", "commit", "-qm", "seed workspace");
+	git("frontend", "add", "check.cjs");
+	git("frontend", "commit", "-qm", "check fixture");
+
+	expect(await verifyStop({ ...stop, cwd: root }, root)).toEqual({
+		type: "allow",
+	});
+	expect(runs()).toBe("frontend backend");
+
+	// Ignored by paths.ignore (default **/*.md): does not invalidate cache.
+	write("fixtures/notes.md", "v2\n");
+	expect(await verifyStop({ ...stop, cwd: root }, root)).toEqual({
+		type: "allow",
+	});
+	expect(runs()).toBe("frontend backend");
+
+	// Declared in paths.tests and not ignored by paths.ignore: must rerun and fail.
+	write("fixtures/local.json", '{"ok":false}\n');
+	expect(await verifyStop({ ...stop, cwd: root }, root)).toMatchObject({
+		type: "continue",
+		reason: expect.stringContaining("frontend"),
+	});
+	expect(runs()).toBe("frontend backend frontend backend");
+}, 30_000);

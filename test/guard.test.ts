@@ -1623,6 +1623,27 @@ test("review freeze lets the main thread write overlay drafts", () => {
 	expect(
 		guard(
 			mainToolEvent("claude", "Bash", {
+				command: `node -e "require('fs').writeFileSync('.trume/overlay-drafts/skill--review.md', 'x')"`,
+			}),
+			"C:/proj",
+			opts,
+		),
+	).toEqual({ type: "allow" });
+	expect(
+		guard(
+			mainToolEvent("claude", "Bash", {
+				command: `node -e "require('fs').writeFileSync('.trume/overlays/pending/skill--review.json', '{}')"`,
+			}),
+			"C:/proj",
+			opts,
+		),
+	).toMatchObject({ type: "block", category: "trume-system" });
+	expect(
+		guard(write(".trume/overlays/pending/skill--review.json"), "C:/proj", opts),
+	).toMatchObject({ type: "block", category: "trume-system" });
+	expect(
+		guard(
+			mainToolEvent("claude", "Bash", {
 				command: "mkdir -p .trume/overlay-drafts",
 			}),
 			"C:/proj",

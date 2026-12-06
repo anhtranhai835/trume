@@ -8,7 +8,7 @@ import {
 	renderInheritInventory,
 } from "../core/characterize.ts";
 import { ensureFeedbackFile, feedbackFile } from "../core/feedback.ts";
-import { gitOutput } from "../core/git.ts";
+import { currentBranch, gitOutput } from "../core/git.ts";
 import { sha256 } from "../core/hash.ts";
 import { appliedVersionFile, vendorDir } from "../core/install-paths.ts";
 import { migrationTemplates } from "../core/migration-baseline.ts";
@@ -159,6 +159,8 @@ function reposBlock(root: string): string {
 		lines.push(`  ${name}:`, `    path: ${yamlString(path)}`);
 		const remote = originUrl(join(root, path));
 		if (remote) lines.push(`    remote: ${yamlString(remote)}`);
+		const branch = currentBranch(join(root, path));
+		if (branch) lines.push(`    mainBranch: ${yamlString(branch)}`);
 		// Only the test runs per repo (Stop and Evaluate).
 		const commands = detectCommands(join(root, path)).filter((line) =>
 			line.trimStart().startsWith("test:"),
@@ -386,10 +388,16 @@ export function initProject(
 	const config = parseProjectConfig(
 		reuseConfig
 			? (selectedConfig ?? currentConfig)
-			: generate(
-					configPath,
-					projectConfigTemplate
+			: generate(configPath, () => {
+					const repos = reposBlock(root);
+					const branch = repos ? undefined : currentBranch(root);
+					const sourcePaths =
+						options.mode === "inherit" ? '["**"]' : '["src/**"]';
+					return projectConfigTemplate
 						.replace("{name}", () => yamlString(name))
+						.replace("{mainBranch}", () =>
+							branch ? `mainBranch: ${yamlString(branch)}\n` : "",
+						)
 						.replace("{mode}", options.mode)
 						.replace("{language}", () =>
 							/^[\p{L}][\p{L}\p{M} ()-]*$/u.test(language) &&
@@ -401,12 +409,9 @@ export function initProject(
 						.replace("{clis}", (options.clis ?? defaultClis).join(", "))
 						.replace("{execution}", options.execution ?? "single")
 						.replace("{commands}", () => detectCommands(root).join("\n"))
-						.replace("{repos}", () => reposBlock(root))
-						.replace(
-							"{sourcePaths}",
-							options.mode === "inherit" ? '["**"]' : '["src/**"]',
-						),
-				),
+						.replace("{repos}", () => repos)
+						.replace("{sourcePaths}", sourcePaths);
+				}),
 	);
 	if (reuseConfig) {
 		if (selectedConfig !== undefined && selectedConfig !== currentConfig) {

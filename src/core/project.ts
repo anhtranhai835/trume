@@ -67,6 +67,7 @@ const repoSchema = z.object({
 			message: "a Git remote URL",
 		})
 		.optional(),
+	mainBranch: nonBlankString.optional(),
 	commands: z
 		.object({
 			test: testCommand,
@@ -166,6 +167,7 @@ function validatePackageOverlap(paths: string[]): void {
 const projectSchema = z.looseObject({
 	// The modes trume init writes; a typo would silently pick no mode rules.
 	mode: z.enum(["idea", "docs", "inherit", "migration"]).optional(),
+	mainBranch: nonBlankString.optional(),
 	// Earlier trume versions generated "reference" for the machine plugin.
 	install: z
 		.enum([...installModes, "reference"])
@@ -240,6 +242,7 @@ export type RepoConfig = z.infer<typeof repoSchema>;
 
 export type ProjectConfig = {
 	mode?: string;
+	mainBranch?: string;
 	install: InstallMode;
 	clis: HookCli[];
 	language?: string;
@@ -365,6 +368,9 @@ export function parseProjectConfig(
 	const { tests, ignore, source } = result.data.paths;
 	return {
 		...(result.data.mode !== undefined && { mode: result.data.mode }),
+		...(result.data.mainBranch !== undefined && {
+			mainBranch: result.data.mainBranch,
+		}),
 		install: result.data.install,
 		clis: result.data.clis,
 		...(result.data.language !== undefined && {

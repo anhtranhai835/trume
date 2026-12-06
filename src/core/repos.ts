@@ -19,13 +19,20 @@ export type Repo = {
 	dir: string;
 	// "" for the project root, otherwise "frontend/".
 	prefix: string;
+	mainBranch?: string;
 	commands: RepoConfig["commands"];
 };
 
 export function projectRepos(root: string, config: ProjectConfig): Repo[] {
 	if (!config.repos)
 		return [
-			{ key: "default", dir: root, prefix: "", commands: config.commands },
+			{
+				key: "default",
+				dir: root,
+				prefix: "",
+				...(config.mainBranch && { mainBranch: config.mainBranch }),
+				commands: config.commands,
+			},
 		];
 	return Object.entries(config.repos).map(([key, repo]) => {
 		const rel = posix
@@ -35,6 +42,7 @@ export function projectRepos(root: string, config: ProjectConfig): Repo[] {
 			key,
 			dir: join(root, rel),
 			prefix: rel === "." ? "" : `${rel}/`,
+			...(repo.mainBranch && { mainBranch: repo.mainBranch }),
 			commands: repo.commands,
 		};
 	});
@@ -80,7 +88,10 @@ function featureBranch(
 	feature: Feature,
 	current: string | undefined,
 ): string | undefined {
-	if (current !== undefined && !isDefaultBranch(repo.dir, current))
+	if (
+		current !== undefined &&
+		!isDefaultBranch(repo.dir, current, repo.mainBranch)
+	)
 		return current;
 	const branch = featureBranchName(feature);
 	// switch -c keeps uncommitted changes on the new branch for single mode.
@@ -138,7 +149,8 @@ export function prepareTaskRepos(
 			expected &&
 			(current ?? "HEAD") !== expected &&
 			(expected !== featureBranchName(feature) ||
-				(current !== undefined && !isDefaultBranch(repo.dir, current)))
+				(current !== undefined &&
+					!isDefaultBranch(repo.dir, current, repo.mainBranch)))
 		)
 			throw new Error(
 				`${repo.key}: switch from ${current ?? "detached HEAD"} to the feature branch ${expected} first.`,
@@ -230,7 +242,10 @@ export function syncRepoBranches(root: string): string | undefined {
 		const known = recorded[repo.key];
 		const changed = hasChanges(repo);
 		// A watched repo still on its main branch moves with its first change.
-		if (!known || (changed && isDefaultBranch(repo.dir, known.branch))) {
+		if (
+			!known ||
+			(changed && isDefaultBranch(repo.dir, known.branch, repo.mainBranch))
+		) {
 			const current = text(
 				gitOutput(repo.dir, ["rev-parse", "--abbrev-ref", "HEAD"]),
 			);
