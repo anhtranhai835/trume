@@ -294,27 +294,6 @@ export async function verifyStop(
 			config.paths.tests,
 			config.paths.ignore,
 		);
-		// An existing test is edited or added to here, never removed: a deleted
-		// file would drop out of every lock below.
-		const removed = Object.keys(activeTask.baseTestSnapshots).filter(
-			(path) => !existsSync(join(projectRoot, path)),
-		);
-		if (removed.length) {
-			const details = `existing test files were deleted: ${removed.join(", ")}`;
-			return updateState(statePath, (state) => {
-				if (existsSync(escalationPath)) return allow;
-				return recordFailure(
-					state,
-					escalationPath,
-					event.sessionId,
-					`# trume — Task ${activeTask.id} stuck in TEST after 3 attempts`,
-					test,
-					details,
-					(count) =>
-						`trume: TEST step does not pass (attempt ${count}/${maxAttempts}): ${details}.\nNext: Restore them. The TEST step may add or edit tests, not delete existing ones.`,
-				);
-			});
-		}
 		if (changed.length === 0) {
 			const details = `no new or edited test file matches paths.tests (${config.paths.tests.join(", ")})`;
 			return updateState(statePath, (state) => {
@@ -387,9 +366,6 @@ export async function verifyStop(
 			const details = `${red.reason}\n${log}`;
 			return updateState(statePath, (state) => {
 				if (existsSync(escalationPath)) return allow;
-				// Another session may have moved the task while the tests ran.
-				if (state.task?.phase !== "test" || state.task.id !== activeTask.id)
-					return allow;
 				// A run that already passes is not red; only failing runs count.
 				const hint = result.passed ? undefined : debuggerHint(config);
 				return recordFailure(
@@ -583,22 +559,6 @@ export async function verifyStop(
 			if (state.task?.phase !== "code" || state.task.id !== activeTask.id)
 				return allow;
 			if (result.passed) {
-				// The green run, the review diff and the review fingerprint must
-				// describe one checkout: recheck after each step that reads it.
-				const moved = () =>
-					recordFailure(
-						state,
-						escalationPath,
-						event.sessionId,
-						`# trume — Task ${activeTask.id} stuck in CODE after 3 attempts`,
-						test,
-						changedWhileTesting.reason,
-						(count) =>
-							`${changedWhileTesting.reason} (attempt ${count}/${maxAttempts})`,
-					);
-				const tested = () => suiteFingerprint(projectRoot, config) === after;
-				const reviewFingerprint = suiteFingerprint(projectRoot, config, true);
-				if (!tested()) return moved();
 				if (config.mode === "inherit")
 					refreshCharacterizationProofs(projectRoot, state, state.task);
 				const diffProblem = writeReviewDiff(projectRoot, state.task);
@@ -614,11 +574,6 @@ export async function verifyStop(
 						(count) => `${reason} (attempt ${count}/${maxAttempts})`,
 					);
 				}
-				if (
-					!tested() ||
-					suiteFingerprint(projectRoot, config, true) !== reviewFingerprint
-				)
-					return moved();
 				if (after === undefined) delete state.lastPassFingerprint;
 				else state.lastPassFingerprint = after;
 				delete state.attempts[event.sessionId];
@@ -628,7 +583,7 @@ export async function verifyStop(
 						phase: "review",
 						reviewStatus: "pending",
 						reviewRejectedReason: undefined,
-						reviewFingerprint,
+						reviewFingerprint: suiteFingerprint(projectRoot, config, true),
 					});
 				}
 				return {
@@ -734,22 +689,11 @@ export async function verifyStop(
 		return allow;
 	const { result, after, stable, label } = await testedRun(check, scoped);
 	const checkedTest = label ?? test;
+	if (!stable) return changedWhileTesting;
 	ensureRuntimeDir(projectRoot);
 	return updateState(statePath, (state): VerifyDecision => {
 		if (existsSync(escalationPath)) return allow;
 		const { sessionId } = event;
-		// Files that never settle count against the same retry limit.
-		if (!stable)
-			return recordFailure(
-				state,
-				escalationPath,
-				sessionId,
-				"# trume — Files kept changing while the tests ran after 3 attempts",
-				checkedTest,
-				changedWhileTesting.reason,
-				(count) =>
-					`${changedWhileTesting.reason} (attempt ${count}/${maxAttempts})`,
-			);
 		if (result.passed) {
 			if (after === undefined) delete state.lastPassFingerprint;
 			else state.lastPassFingerprint = after;

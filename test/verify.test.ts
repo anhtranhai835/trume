@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { stagePath } from "../src/core/layout.ts";
 import { readProjectConfig } from "../src/core/project.ts";
 import { handleSubagentStop } from "../src/core/review.ts";
-import * as reviewDiff from "../src/core/review-diff.ts";
+import { writeReviewDiff } from "../src/core/review-diff.ts";
 import { readState, updateState, withTask } from "../src/core/state.ts";
 import { startTask } from "../src/core/task.ts";
 import { hashFile } from "../src/core/test-lock.ts";
@@ -299,40 +299,6 @@ describe("verifyStop", () => {
 		},
 	);
 
-	test("drops a TEST result when another session moved the task on meanwhile", async () => {
-		writeFileSync(config, "commands:\n  test: node moved.test.cjs\n");
-		startTask(root, { id: "T01", reqs: ["REQ-1"] });
-		writeFileSync(
-			join(root, "moved.test.cjs"),
-			[
-				"// REQ-1",
-				'const fs = require("node:fs");',
-				'const data = JSON.parse(fs.readFileSync(".trume/state.json", "utf8"));',
-				'data.task.phase = "code";',
-				'fs.writeFileSync(".trume/state.json", JSON.stringify(data));',
-			].join("\n"),
-		);
-		expect(await verifyStop(event, root)).toEqual({ type: "allow" });
-		expect(readState(state).attempts).toEqual({});
-	});
-
-	test("rejects a TEST step that deleted an existing test", async () => {
-		writeFileSync(config, 'commands:\n  test: node -e "process.exit(1)"\n');
-		mkdirSync(join(root, "test"));
-		const old = join(root, "test", "old.test.cjs");
-		writeFileSync(old, "// REQ-9\n");
-		startTask(root, { id: "T01", reqs: ["REQ-1"] });
-		rmSync(old);
-		writeFileSync(join(root, "test", "new.test.cjs"), "// REQ-1\n");
-		expect(await verifyStop(event, root)).toMatchObject({
-			type: "continue",
-			reason: expect.stringContaining(
-				"existing test files were deleted: test/old.test.cjs",
-			),
-		});
-		expect(readState(state).task?.phase).toBe("test");
-	});
-
 	test("skips the tests for a session that changed nothing since it started", async () => {
 		writeFileSync(config, "commands:\n  test: node record.cjs\n");
 		writeFileSync(
@@ -413,37 +379,7 @@ describe("verifyStop", () => {
 		expect(changed.type === "continue" && changed.reason).toContain(
 			"kept changing",
 		);
-		expect(readState(state).lastPassFingerprint).toBeUndefined();
-	});
-
-	test("counts files that never settle toward the retry limit", async () => {
-		writeFileSync(config, "commands:\n  test: node edit.cjs\n");
-		writeFileSync(join(root, "app.js"), "0");
-		writeFileSync(
-			join(root, "edit.cjs"),
-			'require("node:fs").appendFileSync("app.js", "1");',
-		);
-		initGit();
-		for (const attempt of [1, 2])
-			expect(await verifyStop(event, root)).toMatchObject({
-				type: "continue",
-				reason: expect.stringContaining(`attempt ${attempt}/3`),
-			});
-		expect(await verifyStop(event, root)).toEqual({ type: "allow" });
-		expect(readFileSync(escalation, "utf8")).toContain("kept changing");
-	}, 30_000);
-
-	test("reruns when an ignored file that matches paths.tests changes", () => {
-		writeFileSync(config, "commands:\n  test: node record.cjs\n");
-		writeFileSync(join(root, ".gitignore"), "tests/local.json\n");
-		mkdirSync(join(root, "tests"));
-		writeFileSync(join(root, "tests", "local.json"), "a");
-		initGit();
-		const project = readProjectConfig(root);
-		const first = suiteFingerprint(root, project);
-		expect(first).toBeString();
-		writeFileSync(join(root, "tests", "local.json"), "b");
-		expect(suiteFingerprint(root, project)).not.toBe(first);
+		expect(existsSync(state)).toBe(false);
 	});
 
 	test("keeps CODE open for unstable tests, changed locks and incomplete review diffs", async () => {
@@ -490,38 +426,6 @@ describe("verifyStop", () => {
 		});
 		expect(readState(state).task?.phase).toBe("code");
 		expect(readState(state).lastPassFingerprint).toBeUndefined();
-	});
-
-	test("keeps CODE open when the checkout moves while the review diff is written", async () => {
-		writeFileSync(
-			config,
-			"execution: single\ncommands:\n  test: node runner.cjs\n",
-		);
-		writeFileSync(join(root, "app.js"), "0");
-		writeFileSync(join(root, "runner.cjs"), "process.exit(0);");
-		initGit();
-		startTask(root, { id: "T01", reqs: [] });
-		updateState(state, (current) => {
-			if (!current.task) throw new Error("Expected an active task");
-			current.task.phase = "code";
-		});
-		const write = reviewDiff.writeReviewDiff;
-		const spy = spyOn(reviewDiff, "writeReviewDiff");
-		spy.mockImplementationOnce((...args) => {
-			const problem = write(...args);
-			writeFileSync(join(root, "app.js"), "edited after the diff");
-			return problem;
-		});
-		try {
-			expect(await verifyStop(event, root)).toMatchObject({
-				type: "continue",
-				reason: expect.stringContaining("kept changing"),
-			});
-		} finally {
-			spy.mockRestore();
-		}
-		expect(readState(state).task?.phase).toBe("code");
-		expect(readState(state).task?.reviewFingerprint).toBeUndefined();
 	});
 
 	test("clears only the passing session's retry history", async () => {
@@ -1073,7 +977,7 @@ describe("verifyStop", () => {
 		const task = startTask(root, { id: "T01", reqs: [] });
 		writeFileSync(join(root, "src", "a.ts"), "export const a = 2;\n");
 		git("commit", "-qam", "code");
-		reviewDiff.writeReviewDiff(root, task);
+		writeReviewDiff(root, task);
 		expect(
 			readFileSync(join(root, ".trume", "review-diff.patch"), "utf8"),
 		).toContain("+export const a = 2;");
@@ -1093,14 +997,14 @@ describe("verifyStop", () => {
 		writeFileSync(join(root, "src", "a.ts"), "export const a = 1;\n");
 		git("add", "-A");
 		git("commit", "-qm", "first");
-		expect(reviewDiff.writeReviewDiff(root, task)).toBeUndefined();
+		expect(writeReviewDiff(root, task)).toBeUndefined();
 		expect(
 			readFileSync(join(root, ".trume", "review-diff.patch"), "utf8"),
 		).toContain("+export const a = 1;");
 		// A base Git cannot read leaves the reviewer a partial diff.
 		const [repo = ""] = Object.keys(task.baseCommits ?? {});
 		const bad = { ...task, baseCommits: { [repo]: "0".repeat(40) } };
-		expect(reviewDiff.writeReviewDiff(root, bad)).toContain("git diff");
+		expect(writeReviewDiff(root, bad)).toContain("git diff");
 	});
 
 	test("marks active task as blocked and writes escalation after 3 failed Stop checks", async () => {

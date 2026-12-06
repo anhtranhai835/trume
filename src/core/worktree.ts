@@ -161,7 +161,7 @@ function singleRepoBase(root: string): string {
 		"--",
 		".",
 		":(exclude).trume",
-		...generatedExcludes,
+		...generatedExcludes(root),
 	]);
 	if (!dirty.ok) throw new Error(`git status failed: ${dirty.out}`);
 	if (dirty.out) {

@@ -187,6 +187,28 @@ test("a dirty child repo stops startup before branches, worktrees or locks are c
 	);
 }, 30_000);
 
+test("a failed second branch switch puts the first repo back, so a retry is not blocked", () => {
+	const api = join(root, "api");
+	const web = join(root, "code/web");
+	const head = git(api, "rev-parse", "HEAD");
+	updateState(stateFilePath(root), (state) => {
+		if (!state.feature) throw new Error("Expected a feature");
+		state.feature.repos = {
+			api: { branch: "main", lastCommit: head, base: head },
+		};
+	});
+	const competing = join(temp, "competing");
+	git(web, "worktree", "add", "-qb", featureBranch, competing);
+	expect(() => startTaskWorktree(root, "T01")).toThrow(
+		"web: could not switch from main to the feature branch",
+	);
+	expect(git(api, "branch", "--show-current")).toBe("main");
+	git(web, "worktree", "remove", "--force", competing);
+	git(web, "branch", "-D", featureBranch);
+	expect(startTaskWorktree(root, "T01").path).toBe(workspace);
+	expect(git(api, "branch", "--show-current")).toBe(featureBranch);
+}, 30_000);
+
 test("a failed child worktree add rolls back the earlier worktree and the lock", () => {
 	mkdirSync(workspace);
 	expect(() => startTaskWorktree(root, "T01")).toThrow("is not a workspace");
@@ -471,6 +493,47 @@ test.each([false, true])(
 	},
 	30_000,
 );
+
+test("prune keeps the task's trume/ files that the merge did not carry back", () => {
+	writeFileSync(join(root, "trume", "guide.md"), "# Guide\n");
+	startTaskWorktree(root, "T01");
+	writeFileSync(join(workspace, "api", "app.js"), "export const login = 1;\n");
+	expect(
+		mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), task),
+	).toBeUndefined();
+	const guide = join(workspace, "trume", "guide.md");
+	const notes = join(workspace, "trume", "05-plans", "notes.md");
+	writeFileSync(guide, "# Guide, edited in the task\n");
+	writeFileSync(notes, "task notes\n");
+	const left: string[] = [];
+	expect(pruneMergedWorktrees(root, left)).toEqual(["T01"]);
+	expect(left).toEqual([
+		`left ${workspace}: it holds files trume did not create`,
+	]);
+	expect(readFileSync(guide, "utf8")).toBe("# Guide, edited in the task\n");
+	expect(readFileSync(notes, "utf8")).toBe("task notes\n");
+	// What the merge carried back, or left untouched, is removed.
+	expect(existsSync(join(workspace, "trume", "project.yaml"))).toBe(false);
+	expect(
+		existsSync(join(workspace, "trume", "05-plans", "F001-login.md")),
+	).toBe(false);
+	for (const repo of repos)
+		expect(existsSync(join(workspace, repo))).toBe(false);
+	expect(existsSync(join(workspace, ".trume"))).toBe(false);
+}, 30_000);
+
+test("a merged lock of another feature does not finish the task", () => {
+	startTaskWorktree(root, "T01");
+	locks.updateLocks(root, (all) => {
+		const lock = all.T01;
+		if (lock) all.T01 = { ...lock, branch: "trume/F000-T01", merged: true };
+	});
+	writeFileSync(join(workspace, "api", "app.js"), "export const login = 1;\n");
+	expect(
+		mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), task),
+	).toContain("T01 no longer has an active lock for F001");
+	expect(readState(stateFilePath(root)).feature?.tasks?.[0]?.done).toBe(false);
+}, 30_000);
 
 test("prune keeps ignored user files in a child worktree", () => {
 	startTaskWorktree(root, "T01");
