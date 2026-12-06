@@ -1116,7 +1116,10 @@ describe("tasks from the plan", () => {
 			expect(feature()).toMatchObject({
 				id: "F001",
 				phase: "implement",
-				tasks: [{ id: "T01", done: true }, { id: "T02", done: false }],
+				tasks: [
+					{ id: "T01", done: true },
+					{ id: "T02", done: false },
+				],
 				testReqs: { [file]: ["REQ-1"] },
 			});
 			expect(userCommand(root, "next", [], "session-3")?.()).toContain("T02");
