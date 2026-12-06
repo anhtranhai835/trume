@@ -83,6 +83,27 @@ const shellCases: [string, HookCli, Expected][] = [
 		{ category: "trume-system", targets: [".trume/%NAME%"] },
 	],
 
+	// An inline write starts in the directory a previous cd moved to
+	[
+		`cd .trume && node -e "require('fs').writeFileSync('state.json', 'x')"`,
+		"claude",
+		{ category: "trume-system", targets: [".trume/state.json"] },
+	],
+
+	// A PowerShell path array names every file
+	[
+		"Remove-Item -Path src/a.txt,.trume/state.json",
+		"codex",
+		{ category: "trume-system", targets: [".trume/state.json"] },
+	],
+
+	// git clean -x also removes the ignored trume state
+	[
+		"git clean -fdx",
+		"claude",
+		{ category: "trume-system", targets: [".trume"] },
+	],
+
 	// find -delete / -exec rm
 	["find . -name seed-y.txt -delete", "claude", null],
 	["find src -name '*.tmp' -exec rm {} ;", "claude", null],
@@ -708,6 +729,7 @@ test("hard-blocks editing or deleting locked test files in code phase across Edi
 		toolEvent("claude", "Bash", { command: "echo x > $D/test/calc.test.ts" }),
 		toolEvent("claude", "Bash", { command: "git restore test/calc.test.ts" }),
 		toolEvent("claude", "Bash", { command: "git restore ." }),
+		toolEvent("claude", "Bash", { command: "git clean -fd" }),
 		toolEvent("claude", "Bash", {
 			command:
 				"node -e \"require('fs').writeFileSync('test/calc.test.ts','')\"",

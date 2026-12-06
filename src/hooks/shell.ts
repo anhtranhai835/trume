@@ -1,4 +1,5 @@
-type WriteTarget = { target: string; via: string };
+// `dir` is where a previous cd left an inline script, relative to the hook cwd.
+type WriteTarget = { target: string; via: string; dir?: string };
 type Word = { value: string; raw: string };
 // `substitutions` holds the bodies of $(...) and `...`: they run as commands
 // of their own. `stdin` holds heredoc and `<<<` bodies: a shell or
@@ -367,11 +368,14 @@ function powerShellArgs(args: string[]) {
 			named.set(name, value);
 		}
 	}
+	const path =
+		named.get("-literalpath") ?? named.get("-path") ?? named.get("-filepath");
 	return {
 		named,
 		positional,
-		path:
-			named.get("-literalpath") ?? named.get("-path") ?? named.get("-filepath"),
+		path,
+		// -Path and -LiteralPath take an array: `-Path a.txt,b.txt`.
+		paths: path?.split(",").filter(Boolean),
 	};
 }
 
@@ -385,9 +389,9 @@ function transferTargets(name: string, args: string[]): string[] {
 	const ps = powerShellArgs(args);
 	const destination = ps.named.get("-destination");
 	if (ps.named.size || name.endsWith("-item")) {
-		const [source, to] =
-			ps.path === undefined ? ps.positional : [ps.path, ps.positional[0]];
-		return [copy ? "" : (source ?? ""), destination ?? to ?? ""];
+		const sources = ps.paths ?? ps.positional.slice(0, 1);
+		const to = ps.positional[ps.paths ? 0 : 1];
+		return [...(copy ? [] : sources), destination ?? to ?? ""];
 	}
 
 	const targetDirectory = /^(?:-t|--target-directory)$/;
@@ -415,14 +419,13 @@ function sedTargets(args: string[]): string[] {
 
 function commandTargets(name: string, args: string[]): string[] {
 	if (contentCommands.test(name)) {
-		const { path, positional } = powerShellArgs(args);
-		return [path ?? positional[0] ?? ""];
+		const { paths, positional } = powerShellArgs(args);
+		return paths ?? [positional[0] ?? ""];
 	}
 	if (deleteCommands.test(name)) return deleteTargets(name, args);
 	if (pathCommands.test(name)) {
-		const { named, path, positional } = powerShellArgs(args);
-		const paths =
-			path !== undefined ? [path] : named.size ? positional : operands(args);
+		const { named, paths: given, positional } = powerShellArgs(args);
+		const paths = given ?? (named.size ? positional : operands(args));
 		const item = name === "new-item" ? named.get("-name") : undefined;
 		if (item === undefined) return paths;
 		return paths.length ? paths.map((parent) => `${parent}/${item}`) : [item];
@@ -458,8 +461,14 @@ function gitWorktreePaths(sub: string, args: string[]): string[] {
 			return [];
 		return operands(paths, /^(?:-s|--source|--pathspec-from-file)$/);
 	}
-	if (sub === "clean" && !gitCleanDryRun(args))
-		return operands(args, /^(?:-e|--exclude)$/);
+	if (sub === "clean" && !gitCleanDryRun(args)) {
+		const paths = operands(args, /^(?:-e|--exclude)$/);
+		if (paths.length) return paths;
+		// Without a path it cleans the whole worktree; -x and -X also reach the
+		// ignored .trume state.
+		const ignored = args.some((arg) => /^-[a-z]*x/i.test(arg));
+		return ignored ? [".", ".trume"] : ["."];
+	}
 	if (sub === "stash") {
 		const [action] = operands(args);
 		return !action || /^(?:push|save|pop|apply|branch)$/.test(action)
@@ -583,9 +592,8 @@ function deleteTargets(name: string, args: string[]): string[] {
 	const filtered = cmdSlashFlagCommands.test(name)
 		? args.filter((arg) => !/^\/[a-z](?::[a-z-]+)?$/i.test(arg))
 		: args;
-	const { named, path, positional } = powerShellArgs(filtered);
-	const targets =
-		path !== undefined ? [path] : named.size ? positional : operands(filtered);
+	const { named, paths, positional } = powerShellArgs(filtered);
+	const targets = paths ?? (named.size ? positional : operands(filtered));
 	return targets.filter(Boolean);
 }
 
@@ -821,8 +829,6 @@ function gitWriteTargets(args: string[], repositoryPaths: boolean): string[] {
 	let targets = gitWorktreePaths(sub, rest);
 	if (!repositoryPaths) return targets.map((target) => within(dir, target));
 	if (sub === "rm") targets = operands(rest);
-	if (sub === "clean" && !targets.length && !gitCleanDryRun(rest))
-		targets = ["."];
 	if (sub === "reset" && rest.includes("--hard")) targets = ["."];
 	if (
 		/^(?:add|commit|merge|rebase|apply|cherry-pick|revert|fetch|pull|switch|reset|rm|mv|am)$/.test(
@@ -847,7 +853,10 @@ export function shellWriteTargets(
 	const pushNested = (script: string) => {
 		for (const nested of shellWriteTargets(script, repositoryPaths)) {
 			if (!repositoryPaths && isInlineInterpreter(nested.via))
-				targets.push(nested);
+				targets.push({
+					...nested,
+					dir: nested.dir === undefined ? dir : within(dir, nested.dir),
+				});
 			else push(nested.target, nested.via);
 		}
 	};
@@ -872,7 +881,7 @@ export function shellWriteTargets(
 		const code = inlineScript(name, args, stdin);
 		if (code && repositoryPaths) {
 			for (const literal of inlineWritePaths(code)) push(literal, name);
-		} else if (code) targets.push({ target: code, via: name });
+		} else if (code) targets.push({ target: code, via: name, dir });
 		const values = args.map(({ value }) => value);
 		let paths = commandTargets(name, values);
 		if (name === "git") paths = gitWriteTargets(values, repositoryPaths);

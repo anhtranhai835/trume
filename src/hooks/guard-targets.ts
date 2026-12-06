@@ -347,11 +347,13 @@ export function collectGuardTargets(
 		loweredCommand.includes(name.toLowerCase()),
 	);
 
-	const pathChecks: { target: string; via: string; isDelete?: boolean }[] = [
-		...writes,
-		...extraPathChecks,
-	];
-	for (const { target, via, isDelete } of pathChecks) {
+	const pathChecks: {
+		target: string;
+		via: string;
+		dir?: string;
+		isDelete?: boolean;
+	}[] = [...writes, ...extraPathChecks];
+	for (const { target, via, dir, isDelete } of pathChecks) {
 		if (isInlineInterpreter(via)) {
 			for (const mention of inlineTargets(
 				target,
@@ -381,11 +383,16 @@ export function collectGuardTargets(
 			}
 			const phaseRules =
 				activeTask?.phase === "test" || isNonImplementerInCode || isReviewPhase;
+			// Relative literals start where a previous cd left the script.
+			const base = dir === undefined ? cwd : path.resolve(cwd, hostPath(dir));
+			const homeDir = dir !== undefined && /^~(?:[/\\]|$)/.test(dir);
 			for (const literal of inlineWriteLiterals(target)) {
-				const home = literal.startsWith("~");
+				const home =
+					literal.startsWith("~") ||
+					(homeDir && !path.isAbsolute(hostPath(literal)));
 				const absolute = home
 					? literal
-					: slashes(path.resolve(cwd, hostPath(literal)));
+					: slashes(path.resolve(base, hostPath(literal)));
 				const key = compare(absolute);
 				if (home || !contains(rootKey, key)) continue;
 				const rel = slashes(path.relative(root, absolute));

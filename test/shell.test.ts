@@ -501,3 +501,40 @@ test("gitWorktreePaths reports explicit git clean targets and worktree-mutating 
 	expect(shellWriteTargets("git stash list")).toEqual([]);
 	expect(shellWriteTargets("git apply --check fix.patch")).toEqual([]);
 });
+
+test("an unscoped git clean targets the worktree and, with -x, the ignored .trume state", () => {
+	expect(shellWriteTargets("git clean -fd")).toEqual([
+		{ target: ".", via: "git" },
+	]);
+	expect(shellWriteTargets("git clean -fdx")).toEqual([
+		{ target: ".", via: "git" },
+		{ target: ".trume", via: "git" },
+	]);
+	expect(shellWriteTargets("git clean -fdn")).toEqual([]);
+});
+
+test("PowerShell path arrays name every file", () => {
+	const targets = (command: string) =>
+		shellWriteTargets(command).map((write) => write.target);
+	expect(targets("Remove-Item -Path a.txt,.trume/state.json")).toEqual([
+		"a.txt",
+		".trume/state.json",
+	]);
+	expect(targets("Set-Content -LiteralPath a.txt,b.txt -Value x")).toEqual([
+		"a.txt",
+		"b.txt",
+	]);
+	expect(targets("Move-Item -Path a.txt,b.txt -Destination dir")).toEqual([
+		"a.txt",
+		"b.txt",
+		"dir",
+	]);
+});
+
+test("an inline script keeps the directory a previous cd moved to", () => {
+	expect(
+		shellWriteTargets(`cd src && node -e "fs.writeFileSync('a.ts', 'x')"`),
+	).toEqual([
+		{ target: "fs.writeFileSync('a.ts', 'x')", via: "node", dir: "src" },
+	]);
+});
