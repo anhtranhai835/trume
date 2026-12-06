@@ -90,7 +90,11 @@ function stopDesign(
 	if (choice && feature.approvals?.design === evidence.version) {
 		const issue = planEntryProblem(projectRoot, feature);
 		if (issue) return remindOnce(projectRoot, feature, issue, issue, explicit);
-		const next: Feature = { ...feature, phase: "plan" };
+		const next: Feature = {
+			...feature,
+			phase: "plan",
+			approvalAsked: undefined,
+		};
 		const advanced = updateState(stateFilePath(projectRoot), (state) => {
 			if (JSON.stringify(state.feature) !== JSON.stringify(feature))
 				return false;
@@ -358,7 +362,11 @@ export function featureStop(
 		if (issue) return remindOnce(projectRoot, feature, issue, issue, explicit);
 	}
 	if (nextDoc) {
-		const next: Feature = { ...feature, phase: nextDoc };
+		const next: Feature = {
+			...feature,
+			phase: nextDoc,
+			approvalAsked: undefined,
+		};
 		ensureDoc(projectRoot, next, nextDoc);
 		if (!setFeature(projectRoot, next, feature)) return { type: "allow" };
 		return {
@@ -392,6 +400,7 @@ export function featureStop(
 			{
 				...feature,
 				phase: "implement",
+				approvalAsked: undefined,
 				...(observed && { legacyVersion: observed.version }),
 				planToRevise: undefined,
 				tasks: tasks.map((task) => ({ ...task, done: false })),

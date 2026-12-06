@@ -159,6 +159,7 @@ describe("UI design", () => {
 			reason: expect.stringContaining("04-design/F001-login/option-c.html"),
 		});
 		expect(feature()?.phase).toBe("plan");
+		expect(feature()?.approvalAsked).toBeUndefined();
 		expect(readFileSync(design("design.md"), "utf8")).toContain("chosen: C");
 		expect(featureContextLine(feature())).toContain(
 			"04-design/F001-login/option-c.html",
@@ -580,6 +581,26 @@ describe("feature flow", () => {
 		approveDoc(root, "F001", "spec");
 		featureStop(root);
 		expect(feature()?.phase).toBe("plan");
+	});
+
+	test("a question asked in one step is not carried into the next ones", () => {
+		startFeature(root, "Login");
+		for (const name of ["research", "brainstorm", "grill", "spec"] as const) {
+			fill(doc(name));
+			featureStop(root);
+		}
+		expect(feature()?.approvalAsked).toBeString();
+		approveDoc(root, "F001", "spec");
+		featureStop(root);
+		expect(feature()?.phase).toBe("plan");
+		expect(feature()?.approvalAsked).toBeUndefined();
+		fill(doc("plan"));
+		updateState(stateFilePath(root), (state) => {
+			if (state.feature) state.feature.approvalAsked = "a".repeat(64);
+		});
+		featureStop(root);
+		expect(feature()?.phase).toBe("implement");
+		expect(feature()?.approvalAsked).toBeUndefined();
 	});
 
 	test("a filled plan moves the feature to implement", () => {
