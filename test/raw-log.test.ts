@@ -330,7 +330,7 @@ test("guards the project when Claude's cwd is outside it", async () => {
 	}
 });
 
-test("records the prompt of a main thread started with --agent", async () => {
+test("records and honors the prompt of a main thread started with --agent", async () => {
 	const result = await runCli(
 		["hook", "claude"],
 		JSON.stringify({
@@ -338,15 +338,39 @@ test("records the prompt of a main thread started with --agent", async () => {
 			session_id: "main-agent",
 			transcript_path: join(cwd, "transcript.jsonl"),
 			cwd,
-			agent_type: "reviewer",
-			prompt: "go",
+			agent_type: "architect",
+			prompt: "merge #42",
 		}),
 	);
 	expect(result.exitCode).toBe(0);
 	const state = JSON.parse(
 		readFileSync(join(cwd, ".trume", "state.json"), "utf8"),
 	);
-	expect(state.userPrompts["main-agent"].text).toBe("go");
+	expect(state.userPrompts["main-agent"].text).toBe("merge #42");
+	const tool = (agentType: string, command: string) =>
+		runCli(
+			["hook", "claude"],
+			JSON.stringify({
+				hook_event_name: "PreToolUse",
+				session_id: "main-agent",
+				transcript_path: join(cwd, "transcript.jsonl"),
+				cwd,
+				agent_type: agentType,
+				tool_name: "Bash",
+				tool_input: { command },
+				tool_use_id: "toolu_main_agent",
+			}),
+		);
+	for (const command of ["gh pr merge 42", "trume add taste"]) {
+		const allowed = await tool("architect", command);
+		expect(allowed.exitCode).toBe(0);
+		expect(allowed.stdout).toBe("");
+	}
+	const readOnly = await tool("reviewer", "trume feedback note");
+	expect(readOnly.exitCode).toBe(0);
+	expect(
+		JSON.parse(readOnly.stdout).hookSpecificOutput.permissionDecision,
+	).toBe("deny");
 });
 
 test("blocks a payload without hook_event_name and still logs it", async () => {

@@ -2005,3 +2005,85 @@ test("a repo folder with glob characters is ignored literally", () => {
 		"/api\\[1\\]/\n/web\\*/\n",
 	);
 });
+
+test("installer scripts fail when the installed package has no bin even if an older shim exists", () => {
+	const dir = mkdtempSync(join(tmpdir(), "trume-install-script-"));
+	const repoRoot = join(import.meta.dir, "..");
+	const stubBin = join(dir, "stub-bin");
+	const prefix = join(dir, "prefix");
+	const root = join(prefix, "lib", "node_modules");
+	const pkgDir = join(root, "trume");
+	const onWindows = process.platform === "win32";
+	const posixBin = join(prefix, "bin");
+	const pkgJson = join(pkgDir, "package.json");
+	try {
+		mkdirSync(stubBin, { recursive: true });
+		mkdirSync(posixBin, { recursive: true });
+		mkdirSync(pkgDir, { recursive: true });
+		if (onWindows) {
+			writeFileSync(
+				join(stubBin, "npm.cmd"),
+				'@echo off\r\nif "%1"=="prefix" (echo %TRUME_STUB_PREFIX%& exit /b 0)\r\nif "%1"=="root" (echo %TRUME_STUB_ROOT%& exit /b 0)\r\nexit /b 0\r\n',
+			);
+			writeFileSync(join(prefix, "trume.cmd"), "@echo 1.2.3\r\n");
+		}
+		writeFileSync(
+			join(stubBin, "npm"),
+			'#!/usr/bin/env sh\ncase "$1" in\n  prefix) printf "%s\\n" "$TRUME_STUB_PREFIX" ;;\n  root) printf "%s\\n" "$TRUME_STUB_ROOT" ;;\n  *) exit 0 ;;\nesac\n',
+		);
+		chmodSync(join(stubBin, "npm"), 0o755);
+		writeFileSync(join(posixBin, "trume"), "#!/usr/bin/env sh\necho 1.2.3\n");
+		chmodSync(join(posixBin, "trume"), 0o755);
+
+		const env = {
+			...process.env,
+			PATH: `${stubBin}${delimiter}${process.env.PATH ?? ""}`,
+			TRUME_REF: "main",
+			TRUME_STUB_PREFIX: prefix,
+			TRUME_STUB_ROOT: root,
+		};
+		const psShell =
+			childProcess.spawnSync("pwsh", ["-v"]).status === 0
+				? "pwsh"
+				: "powershell";
+
+		writeFileSync(pkgJson, JSON.stringify({ name: "trume" }));
+		const shFail = childProcess.spawnSync(
+			"bash",
+			[join(repoRoot, "install.sh")],
+			{ env, encoding: "utf8" },
+		);
+		expect(shFail.status).not.toBe(0);
+		expect(shFail.stderr).toContain("has no trume command");
+
+		const psFail = childProcess.spawnSync(
+			psShell,
+			["-NoProfile", "-File", join(repoRoot, "install.ps1")],
+			{ env, encoding: "utf8" },
+		);
+		expect(psFail.stdout).toContain("has no trume command");
+		expect(psFail.stdout).not.toContain("Installed trume");
+
+		writeFileSync(
+			pkgJson,
+			JSON.stringify({ name: "trume", bin: { trume: "dist/trume.js" } }),
+		);
+		const shPass = childProcess.spawnSync(
+			"bash",
+			[join(repoRoot, "install.sh")],
+			{ env, encoding: "utf8" },
+		);
+		expect(shPass.status).toBe(0);
+		expect(shPass.stdout).toContain("Installed trume 1.2.3.");
+
+		const psPass = childProcess.spawnSync(
+			psShell,
+			["-NoProfile", "-File", join(repoRoot, "install.ps1")],
+			{ env, encoding: "utf8" },
+		);
+		expect(psPass.status).toBe(0);
+		expect(psPass.stdout).toContain("Installed trume 1.2.3.");
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
