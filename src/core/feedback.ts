@@ -33,7 +33,7 @@ const lessonLine =
 	/^- (\S+Z) skill:(\S+)(?: feature:(\S+))? \| cue: (.+?) \| lesson: (.+?) \| evidence: (.+)$/;
 const implementation = `${stageDirectory("implement")}/`;
 const evidenceHelp =
-	"Evidence must start with an existing project-relative path to a review report under .trume/reviews/, a task or runtime escalation file, or .trume/last-test.log.";
+	"Evidence must start with an existing project-relative path to a review report under .trume/reviews/ or the feature's implementation folder, a task or runtime escalation file, or .trume/last-test.log.";
 
 export function ensureFeedbackFile(root: string): void {
 	const path = join(root, feedbackFile);
@@ -67,14 +67,16 @@ function hasLessonEvidence(root: string, evidence: string): boolean {
 		const pathEnd = (end.index ?? 0) + end[0].length;
 		const path = relativePackagePath(evidence.slice(0, pathEnd));
 		if (!path) continue;
-		const taskEscalation =
+		const taskRecord =
 			path.startsWith(implementation) &&
-			/^[^/]+\/[\w.-]+-escalation\.md$/.test(path.slice(implementation.length));
+			/^[^/]+\/[\w.-]+-(?:escalation|review(?:-\d+)?)\.md$/.test(
+				path.slice(implementation.length),
+			);
 		if (
 			path !== runtimeEscalation &&
 			path !== ".trume/last-test.log" &&
 			!/^\.trume\/reviews\/.+\.md$/.test(path) &&
-			!taskEscalation
+			!taskRecord
 		)
 			continue;
 		try {
