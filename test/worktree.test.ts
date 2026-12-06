@@ -724,6 +724,8 @@ test("init records the main branch in project.yaml and ignores git init.defaultB
 		}),
 	);
 	expect(() => startTaskWorktree(trunkRoot, "T01")).toThrow("never into trunk");
+	git(trunkRoot, "switch", "--quiet", "-c", "main");
+	expect(() => startTaskWorktree(trunkRoot, "T01")).toThrow("never into main");
 	git(trunkRoot, "switch", "--quiet", "-c", "feat");
 	expect(startTaskWorktree(trunkRoot, "T01").branch).toBe("trume/F001-T01");
 
