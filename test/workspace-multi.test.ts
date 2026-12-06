@@ -447,6 +447,24 @@ test("prune keeps ignored user files in a child worktree", () => {
 	expect(readFileSync(settings, "utf8")).toBe("{}\n");
 	expect(readLocks(root).T01?.merged).toBe(true);
 
+	// Cleanup kept api and removed the other checkout. Reopening needs both.
+	const webTask = join(workspace, "code/web");
+	expect(existsSync(webTask)).toBe(false);
+	const web = join(root, "code/web");
+	git(web, "commit", "--allow-empty", "-qm", "parent advanced");
+	updateState(stateFilePath(root), (state) => {
+		if (!state.feature?.tasks?.[0]) throw new Error("Expected T01");
+		state.feature.phase = "implement";
+		state.feature.tasks[0].done = false;
+	});
+	expect(startTaskWorktree(root, "T01").path).toBe(workspace);
+	expect(readFileSync(settings, "utf8")).toBe("{}\n");
+	expect(git(webTask, "rev-parse", "HEAD")).toBe(git(web, "rev-parse", "HEAD"));
+	const reopened = readState(stateFilePath(workspace));
+	expect(reopened.task?.phase).toBe("test");
+	expect(readLocks(root).T01?.merged).toBeUndefined();
+	expect(mergeTaskWorktree(workspace, reopened, task)).toBeUndefined();
+
 	rmSync(settings);
 	const moved = join(temp, "saved-api");
 	renameSync(apiTask, moved);

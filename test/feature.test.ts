@@ -1274,9 +1274,25 @@ describe("tasks from the plan", () => {
 		);
 		// An edit after the recorded commit is not covered by its CI.
 		writeFileSync(join(root, "test", "errors.test.ts"), "// REQ-2 later\n");
-		expect(await featureTaskStop(root, "s3", config)).toMatchObject({
-			reason: expect.stringContaining("does not hold the current code"),
-		});
+		const publish = runtimeState.writeAtomic;
+		const publishedReports: string[] = [];
+		const write = spyOn(runtimeState, "writeAtomic").mockImplementation(
+			(path, content, createOnly) => {
+				if (path === doc("evaluation")) publishedReports.push(String(content));
+				publish(path, content, createOnly);
+			},
+		);
+		try {
+			expect(await featureTaskStop(root, "s3", config)).toMatchObject({
+				reason: expect.stringContaining("does not hold the current code"),
+			});
+		} finally {
+			write.mockRestore();
+		}
+		expect(publishedReports.length).toBeGreaterThan(0);
+		for (const report of publishedReports) {
+			expect(report).toContain("verdict: delivery pending");
+		}
 		writeFileSync(join(root, "test", "errors.test.ts"), "// REQ-2\n");
 		const closed = await featureTaskStop(root, "s3", config);
 		expect(closed).toMatchObject({

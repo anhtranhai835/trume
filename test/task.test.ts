@@ -413,6 +413,12 @@ describe("task lifecycle and test locking", () => {
 		);
 
 		writeFileSync(advice, "old\n");
+		const locked = readState(statePath);
+		expect(() => startTask(root, { id: "T02" })).toThrow(
+			"Task T01 is still at step CODE",
+		);
+		expect(readState(statePath)).toEqual(locked);
+		expect(readFileSync(advice, "utf8")).toBe("old\n");
 		expect(
 			await runCli(root, [
 				"task",

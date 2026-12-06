@@ -519,6 +519,8 @@ test("resuming a blocked worktree respects the parallel limit", () => {
 	);
 	expect(startNextTask(root, "s1", true)).toContain("Blocked: T01");
 	expect(() => resume(root, "T01")).toThrow("maximum of 1 parallel tasks");
+	expect(() => resume(t01.path)).toThrow("maximum of 1 parallel tasks");
+	expect(readState(path).task?.phase).toBe("blocked");
 	updateState(stateFilePath(t02.path), (state) => {
 		if (!state.task) throw new Error("Expected a task");
 		state.task.phase = "blocked";
