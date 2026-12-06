@@ -189,10 +189,18 @@ test("a dirty child repo stops startup before branches, worktrees or locks are c
 }, 30_000);
 
 test("a failed child worktree add rolls back the earlier worktree and the lock", () => {
-	git(join(root, "code/web"), "branch", taskBranch);
-	expect(() => startTaskWorktree(root, "T01")).toThrow(
-		/web.*git worktree add/s,
+	mkdirSync(workspace);
+	expect(() => startTaskWorktree(root, "T01")).toThrow("is not a workspace");
+	rmSync(workspace, { recursive: true });
+	git(
+		join(root, "code/web"),
+		"worktree",
+		"add",
+		"-qb",
+		taskBranch,
+		join(temp, "competing-task"),
 	);
+	expect(() => startTaskWorktree(root, "T01")).toThrow("git worktree add");
 	expect(readLocks(root)).toEqual({});
 	expect(existsSync(workspace)).toBe(false);
 	expect(git(join(root, "api"), "branch", "--list", taskBranch)).toBe("");
@@ -457,6 +465,14 @@ test("prune keeps ignored user files in a child worktree", () => {
 		state.feature.phase = "implement";
 		state.feature.tasks[0].done = false;
 	});
+	mkdirSync(dirname(webTask), { recursive: true });
+	writeFileSync(webTask, "Keep this file.\n");
+	expect(() => startTaskWorktree(root, "T01")).toThrow(
+		"is not a workspace directory",
+	);
+	expect(readFileSync(webTask, "utf8")).toBe("Keep this file.\n");
+	expect(readLocks(root).T01?.merged).toBe(true);
+	rmSync(webTask);
 	expect(startTaskWorktree(root, "T01").path).toBe(workspace);
 	expect(readFileSync(settings, "utf8")).toBe("{}\n");
 	expect(git(webTask, "rev-parse", "HEAD")).toBe(git(web, "rev-parse", "HEAD"));

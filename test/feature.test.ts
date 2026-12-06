@@ -1267,10 +1267,12 @@ describe("tasks from the plan", () => {
 		expect(evaluation).not.toMatch(/^verdict: pass$/m);
 		writeFileSync(
 			doc("evaluation"),
-			evaluation.replace(
-				"\n\n## Requirements",
-				`${deliveryRow(headCommit(root))}\n## Requirements`,
-			),
+			evaluation
+				.replace(
+					"\n\n## Requirements",
+					`${deliveryRow(headCommit(root))}\n## Requirements`,
+				)
+				.replace("## Tests", "## Tests\nTemporary note."),
 		);
 		// An edit after the recorded commit is not covered by its CI.
 		writeFileSync(join(root, "test", "errors.test.ts"), "// REQ-2 later\n");

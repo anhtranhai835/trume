@@ -1,5 +1,5 @@
 import { cpSync, existsSync, mkdirSync } from "node:fs";
-import { basename, dirname, join, relative } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { installMissingAgents } from "../install/agents.ts";
 import {
 	installSettingsPaths,
@@ -26,6 +26,7 @@ import {
 	withWorkspaceWorktrees,
 } from "./task-locks.ts";
 import { catalog, catalogBase, generatedExcludes } from "./worktree-merge.ts";
+import { workspaceDirectory } from "./worktree-paths.ts";
 import { removeWorkspaceCopies } from "./worktree-prune.ts";
 
 export type PlanTask = NonNullable<Feature["tasks"]>[number];
@@ -188,7 +189,12 @@ function reattachTaskWorktree(
 ): void {
 	if (existsSync(path)) {
 		const current = git(path, ["symbolic-ref", "--short", "HEAD"]);
-		if (!current.ok || current.out !== branch)
+		const gitDir = ["rev-parse", "--path-format=absolute", "--git-common-dir"];
+		if (
+			!current.ok ||
+			current.out !== branch ||
+			git(path, gitDir).out !== git(root, gitDir).out
+		)
 			throw new Error(
 				`${path} is not on ${branch}. Move it away, then run this again.`,
 			);
@@ -290,11 +296,50 @@ function addWorkspaceWorktrees(
 	task: PlanTask,
 	root: string,
 ): void {
-	// An existing sibling may hold user files or a previously retained task.
-	mkdirSync(path);
-	const added: Repo[] = [];
+	const workspace = resolve(path);
+	const reopening = existsSync(workspace);
+	if (reopening) {
+		const safe = copiedDirs.every((dir) =>
+			workspaceDirectory(workspace, join(path, dir)),
+		);
+		const parent = safe ? readState(stateFilePath(path)).parent : undefined;
+		if (parent?.root !== root || parent.task !== task.id)
+			throw new Error(`${path} is not a workspace for ${branch}.`);
+	} else {
+		mkdirSync(path);
+	}
+	const added: { repo: Repo; hadBranch: boolean }[] = [];
 	const config = readProjectConfig(root);
 	try {
+		for (const repo of repos) {
+			const child = join(path, repo.prefix);
+			if (!workspaceDirectory(workspace, child))
+				throw new Error(`${repo.key}: ${child} is not a workspace directory.`);
+			const base = feature.repos?.[repo.key]?.lastCommit;
+			if (!base)
+				throw new Error(`${repo.key}: no feature branch was recorded.`);
+			const existing = git(repo.dir, ["branch", "--list", branch]);
+			if (!existing.ok)
+				throw new Error(`${repo.key}: git branch failed: ${existing.out}`);
+			const hadBranch = Boolean(existing.out);
+			// Record newly attached checkouts before Git can partially create them.
+			const childExists = existsSync(child);
+			if (!childExists) added.push({ repo, hadBranch });
+			if (hadBranch || childExists) {
+				reattachTaskWorktree(repo.dir, child, branch, base);
+				continue;
+			}
+			const result = git(repo.dir, [
+				"worktree",
+				"add",
+				"-b",
+				branch,
+				child,
+				base,
+			]);
+			if (!result.ok)
+				throw new Error(`${repo.key}: git worktree add failed: ${result.out}`);
+		}
 		cpSync(join(root, "trume"), join(path, "trume"), {
 			recursive: true,
 			filter: (source) =>
@@ -304,40 +349,16 @@ function addWorkspaceWorktrees(
 		mkdirSync(join(path, ".trume"), { recursive: true });
 		const catalogFile = join(root, catalog);
 		if (existsSync(catalogFile)) cpSync(catalogFile, join(path, catalogBase));
-		setupTaskWorkspaceInstall(path, config);
-		for (const repo of repos) {
-			const base = feature.repos?.[repo.key]?.lastCommit;
-			if (!base)
-				throw new Error(`${repo.key}: no feature branch was recorded.`);
-			const existing = git(repo.dir, ["branch", "--list", branch]);
-			if (!existing.ok || existing.out) {
-				const reason = existing.ok
-					? `branch ${branch} already exists`
-					: existing.out;
-				throw new Error(`${repo.key}: git worktree add failed: ${reason}`);
-			}
-			// Git may create the branch or worktree before a checkout hook fails.
-			added.push(repo);
-			const result = git(repo.dir, [
-				"worktree",
-				"add",
-				"-b",
-				branch,
-				join(path, repo.prefix),
-				base,
-			]);
-			if (!result.ok)
-				throw new Error(`${repo.key}: git worktree add failed: ${result.out}`);
-		}
+		if (!reopening) setupTaskWorkspaceInstall(path, config);
 		seedTaskWorktree(path, feature, task, root, "workspace");
 	} catch (error) {
-		for (const repo of added.reverse()) {
+		for (const { repo, hadBranch } of added.reverse()) {
 			const child = join(path, repo.prefix);
 			const removed = git(repo.dir, ["worktree", "remove", "--force", child]);
-			if (removed.ok || !existsSync(child))
+			if (!hadBranch && (removed.ok || !existsSync(child)))
 				git(repo.dir, ["branch", "-d", branch]);
 		}
-		removeWorkspaceCopies(path, repos, config);
+		if (!reopening) removeWorkspaceCopies(path, repos, config);
 		throw error;
 	}
 }

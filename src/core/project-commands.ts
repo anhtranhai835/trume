@@ -45,8 +45,13 @@ export function resume(projectRoot: string, givenId?: string): string {
 	const featureId = /^(F\d+)-/i.exec(givenId ?? "")?.[1]?.toUpperCase();
 	if (featureId && featureId !== before.feature?.id)
 		throw new Error(`No blocked task ${givenId}`);
-	const config = readProjectConfig(projectRoot);
-	if (!before.parent && config.execution === "multi") {
+	if (before.parent) {
+		// Task starts reserve slots under the same parent state lock.
+		return updateState(stateFilePath(before.parent.root), () =>
+			resumeHere(projectRoot, before, taskId, givenId),
+		);
+	}
+	if (readProjectConfig(projectRoot).execution === "multi") {
 		const candidates = blockedWorktrees(projectRoot).filter(
 			(task) => !taskId || task.taskId === taskId,
 		);
@@ -55,12 +60,17 @@ export function resume(projectRoot: string, givenId?: string): string {
 				"Choose which blocked task to resume: " +
 					candidates.map(({ taskId }) => taskId).join(", "),
 			);
-		if (candidates[0] && runningTaskCount(projectRoot) >= config.maxParallel)
-			throw new Error(
-				`The maximum of ${config.maxParallel} parallel tasks is already running. Resume ${candidates[0].taskId} after one finishes.`,
-			);
 		if (candidates[0]) return resume(candidates[0].worktree);
 	}
+	return resumeHere(projectRoot, before, taskId, givenId);
+}
+
+function resumeHere(
+	projectRoot: string,
+	before: RuntimeState,
+	taskId?: string,
+	givenId?: string,
+): string {
 	// Task state ids are "F001-T01"; the user may name "T01".
 	const named = (id: string) =>
 		!taskId || id === taskId || id === `${before.feature?.id}-${taskId}`;
@@ -90,8 +100,16 @@ export function resume(projectRoot: string, givenId?: string): string {
 	ensureRuntimeDir(projectRoot);
 	const result = updateState(stateFilePath(projectRoot), (state) => {
 		const feature = state.feature;
-		// Another blocked task holds the slot: park it so the named one resumes.
 		const current = state.task;
+		if (state.parent && current?.phase === "blocked") {
+			const { root, task } = state.parent;
+			const { maxParallel } = readProjectConfig(root);
+			if (runningTaskCount(root) >= maxParallel)
+				throw new Error(
+					`The maximum of ${maxParallel} parallel tasks is already running. Resume ${task} after one finishes.`,
+				);
+		}
+		// Another blocked task holds the slot: park it so the named one resumes.
 		if (
 			current?.phase === "blocked" &&
 			!named(current.id) &&

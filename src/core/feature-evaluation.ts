@@ -173,8 +173,8 @@ export function writeEvaluation(
 		"template: feature/evaluation",
 		`feature: ${feature.id}`,
 		`date: ${new Date().toISOString().slice(0, 10)}`,
-		// A fresh clone treats "pass" as closed: a pending cutover is not.
-		`verdict: ${problems.length ? "fail" : cutoverStatus === awaitingCutover ? "cutover pending" : "pass"}`,
+		// A fresh clone treats "pass" as closed. Only closure publishes it.
+		`verdict: ${problems.length ? "fail" : cutoverStatus === awaitingCutover ? "cutover pending" : "delivery pending"}`,
 		"---",
 		"",
 		`# ${feature.id} — Evaluation`,

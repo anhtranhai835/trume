@@ -20,6 +20,7 @@ import {
 } from "./task-locks.ts";
 import { checkWorkspaceRepoPaths, copiedDirs } from "./worktree.ts";
 import { generatedExcludes } from "./worktree-merge.ts";
+import { workspaceDirectory } from "./worktree-paths.ts";
 
 function removeEmptyDirectory(path: string): boolean {
 	const entry = lstatSync(path, { throwIfNoEntry: false });
@@ -78,18 +79,6 @@ export function removeWorkspaceCopies(
 	for (const dir of [...parents].sort((a, b) => b.length - a.length))
 		if (workspaceDirectory(path, dir)) removeEmptyDirectory(dir);
 	return removeEmptyDirectory(path);
-}
-
-// Never follow a task directory that was replaced with a symlink or junction.
-function workspaceDirectory(root: string, target: string): boolean {
-	// A trailing slash ("api/") would skip the check of "api" itself, and lstat
-	// of "file/" throws ENOTDIR on POSIX.
-	const path = resolve(target);
-	const parent = dirname(path);
-	if (path !== root && (path === parent || !workspaceDirectory(root, parent)))
-		return false;
-	const entry = lstatSync(path, { throwIfNoEntry: false });
-	return !entry || entry.isDirectory();
 }
 
 // ponytail: known build and dependency folders only; any other ignored folder

@@ -55,9 +55,18 @@ export function startTask(
 		}),
 	);
 	ensureRuntimeDir(projectRoot);
-	rmSync(adviceFilePath(projectRoot), { force: true });
 	const statePath = stateFilePath(projectRoot);
 	return updateState(statePath, (state) => {
+		const open = state.task;
+		if (
+			open &&
+			open.phase !== "done" &&
+			(open.phase !== "test" || Object.keys(open.lockedTests).length)
+		)
+			throw new Error(
+				`Task ${open.id} is still at step ${open.phase.toUpperCase()}. Finish it first.`,
+			);
+		rmSync(adviceFilePath(projectRoot), { force: true });
 		rmSync(join(projectRoot, taskEscalation(state.feature, state.task?.id)), {
 			force: true,
 		});

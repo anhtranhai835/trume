@@ -326,11 +326,6 @@ export async function featureTaskStop(
 		...staleDeliveryRows(projectRoot, config, report),
 	];
 	if (closeProblems.length) {
-		// Not delivered yet: a fresh clone must not read this report as closed.
-		writeAtomic(
-			join(projectRoot, stagePath(feature, "evaluation")),
-			report.replace(/^verdict: pass$/m, "verdict: delivery pending"),
-		);
 		return remindOnce(
 			projectRoot,
 			feature,
@@ -339,7 +334,8 @@ export async function featureTaskStop(
 		);
 	}
 	const evaluation = stagePath(feature, "evaluation");
-	const closeReport = `${report.trimEnd()}\n\n${backlogCloseLine(projectRoot, feature.id)}\n`;
+	const passed = report.replace(/^verdict: delivery pending$/m, "verdict: pass");
+	const closeReport = `${passed.trimEnd()}\n\n${backlogCloseLine(projectRoot, feature.id)}\n`;
 	// The tests ran for a while: close only the feature that was evaluated.
 	if (
 		!setFeature(projectRoot, { ...feature, phase: "closed" }, feature, () => {
