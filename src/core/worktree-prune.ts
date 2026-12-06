@@ -37,10 +37,8 @@ function removeEmptyDirectory(path: string): boolean {
 		rmdirSync(path);
 		return true;
 	} catch (error) {
-		const code = (error as NodeJS.ErrnoException).code;
-		if (code === "ENOENT") return true;
-		if (code === "ENOTEMPTY" || code === "EEXIST") return false;
-		throw error;
+		// A folder that is not empty, or is in use, stays.
+		return (error as NodeJS.ErrnoException).code === "ENOENT";
 	}
 }
 

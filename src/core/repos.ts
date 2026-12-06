@@ -12,12 +12,7 @@ import {
 } from "./project.ts";
 import { appendTaskAudit } from "./raw-log.ts";
 import type { Feature } from "./state.ts";
-import {
-	type RuntimeState,
-	readState,
-	stateFilePath,
-	updateState,
-} from "./state.ts";
+import { readState, stateFilePath, updateState } from "./state.ts";
 
 export type Repo = {
 	key: string;

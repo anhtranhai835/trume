@@ -608,3 +608,42 @@ test("a configured initial branch name is a main branch without origin/HEAD", ()
 	expect(gitCommands.isDefaultBranch(root, "trunk")).toBe(true);
 	expect(gitCommands.isDefaultBranch(root, "feat")).toBe(false);
 });
+
+test("cleanup falls back to git branch -d when the merge target is unknown", () => {
+	const merged = (id: "T01" | "T02", file: string) => {
+		const started = startTaskWorktree(root, id);
+		const inside = readState(stateFilePath(started.path));
+		const planned = inside.feature?.tasks?.find((entry) => entry.id === id);
+		if (!planned) throw new Error(`missing ${id}`);
+		writeFileSync(
+			join(started.path, "src", file),
+			`export const ${id} = 1;\n`,
+		);
+		expect(mergeTaskWorktree(started.path, inside, planned)).toBeUndefined();
+		return started;
+	};
+	const t01 = merged("T01", "a.js");
+	const t02 = merged("T02", "b.js");
+	// An unreadable state and a receiving branch that no longer exists.
+	writeFileSync(stateFilePath(t01.path), "{invalid");
+	git(root, "branch", "-m", "feat", "other");
+	expect(pruneMergedWorktrees(root)).toEqual(["T01", "T02"]);
+	expect(existsSync(t01.path)).toBe(false);
+	expect(existsSync(t02.path)).toBe(false);
+}, 30_000);
+
+test("cleanup keeps the lock of a branch with a late commit once its worktree is gone", () => {
+	const t01 = startTaskWorktree(root, "T01");
+	const inside = readState(stateFilePath(t01.path));
+	const planT01 = inside.feature?.tasks?.[0];
+	if (!planT01) throw new Error("missing T01");
+	writeFileSync(join(t01.path, "src", "a.js"), "export const a = 1;\n");
+	expect(mergeTaskWorktree(t01.path, inside, planT01)).toBeUndefined();
+	writeFileSync(join(t01.path, "src", "a.js"), "export const a = 2;\n");
+	git(t01.path, "commit", "--quiet", "-am", "late");
+	git(root, "worktree", "remove", "--force", t01.path);
+	const left: string[] = [];
+	expect(pruneMergedWorktrees(root, left)).toEqual([]);
+	expect(left.join("\n")).toContain(`left branch ${t01.branch}`);
+	expect(readLocks(root).T01?.merged).toBe(true);
+}, 30_000);
