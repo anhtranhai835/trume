@@ -202,7 +202,8 @@ async function setupPlugins(
 	plugins: PluginRuntime,
 	confirm: ReturnType<typeof createPrompts>["confirm"],
 	print: (line: string) => void,
-) {
+): Promise<boolean> {
+	let ok = true;
 	for (const host of hosts) {
 		const command = commands[host];
 		const name = hostNames[host];
@@ -244,8 +245,9 @@ async function setupPlugins(
 			install === "plugin"
 				? installSteps[host]
 				: [["plugin", "uninstall", "trume@trume"]];
-		await runSteps(host, steps, run, print);
+		if (!(await runSteps(host, steps, run, print))) ok = false;
 	}
+	return ok;
 }
 
 // Prints each command and its outcome; returns false when any step failed.
@@ -454,7 +456,7 @@ export async function runInitCli(
 	const color = useColor(stdout.isTTY);
 	const print = (line: string) => stdout.write(`${line}\n`);
 	const warn = (line: string) => (color ? `\x1b[33m${line}\x1b[0m` : line);
-	let finishPlugins: (() => Promise<void>) | undefined;
+	let finishPlugins: (() => Promise<boolean>) | undefined;
 	const options = (): InitOptions => ({
 		mode: mode ?? "idea",
 		language: language ?? "English",
@@ -564,8 +566,9 @@ export async function runInitCli(
 			(line) =>
 				line.startsWith("✗ could not clone") || line.startsWith("✗ repo "),
 		);
+		let pluginsOk = true;
 		try {
-			await finishPlugins?.();
+			pluginsOk = (await finishPlugins?.()) ?? true;
 		} catch (error) {
 			if (!(error instanceof PromptCancelled)) throw error;
 			print("Plugin setup skipped.");
@@ -597,7 +600,7 @@ export async function runInitCli(
 				" or ",
 			)} here and say what you want to build, for example "Start a feature: outpatient reception".`;
 		print(color ? `\x1b[1m${next}\x1b[0m` : next);
-		return missingRepo ? 1 : 0;
+		return missingRepo || !pluginsOk ? 1 : 0;
 	} catch (error) {
 		if (error instanceof PromptCancelled) {
 			print("Init cancelled.");
