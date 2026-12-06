@@ -184,7 +184,10 @@ export function proposeOverlay(
 		const draft = checkedDraftFile(root, overlayKey(asset));
 		const bytes = readRegularFile(join(root, draft));
 		if (!bytes) throw new Error(`Overlay draft not found: ${draft}.`);
-		const candidate = canonicalSkills(bytes.toString("utf8"));
+		// An approved overlay is stored with LF endings, so compare as LF.
+		const candidate = canonicalSkills(
+			bytes.toString("utf8").replaceAll("\r\n", "\n"),
+		);
 		const pending = proposalPath(root, asset);
 		const firstLine = candidate.split(/\r?\n/, 1)[0] ?? "";
 		if (firstLine.startsWith("NO CHANGE:")) {
@@ -200,7 +203,7 @@ export function proposeOverlay(
 		}
 		const base = overlay.effectiveOverlay();
 		// Nothing to approve: approving would only reset the overlay's age.
-		if (candidate === base) {
+		if (candidate === base.replaceAll("\r\n", "\n")) {
 			rmSync(pending, { force: true });
 			return {
 				code: 0,

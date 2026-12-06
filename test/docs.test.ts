@@ -274,6 +274,18 @@ test("docs read --markdown resolves explicit paths and separates same-name sourc
 	);
 });
 
+test("docs read --markdown keeps sources that differ only in case apart", async () => {
+	const folder = join(root, "cases");
+	mkdirSync(folder, { recursive: true });
+	writeFileSync(join(folder, "guide.pdf"), pdfFixture(["Lower"]));
+	// A case-insensitive file system cannot hold both names.
+	if (existsSync(join(folder, "GUIDE.PDF"))) return;
+	writeFileSync(join(folder, "guide.PDF"), pdfFixture(["Upper"]));
+	expect((await convert(["../../cases"], source(".."))).code).toBe(0);
+	expect(readFileSync(join(folder, "guide.pdf.md"), "utf8")).toContain("Lower");
+	expect(readFileSync(join(folder, "guide.PDF.md"), "utf8")).toContain("Upper");
+});
+
 test("docs read --markdown gives a nested extension its own Markdown copy", async () => {
 	const folder = join(root, "specs");
 	mkdirSync(folder, { recursive: true });

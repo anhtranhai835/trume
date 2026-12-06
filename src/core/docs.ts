@@ -125,13 +125,13 @@ function stem(path: string): string {
 function copyPath(source: string): string {
 	const folder = dirname(source);
 	const name = basename(source);
-	const lower = name.toLowerCase();
 	const key = stem(name).toLowerCase();
-	// spec.pdf.docx would land on spec.pdf.md, which spec.pdf may use.
+	// spec.pdf.docx would land on spec.pdf.md, which spec.pdf may use. A case
+	// sensitive checkout may hold both guide.pdf and guide.PDF.
 	const clash = readdirSync(folder).some((other) => {
 		const theirs = other.toLowerCase();
 		return (
-			theirs !== lower &&
+			other !== name &&
 			Boolean(format(other)) &&
 			(stem(theirs) === key || theirs === key)
 		);

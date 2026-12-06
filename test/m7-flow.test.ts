@@ -275,6 +275,20 @@ test("a draft that matches the active overlay has nothing to approve", () => {
 	expect(existsSync(pending)).toBe(false);
 });
 
+test("a draft that differs from the active overlay only in line endings has nothing to approve", () => {
+	const asset = overlayAsset("template", "feature/research");
+	const pending = pendingPath("template--feature_research");
+	writeFileSync(
+		draftPath("template--feature_research"),
+		asset.base.replaceAll("\r\n", "\n").replaceAll("\n", "\r\n"),
+	);
+	expect(proposeOverlay(root, asset)).toMatchObject({
+		code: 0,
+		text: expect.stringContaining("nothing to approve"),
+	});
+	expect(existsSync(pending)).toBe(false);
+});
+
 test("records a no-change reason and gives blocked proposals exit code 1", () => {
 	const draft = draftPath("skill--tdd");
 	const pending = pendingPath("skill--tdd");

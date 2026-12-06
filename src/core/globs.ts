@@ -55,7 +55,8 @@ export function plannedFile(path: string, files: readonly string[]): boolean {
 		matchesAnyGlob(path, files) ||
 		files.some(
 			(entry) =>
-				entry.endsWith("/") && pathKey(path).startsWith(pathKey(entry)),
+				normalizeGlobPath(entry).endsWith("/") &&
+				pathKey(path).startsWith(pathKey(entry)),
 		)
 	);
 }
