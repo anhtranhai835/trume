@@ -7,8 +7,9 @@ import {
 	designChanged,
 	docProblems,
 	missingDocSections,
-	missingSourceCitations,
 	readDoc,
+	specStillApproved,
+	supportingDocsVersion,
 	validDesignEvidence,
 } from "./feature-documents.ts";
 import {
@@ -325,26 +326,4 @@ function approveDesign(
 		targets: [designPath(feature, designOptionFile(choice))],
 	});
 	return `trume: picked design ${choice} for ${feature.id}`;
-}
-
-export function supportingDocsVersion(projectRoot: string, feature: Feature) {
-	// Reuse the review's document set with a fixed spec value. Design can
-	// update the approved spec text without updating the supporting documents.
-	return specReviewVersion(projectRoot, feature, "");
-}
-
-export function specStillApproved(
-	projectRoot: string,
-	feature: Feature,
-	spec = readDoc(projectRoot, feature, "spec"),
-) {
-	const approvals = feature.approvals;
-	if (
-		sha256(spec) !== approvals?.spec ||
-		missingSourceCitations(projectRoot, feature, spec).length
-	)
-		return false;
-	return approvals.specSupport === undefined
-		? approvals.specReview === specReviewVersion(projectRoot, feature, spec)
-		: approvals.specSupport === supportingDocsVersion(projectRoot, feature);
 }

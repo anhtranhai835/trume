@@ -1,8 +1,7 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { requireBaseline } from "./baseline.ts";
-import { specStillApproved } from "./feature-approval.ts";
-import { readDoc } from "./feature-documents.ts";
+import { readDoc, specStillApproved } from "./feature-documents.ts";
 import { gitOutput } from "./git.ts";
 import { sha256 } from "./hash.ts";
 import {

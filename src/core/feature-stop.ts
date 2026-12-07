@@ -14,10 +14,6 @@ import {
 	setFeature,
 } from "./feature.ts";
 import {
-	specStillApproved,
-	supportingDocsVersion,
-} from "./feature-approval.ts";
-import {
 	approvalDocs,
 	designGuide,
 	designVersion,
@@ -27,6 +23,8 @@ import {
 	guideFor,
 	missingDocSections,
 	readDoc,
+	specStillApproved,
+	supportingDocsVersion,
 	validDesignEvidence,
 } from "./feature-documents.ts";
 import { advanceTask } from "./feature-tasks.ts";
