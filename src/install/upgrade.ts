@@ -11,6 +11,7 @@ import {
 	clashMessage,
 	installMissingAgents,
 	legacyAgentFiles,
+	missingSkillMessage,
 } from "./agents.ts";
 import { installedVersion, whatsNew } from "./changelog.ts";
 import { printFilePlan } from "./init-cli.ts";
@@ -146,6 +147,7 @@ export function runUpgradeCli(
 					write: [
 						...plan.write.keys(),
 						...agents.files.map(([path]) => path),
+						...agents.updates.map(([path]) => path),
 						...moves.map(({ path }) => displayPath(path)),
 					],
 					keep: [...plan.keep, ...agents.existing, ...agents.clashes],
@@ -168,9 +170,10 @@ export function runUpgradeCli(
 		for (const [path, content] of plan.write) {
 			if (!commitLast.includes(path)) write(path, content);
 		}
-		if (agents.files.length || legacy.length) {
+		if (agents.files.length || agents.updates.length || legacy.length) {
 			installMissingAgents(root, agents, legacy);
-			for (const [path] of agents.files) console.log(`✓ wrote ${path}`);
+			for (const [path] of [...agents.files, ...agents.updates])
+				console.log(`✓ wrote ${path}`);
 			for (const path of legacy) console.log(`✓ removed ${path}`);
 		}
 		for (const path of removeInstallFiles(root, plan.remove))
@@ -181,13 +184,17 @@ export function runUpgradeCli(
 		}
 		if (agents.clashes.length)
 			console.log(`✗ agents: ${clashMessage(agents.clashes)}`);
+		if (agents.missingSkill.length)
+			console.log(`! agents: ${missingSkillMessage(agents.missingSkill)}`);
 		if (
 			!plan.write.size &&
 			!plan.remove.size &&
 			!agents.files.length &&
+			!agents.updates.length &&
 			!legacy.length &&
 			!moves.length &&
-			!agents.clashes.length
+			!agents.clashes.length &&
+			!agents.missingSkill.length
 		)
 			console.log("✓ already up to date");
 		const news = whatsNew(previousVersion);

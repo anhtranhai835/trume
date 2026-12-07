@@ -30,6 +30,7 @@ import {
 	clashMessage,
 	installMissingAgents,
 	legacyAgentFiles,
+	missingSkillMessage,
 } from "./agents.ts";
 import { recordAppliedVersion } from "./changelog.ts";
 import { removeInstallFiles, trumeVersion } from "./install-assets.ts";
@@ -566,16 +567,18 @@ export function initProject(
 	const agents = agentChanges(root, config);
 	const legacy = legacyAgentFiles(root, config, dropped);
 	plan.keep.push(...agents.existing, ...agents.clashes);
-	if (agents.files.length || legacy.length) {
+	if (agents.files.length || agents.updates.length || legacy.length) {
 		plan.remove.push(...legacy);
-		const added = agents.files.map(([path]) => path);
-		plan.write.push(...added);
+		const written = [...agents.files, ...agents.updates].map(([path]) => path);
+		plan.write.push(...written);
 		actions.push(() => installMissingAgents(root, agents, legacy));
-		if (added.length) lines.push(`✓ agents: ${added.join(", ")}`);
+		if (written.length) lines.push(`✓ agents: ${written.join(", ")}`);
 		for (const path of legacy) lines.push(`✓ removed ${path}`);
 	}
 	if (agents.clashes.length)
 		lines.push(`✗ agents: ${clashMessage(agents.clashes)}`);
+	if (agents.missingSkill.length)
+		lines.push(`! agents: ${missingSkillMessage(agents.missingSkill)}`);
 	if (
 		reuseConfig &&
 		selectedConfig !== undefined &&

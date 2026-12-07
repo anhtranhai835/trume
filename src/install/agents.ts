@@ -209,11 +209,18 @@ export function claudePreloadsSkill(
 	);
 }
 
-function renderClaude(role: AgentRole, install: InstallMode): string {
+function renderClaude(
+	role: AgentRole,
+	install: InstallMode,
+	includeSkill = true,
+): string {
 	const spec = agents[role];
-	const tools = spec.readOnly
-		? ["Read", "Grep", "Glob", "Skill"]
-		: ["Read", "Edit", "Write", "Bash", "Grep", "Glob", "Skill"];
+	const tools = [
+		...(spec.readOnly
+			? ["Read", "Grep", "Glob"]
+			: ["Read", "Edit", "Write", "Bash", "Grep", "Glob"]),
+		...(includeSkill ? ["Skill"] : []),
+	];
 	return [
 		"---",
 		`name: ${role}`,
@@ -230,6 +237,36 @@ function renderClaude(role: AgentRole, install: InstallMode): string {
 		nameSkills(spec.instructions, install),
 		"",
 	].join("\n");
+}
+
+function isUneditedWithoutSkill(role: AgentRole, content: string): boolean {
+	const normalized = content.replaceAll("\r\n", "\n");
+	return (
+		normalized === renderClaude(role, "link", false) ||
+		normalized === renderClaude(role, "plugin", false)
+	);
+}
+
+function claudeMissingSkill(content: string): boolean {
+	const header = /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(
+		content.replaceAll("\r\n", "\n"),
+	)?.[1];
+	const match =
+		/^tools:[ \t]*([^\n]*)(?:\n((?:[ \t]+-[ \t]+[^\n]+\n?)*))?/m.exec(
+			header ?? "",
+		);
+	if (!match) return false;
+	const tools = `${match[1] ?? ""}\n${match[2] ?? ""}`
+		.replace(/^\[|\]$/gm, "")
+		.split(/[\n,]/)
+		.map((item) =>
+			item
+				.replace(/^[ \t]*-[ \t]*/, "")
+				.trim()
+				.replace(/^['"]|['"]$/g, ""),
+		)
+		.filter(Boolean);
+	return tools.length > 0 && !tools.some((tool) => /^Skill(?:\(|$)/.test(tool));
 }
 
 function renderCodex(role: AgentRole, install: InstallMode): string {
@@ -261,12 +298,14 @@ legacyFiles.push(
 function agentFiles(
 	projectRoot: string,
 	{ install, clis } = readProjectConfig(projectRoot),
-): [string, string][] {
+): { cli: HookCli; role: AgentRole; path: string; content: string }[] {
 	return clis.flatMap((cli) =>
-		agentRoles.map((role): [string, string] => [
-			agentFilePath(cli, role),
-			(cli === "claude" ? renderClaude : renderCodex)(role, install),
-		]),
+		agentRoles.map((role) => ({
+			cli,
+			role,
+			path: agentFilePath(cli, role),
+			content: (cli === "claude" ? renderClaude : renderCodex)(role, install),
+		})),
 	);
 }
 
@@ -289,18 +328,27 @@ export function agentChanges(
 	config?: ReturnType<typeof readProjectConfig>,
 ) {
 	const files: [string, string][] = [];
+	const updates: [string, string][] = [];
 	const clashes: string[] = [];
 	const existing: string[] = [];
-	for (const [path, content] of agentFiles(projectRoot, config)) {
+	const missingSkill: string[] = [];
+	for (const { cli, role, path, content } of agentFiles(projectRoot, config)) {
 		const current = readOrUndefined(localProjectFile(projectRoot, path));
 		if (current !== undefined && !current.includes(agentMarker)) {
 			clashes.push(path);
 			continue;
 		}
-		if (current === undefined) files.push([path, content]);
-		else existing.push(path);
+		if (current === undefined) {
+			files.push([path, content]);
+		} else if (cli === "claude" && isUneditedWithoutSkill(role, current)) {
+			updates.push([path, content]);
+		} else {
+			existing.push(path);
+			if (cli === "claude" && claudeMissingSkill(current))
+				missingSkill.push(path);
+		}
 	}
-	return { files, clashes, existing };
+	return { files, updates, clashes, existing, missingSkill };
 }
 
 export function legacyAgentFiles(
@@ -329,7 +377,7 @@ export function legacyAgentFiles(
 // Writes trume's agent files, skipping clashes; returns the paths written.
 export function installMissingAgents(
 	projectRoot: string,
-	{ files } = agentChanges(projectRoot),
+	{ files, updates } = agentChanges(projectRoot),
 	legacy = legacyAgentFiles(projectRoot),
 ): string[] {
 	const written: string[] = [];
@@ -342,6 +390,10 @@ export function installMissingAgents(
 		} catch (error) {
 			if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
 		}
+	}
+	for (const [relativePath, content] of updates) {
+		writeFileSync(localProjectFile(projectRoot, relativePath), content);
+		written.push(relativePath);
 	}
 	for (const path of legacy)
 		rmSync(localProjectFile(projectRoot, path), { force: true });
@@ -362,4 +414,8 @@ function isTrumeLegacyAgent(content: string): boolean {
 
 export function clashMessage(clashes: readonly string[]): string {
 	return `${clashes.join(", ")} already exist without the ${agentMarker} line, so they are your own agents and trume does not overwrite them. Rename or move them, then run trume init.`;
+}
+
+export function missingSkillMessage(paths: readonly string[]): string {
+	return `edited Claude agent files omit Skill from tools (${paths.join(", ")}). Add \`  - Skill\` under \`tools:\` in their frontmatter so they can invoke trume skills.`;
 }
