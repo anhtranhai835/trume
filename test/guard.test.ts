@@ -1654,6 +1654,27 @@ test("review phase freezes workspace writes and enforces read-only reviewer", ()
 		["code", ["allow", "allow", "allow"]],
 		["review", ["allow", "allow", "allow"], "allow", "block", "block", "block"],
 	]);
+	const reviewOptions: GuardOptions = {
+		...opts,
+		execution: "single",
+		state: { ...opts.state, feature },
+	};
+	const removals = [
+		mainToolEvent("codex", "apply_patch", {
+			command: `*** Begin Patch\n*** Delete File: ${target}\n*** End Patch`,
+		}),
+		...[
+			`rm '${target}'`,
+			`mv '${target}' ../moved.md`,
+			`git mv '${target}' moved.md`,
+			`node -e "require('node:fs').unlinkSync('${target}')"`,
+			`node -e "require('node:fs').renameSync('${target}', '../moved.md')"`,
+			`python -c "from pathlib import Path; Path('${target}').unlink()"`,
+		].map((command) => mainToolEvent("claude", "Bash", { command })),
+	];
+	expect(removals.map((event) => guard(event, root, reviewOptions).type)).toEqual(
+		removals.map(() => "block"),
+	);
 });
 
 test("scopes the tester to its current task files", () => {
