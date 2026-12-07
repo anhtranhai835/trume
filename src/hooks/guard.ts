@@ -26,7 +26,6 @@ import {
 import { approvalArgs, needsUserAnswer } from "../core/user-turn.ts";
 import { workflowFile } from "../core/workflow.ts";
 import type { HookEvent } from "./event.ts";
-import { explainRisk, type RiskSummary } from "./explain.ts";
 import {
 	collectGuardTargets,
 	contains,
@@ -128,19 +127,42 @@ function asksForMerge(
 	return !named.length || !merged || named.includes(merged);
 }
 
-function askDecision(
-	risk: RiskSummary,
+function cleanInline(text: string): string {
+	const normalized = text.replace(/\s+/g, " ").trim();
+	return normalized.length <= 80 ? normalized : `${normalized.slice(0, 79)}…`;
+}
+
+function formatTargets(targets: string[]): string {
+	const unique = [...new Set(targets.map((target) => cleanInline(target)))];
+	if (unique.length <= 3) return unique.join(", ");
+	return `${unique.slice(0, 3).join(", ")} and ${unique.length - 3} more`;
+}
+
+function askTrumeEdit(
 	targets: string[],
+	via: string,
 	fallbackDeny: boolean,
 	step: string,
 	command?: string,
 ): GuardDecision {
+	const title = "EDIT TRUME SYSTEM / CONFIG FILES";
+	const impact = `the AI wants to edit ${formatTargets(targets)} (via ${cleanInline(via)}) — trume's config or control state.`;
+	const undo =
+		"it can change protection rules, the workflow or the record of work.";
+	const reason = fallbackDeny
+		? `trume: ${step} — ━━━ ⚠️ TRUME: ${title} ━━━ ${impact} Undo: ${undo}\nNext: This edit is blocked and a reply cannot allow it. Stop, tell the user which change is needed and let the project operator make it outside the agent.`
+		: [
+				`\n\n━━━ ⚠️ TRUME: ${title} ━━━`,
+				`• Impact: ${impact}`,
+				`• Undo: ${undo}`,
+				"• Check: allow it only if you asked for a trume config change yourself. Do you allow it?",
+			].join("\n");
 	return {
 		type: "ask",
-		category: risk.kind,
+		category: "trume-system",
 		targets,
 		...(command !== undefined && { command }),
-		reason: explainRisk(risk, fallbackDeny, step),
+		reason,
 	};
 }
 
@@ -545,13 +567,9 @@ export function guard(
 					"Use the matching command in trume/WORKFLOW.md.",
 				);
 			} else
-				trumeAsk = askDecision(
-					{
-						kind: "trume-system",
-						targets,
-						via: [...trumeMethods].join(", "),
-					},
+				trumeAsk = askTrumeEdit(
 					targets,
+					[...trumeMethods].join(", "),
 					fallbackDeny,
 					step,
 					command,

@@ -1,17 +1,16 @@
 import { expect, test } from "bun:test";
 import { claudeResponse, claudeToEvent } from "../src/adapters/claude.ts";
 import { codexResponse, codexToEvent } from "../src/adapters/codex.ts";
-import { applyGateLevel } from "../src/core/gates.ts";
+import { applyGateLevel, type GuardCategory } from "../src/core/gates.ts";
 import { defaultIgnoreGlobs, defaultTestGlobs } from "../src/core/project.ts";
 import type { TaskState } from "../src/core/state.ts";
 import type { HookEvent } from "../src/hooks/event.ts";
-import type { RiskSummary } from "../src/hooks/explain.ts";
 import { type GuardOptions, guard } from "../src/hooks/guard.ts";
 import type { HookCli } from "../src/hooks/types.ts";
 import claudeFixture from "./fixtures/claude-code/PreToolUse-subagent.json";
 import codexFixture from "./fixtures/codex/PreToolUse-subagent.json";
 
-type Expected = { category: RiskSummary["kind"]; targets: string[] } | null;
+type Expected = { category: GuardCategory; targets: string[] } | null;
 
 const shellCases: [string, HookCli, Expected][] = [
 	// V1-V4 safe reads and non-destructive commands
@@ -604,8 +603,9 @@ test.each(codexHookMustCatchCases)(
 );
 
 test("adapters encode ask differently for Claude (ask) and Codex (deny fallback)", () => {
-	const claudeEvent = toolEvent("claude", "Bash", {
-		command: "echo x > .trume/a",
+	const claudeEvent = toolEvent("claude", "Write", {
+		file_path: ".trume/a\nb\rc\u2028d",
+		content: "x",
 	});
 	const claudeDecision = guard(claudeEvent, "C:/proj");
 	expect(claudeDecision.type).toBe("ask");
@@ -613,20 +613,29 @@ test("adapters encode ask differently for Claude (ask) and Codex (deny fallback)
 		claudeResponse(claudeEvent, claudeDecision).stdout,
 	);
 	expect(claudeOut.hookSpecificOutput.permissionDecision).toBe("ask");
-	expect(claudeOut.hookSpecificOutput.permissionDecisionReason).toContain(
-		"Do you allow it?",
-	);
+	const claudeReason = claudeOut.hookSpecificOutput.permissionDecisionReason;
+	expect(claudeReason).toMatch(/^\n\n━━━ ⚠️ TRUME: [^\n]+ ━━━\n/);
+	expect(claudeReason).toContain(".trume/a b c d");
+	expect(claudeReason).toContain("Do you allow it?");
+	expect(claudeReason).not.toMatch(/[\r\u2028\u2029]/);
+	expect(claudeReason.slice(2).split("\n")).toHaveLength(4);
+	expect(JSON.stringify({ reason: claudeReason })).not.toMatch(/[\r\n]/);
 
+	const prefix = ".trume/".padEnd(79, "a");
 	const codexEvent = toolEvent("codex", "Bash", {
-		command: "echo x > .trume/a",
+		command: `tee ${prefix}/private.md .trume/b .trume/c .trume/d .trume/e`,
 	});
 	const codexDecision = guard(codexEvent, "C:/proj");
 	expect(codexDecision.type).toBe("ask");
 	const codexOut = JSON.parse(codexResponse(codexEvent, codexDecision).stdout);
 	expect(codexOut.hookSpecificOutput.permissionDecision).toBe("deny");
-	expect(codexOut.hookSpecificOutput.permissionDecisionReason).toContain(
-		"project operator",
-	);
+	const codexReason = codexOut.hookSpecificOutput.permissionDecisionReason;
+	expect(codexReason).toContain(`${prefix}…, .trume/b, .trume/c and 2 more`);
+	expect(codexReason).not.toContain(".trume/d");
+	expect(codexReason).toContain("project operator");
+	expect(codexReason).toContain("the user");
+	expect(codexReason).not.toContain("confirmation");
+	expect(codexReason).not.toContain("Do you allow it?");
 });
 
 test("allows unknown tools and events outside tool-pre", () => {
