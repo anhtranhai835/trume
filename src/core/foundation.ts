@@ -149,7 +149,10 @@ export function setTestCommand(
 		const path = join(root, configFile);
 		const previous = readFileSync(path, "utf8");
 		const config = parseProjectConfig(previous, root);
-		let oldTest: string | undefined;
+		let oldTest =
+			target?.kind === "package"
+				? undefined
+				: configuredTestCommand(root, config, target);
 		let keys = ["commands", "test"];
 		let auditTarget = {};
 		let updated = previous;
@@ -161,7 +164,6 @@ export function setTestCommand(
 				);
 			keys = ["repos", name, ...keys];
 			auditTarget = { repo: name };
-			oldTest = configuredTestCommand(root, config, target);
 		} else if (target?.kind === "package") {
 			if (config.repos)
 				throw new Error(`${configFile}: packages and repos cannot both be set`);
@@ -188,8 +190,6 @@ export function setTestCommand(
 				);
 			keys = ["packages", name, ...keys];
 			auditTarget = { package: name, path: folder };
-		} else {
-			oldTest = configuredTestCommand(root, config);
 		}
 		if (
 			oldTest &&

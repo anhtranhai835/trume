@@ -512,6 +512,10 @@ test("a package test command can be updated through a folder alias in the user's
 	expect((await runCli(root, ["hook", "claude"], hookInput)).stdout).toContain(
 		'"permissionDecision":"deny"',
 	);
+	// Invalid package paths are diagnosed by the CLI itself.
+	expect(check('trume config test --package ../web "vitest run"')).toEqual({
+		type: "allow",
+	});
 });
 
 test("an existing feature at Grill can reach Spec without a Brainstorm document", () => {

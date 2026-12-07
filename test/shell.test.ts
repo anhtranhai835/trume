@@ -149,6 +149,14 @@ const cases: [string, HookCli, [string, string][]][] = [
 		[["test/auth.test.ts", "sed"]],
 	],
 	[
+		"sed -e 's/old/new/' -i .hidden test/auth.test.ts",
+		"claude",
+		[
+			[".hidden", "sed"],
+			["test/auth.test.ts", "sed"],
+		],
+	],
+	[
 		"sed -i.bak -e 's/1/2/' -e 's/3/4/' a b",
 		"claude",
 		[
