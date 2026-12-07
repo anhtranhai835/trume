@@ -51,7 +51,7 @@ const sessionMap = <T extends z.ZodType>(value: T) =>
 			),
 	);
 
-const taskObject = z.strictObject({
+const taskSchema = z.strictObject({
 	id: z.string().min(1),
 	phase: z.enum(["test", "code", "review", "done", "blocked"]),
 	// Phase a blocked task returns to once the user deletes escalation.md.
@@ -110,26 +110,6 @@ const taskObject = z.strictObject({
 		)
 		.optional(),
 });
-
-// The SIMPLIFY step was removed: a task saved there returns to CODE, whose
-// Stop reruns the suite and moves it to REVIEW.
-const simplifyFields = [
-	"simplifySnapshot",
-	"simplifyBackup",
-	"simplifierFinished",
-	"simplifierRejectedReason",
-];
-const taskSchema = z.preprocess((input) => {
-	if (typeof input !== "object" || input === null || Array.isArray(input))
-		return input;
-	const task = { ...(input as Record<string, unknown>) };
-	for (const field of simplifyFields) delete task[field];
-	if (task.phase === "simplify") task.phase = "code";
-	if (task.blockedFrom === "simplify") task.blockedFrom = "code";
-	const subagent = task.activeSubagent as { role?: unknown } | undefined;
-	if (subagent?.role === "simplifier") delete task.activeSubagent;
-	return task;
-}, taskObject);
 
 const stateSchema = z.strictObject({
 	userPrompts: sessionMap(userPromptSchema).optional(),
@@ -286,7 +266,7 @@ const stateSchema = z.strictObject({
 	task: taskSchema.optional(),
 });
 
-export type TaskState = z.infer<typeof taskObject>;
+export type TaskState = z.infer<typeof taskSchema>;
 export type TaskPhase = TaskState["phase"];
 export type RuntimeState = z.infer<typeof stateSchema>;
 export type Feature = NonNullable<RuntimeState["feature"]>;

@@ -1355,27 +1355,6 @@ describe("verifyStop", () => {
 		},
 	);
 
-	test("a task saved at the removed SIMPLIFY step loads at CODE", () => {
-		mkdirSync(join(root, ".trume"), { recursive: true });
-		writeFileSync(
-			state,
-			JSON.stringify({
-				attempts: {},
-				task: {
-					id: "T01",
-					phase: "simplify",
-					reqs: [],
-					baseTestSnapshots: {},
-					lockedTests: {},
-					simplifySnapshot: ["src/calc.cjs"],
-					simplifierFinished: true,
-				},
-			}),
-		);
-		expect(readState(state).task).toMatchObject({ id: "T01", phase: "code" });
-		expect(readState(state).task).not.toHaveProperty("simplifySnapshot");
-	});
-
 	test("a task that failed one review resumes CODE when its escalation is deleted", async () => {
 		writeFileSync(config, 'commands:\n  test: node -e "process.exit(1)"\n');
 		startTask(root, { id: "T01", reqs: ["REQ-1"] });
