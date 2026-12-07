@@ -34,6 +34,18 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 
 ### Fixed
 
+- Closing a task preserves its locked tests for tasks parked in CODE or REVIEW.
+- Tasks parked in TEST pick up completed test changes and their requirement counts before they resume.
+- Pausing a feature relocks tests edited under a lock override and expires task-scoped overrides.
+- `trume next` accepts locked-test edits made under an open or recently expired lock override.
+- Inherit worktrees carry characterization proofs across Git's LF and CRLF checkout conversions.
+- Parallel Inherit worktrees keep their verified characterization when a sibling merges a newer test.
+- Migration baselines accept braces in completed prose and table cells, such as route parameters and JSON examples.
+- The Plan skill points to the generated Migration parity files and the required legacy run entry.
+- Inherit features can verify characterization tests during Evaluate.
+- Migration asks for cutover approval after delivery records the shipped commit and green CI.
+- Reopening TEST preserves characterization first verified during CODE.
+- Migration baseline review rejects numerically duplicate backlog IDs such as `F001` and `F0001`.
 - `trume doctor` shows how to recover when the runtime state file is unreadable or invalid.
 - Starting the next task expires a task-scoped test lock override, records the expiry and locks the current versions of tests held by parked tasks.
 - The workflow guide sends open quick fixes to the ship skill for closing after a merge. Features close through Evaluate.
