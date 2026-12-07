@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { requireBaseline } from "./baseline.ts";
 import { ensureDoc } from "./feature-documents.ts";
 import { sha256 } from "./hash.ts";
@@ -174,6 +174,14 @@ function restoreWorktrees(root: string, id: string): void {
 	const pending = JSON.parse(readFileSync(file, "utf8")) as Locks;
 	const locks = readLocks(root);
 	for (const [taskId, lock] of Object.entries(pending)) {
+		const child = readState(stateFilePath(lock.worktree));
+		if (
+			child.parent?.task !== taskId ||
+			relative(root, child.parent.root) ||
+			child.feature?.id !== id ||
+			child.task?.id !== `${id}-${taskId}`
+		)
+			continue;
 		const existing = locks[taskId];
 		if (existing?.merged && existing.branch !== lock.branch)
 			locks[existing.branch] = existing;

@@ -1,6 +1,7 @@
 import { realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { posix, win32 } from "node:path";
+import { gitOutput } from "../core/git.ts";
 import { matchesAnyGlob, plannedFile } from "../core/globs.ts";
 import {
 	appliedVersionFile,
@@ -26,6 +27,7 @@ import type { GuardOptions } from "./guard.ts";
 import {
 	inlineWritePaths,
 	isInlineInterpreter,
+	rootedCleanCoversState,
 	type shellDeleteActions,
 	type shellWriteTargets,
 } from "./shell.ts";
@@ -394,13 +396,30 @@ export function collectGuardTargets(
 		loweredCommand.includes(name.toLowerCase()),
 	);
 
-	const pathChecks: {
-		target: string;
-		via: string;
-		dir?: string;
+	const pathChecks: (ReturnType<typeof shellWriteTargets>[number] & {
 		isDelete?: boolean;
-	}[] = [...writes, ...extraPathChecks];
-	for (const { target, via, dir, isDelete } of pathChecks) {
+	})[] = [...writes, ...extraPathChecks];
+	for (const { target, via, dir, isDelete, rootedClean } of pathChecks) {
+		if (rootedClean) {
+			if (rootedClean.stateOnly) continue;
+			const top = gitOutput(resolve(dir ?? "."), [
+				"rev-parse",
+				"--show-toplevel",
+			])
+				?.toString("utf8")
+				.replace(/\r?\n$/, "");
+			const repoRoot = top ? resolve(top) : root;
+			if (
+				contains(compare(repoRoot), rootKey) &&
+				rootedCleanCoversState(
+					rootedClean.suffix,
+					compare(slashes(path.relative(repoRoot, resolve(".trume", root)))),
+				)
+			) {
+				trumeTargets.set(".trume", ".trume");
+				trumeMethods.add(via);
+			}
+		}
 		if (isInlineInterpreter(via)) {
 			// Relative literals start where a previous cd left the script.
 			const base = dir === undefined ? cwd : path.resolve(cwd, hostPath(dir));

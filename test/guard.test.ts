@@ -1,4 +1,8 @@
 import { expect, test } from "bun:test";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { claudeResponse, claudeToEvent } from "../src/adapters/claude.ts";
 import { codexResponse, codexToEvent } from "../src/adapters/codex.ts";
 import { applyGateLevel } from "../src/core/gates.ts";
@@ -1836,6 +1840,36 @@ test("blocks worktree-mutating git commands in frozen phases and git clean on .t
 			"C:/proj",
 		),
 	).toMatchObject({ type: "block", category: "trume-system" });
+});
+
+test("top-anchored clean checks the actual state location of a nested project", () => {
+	const repo = mkdtempSync(join(tmpdir(), "trume-rooted-clean-"));
+	try {
+		const project = join(repo, "apps/web");
+		mkdirSync(join(project, "src"), { recursive: true });
+		execFileSync("git", ["init", "--quiet"], { cwd: repo });
+		const check = (command: string) =>
+			guard(
+				{ ...mainToolEvent("claude", "Bash", { command }), cwd: project },
+				project,
+			);
+		expect(check("git clean -fx -- ':(top).trume'")).toEqual({ type: "allow" });
+		expect(check("git clean -fx -- ':(top)docs/generated.txt'")).toEqual({
+			type: "allow",
+		});
+		expect(
+			check("cd src && git clean -fx -- ':/apps/web/.trume/state.json'"),
+		).toMatchObject({
+			type: "block",
+			category: "trume-system",
+		});
+		expect(check("git clean -fdx -- ':(top)apps'")).toMatchObject({
+			type: "block",
+			category: "trume-system",
+		});
+	} finally {
+		rmSync(repo, { recursive: true, force: true });
+	}
 });
 
 test("whole-worktree Git writes honor hard locks when task guards are shadowed", () => {

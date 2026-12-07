@@ -117,8 +117,13 @@ test("a backlog pause restores reservations and leaves running worktree tasks in
 	writeFileSync(spec, "## Requirements\n\n- REQ-1: Demo\n");
 	git(root, "add", "trume");
 	git(root, "commit", "-qm", "prepare backlog feature");
+	updateState(stateFilePath(root), (state) => {
+		const third = state.feature?.tasks?.find(({ id }) => id === "T03");
+		if (third) third.files = ["src/c.js"];
+	});
 	const first = startTaskWorktree(root, "T01");
 	const second = startTaskWorktree(root, "T02");
+	const removed = startTaskWorktree(root, "T03");
 	writeFileSync(
 		join(first.path, "red.test.cjs"),
 		"// REQ-1\nprocess.exit(1);\n",
@@ -137,9 +142,10 @@ test("a backlog pause restores reservations and leaves running worktree tasks in
 	const secondState = readState(stateFilePath(second.path));
 	expect(firstState.task?.phase).toBe("code");
 	expect(secondState.task?.phase).toBe("test");
-	const reservations = readLocks(root);
+	const { T01, T02 } = readLocks(root);
 	expect(closeWork(root)).toContain("paused feature F001");
 	expect(readLocks(root)).toEqual({});
+	git(root, "worktree", "remove", "--force", removed.path);
 	const kept = {
 		files: ["src/a.js"],
 		worktree: join(temp, "app.F002-T01"),
@@ -150,10 +156,11 @@ test("a backlog pause restores reservations and leaves running worktree tasks in
 		locks.T01 = kept;
 	});
 	expect(startBacklogFeature(root)?.id).toBe("F001");
-	expect(readLocks(root)).toEqual({ ...reservations, [kept.branch]: kept });
+	expect(readLocks(root)).toEqual({ T01, T02, [kept.branch]: kept });
 	expect(readState(stateFilePath(first.path))).toEqual(firstState);
 	expect(readState(stateFilePath(second.path))).toEqual(secondState);
 	expect(() => startTaskWorktree(root, "T01")).toThrow("already running");
+	expect(startTaskWorktree(root, "T03")).toEqual(removed);
 }, 30_000);
 
 test("prunes generated ignored folders under a nested project with a quoted Git path", () => {
