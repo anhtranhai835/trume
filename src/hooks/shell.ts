@@ -883,8 +883,7 @@ export function inlineWriteTargets(code: string) {
 		if (/^createReadStream$/i.test(name)) continue;
 		const copy = /^(?:copy|cp)/i.test(name);
 		const moves = /^(?:rename|os\.replace|move)/i.test(name);
-		if ((copy || moves) && second)
-			paths.push({ path: second, removes: false });
+		if ((copy || moves) && second) paths.push({ path: second, removes: false });
 		if (copy) continue;
 		if (/^open/i.test(name) && !/[wax+]/i.test(second ?? "")) continue;
 		paths.push({
