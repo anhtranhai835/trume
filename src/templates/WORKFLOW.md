@@ -42,7 +42,7 @@ During the stack Grill, configure the test runner. Init only discovers test comm
 | “status”, “trạng thái” | Read `trume status` and the backlog. Report each feature's step and next action. Change nothing. |
 | A bug report | Run `trume fix <goal>`, reproduce it with a failing test, then fix it. |
 | “change X” after a close | Run `trume revise`. Update the spec and its Changelog first, then tests and code. |
-| “merge”, “merge đi” | In that user turn, merge the green PR with `gh pr merge` using the repo default. Delete its branch, switch to and pull the default branch, and run `trume done` if still open. Report the merge commit in one line. |
+| “merge”, “merge đi” | In that user turn, merge the green PR with `gh pr merge` using the repo default. Delete its branch, then switch to and pull the default branch. Follow `{skill:ship}` to close an open quick fix. Features close through Evaluate. Report the merge commit in one line. |
 
 ## Reply and housekeeping
 
