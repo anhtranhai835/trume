@@ -11,11 +11,12 @@ Read the task in `trume/05-plans/<Fxxx-slug>.md`, its REQs in `trume/03-specs/<F
 
 - Work in vertical slices: each task gets one red–green–refactor cycle. Edit only test files under the project's test paths (`paths.tests` in `trume/project.yaml`) and keep existing test files. Check one observable behavior per test through the public interfaces agreed in the spec or plan. Use `references/good-tests.md`, `references/edge-cases.md`, and `references/mocking.md` when choosing the cases and fixtures.
 - Trace both ways. Spec to test: every assigned `REQ-n` gets at least one test, named with its ID from the current feature spec. Test to spec: every new or changed test cites the `REQ-n` it proves, and its expected values are written as literals taken from that REQ's wording, never recomputed the way the code would. A test you cannot trace back to a REQ does not belong in the task; a REQ with no test is not done.
+- Fewest tests, full coverage. Add a test only for behavior or a branch no existing test reaches; otherwise add the assertion to the test that already walks that path. Delete a test once others cover every line it covers.
 - Run the configured tests and confirm they fail on the missing behavior. Fix runner, setup or syntax errors first. When the tests are valid red, stop so trume can record their SHA-256 hashes and open CODE.
 
 ## CODE
 
-- Leave locked tests unedited and in place. Use `trume/component-catalog.md` if present to find reusable code. Make the smallest product change that fulfills the REQs. Once green, clean up the changed code as needed and rerun the full suite. Add new shared pieces to the catalog with their name, path and API.
+- Leave locked tests unedited and in place. Use `trume/component-catalog.md` if present to find reusable code. Make the smallest product change that fulfills the REQs. Once green, clean up the changed code as needed and rerun the full suite. Every product line and function you add must be reached by a test: keep coverage at 100%, and delete code no REQ needs instead of writing a test just to cover it. Add new shared pieces to the catalog with their name, path and API.
 - After the second failed Stop or a failed review, follow `trume:debug` and read `.trume/advice.md` if present before the next edit.
 - When Stop opens REVIEW, use `trume:review` with an independent reviewer in either mode. The first failed review returns the task to CODE. After two failed reviews, explain the failing REQs, continue independent work, and run `trume resume` when the user gives direction.
 
