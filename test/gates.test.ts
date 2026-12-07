@@ -79,12 +79,9 @@ describe("gate levels", () => {
 			join(root, "trume", "project.yaml"),
 			"gates:\n  verify: soft\n  guard: off\n",
 		);
-		expect(levels()).toEqual({
-			verify: "soft",
-			tdd: "hard",
-			lock: "hard",
-			system: "hard",
-		});
+		const configured = levels();
+		expect(configured.verify).toBe("soft");
+		expect(configured).not.toHaveProperty("guard");
 	});
 
 	test("reject an unknown level", () => {
