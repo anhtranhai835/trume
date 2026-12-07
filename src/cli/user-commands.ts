@@ -27,7 +27,7 @@ import {
 	promptNotice,
 	takeCommandPrompt,
 } from "../core/user-turn.ts";
-import { userCommand } from "../core/workflow-actions.ts";
+import { userCommand, workflowVerbs } from "../core/workflow-actions.ts";
 import { startTaskWorktree } from "../core/worktree.ts";
 import { runHook } from "../hooks/hook-main.ts";
 import { overlayAsset } from "../overlays/overlay-assets.ts";
@@ -235,16 +235,7 @@ async function runUserCli(
 			console.log(result.lines.join("\n"));
 			return result.ok ? 0 : 1;
 		}
-		if (
-			command === "revise" ||
-			command === "next" ||
-			command === "feature" ||
-			command === "fix" ||
-			command === "done" ||
-			command === "approve" ||
-			command === "improve" ||
-			command === "reject"
-		) {
+		if (workflowVerbs.includes(command)) {
 			const state = readState(stateFilePath(root));
 			if (
 				command === "next" &&

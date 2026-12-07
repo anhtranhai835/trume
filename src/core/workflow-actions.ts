@@ -52,6 +52,18 @@ export function pendingInitialDigestGuide(
 		: undefined;
 }
 
+// The verbs userCommand resolves.
+export const workflowVerbs = [
+	"feature",
+	"fix",
+	"next",
+	"done",
+	"revise",
+	"improve",
+	"approve",
+	"reject",
+];
+
 // Resolve a workflow CLI command. Refusals propagate to the CLI exit status.
 export function userCommand(
 	projectRoot: string,
