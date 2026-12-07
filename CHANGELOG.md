@@ -34,6 +34,10 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 
 ### Fixed
 
+- An approved spec stays out of ship review in Evaluate. Editing the spec after approval makes it eligible for review again.
+- TEST accepts in-place edits to a test file that the current feature already recorded for the requirement. The edited tests still need a red run.
+- `trume revise` keeps completed tasks with fully checked checklists. New tasks and tasks with unchecked items enter TEST.
+- When code changes after a task passes review, the task returns to CODE with a fresh review attempt counter.
 - Closing a task preserves its locked tests for tasks parked in CODE or REVIEW.
 - Tasks parked in TEST pick up completed test changes and their requirement counts before they resume.
 - Pausing a feature relocks tests edited under a lock override and expires task-scoped overrides.
