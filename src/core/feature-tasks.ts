@@ -307,7 +307,12 @@ export async function featureTaskStop(
 					: undefined;
 			const current = readState(stateFilePath(projectRoot)).feature;
 			// Use fresh branch records without adopting concurrent spec or task changes.
-			feature = { ...feature, repos: current?.repos };
+			if (
+				current &&
+				JSON.stringify({ ...current, repos: undefined }) ===
+					JSON.stringify({ ...feature, repos: undefined })
+			)
+				feature = current;
 			if (before !== suiteFingerprint(projectRoot, config))
 				evaluated.problems.push(
 					"files changed while reconciling workspace branches; rerun evaluation on the current checkout",
