@@ -204,48 +204,53 @@ async function setupPlugins(
 	print: (line: string) => void,
 ): Promise<boolean> {
 	let ok = true;
-	for (const host of hosts) {
-		const command = commands[host];
-		const name = hostNames[host];
-		const run = (args: string[]): Promise<CommandResult> =>
-			command
-				? plugins.run(command, args, root)
-				: Promise.resolve({
-						ok: false,
-						reason: `${name} is missing from PATH`,
-					});
-		const installed =
-			host === "codex"
-				? plugins.codexInstalled()
-				: await run(["plugin", "list"]).then(
-						(result) => result.ok && result.stdout.includes("trume@trume"),
-					);
-		if (install !== "plugin" && !installed) continue;
-		if (install !== "plugin") {
-			print(
-				`This project already provides trume hooks and skills for ${name}.`,
-			);
-			if (!(await confirm(`Uninstall the trume plugin for ${name}?`, true)))
-				continue;
-			if (host === "codex") {
+	try {
+		for (const host of hosts) {
+			const command = commands[host];
+			const name = hostNames[host];
+			const run = (args: string[]): Promise<CommandResult> =>
+				command
+					? plugins.run(command, args, root)
+					: Promise.resolve({
+							ok: false,
+							reason: `${name} is missing from PATH`,
+						});
+			const installed =
+				host === "codex"
+					? plugins.codexInstalled()
+					: await run(["plugin", "list"]).then(
+							(result) => result.ok && result.stdout.includes("trume@trume"),
+						);
+			if (install !== "plugin" && !installed) continue;
+			if (install !== "plugin") {
 				print(
-					"The Codex plugin remains installed. An agent with CLI access can remove it with codex plugin remove trume@trume.",
+					`This project already provides trume hooks and skills for ${name}.`,
 				);
+				if (!(await confirm(`Uninstall the trume plugin for ${name}?`, true)))
+					continue;
+				if (host === "codex") {
+					print(
+						"The Codex plugin remains installed. An agent with CLI access can remove it with codex plugin remove trume@trume.",
+					);
+					continue;
+				}
+			} else if (installed) {
+				print(`✓ The trume plugin for ${name} is installed.`);
+				continue;
+			} else if (
+				!(await confirm(`Install the trume plugin for ${name} now?`, true))
+			) {
 				continue;
 			}
-		} else if (installed) {
-			print(`✓ The trume plugin for ${name} is installed.`);
-			continue;
-		} else if (
-			!(await confirm(`Install the trume plugin for ${name} now?`, true))
-		) {
-			continue;
+			const steps =
+				install === "plugin"
+					? installSteps[host]
+					: [["plugin", "uninstall", "trume@trume"]];
+			if (!(await runSteps(host, steps, run, print))) ok = false;
 		}
-		const steps =
-			install === "plugin"
-				? installSteps[host]
-				: [["plugin", "uninstall", "trume@trume"]];
-		if (!(await runSteps(host, steps, run, print))) ok = false;
+	} catch (error) {
+		if (!(error instanceof PromptCancelled)) throw error;
+		print("Plugin setup skipped.");
 	}
 	return ok;
 }
@@ -566,13 +571,7 @@ export async function runInitCli(
 			(line) =>
 				line.startsWith("✗ could not clone") || line.startsWith("✗ repo "),
 		);
-		let pluginsOk = true;
-		try {
-			pluginsOk = (await finishPlugins?.()) ?? true;
-		} catch (error) {
-			if (!(error instanceof PromptCancelled)) throw error;
-			print("Plugin setup skipped.");
-		}
+		const pluginsOk = (await finishPlugins?.()) ?? true;
 		if (hosts().includes("codex"))
 			print("In Codex, run /hooks once and trust the trume hooks.");
 		if (!install || install === "link")
