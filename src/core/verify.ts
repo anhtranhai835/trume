@@ -24,6 +24,7 @@ import {
 	resumeBlocked,
 	stateFilePath,
 	updateState,
+	withNewest,
 	withTask,
 	writeAtomic,
 } from "./state.ts";
@@ -59,8 +60,6 @@ const changedWhileTesting = {
 	reason:
 		"trume: VERIFY — files kept changing while the tests ran, so no green run covers the current code.\nNext: Let writes finish before stopping again. Ignore generated test artifacts where appropriate.",
 } as const;
-
-const maxBaselines = 20;
 
 const activeSubagentGraceMs = 120_000;
 
@@ -141,20 +140,14 @@ export function recordSessionBaseline(
 	ensureRuntimeDir(projectRoot);
 	updateState(statePath, (state) => {
 		const baselines = state.baselines ?? {};
-		if (baseline !== undefined && !Object.hasOwn(baselines, sessionId)) {
-			state.baselines = Object.fromEntries([
-				...Object.entries(baselines).slice(-(maxBaselines - 1)),
-				[sessionId, baseline],
-			]);
-		}
-		if (checkout && !Object.hasOwn(state.checkoutBaselines ?? {}, sessionId)) {
-			state.checkoutBaselines = Object.fromEntries([
-				...Object.entries(state.checkoutBaselines ?? {}).slice(
-					-(maxBaselines - 1),
-				),
-				[sessionId, checkout],
-			]);
-		}
+		if (baseline !== undefined && !Object.hasOwn(baselines, sessionId))
+			state.baselines = withNewest(baselines, sessionId, baseline);
+		if (checkout && !Object.hasOwn(state.checkoutBaselines ?? {}, sessionId))
+			state.checkoutBaselines = withNewest(
+				state.checkoutBaselines,
+				sessionId,
+				checkout,
+			);
 	});
 }
 

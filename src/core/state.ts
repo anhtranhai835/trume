@@ -362,6 +362,16 @@ export function resumeBlocked(state: RuntimeState): boolean {
 	return true;
 }
 
+// Per-session maps keep the newest 20 entries; `key` becomes the newest.
+export function withNewest<T>(
+	map: Record<string, T> | undefined,
+	key: string,
+	value: T,
+): Record<string, T> {
+	const others = Object.entries(map ?? {}).filter(([id]) => id !== key);
+	return Object.fromEntries([...others.slice(-19), [key, value]]);
+}
+
 export function stateFilePath(projectRoot: string): string {
 	return join(projectRoot, runtimeState);
 }
