@@ -14,7 +14,7 @@ import { approveFeature, reviseFeature } from "./feature-approval.ts";
 import { featureContextLine } from "./feature-documents.ts";
 import { featureStop } from "./feature-stop.ts";
 import { startNextTask } from "./feature-tasks.ts";
-import { initialDigestGuide, pendingInputs } from "./inputs.ts";
+import { digestedFiles, initialDigestGuide, pendingInputs } from "./inputs.ts";
 import { readProjectConfig } from "./project.ts";
 import { dirtyRepos } from "./repos.ts";
 import type { Feature, UserPrompt } from "./state.ts";
@@ -47,7 +47,10 @@ export function pendingInitialDigestGuide(
 		!["research", "brainstorm", "grill"].includes(feature.phase)
 	)
 		return undefined;
-	return pendingInputs(root).some(({ file }) => initialFiles.includes(file))
+	const indexed = digestedFiles(root);
+	return pendingInputs(root).some(
+		({ file }) => initialFiles.includes(file) && !indexed.has(file),
+	)
 		? initialDigestGuide(root, feature.id)
 		: undefined;
 }
