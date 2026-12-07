@@ -229,6 +229,7 @@ export async function featureTaskStop(
 					latest.task = withTask(latest.task, {
 						phase: "code",
 						reviewStatus: "pending",
+						reviewAttempts: 0,
 						reviewFingerprint: undefined,
 						reviewedProduct: undefined,
 						reviewRejectedReason: "the code changed after the review passed",

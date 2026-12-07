@@ -9,7 +9,6 @@ import {
 	missingDocSections,
 	readDoc,
 	specStillApproved,
-	supportingDocsVersion,
 	validDesignEvidence,
 } from "./feature-documents.ts";
 import {
@@ -40,7 +39,11 @@ import {
 import { discardTask, unfinishedTaskError } from "./task.ts";
 import type { FeatureDoc } from "./templates.ts";
 import { unknownTestRequirements } from "./test-lock.ts";
-import { type CheckDocumentReview, specReviewVersion } from "./user-turn.ts";
+import {
+	type CheckDocumentReview,
+	specReviewVersion,
+	supportingDocsVersion,
+} from "./user-turn.ts";
 
 export function reviseFeature(projectRoot: string): string {
 	const feature = openFeature(projectRoot);
@@ -57,7 +60,7 @@ export function reviseFeature(projectRoot: string): string {
 		approvalAsked: undefined,
 		approvals: undefined,
 		design: undefined,
-		tasks: undefined,
+		tasks: feature.tasks?.filter((task) => task.done),
 		// The old branches may be merged and gone: the revision records its own.
 		repos: undefined,
 		planToRevise: sha256(readDoc(projectRoot, feature, "plan")),

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pendingOverlayReviews } from "../overlays/overlay-drafts.ts";
 import { baselineEvidence, baselineFile } from "./baseline.ts";
+import { sha256 } from "./hash.ts";
 import { stagePath } from "./layout.ts";
 import { readProjectConfig } from "./project.ts";
 import { appendLog, ensureRuntimeDir } from "./raw-log.ts";
@@ -186,8 +187,12 @@ export function documentReviewVersions(
 	const feature = state.feature;
 	// A spec edited after its approval is reviewed and approved again from any
 	// phase until the feature closes.
-	if (feature?.route === "feature" && specReviewPhases.has(feature.phase))
-		versions[stagePath(feature, "spec")] = specReviewVersion(root, feature);
+	if (feature?.route === "feature" && specReviewPhases.has(feature.phase)) {
+		const target = stagePath(feature, "spec");
+		const spec = readReviewDoc(join(root, target));
+		if (!specVersionApproved(root, feature, spec))
+			versions[target] = specReviewVersion(root, feature, spec);
+	}
 	const mode = readProjectConfig(root).mode;
 	if (mode === "inherit" || mode === "migration") {
 		const proof = baselineEvidence(root, mode);
@@ -202,6 +207,14 @@ export function documentReviewVersions(
 	return versions;
 }
 
+function readReviewDoc(path: string): string | undefined {
+	try {
+		return readFileSync(path, "utf8");
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+	}
+}
+
 export function specReviewVersion(
 	root: string,
 	feature: NonNullable<RuntimeState["feature"]>,
@@ -209,21 +222,32 @@ export function specReviewVersion(
 ): string {
 	const hash = createHash("sha256");
 	for (const doc of ["spec", "research", "grill", "brainstorm"] as const) {
-		try {
-			hash.update(
-				JSON.stringify(
-					doc === "spec" && content !== undefined
-						? content
-						: readFileSync(join(root, stagePath(feature, doc)), "utf8"),
-				),
-			);
-		} catch (error) {
-			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-			// Preserve existing review versions when the feature predates Brainstorm.
-			if (doc !== "brainstorm") hash.update("null");
-		}
+		const text =
+			doc === "spec" && content !== undefined
+				? content
+				: readReviewDoc(join(root, stagePath(feature, doc)));
+		// Preserve existing review versions when the feature predates Brainstorm.
+		if (text !== undefined || doc !== "brainstorm")
+			hash.update(JSON.stringify(text ?? null));
 	}
 	return hash.digest("hex");
+}
+
+export function supportingDocsVersion(root: string, feature: Feature) {
+	// Design can update the approved spec text separately from its supporting docs.
+	return specReviewVersion(root, feature, "");
+}
+
+export function specVersionApproved(
+	root: string,
+	feature: Feature,
+	spec: string | undefined,
+): boolean {
+	const approval = feature.approvals;
+	if (spec === undefined || sha256(spec) !== approval?.spec) return false;
+	return approval.specSupport === undefined
+		? approval.specReview === specReviewVersion(root, feature, spec)
+		: approval.specSupport === supportingDocsVersion(root, feature);
 }
 
 export type CheckDocumentReview = (target: string, version: string) => void;

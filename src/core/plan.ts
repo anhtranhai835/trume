@@ -355,10 +355,14 @@ function taskBlocks(content: string): TaskBlock[] {
 export function parsePlan(
 	content: string,
 	specIds: readonly string[],
-): { tasks: PlanTask[]; problems: string[] } {
+): { tasks: PlanTask[]; problems: string[]; checkedTaskIds: Set<string> } {
 	const blocks = taskBlocks(content);
 	if (!blocks.length) {
-		return { tasks: [], problems: ["The plan has no tasks (### T01 …)"] };
+		return {
+			tasks: [],
+			problems: ["The plan has no tasks (### T01 …)"],
+			checkedTaskIds: new Set(),
+		};
 	}
 	const problems: string[] = [];
 	const ids = blocks.map((block) => block.id);
@@ -402,6 +406,15 @@ export function parsePlan(
 			checkItems: checklist.map(checkItem),
 		})),
 		problems,
+		checkedTaskIds: new Set(
+			blocks
+				.filter(
+					({ checklist }) =>
+						checklist.length &&
+						checklist.every((line) => /^\s*-\s*\[[xX]\]/.test(line)),
+				)
+				.map(({ id }) => id),
+		),
 	};
 }
 

@@ -412,10 +412,7 @@ export function handleSubagentStop(
 				current.task.reviewerRuns?.[agent] === "task-verdict" &&
 				event.stopHookActive &&
 				named === undefined));
-	if (
-		!reviewsTask &&
-		(documentRun || named !== undefined || registeredReviewer)
-	)
+	if (!reviewsTask && (documentRun || registeredReviewer))
 		return finishDocumentReview(event, projectRoot);
 	if (documentRun) {
 		updateState(stateFilePath(projectRoot), (state) => {

@@ -332,7 +332,13 @@ export async function verifyStop(
 		}
 
 		const changedPaths = changed.map(({ path }) => path);
+		const feature = current.feature;
+		const featureTask =
+			feature?.route === "feature" &&
+			activeTask.id.startsWith(`${feature.id}-`);
+		const recorded = featureTask ? feature.testReqs : undefined;
 		const added: [string, string[]][] = [];
+		const reused = new Set<string>();
 		for (const [path, counts] of Object.entries(
 			testReqCounts(projectRoot, changedPaths),
 		)) {
@@ -341,17 +347,20 @@ export async function verifyStop(
 				(id) => (counts[id] ?? 0) > (base?.[id] ?? 0),
 			);
 			if (ids.length) added.push([path, ids]);
+			for (const id of recorded?.[path] ?? []) {
+				if (Object.hasOwn(counts, id)) reused.add(id);
+			}
 		}
 		const references = testRequirements(added);
-		const missingReqs = activeTask.reqs.filter((id) => !references.has(id));
-		const feature = current.feature;
-		const unknownReqs =
-			feature?.route === "feature" && activeTask.id.startsWith(`${feature.id}-`)
-				? unknownTestRequirements(
-						references,
-						specReqs(readDoc(projectRoot, feature, "spec")),
-					)
-				: [];
+		const missingReqs = activeTask.reqs.filter(
+			(id) => !references.has(id) && !reused.has(id),
+		);
+		const unknownReqs = featureTask
+			? unknownTestRequirements(
+					references,
+					specReqs(readDoc(projectRoot, feature, "spec")),
+				)
+			: [];
 		if (missingReqs.length || unknownReqs.length) {
 			const details = [
 				...(missingReqs.length

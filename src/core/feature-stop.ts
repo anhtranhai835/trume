@@ -24,7 +24,6 @@ import {
 	missingDocSections,
 	readDoc,
 	specStillApproved,
-	supportingDocsVersion,
 	validDesignEvidence,
 } from "./feature-documents.ts";
 import { advanceTask } from "./feature-tasks.ts";
@@ -54,7 +53,7 @@ import {
 	writeAtomic,
 } from "./state.ts";
 import { renderFeatureDoc } from "./templates.ts";
-import { specReviewVersion } from "./user-turn.ts";
+import { specReviewVersion, supportingDocsVersion } from "./user-turn.ts";
 import { documentOrder as docOrder, type StopDecision } from "./workflow.ts";
 
 function stopDesign(
@@ -398,26 +397,39 @@ export function featureStop(
 			explicit,
 		);
 	}
-	const { tasks } = parsePlan(
+	const { tasks, checkedTaskIds } = parsePlan(
 		content,
 		specReqs(readDoc(projectRoot, feature, "spec")),
 	);
+	const completed = new Set(
+		feature.tasks?.filter((task) => task.done).map((task) => task.id),
+	);
+	const planned = tasks.map((task) => ({
+		...task,
+		done: completed.has(task.id) && checkedTaskIds.has(task.id),
+	}));
+	const phase = planned.every((task) => task.done) ? "evaluate" : "implement";
 	if (
 		!setFeature(
 			projectRoot,
 			{
 				...feature,
-				phase: "implement",
+				phase,
 				approvalAsked: undefined,
 				...(observed && { legacyVersion: observed.version }),
 				planToRevise: undefined,
-				tasks: tasks.map((task) => ({ ...task, done: false })),
+				tasks: planned,
 				...(sessionId && { lastSession: sessionId }),
 			},
 			feature,
 		)
 	)
 		return { type: "allow" };
+	if (phase === "evaluate")
+		return {
+			type: "continue",
+			reason: `trume: the plan of ${feature.id} is valid and every task is done. Run trume next to evaluate the feature.`,
+		};
 	// Only parallel runs can clash on a shared file; single mode runs in order.
 	const overlaps =
 		readProjectConfig(projectRoot).execution === "multi"

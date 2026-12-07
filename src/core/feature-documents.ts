@@ -34,7 +34,7 @@ import { projectRepos } from "./repos.ts";
 import { skillName } from "./skill-names.ts";
 import { type Feature, maxAttempts } from "./state.ts";
 import { type FeatureDoc, featureDocs, renderFeatureDoc } from "./templates.ts";
-import { specReviewVersion } from "./user-turn.ts";
+import { specVersionApproved } from "./user-turn.ts";
 import { documentOrder as docOrder } from "./workflow.ts";
 
 export const approvalDocs: FeatureDoc[] = ["spec"];
@@ -208,26 +208,15 @@ export function readDoc(
 	}
 }
 
-export function supportingDocsVersion(projectRoot: string, feature: Feature) {
-	// Reuse the review's document set with a fixed spec value. Design can
-	// update the approved spec text without updating the supporting documents.
-	return specReviewVersion(projectRoot, feature, "");
-}
-
 export function specStillApproved(
 	projectRoot: string,
 	feature: Feature,
 	spec = readDoc(projectRoot, feature, "spec"),
 ) {
-	const approvals = feature.approvals;
-	if (
-		sha256(spec) !== approvals?.spec ||
-		missingSourceCitations(projectRoot, feature, spec).length
-	)
-		return false;
-	return approvals.specSupport === undefined
-		? approvals.specReview === specReviewVersion(projectRoot, feature, spec)
-		: approvals.specSupport === supportingDocsVersion(projectRoot, feature);
+	return (
+		specVersionApproved(projectRoot, feature, spec) &&
+		!missingSourceCitations(projectRoot, feature, spec).length
+	);
 }
 
 export function validDesignEvidence(projectRoot: string, feature: Feature) {
