@@ -74,6 +74,15 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 - Single-repo worktree cleanup now checks merge ancestry against the recorded receiving branch before removing the checkout or branch and reports removal failures, matching workspace cleanup. Cleanup also skips ignored trume install folders alongside `.trume/` while continuing to keep user-owned ignored files and folders.
 - `trume upgrade` and `trume init` add `Skill` only to unedited generated Claude role files, preserving edited files and printing a notice on how to add `Skill` when their `tools:` list omits it.
 - In a multi-repo workspace, Design inspects and schedules `<ui-repo>/DESIGN.md` inside the repo that owns the UI. Answering multiple questions in one turn now replaces the previous answer while keeping the original user prompt.
+- Stop reruns tests when a declared Git-ignored fixture changes, including fixtures matched by brace patterns or route folders such as `[id]`. Workspace test runs honor `paths.ignore`, so excluded reports can change without invalidating a passing run.
+- With separate workspace test commands, TEST looks for the changed test in the failing output from its own repo. Tests removed from the configured scope leave the lock if the files still exist, and deleting a baseline test still blocks TEST.
+- A Stop that began with no task open discards its result if a task or feature changes while tests run, so old output, retries and cached passes cannot carry into the new work.
+- Shell checks protect `.trume/` from worktree-rooted `git clean -x` and `-X` patterns, including in projects nested below the Git root. Merged worktree cleanup can skip generated folders whose paths Git would quote.
+- Pausing a backlog feature keeps running task worktrees intact. Resuming restores their reservations and lets you restart tasks whose worktrees were removed.
+- Resuming a task blocked in TEST takes a fresh snapshot of the tests and their requirement mentions. Resuming from CODE or REVIEW keeps existing test locks and uses newer hashes for tests updated while the task was parked.
+- Workspace Delivery counts existing feature-branch commits from the point before the repo switched branches and includes repos with uncommitted code. A failed switch or rewritten-history warning keeps Evaluate from closing the feature on that check.
+- Inherit baselines accept `DESIGN.md` in a child repo. Baseline approval happens in the main checkout, and agents in task worktrees hand off requirement revisions there and wait for the revised spec before asking you to reopen tests.
+- The ship skill uses `trume done` for quick fixes, closes features through Evaluate and points agents to existing files for feedback evidence. Running `trume done` after a feature closes leaves it available for revision.
 
 ## 0.5.0-beta.4
 
