@@ -140,10 +140,11 @@ export function prepareTaskRepos(
 			throw new Error(`${repo.key} has uncommitted changes; commit first.`);
 		const named = git(repo.dir, ["symbolic-ref", "--short", "HEAD"]);
 		const current = named.ok ? named.out : undefined;
+		const before = repoHead(repo);
 		const original =
 			current !== undefined
 				? ["switch", current]
-				: ["switch", "--detach", detachedHead(repo)];
+				: ["switch", "--detach", before];
 		const expected = feature.repos?.[repo.key]?.branch;
 		if (
 			expected &&
@@ -155,13 +156,13 @@ export function prepareTaskRepos(
 			throw new Error(
 				`${repo.key}: switch from ${current ?? "detached HEAD"} to the feature branch ${expected} first.`,
 			);
-		return { repo, current, original };
+		return { repo, current, before, original };
 	});
 	const recorded: NonNullable<Feature["repos"]> = {};
 	const switched: typeof heads = [];
 	try {
 		for (const checkout of heads) {
-			const { repo, current } = checkout;
+			const { repo, current, before } = checkout;
 			const branch = featureBranch(repo, feature, current);
 			if (!branch)
 				throw new Error(
@@ -184,7 +185,7 @@ export function prepareTaskRepos(
 			recorded[repo.key] = {
 				branch,
 				lastCommit: head.out,
-				...(known ? known.base && { base: known.base } : { base: head.out }),
+				...(known ? known.base && { base: known.base } : { base: before }),
 			};
 		}
 		updateState(stateFilePath(root), (state) => {
@@ -205,7 +206,7 @@ export function prepareTaskRepos(
 	return recorded;
 }
 
-function detachedHead(repo: Repo): string {
+function repoHead(repo: Repo): string {
 	const head = git(repo.dir, ["rev-parse", "--verify", "HEAD"]);
 	if (!head.ok)
 		throw new Error(`${repo.key}: could not read HEAD: ${head.out}`);
@@ -260,6 +261,11 @@ export function syncRepoBranches(root: string): string | undefined {
 					warnings.push(
 						`${repo.key}: could not switch to ${expected}; the changes stay on ${current ?? "detached HEAD"}`,
 					);
+					recorded[repo.key] = {
+						branch: current ?? "HEAD",
+						lastCommit: head,
+						base: known?.base ?? head,
+					};
 					continue;
 				}
 				if (branch !== current)
@@ -276,7 +282,7 @@ export function syncRepoBranches(root: string): string | undefined {
 						: head;
 				// Keep the baseline from before the branch switch. The feature
 				// branch may already have commits that Delivery needs to see.
-				const base = known?.base ?? commit;
+				const base = known?.base ?? head;
 				recorded[repo.key] = { branch, lastCommit: commit, base };
 				continue;
 			}

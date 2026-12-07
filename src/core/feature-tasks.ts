@@ -325,6 +325,7 @@ export async function featureTaskStop(
 			explicit,
 			left,
 			evaluated,
+			repoNote,
 		);
 		return repoNote
 			? {
@@ -348,6 +349,7 @@ function evaluateFeature(
 	explicit: boolean,
 	left: string[],
 	evaluated: Evaluation,
+	repoNote?: string,
 ): StopDecision {
 	const cleanup = left.length ? `\n${left.join("\n")}` : "";
 
@@ -431,6 +433,12 @@ function evaluateFeature(
 			`trume: EVALUATE — verification passed and the delivery record is incomplete. ${closeProblems.join(". ")}.\nNext: Use ${skillName("ship", config.install)} and record the commit, branch, PR and green CI in ## Delivery of ${stagePath(feature, "evaluation")}, then stop to close the feature.`,
 			explicit,
 		);
+	}
+	if (repoNote) {
+		return {
+			type: "continue",
+			reason: `trume: EVALUATE — workspace branch reconciliation reported a warning, so ${feature.id} cannot close on this Stop.\nNext: Resolve or verify the warning below, then stop again to close ${feature.id}.${cleanup}`,
+		};
 	}
 	const evaluation = stagePath(feature, "evaluation");
 	const passed = report.replace(
