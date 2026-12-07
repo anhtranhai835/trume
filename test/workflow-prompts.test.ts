@@ -612,6 +612,9 @@ test("Plan still waits for source mapping after a digested input changes", () =>
 });
 
 test("init handles unreadable state and refuses ambiguous prompt attribution", async () => {
+	expect(
+		await runCli(root, ["init", "--yes", "--install", "link"]),
+	).toMatchObject({ code: 0 });
 	const args = ["init", "--yes"];
 	for (const session of ["session-a", "session-b"]) {
 		recordUserPrompt(root, session, "Initialize this project.");
