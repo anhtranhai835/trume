@@ -151,22 +151,41 @@ const rebuiltFolders = new Set([
 	"venv",
 ]);
 
-// Status lines that block a prune. Rebuilt output folders and trume's own
+// Status paths that block a prune. Rebuilt output folders and trume's own
 // ignored install folders are skipped; every other ignored file or folder may
 // be the only copy, so it counts.
-function keptFiles(status: string, prefix = ""): string[] {
-	return status.split(/\r?\n/).filter((line) => {
-		if (!line) return false;
-		if (!(line.startsWith("!! ") && line.endsWith("/"))) return true;
-		const path = line.slice(3, -1);
-		// An exclude pathspec does not hide an ignored folder's own line.
-		if (path.startsWith(prefix)) {
-			const rel = path.slice(prefix.length);
-			if (rel === ".trume" || isInstallAsset(rel)) return false;
-		}
-		const folder = path.split("/").pop() ?? "";
-		return !rebuiltFolders.has(folder);
-	});
+function hasKeptFiles(status: Buffer, prefix = ""): boolean {
+	return status
+		.toString("utf8")
+		.split("\0")
+		.some((entry) => {
+			if (!entry) return false;
+			const path = entry.slice(3);
+			if (!entry.startsWith("!! ") || !path.endsWith("/")) return true;
+			const folderPath = path.slice(0, -1);
+			// An exclude pathspec does not hide an ignored folder's own line.
+			if (folderPath.startsWith(prefix)) {
+				const rel = folderPath.slice(prefix.length);
+				if (rel === ".trume" || isInstallAsset(rel)) return false;
+			}
+			return !rebuiltFolders.has(posix.basename(folderPath));
+		});
+}
+
+function pruneStatus(
+	checkout: string,
+	paths: string[] = [],
+): Buffer | undefined {
+	return gitOutput(checkout, [
+		"status",
+		"--porcelain=v1",
+		"-z",
+		"--no-renames",
+		"--untracked-files=all",
+		"--ignored=matching",
+		"--",
+		...paths,
+	]);
 }
 
 // The branch the task merged into, as its worktree recorded it.
@@ -294,20 +313,10 @@ function pruneWorkspace(
 		}
 		if (existsSync(path)) {
 			const current = git(path, ["symbolic-ref", "--short", "HEAD"]);
-			const status = git(path, [
-				"status",
-				"--porcelain",
-				"--untracked-files=all",
-				"--ignored=matching",
-			]);
-			const kept = status.ok ? keptFiles(status.out) : [];
-			if (
-				!current.ok ||
-				current.out !== lock.branch ||
-				!status.ok ||
-				kept.length
-			) {
-				if (kept.length && !left.includes(retained)) left.push(retained);
+			const status = pruneStatus(path);
+			const kept = status && hasKeptFiles(status);
+			if (!current.ok || current.out !== lock.branch || !status || kept) {
+				if (kept && !left.includes(retained)) left.push(retained);
 				removed = false;
 				continue;
 			}
@@ -365,12 +374,7 @@ function pruneWorktrees(
 		let receiving: string | undefined;
 		if (existsSync(checkout)) {
 			const current = git(checkout, ["symbolic-ref", "--short", "HEAD"]);
-			const status = git(checkout, [
-				"status",
-				"--porcelain",
-				"--untracked-files=all",
-				"--ignored=matching",
-				"--",
+			const status = pruneStatus(checkout, [
 				".",
 				`:(exclude,literal)${prefix}.trume`,
 				...generatedExcludes(lock.worktree).map((spec) =>
@@ -381,12 +385,11 @@ function pruneWorktrees(
 			]);
 			// ponytail: an ignored folder (node_modules/, dist/) is rebuilt output;
 			// an ignored file (.env.local) may be the only copy, so it is kept.
-			const kept = keptFiles(status.out, prefix);
 			if (
 				!current.ok ||
 				current.out !== lock.branch ||
-				!status.ok ||
-				kept.length
+				!status ||
+				hasKeptFiles(status, prefix)
 			) {
 				left.push(`left ${lock.worktree}: it has changes that were not merged`);
 				continue;

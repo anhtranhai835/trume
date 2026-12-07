@@ -140,8 +140,17 @@ test("a backlog pause restores reservations and leaves running worktree tasks in
 	const reservations = readLocks(root);
 	expect(closeWork(root)).toContain("paused feature F001");
 	expect(readLocks(root)).toEqual({});
+	const kept = {
+		files: ["src/a.js"],
+		worktree: join(temp, "app.F002-T01"),
+		branch: "trume/F002-T01",
+		merged: true,
+	};
+	updateLocks(root, (locks) => {
+		locks.T01 = kept;
+	});
 	expect(startBacklogFeature(root)?.id).toBe("F001");
-	expect(readLocks(root)).toEqual(reservations);
+	expect(readLocks(root)).toEqual({ ...reservations, [kept.branch]: kept });
 	expect(readState(stateFilePath(first.path))).toEqual(firstState);
 	expect(readState(stateFilePath(second.path))).toEqual(secondState);
 	expect(() => startTaskWorktree(root, "T01")).toThrow("already running");

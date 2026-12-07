@@ -1,3 +1,5 @@
+import { posix } from "node:path";
+
 // `dir` is where a previous cd left an inline script, relative to the hook cwd.
 type WriteTarget = { target: string; via: string; dir?: string };
 type Word = { value: string; raw: string };
@@ -453,6 +455,19 @@ function commandTargets(name: string, args: string[]): string[] {
 	return [];
 }
 
+function rootedCleanCoversState(suffix: string): boolean {
+	const path = posix.normalize(suffix).replace(/\/+$/, "");
+	const normalized = process.platform === "win32" ? path.toLowerCase() : path;
+	const prefix = normalized.split(/[*?[\\]/, 1)[0] ?? "";
+	// A wildcard can reach state unless its literal prefix puts it elsewhere.
+	return (
+		normalized === "." ||
+		prefix === ".trume" ||
+		prefix.startsWith(".trume/") ||
+		(prefix !== normalized && ".trume".startsWith(prefix))
+	);
+}
+
 function gitWorktreePaths(sub: string, args: string[]): string[] {
 	if (sub === "mv") return operands(args);
 	if (sub === "checkout") {
@@ -487,8 +502,10 @@ function gitWorktreePaths(sub: string, args: string[]): string[] {
 		const targets = [...paths];
 		for (const target of paths) {
 			const clean = target.replace(/[\\/]+$/, "");
+			const anchored = /^(?::\/:?|:\(top\))(.*)$/.exec(target);
 			const state =
-				/^\.(?:[\\/]\.)*$/.test(clean) || /^:(?:\/|\(top\))/.test(target)
+				/^\.(?:[\\/]\.)*$/.test(clean) ||
+				(anchored && rootedCleanCoversState(anchored[1] ?? ""))
 					? ".trume"
 					: /^\.\.(?:[\\/]|$)/.test(clean)
 						? `${clean}/.trume`

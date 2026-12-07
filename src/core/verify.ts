@@ -10,6 +10,7 @@ import { type AgentRole, subagentCall } from "./models.ts";
 import { specReqs } from "./plan.ts";
 import { type ProjectConfig, readProjectConfig } from "./project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
+import { repoOf } from "./repos.ts";
 import { writeReviewDiff } from "./review-diff.ts";
 import { skillName } from "./skill-names.ts";
 import { skillSignalContext } from "./skill-signals.ts";
@@ -31,6 +32,7 @@ import { filesOutsideScope } from "./task-changes.ts";
 import {
 	classifyRedRun,
 	findChangedTestFiles,
+	inTestScope,
 	snapshotTestFiles,
 	testReqCounts,
 	testRequirements,
@@ -299,7 +301,8 @@ export async function verifyStop(
 		);
 		// An existing test is edited or added to here, never removed: a deleted
 		// file would drop out of every lock below.
-		const removed = Object.keys(activeTask.baseTestSnapshots).filter(
+		const baselinePaths = Object.keys(activeTask.baseTestSnapshots);
+		const removed = baselinePaths.filter(
 			(path) => !existsSync(join(projectRoot, path)),
 		);
 		if (removed.length) {
@@ -384,7 +387,9 @@ export async function verifyStop(
 		}
 
 		const result = await runSuite(projectRoot, config);
-		const red = classifyRedRun(result, changedPaths);
+		const red = classifyRedRun(result, changedPaths, (path) =>
+			repoOf(projectRoot, config, path),
+		);
 		if (!red.ok) {
 			const log = failurePreview(projectRoot, result.output);
 			const details = `${red.reason}\n${log}`;
@@ -413,7 +418,11 @@ export async function verifyStop(
 		// Older tests (earlier tasks) stay locked too, so CODE cannot weaken a
 		// test it broke.
 		const lockedTests = {
-			...activeTask.baseTestSnapshots,
+			...Object.fromEntries(
+				Object.entries(activeTask.baseTestSnapshots).filter(([path]) =>
+					inTestScope(path, config.paths.tests, config.paths.ignore),
+				),
+			),
 			...Object.fromEntries(changed.map(({ path, hash }) => [path, hash])),
 		};
 		return updateState(statePath, (state): VerifyDecision => {
@@ -428,6 +437,11 @@ export async function verifyStop(
 			const lockedKeys = Object.keys(lockedTests);
 			if (
 				lockedKeys.length !== Object.keys(latestTests).length ||
+				baselinePaths.some(
+					(path) =>
+						!Object.hasOwn(latestTests, path) &&
+						!existsSync(join(projectRoot, path)),
+				) ||
 				lockedKeys.some(
 					(path) =>
 						!Object.hasOwn(latestTests, path) ||
@@ -739,7 +753,13 @@ export async function verifyStop(
 	)
 		? current.checkoutBaselines?.[event.sessionId]
 		: undefined;
-	const check = () => stopSuite(projectRoot, config, packageBaseline);
+	const task = JSON.stringify(current.task);
+	const feature = JSON.stringify(current.feature);
+	const canSave = (state: RuntimeState) =>
+		!existsSync(escalationPath) &&
+		JSON.stringify(state.task) === task &&
+		JSON.stringify(state.feature) === feature;
+	const check = () => stopSuite(projectRoot, config, packageBaseline, canSave);
 	const scoped = config.packages ? check() : undefined;
 	if (
 		scoped?.fingerprint !== undefined &&
@@ -750,7 +770,7 @@ export async function verifyStop(
 	const checkedTest = label ?? test;
 	ensureRuntimeDir(projectRoot);
 	return updateState(statePath, (state): VerifyDecision => {
-		if (existsSync(escalationPath)) return allow;
+		if (!canSave(state)) return allow;
 		const { sessionId } = event;
 		// Files that never settle count against the same retry limit.
 		if (!stable)

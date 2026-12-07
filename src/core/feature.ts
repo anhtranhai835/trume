@@ -26,7 +26,12 @@ import {
 	writeAtomic,
 } from "./state.ts";
 import { discardTask, unfinishedTaskError } from "./task.ts";
-import { dropFeatureLocks } from "./task-locks.ts";
+import {
+	dropFeatureLocks,
+	type Locks,
+	readLocks,
+	withWorkspaceWorktrees,
+} from "./task-locks.ts";
 import { documentOrder as docOrder, type StopDecision } from "./workflow.ts";
 
 export function slugify(name: string): string {
@@ -97,8 +102,10 @@ export function setFeature(
 		if (expected && JSON.stringify(state.feature) !== JSON.stringify(expected))
 			return false;
 		beforeSave?.(state);
-		if (next?.route === "feature" && next.phase === "closed")
+		if (next?.route === "feature" && next.phase === "closed") {
 			rmSync(pausedFeaturePath(projectRoot, next.id), { force: true });
+			rmSync(pausedWorktreesPath(projectRoot, next.id), { force: true });
+		}
 		if (next) state.feature = next;
 		else delete state.feature;
 		return true;
@@ -131,11 +138,51 @@ export function startFeature(projectRoot: string, name: string): Feature {
 }
 
 export function startBacklogFeature(projectRoot: string): Feature | undefined {
-	return openNewFeature(projectRoot);
+	ensureRuntimeDir(projectRoot);
+	return withWorkspaceWorktrees(projectRoot, () => openNewFeature(projectRoot));
 }
 
 function pausedFeaturePath(projectRoot: string, id: string): string {
 	return join(projectRoot, ".trume", `paused-${encodeURIComponent(id)}.json`);
+}
+
+function pausedWorktreesPath(root: string, id: string): string {
+	return join(
+		root,
+		".trume",
+		`paused-${encodeURIComponent(id)}-worktrees.json`,
+	);
+}
+
+function pauseWorktrees(root: string, id: string): void {
+	const pending = Object.fromEntries(
+		Object.entries(readLocks(root)).filter(
+			([, lock]) => !lock.merged && lock.branch.startsWith(`trume/${id}-`),
+		),
+	);
+	const file = pausedWorktreesPath(root, id);
+	if (Object.keys(pending).length)
+		writeAtomic(file, `${JSON.stringify(pending)}\n`);
+	else rmSync(file, { force: true });
+}
+
+// The caller holds the workspace worktree and state locks. Publish the
+// reservations before the parent can expose the resumed feature.
+function restoreWorktrees(root: string, id: string): void {
+	const file = pausedWorktreesPath(root, id);
+	if (!existsSync(file)) return;
+	const pending = JSON.parse(readFileSync(file, "utf8")) as Locks;
+	const locks = readLocks(root);
+	for (const [taskId, lock] of Object.entries(pending)) {
+		const existing = locks[taskId];
+		if (existing?.merged && existing.branch !== lock.branch)
+			locks[existing.branch] = existing;
+		locks[taskId] = lock;
+	}
+	writeAtomic(
+		join(root, ".trume", "locks.json"),
+		`${JSON.stringify(locks, null, 2)}\n`,
+	);
 }
 
 function openNewFeature(
@@ -194,6 +241,7 @@ function openNewFeature(
 				feature.design?.rejections === maxAttempts
 			)
 				writeDesignEscalation(projectRoot, feature);
+			if (paused?.feature) restoreWorktrees(projectRoot, id);
 			state.feature = feature;
 			state.task = paused?.task;
 			return feature;
@@ -250,7 +298,16 @@ export function writeDesignEscalation(projectRoot: string, feature: Feature) {
 
 export function closeWork(projectRoot: string): string {
 	const current = openFeature(projectRoot);
-	if (!current) return "trume: no feature or fix is open.";
+	if (!current || current.phase === "closed")
+		return "trume: no feature or fix is open.";
+	return current.route === "feature"
+		? withWorkspaceWorktrees(projectRoot, () =>
+				closeOpenWork(projectRoot, current),
+			)
+		: closeOpenWork(projectRoot, current);
+}
+
+function closeOpenWork(projectRoot: string, current: Feature): string {
 	if (
 		!setFeature(projectRoot, undefined, current, (state) => {
 			const task = state.task?.id.startsWith(`${current.id}-`)
@@ -258,7 +315,6 @@ export function closeWork(projectRoot: string): string {
 				: undefined;
 			const pause =
 				current.route === "feature" &&
-				current.phase !== "closed" &&
 				backlogItems(projectRoot).some(
 					({ id, done }) => id === current.id && !done,
 				);
@@ -269,6 +325,7 @@ export function closeWork(projectRoot: string): string {
 					pausedFeaturePath(projectRoot, current.id),
 					`${JSON.stringify({ feature: current, task })}\n`,
 				);
+				pauseWorktrees(projectRoot, current.id);
 			}
 			// The feature's open plan task closes with it, or the next feature
 			// (or a quick fix) would inherit its phase, test lock and file scope.

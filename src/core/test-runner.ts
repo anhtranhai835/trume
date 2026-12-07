@@ -30,9 +30,11 @@ const maxCapturedOutput = 16 * 1024 * 1024;
 // once more on the new files; `stable: false` means it moved again.
 type SuiteCheck = {
 	fingerprint: string | undefined;
-	run: () => Promise<TestResult>;
+	run: () => Promise<SuiteResult>;
 	label?: string;
 };
+
+type CanSaveRepoPasses = (state: RuntimeState) => boolean;
 
 export type CheckoutBaseline = NonNullable<
 	RuntimeState["checkoutBaselines"]
@@ -125,8 +127,8 @@ function rootInputs(
 		projectRoot,
 		(path) =>
 			outsideRepos(path) &&
-			(config.commands.test !== undefined ||
-				(matchesAnyGlob(path, tests) && !matchesAnyGlob(path, ignore))),
+			!matchesAnyGlob(path, ignore) &&
+			(config.commands.test !== undefined || matchesAnyGlob(path, tests)),
 	);
 	const inputs = testInputs(config);
 	const ignored = listIgnoredTestInputs(
@@ -134,7 +136,7 @@ function rootInputs(
 		inputs,
 		repos
 			.filter((repo) => repo.prefix)
-			.map((repo) => `:(exclude)${repo.prefix.replace(/\/$/, "")}`),
+			.map((repo) => `:(exclude,literal)${repo.prefix.replace(/\/$/, "")}`),
 	);
 	if (ignored) {
 		for (const file of ignoredTestPaths(inputs, ignored.toString("utf8"))) {
@@ -162,10 +164,11 @@ export function fullSuiteCheck(
 	root: string,
 	config: ProjectConfig,
 	onlyChanged = true,
+	canSaveRepoPasses?: CanSaveRepoPasses,
 ): SuiteCheck {
 	return {
 		fingerprint: suiteFingerprint(root, config),
-		run: () => runSuite(root, config, onlyChanged),
+		run: () => runSuite(root, config, onlyChanged, canSaveRepoPasses),
 	};
 }
 
@@ -175,7 +178,8 @@ export async function runSuite(
 	projectRoot: string,
 	config: ProjectConfig,
 	onlyChanged = true,
-): Promise<TestResult> {
+	canSaveRepoPasses?: CanSaveRepoPasses,
+): Promise<SuiteResult> {
 	const { timeout } = config.commands;
 	if (!config.repos || config.commands.test)
 		return runTest(config.commands.test ?? "", projectRoot, timeout);
@@ -192,6 +196,8 @@ export async function runSuite(
 	};
 	const passes: Record<string, string> = {};
 	const outputs: string[] = [];
+	const repoResults = new Map<string, TestResult>();
+	const statePath = stateFilePath(projectRoot);
 	let failed: TestResult | undefined;
 	for (const repo of repos) {
 		const test = repo.commands.test;
@@ -202,6 +208,7 @@ export async function runSuite(
 			continue;
 		}
 		const result = await run(test, repo.dir);
+		repoResults.set(repo.key, result);
 		outputs.push(`[${repo.key}] ${test}\n${result.output}`);
 		if (result.passed) {
 			if (before && passKey(repo, test) === before) {
@@ -209,7 +216,8 @@ export async function runSuite(
 				// Save each pass at once: a Stop hook that times out on a later
 				// repo must not rerun the repos that already passed.
 				ensureRuntimeDir(projectRoot);
-				updateState(stateFilePath(projectRoot), (state) => {
+				updateState(statePath, (state) => {
+					if (canSaveRepoPasses && !canSaveRepoPasses(state)) return;
 					state.repoPasses = { ...state.repoPasses, [repo.key]: before };
 				});
 			}
@@ -220,11 +228,14 @@ export async function runSuite(
 			};
 	}
 	ensureRuntimeDir(projectRoot);
-	updateState(stateFilePath(projectRoot), (state) => {
+	updateState(statePath, (state) => {
+		if (canSaveRepoPasses && !canSaveRepoPasses(state)) return;
 		state.repoPasses = passes;
 	});
 	const output = outputs.join("\n\n");
-	return failed ? { ...failed, output } : { passed: true, output, exitCode: 0 };
+	return failed
+		? { ...failed, output, repoResults }
+		: { passed: true, output, exitCode: 0, repoResults };
 }
 
 // Git for Windows walks into directory junctions, so it also reports a change
@@ -286,9 +297,10 @@ export function stopSuite(
 	root: string,
 	config: ProjectConfig,
 	baseline?: CheckoutBaseline,
+	canSaveRepoPasses?: CanSaveRepoPasses,
 ): SuiteCheck {
 	const packages = packageTests(root, config, baseline);
-	if (!packages) return fullSuiteCheck(root, config);
+	if (!packages) return fullSuiteCheck(root, config, true, canSaveRepoPasses);
 	return {
 		fingerprint: fingerprint(
 			root,
@@ -340,14 +352,10 @@ function testInputs(config: ProjectConfig, prefix = ""): TestInputs {
 		(glob) => !defaultTestGlobs.some((pattern) => pattern === glob),
 	);
 	return {
-		globs: declared.flatMap((glob) =>
-			!prefix || glob.startsWith("**")
-				? [glob]
-				: glob.startsWith(prefix)
-					? [glob.slice(prefix.length)]
-					: [],
-		),
-		keep: (path) => !matchesAnyGlob(`${prefix}${path}`, ignore),
+		globs: declared,
+		keep: (path) =>
+			!matchesAnyGlob(`${prefix}${path}`, ignore) &&
+			matchesAnyGlob(`${prefix}${path}`, declared),
 	};
 }
 
@@ -357,6 +365,7 @@ function listIgnoredTestInputs(
 	excludes: string[] = [],
 ): Buffer | undefined {
 	if (!inputs?.globs.length) return Buffer.alloc(0);
+	// Git pathspecs do not implement the same glob syntax as paths.tests.
 	return gitOutput(cwd, [
 		"ls-files",
 		"--others",
@@ -364,7 +373,7 @@ function listIgnoredTestInputs(
 		"--exclude-standard",
 		"-z",
 		"--",
-		...inputs.globs.map((glob) => `:(glob)${glob}`),
+		".",
 		":(exclude).trume",
 		":(exclude,glob)**/node_modules/**",
 		...excludes,
@@ -487,6 +496,10 @@ type TestResult = {
 	passed?: boolean;
 	problem?: string;
 	exitCode?: number;
+};
+
+export type SuiteResult = TestResult & {
+	repoResults?: ReadonlyMap<string, TestResult>;
 };
 
 // Kills the shell and every process it started. Killing only the shell (what

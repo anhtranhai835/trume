@@ -5,6 +5,7 @@ import { matchesAnyGlob } from "./globs.ts";
 import { sha256 } from "./hash.ts";
 import { taskEscalation } from "./layout.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
+import type { repoOf } from "./repos.ts";
 import { skillSignalContext } from "./skill-signals.ts";
 import {
 	adviceFilePath,
@@ -15,6 +16,7 @@ import {
 	updateState,
 } from "./state.ts";
 import { snapshotFiles } from "./task-changes.ts";
+import type { SuiteResult } from "./test-runner.ts";
 
 // Only an error line counts: a test named "rejects SyntaxError" or an
 // assertion message quoting one is a normal failure.
@@ -25,15 +27,21 @@ export function hashFile(absolutePath: string): string {
 	return sha256(readFileSync(absolutePath));
 }
 
+export function inTestScope(
+	path: string,
+	testGlobs: readonly string[],
+	ignoreGlobs: readonly string[],
+): boolean {
+	return !matchesAnyGlob(path, ignoreGlobs) && matchesAnyGlob(path, testGlobs);
+}
+
 export function snapshotTestFiles(
 	projectRoot: string,
 	testGlobs: readonly string[],
 	ignoreGlobs: readonly string[],
 ): Record<string, string> {
-	return snapshotFiles(
-		projectRoot,
-		(path) =>
-			!matchesAnyGlob(path, ignoreGlobs) && matchesAnyGlob(path, testGlobs),
+	return snapshotFiles(projectRoot, (path) =>
+		inTestScope(path, testGlobs, ignoreGlobs),
 	);
 }
 
@@ -120,12 +128,9 @@ export function unknownTestRequirements(
 }
 
 export function classifyRedRun(
-	result: {
-		output: string;
-		passed?: boolean;
-		problem?: string;
-	},
+	result: SuiteResult,
 	newTests: readonly string[] = [],
+	owner?: (file: string) => ReturnType<typeof repoOf>,
 ): { ok: true } | { ok: false; reason: string } {
 	if (result.problem) return { ok: false, reason: result.problem };
 	if (result.passed) {
@@ -145,10 +150,10 @@ export function classifyRedRun(
 	}
 	// ponytail: runners name the failing file (or its basename) in the output;
 	// a red suite that names none of the new tests failed somewhere else.
-	// A silent runner gives nothing to judge, so it keeps counting as red.
+	// A silent single runner gives nothing to judge and can still count as red.
+	// Separate repo runs must have evidence in the test's own repo output.
 	// A line that reports the new test as passing does not make it red.
-	const lower = plain.toLowerCase();
-	const lines = lower.split(/\r?\n/);
+	const { repoResults } = result;
 	const passLine = /^\s*(?:pass\b|ok\b|✓|√|✔)|\bpassed\b/;
 	// The path written before a name must fit the test's own path, so
 	// "api/login.test.ts" does not count for "web/login.test.ts".
@@ -167,7 +172,12 @@ export function classifyRedRun(
 		return false;
 	};
 	const named = newTests.some((test) => {
-		const path = test.toLowerCase();
+		const location = repoResults ? owner?.(test) : undefined;
+		const repoRun = location?.repo && repoResults?.get(location.repo.key);
+		if (repoResults && repoRun?.passed !== false) return false;
+		const path = (repoResults ? (location?.path ?? test) : test).toLowerCase();
+		const output = repoRun ? stripVTControlCharacters(repoRun.output) : plain;
+		const lines = output.toLowerCase().split(/\r?\n/);
 		const file = path.split("/").pop() ?? "";
 		const stem = file.replace(/\.[^.]+$/, "");
 		const pathStem = path.slice(0, path.length - file.length) + stem;
@@ -178,7 +188,7 @@ export function classifyRedRun(
 				!passLine.test(line),
 		);
 	});
-	if (newTests.length && lower.trim() && !named) {
+	if (newTests.length && (repoResults || plain.trim()) && !named) {
 		return {
 			ok: false,
 			reason: `the failing output does not name the new tests (${newTests.join(", ")}) — an existing test may be failing; make the new tests fail and fix unrelated failures first`,

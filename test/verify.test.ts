@@ -3,6 +3,7 @@ import * as childProcess from "node:child_process";
 import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { startFix } from "../src/core/feature.ts";
 import { stagePath } from "../src/core/layout.ts";
 import { defaultTestGlobs, readProjectConfig } from "../src/core/project.ts";
 import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
@@ -336,6 +337,22 @@ describe("verifyStop", () => {
 			attempts: {},
 		});
 		expect(existsSync(join(root, ".trume/last-test.log"))).toBe(false);
+	});
+
+	test("a plain workspace Stop leaves suite and repo caches alone after a feature opens", async () => {
+		writeFileSync(
+			config,
+			"repos:\n  web:\n    path: web\n    commands:\n      test: node check.cjs\n",
+		);
+		const web = join(root, "web");
+		mkdirSync(web);
+		execFileSync("git", ["init", "--quiet"], { cwd: web });
+		writeFileSync(join(web, "check.cjs"), "process.exit(0);");
+		const pending = verifyStop(event, root);
+		startFix(root, "Fix the login prompt");
+		expect(await pending).toEqual({ type: "allow" });
+		expect(readState(state).lastPassFingerprint).toBeUndefined();
+		expect(readState(state).repoPasses).toBeUndefined();
 	});
 
 	test("counts failures per session, escalates on 3, and resumes after removal", async () => {

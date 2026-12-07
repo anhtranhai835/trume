@@ -49,7 +49,7 @@ function readCharClass(
 	}
 }
 
-function globToSource(normalized: string): string {
+function globToSource(normalized: string, literalBrackets: boolean): string {
 	let source = "";
 	for (let i = 0; i < normalized.length; ) {
 		if (normalized.startsWith("**/", i)) {
@@ -73,13 +73,13 @@ function globToSource(normalized: string): string {
 		} else if (normalized[i] === "{") {
 			const group = findBraceGroup(normalized, i);
 			if (group) {
-				source += `(?:${group.parts.map(globToSource).join("|")})`;
+				source += `(?:${group.parts.map((part) => globToSource(part, literalBrackets)).join("|")})`;
 				i = group.end + 1;
 			} else {
 				source += "\\{";
 				i++;
 			}
-		} else if (normalized[i] === "[") {
+		} else if (normalized[i] === "[" && !literalBrackets) {
 			const charClass = readCharClass(normalized, i);
 			if (charClass) {
 				source += charClass.source;
@@ -96,16 +96,18 @@ function globToSource(normalized: string): string {
 	return source;
 }
 
-function globToRegExp(pattern: string): RegExp {
-	return new RegExp(
-		`^${globToSource(normalizeGlobPath(pattern))}$`,
-		process.platform === "win32" ? "i" : "",
-	);
-}
-
 export function matchesGlob(relativePath: string, pattern: string): boolean {
 	if (pathKey(relativePath) === pathKey(pattern)) return true;
-	return globToRegExp(pattern).test(normalizeGlobPath(relativePath));
+	const path = normalizeGlobPath(relativePath);
+	const normalized = normalizeGlobPath(pattern);
+	const source = globToSource(normalized, false);
+	const alternatives = normalized.includes("[")
+		? `${source}|${globToSource(normalized, true)}`
+		: source;
+	return new RegExp(
+		`^(?:${alternatives})$`,
+		process.platform === "win32" ? "i" : "",
+	).test(path);
 }
 
 export function matchesAnyGlob(
