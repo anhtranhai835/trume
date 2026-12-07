@@ -1304,6 +1304,7 @@ describe("tasks from the plan", () => {
 				expect(handoff.reason).toContain("trume next");
 			expect(feature()?.tasks?.[0]?.done).toBe(true);
 			const reviewedTask = readState(stateFilePath(root)).task;
+			if (!reviewedTask) throw new Error("Expected the reviewed task");
 			const backlog = join(root, inputBacklog);
 			mkdirSync(dirname(backlog), { recursive: true });
 			writeFileSync(backlog, "- [ ] F001 Login\n");
