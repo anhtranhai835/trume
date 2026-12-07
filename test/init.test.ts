@@ -391,7 +391,7 @@ describe("trume init", () => {
 			"Define the check first (a red test)",
 		])
 			expect(claude).toContain(rule);
-	expect(claude).not.toMatch(/ClaudeKit|global instruction/i);
+		expect(claude).not.toMatch(/ClaudeKit|global instruction/i);
 		expect(read("AGENTS.md")).toContain("trume-next");
 		expect(read(".gitignore").match(/^\.trume\/$/gm)).toHaveLength(1);
 	});
