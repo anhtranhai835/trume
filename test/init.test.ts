@@ -1802,7 +1802,8 @@ describe("project install with the Node bundle", () => {
 				.replace(/^install:.*$/m, "install: link"),
 		);
 		cli("init", "--yes");
-		for (const path of retired) expect(existsSync(join(root, path))).toBe(false);
+		for (const path of retired)
+			expect(existsSync(join(root, path))).toBe(false);
 		expect(read("AGENTS.md").trim()).toBe("# My instructions");
 		expect(read(skill)).toContain("name: trume-tdd");
 	}, 30_000);
