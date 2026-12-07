@@ -1,6 +1,10 @@
 const normalizeGlobPath = (value: string) =>
 	value.replaceAll("\\", "/").replace(/^(?:\.\/)+/, "");
 
+// Git for Windows treats backslashes in glob pathspecs as path separators.
+export const escapeGitGlob = (path: string) =>
+	path.replaceAll("\\", "\\\\").replace(/[[*?]/g, "[$&]");
+
 // Windows checkouts treat src/Auth and src/auth as the same folder.
 const pathKey = (value: string) => {
 	const path = normalizeGlobPath(value);

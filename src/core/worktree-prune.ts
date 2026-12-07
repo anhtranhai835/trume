@@ -9,6 +9,7 @@ import {
 import { basename, dirname, join, posix, resolve } from "node:path";
 import { removeTaskWorkspaceInstall } from "../install/project-install.ts";
 import { git, gitOutput } from "./git.ts";
+import { escapeGitGlob } from "./globs.ts";
 import { isInstallAsset, skillDir } from "./install-paths.ts";
 import { stagePath } from "./layout.ts";
 import { agentFilePath, agentMarker, agentRoles } from "./models.ts";
@@ -379,7 +380,7 @@ function pruneWorktrees(
 				`:(exclude,literal)${prefix}.trume`,
 				...generatedExcludes(lock.worktree).map((spec) =>
 					spec.startsWith(":(exclude,glob)")
-						? spec.replace(")", `)${prefix.replace(/[\\*?[\]]/g, "\\$&")}`)
+						? spec.replace(")", `)${escapeGitGlob(prefix)}`)
 						: spec.replace(":(exclude)", `:(exclude,literal)${prefix}`),
 				),
 			]);
