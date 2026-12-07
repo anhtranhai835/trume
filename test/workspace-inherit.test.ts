@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
 	existsSync,
@@ -36,6 +35,7 @@ import { initProject } from "../src/install/init.ts";
 
 let fixture: string;
 
+import { git as gitIn } from "./fixtures/git.ts";
 import {
 	completedArchitecture,
 	decisions,
@@ -70,15 +70,8 @@ function edit(file: string, pairs: [string, string][]) {
 	);
 }
 
-function git(repo: string, ...args: string[]) {
-	const result = spawnSync(
-		"git",
-		["-c", "user.name=t", "-c", "user.email=t@example.test", ...args],
-		{ cwd: join(root, repo), encoding: "utf8" },
-	);
-	if (result.status !== 0) throw result.error ?? new Error(result.stderr);
-	return result.stdout.trim();
-}
+const git = (repo: string, ...args: string[]) =>
+	gitIn(join(root, repo), ...args);
 
 function editTarget(file: string) {
 	const currentConfig = config();

@@ -70,8 +70,9 @@ import {
 } from "../src/install/project-install.ts";
 import { runUpgradeCli } from "../src/install/upgrade.ts";
 import * as overlayAssets from "../src/overlays/overlay-assets.ts";
+import { git } from "./fixtures/git.ts";
 
-const { ChildProcess, execFileSync, spawnSync } = childProcess;
+const { ChildProcess, spawnSync } = childProcess;
 
 test.each(initModes)(
 	"renders the runtime document order and execution rules in %s mode",
@@ -135,8 +136,6 @@ const write = (path: string, content: string) => {
 	writeFileSync(join(root, path), content);
 };
 const options = { mode: "idea", language: "Vietnamese", force: false } as const;
-const git = (cwd: string, ...args: string[]) =>
-	execFileSync("git", args, { cwd, stdio: "ignore" });
 const files = (dir: string, prefix = ""): string[] =>
 	readdirSync(dir, { withFileTypes: true })
 		.filter((entry) => entry.name !== ".git")

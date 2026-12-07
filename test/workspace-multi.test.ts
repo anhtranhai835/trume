@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import { execFileSync } from "node:child_process";
 import {
 	existsSync,
 	mkdirSync,
@@ -32,6 +31,7 @@ import { mergeTaskWorktree } from "../src/core/worktree-merge.ts";
 import { checkWorkspaceRepoPaths } from "../src/core/worktree-paths.ts";
 import { pruneMergedWorktrees } from "../src/core/worktree-prune.ts";
 import { runCli } from "./fixtures/cli.ts";
+import { git } from "./fixtures/git.ts";
 import { specSections } from "./fixtures/spec.ts";
 
 const { readLocks } = locks;
@@ -49,9 +49,6 @@ const task = {
 	depends: [],
 	done: false,
 };
-const git = (cwd: string, ...args: string[]) =>
-	execFileSync("git", args, { cwd, encoding: "utf8", stdio: "pipe" }).trim();
-
 beforeEach(() => {
 	temp = mkdtempSync(join(tmpdir(), "trume-workspace-multi-"));
 	root = join(temp, "app");
