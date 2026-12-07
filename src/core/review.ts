@@ -405,11 +405,11 @@ export function handleSubagentStop(
 	const registeredReviewer =
 		role === "reviewer" &&
 		Object.hasOwn(current.task?.reviewerRuns ?? {}, agent);
-	const taskReview =
+	const reviewsTask =
 		current.task?.phase === "review" &&
 		(named === `task ${current.task.id}` ||
 			(registeredReviewer && event.stopHookActive && named === undefined));
-	if (!taskReview && (documentRun || named !== undefined || registeredReviewer))
+	if (!reviewsTask && (documentRun || named !== undefined || registeredReviewer))
 		return finishDocumentReview(event, projectRoot);
 	if (documentRun) {
 		updateState(stateFilePath(projectRoot), (state) => {
@@ -426,7 +426,7 @@ export function handleSubagentStop(
 	const active = current.task.activeSubagent;
 	const tracked =
 		role === "reviewer"
-			? taskReview && (registeredReviewer || active?.agentId === agent)
+			? reviewsTask && (registeredReviewer || active?.agentId === agent)
 			: active?.agentId === agent;
 	if (!tracked) return { type: "allow" };
 
