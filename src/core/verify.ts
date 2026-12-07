@@ -336,7 +336,15 @@ export async function verifyStop(
 		const featureTask =
 			feature?.route === "feature" &&
 			activeTask.id.startsWith(`${feature.id}-`);
-		const recorded = featureTask ? feature.testReqs : undefined;
+		// In parallel execution the parent records test evidence from merged tasks.
+		const owner =
+			featureTask && current.parent
+				? readState(stateFilePath(current.parent.root)).feature
+				: feature;
+		const recorded =
+			featureTask && owner?.route === "feature" && owner.id === feature.id
+				? owner.testReqs
+				: undefined;
 		const added: [string, string[]][] = [];
 		const reused = new Set<string>();
 		for (const [path, counts] of Object.entries(
