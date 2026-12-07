@@ -135,7 +135,7 @@ export async function runHook(
 	let envelope:
 		| { hook_event_name: unknown; stop_hook_active?: unknown }
 		| undefined;
-	let projectRoot: string | undefined;
+	let rootForError: string | undefined;
 	try {
 		const payload: unknown = JSON.parse(input ?? readFileSync(0, "utf8"));
 		if (
@@ -152,9 +152,10 @@ export async function runHook(
 			source === "claude" && process.env.CLAUDE_PROJECT_DIR
 				? findProjectRoot(process.env.CLAUDE_PROJECT_DIR)
 				: undefined;
-		projectRoot =
+		const projectRoot =
 			owner ?? findProjectRoot(typeof cwd === "string" ? cwd : process.cwd());
 		if (!projectRoot) process.exit(0);
+		rootForError = projectRoot;
 		const config = readProjectConfig(projectRoot);
 		if (
 			projectHook !== (config.install !== "plugin") ||
@@ -451,7 +452,7 @@ export async function runHook(
 		if (response.stdout) process.stdout.write(response.stdout);
 		process.exitCode = response.exitCode;
 	} catch (error) {
-		projectRoot ??= findProjectRoot(process.cwd());
+		const projectRoot = rootForError ?? findProjectRoot(process.cwd());
 		if (!projectRoot) process.exit(0);
 		const failure = error instanceof Error ? error : new Error(String(error));
 		const { message } = failure;
