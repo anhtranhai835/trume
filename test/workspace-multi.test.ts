@@ -100,6 +100,7 @@ test("starts a workspace with every child repo and records the feature branches"
 	const web = join(root, "code/web");
 	git(web, "branch", featureBranch);
 	git(web, "commit", "--allow-empty", "-qm", "main only");
+	const webBase = git(web, "rev-parse", "HEAD");
 	expect(startTaskWorktree(root, "T01")).toEqual({
 		path: workspace,
 		branch: taskBranch,
@@ -140,7 +141,7 @@ test("starts a workspace with every child repo and records the feature branches"
 		web: {
 			branch: featureBranch,
 			lastCommit: git(web, "rev-parse", "HEAD"),
-			base: git(web, "rev-parse", "HEAD"),
+			base: webBase,
 		},
 	};
 	expect(readState(stateFilePath(root)).feature?.repos).toEqual(recorded);
@@ -756,4 +757,72 @@ test("prune keeps ignored user files in a child worktree", () => {
 	}
 	expect(pruneMergedWorktrees(root)).toEqual(["T01"]);
 	expect(existsSync(workspace)).toBe(false);
+}, 30_000);
+
+test("starting a task workspace keeps pre-switch HEAD as base when a repo already has feature commits", () => {
+	const web = join(root, "code/web");
+	const mainHead = git(web, "rev-parse", "HEAD");
+	git(web, "switch", "-qc", featureBranch);
+	writeFileSync(join(web, "app.js"), "export const shipped = 1;\n");
+	git(web, "commit", "-qam", "feat: prior web commit");
+	const featureHead = git(web, "rev-parse", "HEAD");
+	git(web, "switch", "-q", "main");
+
+	startTaskWorktree(root, "T01");
+	const feature = readState(stateFilePath(root)).feature;
+	if (!feature) throw new Error("Expected a feature");
+	expect(feature.repos?.web).toEqual({
+		branch: featureBranch,
+		lastCommit: featureHead,
+		base: mainHead,
+	});
+	expect(shippedRepos(root, readProjectConfig(root), feature)).toEqual(["web"]);
+}, 30_000);
+
+test("a reviewed baseline cannot be approved in a task workspace", async () => {
+	const projectYaml = join(root, "trume", "project.yaml");
+	writeFileSync(
+		projectYaml,
+		`mode: inherit\n${readFileSync(projectYaml, "utf8")}`,
+	);
+	mkdirSync(join(root, "trume", "00-baseline"), { recursive: true });
+	writeFileSync(
+		join(root, "trume", "00-baseline", "baseline.md"),
+		[
+			"# Baseline",
+			"",
+			"## Stack and Commands",
+			"Node.js, node test.cjs.",
+			"",
+			"## Module Map",
+			"api and code/web.",
+			"",
+			"## Existing Test State",
+			"Smoke tests pass.",
+			"",
+			"## Tech Debt and Risks",
+			"None noted.",
+			"",
+			"## UI Inventory",
+			"- UI: none",
+			"",
+			"## Feature Backlog",
+			"- F001: Login",
+			"",
+			"## Open Questions",
+			"None.",
+			"",
+		].join("\n"),
+	);
+	startTaskWorktree(root, "T01");
+	const stateFile = stateFilePath(workspace);
+	updateState(stateFile, (state) => {
+		state.documentReviews = documentReviewVersions(workspace, state);
+	});
+	const result = await runCli(workspace, ["approve", "baseline"]);
+	expect(result.code).toBe(2);
+	expect(result.stderr).toMatch(/update and approve.*main checkout/i);
+	expect(result.stderr).toContain(root);
+	expect(readState(stateFile).baselineApproval).toBeUndefined();
+	expect(readState(stateFilePath(root)).baselineApproval).toBeUndefined();
 }, 30_000);
