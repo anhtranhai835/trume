@@ -1,11 +1,5 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
-import {
-	mkdirSync,
-	mkdtempSync,
-	readFileSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
@@ -13,6 +7,8 @@ import {
 	legacyEvidence,
 	parityEvidence,
 } from "../src/core/migration-parity.ts";
+
+const { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = fs;
 
 let root: string;
 const feature = { dir: "trume/06-implementation/F001", id: "F001" };
@@ -109,9 +105,14 @@ test("requires legacy observations for every mapped unit before implementation",
 	rmSync(join(root, file));
 	expect(legacy().problems).toContain(`missing ${file}`);
 	expect(proof().problems).toContain(`missing ${file}`);
-	expect(() =>
-		legacyEvidence(root, { ...feature, dir: "x".repeat(5_000) }, units),
-	).toThrow();
+	const readEvidence = spyOn(fs, "readFileSync").mockImplementationOnce(() => {
+		throw Object.assign(new Error("Cannot read evidence"), { code: "EACCES" });
+	});
+	try {
+		expect(legacy).toThrow("Cannot read evidence");
+	} finally {
+		readEvidence.mockRestore();
+	}
 });
 
 test("binds the tests, rollback and grill to approval and checks evidence and environment", () => {
