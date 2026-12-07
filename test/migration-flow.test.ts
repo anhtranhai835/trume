@@ -184,7 +184,7 @@ test("a migration feature needs legacy runs before Implement and the user's cuto
 	commitAll(root);
 	expect(await runCli(root, ["next"])).toMatchObject({
 		code: 0,
-		stdout: expect.stringContaining("trume:ship"),
+		stdout: expect.stringContaining("delivery record is incomplete"),
 	});
 	write("package.json", '{"version":"1.1.0"}\n');
 	write("CHANGELOG.md", "# 1.1.0\n\nAdd invoice parity.\n");

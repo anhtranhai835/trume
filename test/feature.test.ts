@@ -1400,10 +1400,8 @@ describe("tasks from the plan", () => {
 			planText.replace("- [ ] write login", "- [x] write login"),
 		);
 		const handoff = await runCli(root, ["next"]);
-		expect(handoff).toMatchObject({
-			code: 0,
-			stdout: expect.stringContaining("task T01 is done"),
-		});
+		expect(handoff.code).toBe(0);
+		expect(handoff.stdout).toContain("task T01 is done");
 		expect(handoff.stdout).toContain("trume next");
 		const finished = readState(stateFilePath(root));
 		expect(finished.overrides?.lock).toBeUndefined();
