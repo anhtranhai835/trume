@@ -1,5 +1,6 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
+import { expireTaskOverrides } from "./gates.ts";
 import { gitOutput } from "./git.ts";
 import { runtimeEscalation, taskEscalation } from "./layout.ts";
 import { subagentCall } from "./models.ts";
@@ -95,10 +96,7 @@ export function openTask(
 		force: true,
 	});
 	state.task = task;
-	for (const [gate, override] of Object.entries(state.overrides ?? {})) {
-		if (override?.task && state.overrides)
-			delete state.overrides[gate as keyof typeof state.overrides];
-	}
+	expireTaskOverrides(projectRoot, state);
 	state.attempts = {};
 	delete state.lastPassFingerprint;
 }

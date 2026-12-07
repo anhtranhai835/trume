@@ -143,13 +143,13 @@ export function startNextTask(
 	// One save checks the feature, opens the task and records the session:
 	// another session may have started a task or closed or paused the feature
 	// (trume done) meanwhile, and what it saved stays.
+	const nextFeature = { ...feature, lastSession: sessionId };
 	if (
-		!setFeature(
-			projectRoot,
-			{ ...feature, lastSession: sessionId },
-			feature,
-			(latest) => openTask(projectRoot, latest, task, false),
-		)
+		!setFeature(projectRoot, nextFeature, feature, (latest) => {
+			openTask(projectRoot, latest, task, false);
+			// Opening a task can refresh the locks of parked tasks.
+			nextFeature.tasks = latest.feature?.tasks;
+		})
 	)
 		return "trume: the feature changed while its next task was starting. Run trume status.";
 	const inherit =
