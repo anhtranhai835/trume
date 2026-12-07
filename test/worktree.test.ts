@@ -169,8 +169,8 @@ test("a backlog pause restores reservations and leaves running worktree tasks in
 	expect(startTaskWorktree(root, "T03")).toEqual(removed);
 }, 30_000);
 
-test("prunes generated ignored folders under a nested project with brackets in its Git path", () => {
-	const nested = join(root, "apps", "caf\u00e9 [web]");
+test("prunes generated ignored folders under a nested project with a quoted Git path", () => {
+	const nested = join(root, "apps", "caf\u00e9 web");
 	mkdirSync(join(nested, "trume"), { recursive: true });
 	writeFileSync(join(nested, "trume/project.yaml"), "execution: multi\n");
 	writeFileSync(

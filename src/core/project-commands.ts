@@ -145,7 +145,6 @@ function resumeHere(projectRoot: string, taskId?: string): string {
 						...parked.blockedTask,
 						lockedTests: {
 							...parked.blockedTask.lockedTests,
-							...current?.baseTestSnapshots,
 							...current?.lockedTests,
 						},
 					};

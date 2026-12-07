@@ -673,7 +673,7 @@ test("a change in a repo without its own test command voids the review", async (
 	expect(reviewedCodeChanged(root, task)).toBe(true);
 });
 
-test("ignored test fixtures invalidate the workspace fingerprint, including bracket folders", async () => {
+test("Stop reruns a child repo when an ignored root fixture declared in paths.tests changes", async () => {
 	write(
 		"trume/project.yaml",
 		[

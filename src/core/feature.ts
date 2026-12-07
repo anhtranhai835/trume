@@ -116,6 +116,11 @@ export function openFeature(projectRoot: string): Feature | undefined {
 	return readState(stateFilePath(projectRoot)).feature;
 }
 
+function requireMainCheckout({ parent }: RuntimeState): void {
+	if (parent)
+		throw new Error(`Run this command in the main checkout (${parent.root}).`);
+}
+
 // New work starts clean. An open feature blocks it; an open fix is replaced
 // together with its task (as trume done would close it). Otherwise an
 // unfinished task blocks it, and a finished one is dropped, or the new work
@@ -201,6 +206,7 @@ function openNewFeature(
 	const feature = updateState(
 		stateFilePath(projectRoot),
 		(state): Feature | undefined => {
+			requireMainCheckout(state);
 			const backlog = name === undefined;
 			if (
 				backlog &&
@@ -282,6 +288,7 @@ export function startFix(projectRoot: string, goal: string): Feature {
 	};
 	ensureRuntimeDir(projectRoot);
 	updateState(stateFilePath(projectRoot), (state) => {
+		requireMainCheckout(state);
 		assertCanOpenFeature(state);
 		discardTask(projectRoot, state);
 		state.feature = fix;
@@ -305,7 +312,9 @@ export function writeDesignEscalation(projectRoot: string, feature: Feature) {
 }
 
 export function closeWork(projectRoot: string): string {
-	const current = openFeature(projectRoot);
+	const state = readState(stateFilePath(projectRoot));
+	requireMainCheckout(state);
+	const current = state.feature;
 	if (!current || current.phase === "closed")
 		return "trume: no feature or fix is open.";
 	return current.route === "feature"
