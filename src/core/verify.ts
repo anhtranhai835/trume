@@ -27,11 +27,10 @@ import {
 	writeAtomic,
 } from "./state.ts";
 import { taskContextLine } from "./task.ts";
-import { changedFiles, filesOutsideScope } from "./task-changes.ts";
+import { filesOutsideScope } from "./task-changes.ts";
 import {
 	classifyRedRun,
 	findChangedTestFiles,
-	hashFile,
 	testReqCounts,
 	testRequirements,
 	unknownTestRequirements,
@@ -39,6 +38,7 @@ import {
 } from "./test-lock.ts";
 import {
 	type CheckoutBaseline,
+	checkoutChanges,
 	fullSuiteCheck,
 	inGitCheckout,
 	runSuite,
@@ -65,7 +65,8 @@ type VerifyDecision = Extract<HookDecision, { type: "allow" | "continue" }>;
 
 // A Stop that fires while the expected subagent is still running (Claude can
 // move an Agent call to the background) is let through once within the grace
-// period; otherwise the stale run marker is dropped.
+// period. A CODE run stays registered so its completion still counts after
+// the grace turn. Reviewers have a separate registration for their verdicts.
 function waitOnceForSubagent(state: RuntimeState, role: AgentRole): boolean {
 	const sub = state.task?.activeSubagent;
 	if (!state.task || !sub) return false;
@@ -80,7 +81,8 @@ function waitOnceForSubagent(state: RuntimeState, role: AgentRole): boolean {
 		});
 		return true;
 	}
-	state.task = withTask(state.task, {});
+	if (sub.role !== "implementer" || role !== "implementer")
+		state.task = withTask(state.task, {});
 	return false;
 }
 
@@ -126,7 +128,7 @@ export function recordSessionBaseline(
 				?.toString()
 				.trim() ?? null;
 		try {
-			const files = changedFiles(projectRoot, head);
+			const files = checkoutChanges(projectRoot, config, head);
 			if (files) checkout = { head, files };
 		} catch {
 			// A checkout that cannot be read does not provide a baseline.
@@ -410,26 +412,19 @@ export async function verifyStop(
 		// Older tests (earlier tasks) stay locked too, so CODE cannot weaken a
 		// test it broke.
 		const lockedTests = {
-			...Object.fromEntries(
-				Object.entries(activeTask.baseTestSnapshots).filter(([path, hash]) => {
-					const file = join(projectRoot, path);
-					return existsSync(file) && hashFile(file) === hash;
-				}),
-			),
+			...activeTask.baseTestSnapshots,
 			...Object.fromEntries(changed.map(({ path, hash }) => [path, hash])),
 		};
-		if (
-			changed.some(
-				({ path, hash }) =>
-					!existsSync(join(projectRoot, path)) ||
-					hashFile(join(projectRoot, path)) !== hash,
-			)
-		)
-			return changedWhileTesting;
 		return updateState(statePath, (state): VerifyDecision => {
 			if (existsSync(escalationPath)) return allow;
 			if (state.task?.phase !== "test" || state.task.id !== activeTask.id)
 				return allow;
+			if (verifyLockedTestHashes(projectRoot, lockedTests).length)
+				return {
+					type: "continue",
+					reason:
+						"trume: TEST — test files kept changing while the tests ran. Let writes finish and run the tests red again before locking them.",
+				};
 			state.task = withTask(state.task, {
 				phase: "code",
 				lockedTests,
@@ -483,11 +478,12 @@ export async function verifyStop(
 			return updateState(statePath, (state) => {
 				if (existsSync(escalationPath)) return allow;
 				if (
-					state.task?.phase === "code" &&
+					state.task?.phase !== "code" ||
+					state.task.id !== activeTask.id ||
+					state.task.codeVerifiedBy ||
 					waitOnceForSubagent(state, "implementer")
-				) {
+				)
 					return allow;
-				}
 				return recordFailure(
 					state,
 					escalationPath,
@@ -520,15 +516,22 @@ export async function verifyStop(
 		const { result, after, stable } = await testedRun(() =>
 			fullSuiteCheck(projectRoot, config),
 		);
-		const tamperedAfter = verifyLockedTestHashes(
-			projectRoot,
-			activeTask.lockedTests,
-		);
 		ensureRuntimeDir(projectRoot);
-		if (tamperedAfter.length > 0) {
-			const details = `locked test files were changed without permission: ${tamperedAfter.join(", ")}`;
-			return updateState(statePath, (state) => {
-				if (existsSync(escalationPath)) return allow;
+		// A green run without a fingerprint ties no code to the review.
+		const untraceable =
+			result.passed &&
+			after === undefined &&
+			inGitCheckout(projectRoot, config);
+		return updateState(statePath, (state): VerifyDecision => {
+			if (existsSync(escalationPath)) return allow;
+			if (state.task?.phase !== "code" || state.task.id !== activeTask.id)
+				return allow;
+			const tamperedAfter = verifyLockedTestHashes(
+				projectRoot,
+				state.task.lockedTests,
+			);
+			if (tamperedAfter.length > 0) {
+				const details = `locked test files were changed without permission: ${tamperedAfter.join(", ")}`;
 				return recordFailure(
 					state,
 					escalationPath,
@@ -539,17 +542,8 @@ export async function verifyStop(
 					(count) =>
 						`trume: found ${details} (attempt ${count}/${maxAttempts}). Restore the locked version before going on.`,
 				);
-			});
-		}
-		// A green run without a fingerprint ties no code to the review.
-		const untraceable =
-			result.passed &&
-			after === undefined &&
-			inGitCheckout(projectRoot, config);
-		if (!stable || untraceable)
-			return updateState(statePath, (state) => {
-				if (state.task?.phase !== "code" || state.task.id !== activeTask.id)
-					return allow;
+			}
+			if (!stable || untraceable) {
 				const reason = untraceable
 					? "trume: VERIFY — Git could not list the checkout's files, so the green run cannot be tied to the current code.\nNext: Fix what stops git status and git ls-files, then stop again."
 					: changedWhileTesting.reason;
@@ -562,27 +556,25 @@ export async function verifyStop(
 					reason,
 					(count) => `${reason} (attempt ${count}/${maxAttempts})`,
 				);
-			});
-		const outside = result.passed
-			? filesOutsideScope(projectRoot, activeTask, config.paths)
-			: [];
-		if (outside.length) {
-			appendTaskAudit(projectRoot, {
-				action: "scope-warning",
-				...skillSignalContext(current, event.sessionId),
-				taskId: activeTask.id,
-				reason: "files outside the task's plan Files",
-				targets: outside,
-			});
-		}
-		const scopeWarning = outside.length
-			? ` Warning: files outside the Files of task ${activeTask.id} were changed: ${outside.join(", ")}. Give this list to the reviewer; add any required file to the task's Files in ${current.feature?.route === "feature" ? stagePath(current.feature, "plan") : "the plan"}.`
-			: "";
-		return updateState(statePath, (state): VerifyDecision => {
-			if (existsSync(escalationPath)) return allow;
-			if (state.task?.phase !== "code" || state.task.id !== activeTask.id)
-				return allow;
+			}
 			if (result.passed) {
+				const outside = filesOutsideScope(
+					projectRoot,
+					state.task,
+					config.paths,
+				);
+				const scopeWarning = outside.length
+					? ` Warning: files outside the Files of task ${activeTask.id} were changed: ${outside.join(", ")}. Give this list to the reviewer; add any required file to the task's Files in ${state.feature?.route === "feature" ? stagePath(state.feature, "plan") : "the plan"}.`
+					: "";
+				if (outside.length) {
+					appendTaskAudit(projectRoot, {
+						action: "scope-warning",
+						...skillSignalContext(state, event.sessionId),
+						taskId: activeTask.id,
+						reason: "files outside the task's plan Files",
+						targets: outside,
+					});
+				}
 				// The green run, the review diff and the review fingerprint must
 				// describe one checkout: recheck after each step that reads it.
 				const moved = () =>

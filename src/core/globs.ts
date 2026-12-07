@@ -73,8 +73,13 @@ export function plannedFilesOverlap(rawA: string, rawB: string): boolean {
 	// "./src/auth/**" and "src/auth/**" name the same files.
 	const [a, b] = [pathKey(rawA), pathKey(rawB)];
 	if (a === b) return true;
-	if (!openEntry(a) || !openEntry(b))
+	if (!openEntry(a) || !openEntry(b)) {
+		// The matcher does not expand braces or character classes. Use the
+		// pattern's literal prefix to avoid scheduling conflicting writers.
+		if (/[{[]/.test(a)) return b.startsWith(fixedPrefix(a));
+		if (/[{[]/.test(b)) return a.startsWith(fixedPrefix(b));
 		return plannedFile(a, [b]) || plannedFile(b, [a]);
+	}
 	const [pa, pb] = [fixedPrefix(a), fixedPrefix(b)];
 	return pa.startsWith(pb) || pb.startsWith(pa);
 }
