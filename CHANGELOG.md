@@ -27,6 +27,7 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 - Drive the workflow with plain prompts. The CLI records the user turn when the agent records a decision. Use `init`, `upgrade`, and `doctor` directly. Task status is included in `trume status`, and `trume docs read --markdown` writes document copies.
 - Sessions start with a compact workflow status. Stop shows a bounded test preview and saves the complete captured output in `.trume/last-test.log`. Skill listings and the first input-digest guidance use less context.
 - `trume init` records the checked-out branch as `mainBranch` in `trume/project.yaml` (or per child repo in a workspace). That branch is protected alongside `main`, `master` and `origin/HEAD` so task worktrees do not merge into it.
+- The user and agent now manage host configuration files and shell syntax outside trume's recognized path checks.
 
 ### Fixed
 
@@ -68,7 +69,7 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 - `trume feedback` saves and reads skill lessons in the parent checkout when run from a task worktree, and `trume status` and `trume doctor` ignore skill signals recorded before an approved skill overlay was applied. `trume upgrade` skips non-semver changelog headings such as `Unreleased`, and `trume init` still reports an earlier plugin install failure if you cancel a later host prompt.
 - `trume approve spec` now refuses to run inside a task worktree (revise and approve the spec in the main checkout while affected worktree work pauses). In Evaluate, editing supporting documents (Research, Brainstorm or Grill) after approval keeps the feature open until they are restored or re-reviewed, and `trume approve spec` also refuses revisions that drop a requirement still referenced by the feature's scoped tests.
 - Workspace evaluation reconciles repo branches in both Stop and `trume next`, rerunning evaluation if reconciliation moves a repo to different code and keeping rewritten-history warnings even when reading a delivery report fails. Moving local edits onto an existing feature branch keeps the repo's watched baseline so Delivery still counts commits on that branch.
-- Shell checks now catch combined `sed` in-place flags (such as `-ri`, `-Ei` and `-ni`, including BSD backup suffixes) and `git clean` with `-x` or `-X` targeting the worktree root (`.`, `./`, `:/`, `:(top)` or `..`) so ignored `.trume/` state stays protected.
+- Shell checks now catch combined `sed` in-place flags (such as `-ri`, `-Ei` and `-ni`, including BSD backup suffixes) and `git clean` with `-x` or `-X` using ordinary paths to a worktree root (`.`, `./` or `..`) so ignored `.trume/` state stays protected.
 - Glob patterns now support brace alternation (`{a,b}`) and character classes (`[...]`, `[!...]`), while literal paths containing brackets (such as `[id]` or `[user-id]` routes) still match themselves.
 - Entering CODE compares the full test file set against the pre-run snapshot so tests added, edited or deleted mid-run are caught, and stale Stop runs in REVIEW or closing tasks recheck the task and phase under the state lock. Clearing a `lock` gate override now relocks tests inside the same state update.
 - Single-repo worktree cleanup now checks merge ancestry against the recorded receiving branch before removing the checkout or branch and reports removal failures, matching workspace cleanup. Cleanup also skips ignored trume install folders alongside `.trume/` while continuing to keep user-owned ignored files and folders.
@@ -77,9 +78,9 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 - Stop reruns tests when a declared Git-ignored fixture changes, including fixtures matched by brace patterns or route folders such as `[id]`. Workspace test runs honor `paths.ignore`, so excluded reports can change without invalidating a passing run.
 - With separate workspace test commands, TEST looks for the changed test in the failing output from its own repo. Tests removed from the configured scope leave the lock if the files still exist, and deleting a baseline test still blocks TEST.
 - A Stop that began with no task open discards its result if a task or feature changes while tests run, so old output, retries and cached passes cannot carry into the new work.
-- Shell checks protect `.trume/` from worktree-rooted `git clean -x` and `-X` patterns, including in projects nested below the Git root. Merged worktree cleanup can skip generated folders whose paths Git would quote.
+- Merged worktree cleanup can skip generated folders whose paths Git would quote.
 - Pausing a backlog feature keeps running task worktrees intact. Resuming restores their reservations and lets you restart tasks whose worktrees were removed.
-- Resuming a task blocked in TEST takes a fresh snapshot of the tests and their requirement mentions. Resuming from CODE or REVIEW keeps existing test locks and uses newer hashes for tests updated while the task was parked.
+- Resuming a task blocked in TEST preserves its original test and requirement baseline and refreshes only the locked tests added or edited by the task that just finished. Resuming from CODE or REVIEW keeps current test locks and leaves deleted tests unlocked.
 - Workspace Delivery counts existing feature-branch commits from the point before the repo switched branches and includes repos with uncommitted code. A failed switch or rewritten-history warning keeps Evaluate from closing the feature on that check.
 - Inherit baselines accept `DESIGN.md` in a child repo. Baseline approval happens in the main checkout, and agents in task worktrees hand off requirement revisions there and wait for the revised spec before asking you to reopen tests.
 - The ship skill uses `trume done` for quick fixes, closes features through Evaluate and points agents to existing files for feedback evidence. Running `trume done` after a feature closes leaves it available for revision.
@@ -93,6 +94,13 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 - Init and upgrade recognize incomplete vendor installs. When init replaces a vendored runtime, it retires obsolete managed files.
 - Docs Research points to the input digests, backlog and source map. Research and init handle workspace repos that have yet to be cloned.
 - Help for `trume init` and `trume add` works when workflow state is unreadable. Init lists an updated `.gitignore` once in dry-run output.
+- Workspace tasks can open after a repo moves to its feature branch when trume was watching the default branch or detached `HEAD`.
+- Task worktrees direct you back to the main checkout to close work, open a feature or start a fix.
+- Windows can prune merged worktrees for nested projects with brackets in their folder names.
+- A system gate override keeps user authorization, hard test locks and task phase checks in force throughout a tool call.
+- Removing Screens from the approved spec clears the Design escalation when the feature returns to Spec.
+- The agent can read undigested initial inputs during Plan when trume asks it to digest them.
+- Re-running `trume init` after removing a host from `trume/project.yaml` retires that host's generated files and keeps user-owned files. Re-init also keeps an older vendored runtime when the installed hosts are unchanged.
 
 ## 0.5.0-beta.4
 
