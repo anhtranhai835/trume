@@ -489,7 +489,10 @@ test("Evaluate reruns verification after moving work onto a branch with differen
 	startFeature(root, "Login");
 	syncRepoBranches(root);
 	git("backend", "switch", "-qc", "feat/F001-login");
-	write("backend/record.cjs", `${recorder("backend")}\nprocess.exitCode = 1;\n`);
+	write(
+		"backend/record.cjs",
+		`${recorder("backend")}\nprocess.exitCode = 1;\n`,
+	);
 	git("backend", "commit", "-qam", "test: fail on the feature branch");
 	git("backend", "switch", "-q", "main");
 	write("backend/local.txt", "Local work.\n");
