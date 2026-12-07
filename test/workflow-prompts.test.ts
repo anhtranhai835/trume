@@ -591,9 +591,9 @@ test("resuming Implement through the backlog omits completed initial digest guid
 		"| ID | Feature | Status |\n| --- | --- | --- |\n| F001 | Intake | Open |\n",
 	);
 	write(input, "# Scope\n");
-	expect(startFeature(root, "Intake").initialInputFiles).toEqual([
-		"requirements.md",
-	]);
+	expect(userCommand(root, "feature", ["Intake"], sessionId)?.()).toContain(
+		"Digest the original inputs",
+	);
 	const fingerprint = pendingInputs(root)[0]?.sha256.slice(0, 12);
 	write(digest, "## Source Headings\n- Scope\n");
 	write(
