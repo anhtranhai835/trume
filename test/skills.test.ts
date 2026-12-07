@@ -106,8 +106,11 @@ describe("bundled skills", () => {
 	});
 
 	test("each SKILL.md is short, named after its folder and credits only its sources", () => {
-		const superpowers = new Set(["brainstorm", "plan", "tdd", "debug"]);
 		const pocock = new Set([
+			"brainstorm",
+			"plan",
+			"tdd",
+			"debug",
 			"grill",
 			"codebase-design",
 			"writing-for-agents",
@@ -119,10 +122,8 @@ describe("bundled skills", () => {
 				"utf8",
 			).replaceAll("\r\n", "\n");
 			expect(text).toMatch(new RegExp(`^---\\nname: ${name}\\n`));
-			expect(text.includes("obra/superpowers")).toBe(superpowers.has(name));
 			expect(text.includes("mattpocock/skills")).toBe(pocock.has(name));
-			if (superpowers.has(name) || pocock.has(name))
-				expect(text).toContain("see NOTICE");
+			if (pocock.has(name)) expect(text).toContain("see NOTICE");
 			expect(text).not.toMatch(/THIRD_PARTY_NOTICES|ClaudeKit|haren|\bck:/i);
 			expect(text.split("\n").length).toBeLessThanOrEqual(45);
 		}
@@ -143,10 +144,9 @@ describe("bundled skills", () => {
 		}
 	});
 
-	test("NOTICE keeps the Superpowers MIT license and LICENSE is Apache-2.0", () => {
+	test("NOTICE keeps the mattpocock MIT license and LICENSE is Apache-2.0", () => {
 		const repo = join(skillsDir, "..", "..");
 		const notice = readFileSync(join(repo, "NOTICE"), "utf8");
-		expect(notice).toContain("Copyright (c) 2025 Jesse Vincent");
 		expect(notice).toContain("Permission is hereby granted, free of charge");
 		expect(notice).toContain("Copyright (c) 2026 Matt Pocock");
 		expect(readFileSync(join(repo, "LICENSE"), "utf8")).toContain(
