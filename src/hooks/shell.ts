@@ -461,57 +461,18 @@ function commandTargets(name: string, args: string[]): string[] {
 	return [];
 }
 
-// Git's wildmatch names for ASCII character classes.
-const gitCharacterClasses: Record<string, string> = {
-	alnum: "A-Za-z0-9",
-	alpha: "A-Za-z",
-	blank: " \\t",
-	cntrl: "\\x00-\\x1f\\x7f",
-	digit: "0-9",
-	graph: "!-~",
-	lower: "a-z",
-	print: " -~",
-	punct: "\\x21-\\x2f\\x3a-\\x40\\x5b-\\x60\\x7b-\\x7e",
-	space: " \\x09-\\x0d",
-	upper: "A-Z",
-	xdigit: "A-Fa-f0-9",
-};
-
 export function rootedCleanCoversState(
 	suffix: string,
 	stateDir = ".trume",
 ): boolean {
+	if (/[*?[\\]/.test(suffix)) return true;
 	const path = posix.normalize(suffix).replace(/\/+$/, "");
 	const normalized = process.platform === "win32" ? path.toLowerCase() : path;
-	if (normalized === ".") return true;
-	const state = `${stateDir}/`;
-	const tokens =
-		normalized.match(/\\.|\[[!^]?\]?(?:\\.|\[:[a-z]+:\]|[^\\\]])*\]|./gs) ?? [];
-	for (const [index, token] of tokens.entries()) {
-		const char = state.charAt(index);
-		// Git's default pathspec star can also consume directory separators.
-		if (!char || token === "*") return true;
-		if (token === "?" || token === char || token === `\\${char}`) continue;
-		if (token.startsWith("[") && token.length > 1) {
-			const source = token
-				.replace(
-					/^\[([!^]?)(\]?)/,
-					(_, negated, bracket) =>
-						`[${negated ? "^" : ""}${bracket ? "\\]" : ""}`,
-				)
-				.replace(
-					/\[:([a-z]+):\]/g,
-					(match, name: string) => gitCharacterClasses[name] ?? match,
-				);
-			try {
-				if (new RegExp(source).test(char)) continue;
-			} catch {
-				return false;
-			}
-		}
-		return false;
-	}
-	return tokens.length >= state.length || state.charAt(tokens.length) === "/";
+	return (
+		normalized === "." ||
+		stateDir.startsWith(`${normalized}/`) ||
+		normalized.startsWith(stateDir)
+	);
 }
 
 type GitPath = string | { target: string; rootedClean: RootedClean };
