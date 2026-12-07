@@ -23,6 +23,7 @@ const userPromptSchema = z.strictObject({
 	sessionId: z.string(),
 	at: z.iso.datetime(),
 	text: z.string().max(601),
+	prompt: z.string().max(300).optional(),
 });
 export type UserPrompt = z.infer<typeof userPromptSchema>;
 const fingerprintSchema = z.string().regex(/^[0-9a-f]{64}$/);
