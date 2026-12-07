@@ -395,14 +395,14 @@ export function collectGuardTargets(
 		const rel = relative(absolute);
 		const relKey = compare(rel);
 		const overlayDraft = isOverlayDraft(relKey, via);
+		const inProject = contains(rootKey, key);
+		if (inProject) checkLocked(key);
 		if (protectsPath(key) && !overlayDraft) {
 			trumeTargets.set(relKey, rel);
 			trumeMethods.add(via);
 			continue;
 		}
-		if (!contains(rootKey, key)) continue;
-		checkLocked(key);
-		if (overlayDraft) continue;
+		if (!inProject || overlayDraft) continue;
 		checkFeature(rel, isDelete || /^(?:mv|move|move-item|git)$/.test(via));
 		if (
 			activeTask?.phase === "test" &&
