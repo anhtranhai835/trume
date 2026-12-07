@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
 	backlogEntries,
+	backlogItems,
 	changedInputs,
 	digestedFiles,
 	duplicateSourceIds,
@@ -153,11 +154,27 @@ test("the next feature waits for the features it depends on", () => {
 				"",
 				"| ID | Feature | Units | Has screens? | Depends on |",
 				"| --- | --- | --- | --- | --- |",
-				"| F001 | Login | auth | no | F002 |",
+				"| F001 | Login | auth | no | F002, F003 |",
 				"| F002 | Accounts | users | no | — |",
+				"- [x] F003 Settings",
+			].join("\n"),
+		);
+		writeFileSync(
+			join(root, "trume/00-baseline/backlog.md"),
+			[
+				"| ID | Feature | Status | Depends on |",
+				"| --- | --- | --- | --- |",
+				"| F003 | Settings | open | |",
+				"| F001 | Login | open | F003 |",
+				"| F002 | Accounts | open | |",
 			].join("\n"),
 		);
 		expect(nextBacklogFeature(root)).toEqual({ id: "F002", name: "Accounts" });
+		expect(backlogItems(root)).toEqual([
+			{ id: "F003", name: "Settings", done: true, depends: [] },
+			{ id: "F001", name: "Login", done: false, depends: ["F003", "F002"] },
+			{ id: "F002", name: "Accounts", done: false, depends: [] },
+		]);
 		expect(nextBacklogFeature(root, "F002")).toEqual({
 			id: "F001",
 			name: "Login",

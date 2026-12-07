@@ -314,6 +314,24 @@ describe("resume", () => {
 			"test/t02.test.ts": hash("b"),
 		});
 		expect(state.feature?.tasks?.[2]?.blockedTask?.id).toBe("F001-T03");
+
+		// T01 finishes with an edited test and a baseline lock for a pending test.
+		const { feature, task } = state;
+		if (!feature?.tasks?.[0] || !task) throw new Error("Expected task T01");
+		feature.tasks[0].done = true;
+		task.phase = "done";
+		task.baseTestSnapshots = { "test/draft.test.ts": hash("d") };
+		task.lockedTests = {
+			"test/t01.test.ts": hash("c"),
+			"test/draft.test.ts": hash("d"),
+		};
+		writeAtomic(stateFilePath(root), `${JSON.stringify(state)}\n`);
+
+		expect(resume(root, "T03")).toContain("task F001-T03 is back at step code");
+		expect(readState(stateFilePath(root)).task?.lockedTests).toEqual({
+			"test/t01.test.ts": hash("c"),
+			"test/t02.test.ts": hash("b"),
+		});
 	});
 
 	test("accepts the feature prefix of a task id in any case", () => {

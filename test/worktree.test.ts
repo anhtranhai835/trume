@@ -166,7 +166,10 @@ test("a backlog pause restores reservations and leaves running worktree tasks in
 	updateLocks(root, (locks) => {
 		locks.T01 = kept;
 	});
-	expect(startBacklogFeature(root)?.id).toBe("F001");
+	expect(startFeature(root, "Demo")).toMatchObject({
+		id: "F001",
+		phase: "implement",
+	});
 	expect(readLocks(root)).toEqual({ T01, T02, [kept.branch]: kept });
 	expect(readState(stateFilePath(first.path))).toEqual(firstState);
 	expect(readState(stateFilePath(second.path))).toEqual(secondState);

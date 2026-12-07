@@ -93,6 +93,15 @@ test("a migration feature opens only as its backlog row, with that row's units",
 	expect(feature()).toBeUndefined();
 	expect(startFeature(root, "migrate billing")?.id).toBe("F001");
 	expect(feature()?.migrationUnits).toEqual(["bill"]);
+	updateState(stateFilePath(root), (state) => {
+		if (state.feature) state.feature.phase = "brainstorm";
+	});
+	expect(featureState.closeWork(root)).toContain("paused feature F001");
+	expect(startFeature(root, "Migrate billing")).toMatchObject({
+		id: "F001",
+		phase: "brainstorm",
+		migrationUnits: ["bill"],
+	});
 });
 
 test("a refused migration feature keeps the finished task and its advice", () => {

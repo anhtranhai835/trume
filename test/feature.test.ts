@@ -1591,11 +1591,53 @@ describe("tasks from the plan", () => {
 		}).toEqual({
 			locks: {
 				[first]: firstHash,
-				[draft]: draftHash,
 				[completed]: completedHash,
 			},
 			baseline: { [first]: firstHash, [completed]: completedHash },
 			requirements: { [first]: { "REQ-1": 1 }, [completed]: { "REQ-3": 1 } },
+		});
+	});
+
+	test("resuming an open TEST task rebases other changes and keeps its pending tests", () => {
+		const backlog = join(root, inputBacklog);
+		mkdirSync(dirname(backlog), { recursive: true });
+		writeFileSync(backlog, "- [ ] F001 Login\n");
+		toImplement();
+		const edited = "test/edited.test.ts";
+		const removed = "test/removed.test.ts";
+		const draft = "test/draft.test.ts";
+		const added = "test/new.test.ts";
+		const other = "test/other.test.ts";
+		const writeTest = (file: string, text: string) =>
+			writeFileSync(join(root, file), text);
+		mkdirSync(join(root, "test"));
+		writeTest(edited, "// REQ-2\n");
+		writeTest(removed, "// REQ-3\n");
+		writeTest(draft, "// REQ-4\n");
+		const originalDraft = hashFile(join(root, draft));
+		expect(startNextTask(root, "s2")).toContain("starting task T01");
+		writeTest(draft, "// REQ-4 and REQ-1\n");
+		writeTest(added, "// REQ-1\n");
+		expect(closeWork(root)).toContain("paused feature F001");
+		writeTest(edited, "// REQ-5\n");
+		rmSync(join(root, removed));
+		writeTest(other, "// REQ-6\n");
+
+		expect(startBacklogFeature(root)?.id).toBe("F001");
+		const { task } = readState(stateFilePath(root));
+		expect(task).toMatchObject({
+			id: "F001-T01",
+			phase: "test",
+		});
+		expect(task?.baseTestSnapshots).toEqual({
+			[edited]: hashFile(join(root, edited)),
+			[draft]: originalDraft,
+			[other]: hashFile(join(root, other)),
+		});
+		expect(task?.baseTestReqs).toEqual({
+			[edited]: { "REQ-5": 1 },
+			[draft]: { "REQ-4": 1 },
+			[other]: { "REQ-6": 1 },
 		});
 	});
 

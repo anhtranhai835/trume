@@ -1587,6 +1587,70 @@ test("review phase freezes workspace writes and enforces read-only reviewer", ()
 			opts,
 		),
 	).toEqual({ type: "allow" });
+
+	const feature = {
+		id: "F001",
+		name: "Login",
+		route: "feature",
+		phase: "implement",
+		dir: "trume/06-implementation/F001-login",
+	} as const;
+	const target = "trume/03-specs/F001-login.md";
+	const edit = { file_path: `${root}/${target}`, content: "Revised spec" };
+	const direct = mainToolEvent("claude", "Write", edit);
+	const writes = [
+		direct,
+		mainToolEvent("codex", "apply_patch", {
+			command: `*** Begin Patch\n*** Update File: ${target}\n@@\n-Old\n+Revised\n*** End Patch`,
+		}),
+		mainToolEvent("claude", "Bash", {
+			command: `node -e "require('node:fs').appendFileSync('${target}', 'x')"`,
+		}),
+	];
+	const specEdits = [testPhaseTask, codePhaseTask, reviewTask].map((task) => {
+		const options: GuardOptions = {
+			...opts,
+			execution: "single",
+			state: { attempts: {}, feature, task },
+		};
+		if (task.phase !== "code") {
+			const parent = {
+				root: "C:/main",
+				branch: "trume/F001-T01",
+				task: "T01",
+			};
+			for (const restricted of [
+				guard(
+					subagentToolEvent("claude", "implementer", "Write", edit),
+					root,
+					options,
+				),
+				guard(direct, root, {
+					...options,
+					state: { ...options.state, parent },
+				}),
+				guard(
+					mainToolEvent("claude", "Write", {
+						...edit,
+						file_path: `${root}/trume/03-specs/F002-other.md`,
+					}),
+					root,
+					options,
+				),
+			]) {
+				expect(restricted.type).toBe("block");
+			}
+		}
+		return [
+			task.phase,
+			writes.map((event) => guard(event, root, options).type),
+		];
+	});
+	expect(specEdits).toEqual([
+		["test", ["allow", "allow", "allow"]],
+		["code", ["allow", "allow", "allow"]],
+		["review", ["allow", "allow", "allow"]],
+	]);
 });
 
 test("scopes the tester to its current task files", () => {
