@@ -31,7 +31,7 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 function fill() {
 	let baseline = read("baseline");
 	for (const [heading, body] of [
-		["Legacy System", "A scheduled job writes nightly invoices to SQLite."],
+		["Legacy System", "Clients read invoices at /api/invoices/{id}."],
 		["Target System", "Node will write invoices with the same schema."],
 		[
 			"Migration Strategy",
@@ -145,6 +145,18 @@ test("each unit must belong to exactly one matching backlog feature", () => {
 		),
 	);
 	expect(() => approveBaseline(root)).toThrow("unique F-number and name (BAD)");
+	write(
+		"baseline",
+		backlog.replace(
+			"| F001 | Migrate billing | bill, settle | no | — |",
+			"| F001 | Migrate billing | bill | no | — |\n| F0001 | Migrate settlement | settle | no | — |",
+		),
+	);
+	write("unit-map", original.replace("settle.c | F001", "settle.c | F0001"));
+	expect(() => approveBaseline(root)).toThrow(
+		"unique F-number and name (F0001)",
+	);
+	write("unit-map", original);
 	write("baseline", backlog.replace("bill, settle", "bill, settle, missing"));
 	expect(() => approveBaseline(root)).toThrow("missing");
 });

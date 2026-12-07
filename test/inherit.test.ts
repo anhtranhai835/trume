@@ -31,7 +31,7 @@ import {
 	updateState,
 } from "../src/core/state.ts";
 import { startTask } from "../src/core/task.ts";
-import { hashFile } from "../src/core/test-lock.ts";
+import { hashFile, reopenTest } from "../src/core/test-lock.ts";
 import { runTest } from "../src/core/test-runner.ts";
 import { verifyStop } from "../src/core/verify.ts";
 import { guard } from "../src/hooks/guard.ts";
@@ -299,6 +299,7 @@ test("baseline approval accepts exactly the backlog entries trume next can open"
 });
 
 test("a linked test reruns after a runner failure without repeating the message", async () => {
+	git("config", "core.autocrlf", "true");
 	write(testFile, originalTest);
 	let calls = 0;
 	const flaky: typeof runTest = async (...args) => {
@@ -315,6 +316,11 @@ test("a linked test reruns after a runner failure without repeating the message"
 	});
 	expect(calls).toBe(2);
 	const proofs = state().characterized;
+	git("add", "--", testFile);
+	git("commit", "-qm", "Record the verified test");
+	rmSync(join(root, testFile));
+	git("checkout", "--", testFile);
+	expect(readFileSync(join(root, testFile), "utf8")).toContain("\r\n");
 	const parent: RuntimeState = { attempts: {} };
 	carryCharacterizationProofs(root, parent, proofs);
 	expect(parent.characterized?.[source]?.[testFile]).toBeString();
@@ -472,13 +478,21 @@ test("an unrelated edit does not prevent a valid focused characterization", asyn
 	expect(editTarget(source).type).toBe("allow");
 });
 
-test("a changed characterization test can use the committed version of previously characterized source", async () => {
+test("evaluation can reverify a changed characterization test on committed source", async () => {
 	write(testFile, originalTest);
 	await characterizationStop(root, config(), runTest);
 	expect(editTarget(source).type).toBe("allow");
 	write(source, "module.exports = (value) => value.trim().toLowerCase();\n");
 	git("add", "--", source, testFile);
 	git("commit", "-qm", "Record the verified behavior change");
+	updateState(stateFilePath(root), (current) => {
+		current.feature = {
+			id: "F001",
+			name: "Demo",
+			route: "feature",
+			phase: "evaluate",
+		};
+	});
 	write(testFile, originalTest.replace("trim(' a ')", "trim(' A ')"));
 	expect(editTarget(source).type).toBe("block");
 	expect(await characterizationStop(root, config(), runTest)).toMatchObject({
@@ -486,6 +500,22 @@ test("a changed characterization test can use the committed version of previousl
 		reason: expect.stringContaining("characterization verified"),
 	});
 	expect(editTarget(source).type).toBe("allow");
+});
+
+test("reopening TEST preserves characterization first verified in CODE", async () => {
+	startTask(root, { id: "T01", reqs: ["REQ-1"], files: [source] });
+	updateState(stateFilePath(root), (current) => {
+		if (!current.task) throw new Error("Expected T01");
+		current.task.phase = "code";
+	});
+	write(testFile, originalTest);
+	expect(await characterizationStop(root, config(), runTest)).toMatchObject({
+		reason: expect.stringContaining("characterization verified"),
+	});
+	write(source, "module.exports = (value) => value.toUpperCase();\n");
+	reopenTest(root, "add a requirement test");
+	write(testFile, `${originalTest}// REQ-1\n`);
+	expect(await characterizationStop(root, config(), runTest)).toBeUndefined();
 });
 
 test("a requirement test locked by the task keeps the characterization", () => {

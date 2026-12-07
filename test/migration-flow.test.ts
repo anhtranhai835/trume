@@ -183,6 +183,10 @@ test("a migration feature needs legacy runs before Implement and the user's cuto
 	commitAll(root);
 	expect(await runCli(root, ["next"])).toMatchObject({
 		code: 0,
+		stdout: expect.stringContaining("trume:ship"),
+	});
+	expect(await runCli(root, ["next"])).toMatchObject({
+		code: 0,
 		stdout: expect.stringContaining("approve F001 cutover"),
 	});
 	expect(await runCli(root, ["next"])).toMatchObject({
