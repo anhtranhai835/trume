@@ -326,12 +326,11 @@ export function doctor(projectRoot: string): { ok: boolean; lines: string[] } {
 	if (config) lines.push("✓ trume/project.yaml is valid");
 
 	let stuck = stuckFiles(projectRoot, {});
-	let isTaskWorktree = false;
+	let state: RuntimeState | undefined;
 	let overlayOwner: string | undefined;
 	try {
-		const state = readState(stateFilePath(projectRoot));
+		state = readState(stateFilePath(projectRoot));
 		stuck = stuckFiles(projectRoot, state);
-		isTaskWorktree = Boolean(state.parent);
 		overlayOwner = state.parent?.root ?? projectRoot;
 		lines.push("✓ .trume/state.json is valid");
 	} catch {
@@ -389,23 +388,32 @@ export function doctor(projectRoot: string): { ok: boolean; lines: string[] } {
 					`${file} is left over; if no trume command is running, delete it.`,
 				) && ok;
 	}
-	// In multi execution a blocked task waits in its own worktree.
-	const blocked =
-		config?.execution === "multi" && !isTaskWorktree
-			? blockedWorktrees(projectRoot)
-			: [];
-	const stuckLines = [
-		...(stuck.length
-			? [`${stuck.join(", ")} exists; fix what it says, then run trume resume.`]
-			: []),
-		...blocked.map(
-			(task) =>
+	const stuckLines: string[] = [];
+	if (stuck.length)
+		stuckLines.push(
+			`${stuck.join(", ")} exists; fix what it says, then run trume resume.`,
+		);
+	if (config?.execution === "multi" && !state?.parent) {
+		const blocked = blockedWorktrees(projectRoot, (file) => {
+			stuckLines.push(`${file} is broken; fix the file.`);
+		});
+		for (const task of blocked)
+			stuckLines.push(
 				`Task ${task.taskId} is blocked in ${task.worktree}; read its escalation there, then run trume resume ${task.taskId}.`,
-		),
-	];
-	ok =
-		check(stuckLines.length === 0, "No stuck task", stuckLines.join("\n✗ ")) &&
-		ok;
+			);
+	}
+	if (config?.execution === "single" && state) {
+		const blockedIds = new Set<string>();
+		if (state.task?.phase === "blocked") blockedIds.add(state.task.id);
+		for (const task of state.feature?.tasks ?? [])
+			if (task.blockedTask) blockedIds.add(task.blockedTask.id);
+		for (const id of blockedIds)
+			stuckLines.push(`Task ${id} is blocked; run trume resume ${id}.`);
+	}
+	if (stuckLines.length) {
+		for (const line of stuckLines) lines.push(`✗ ${line}`);
+		ok = false;
+	} else lines.push("✓ No stuck task");
 	if (config) lines.push(...skillReviewLines(projectRoot, config.skillSignals));
 	return { ok, lines };
 }

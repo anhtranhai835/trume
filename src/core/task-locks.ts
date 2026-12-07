@@ -45,14 +45,32 @@ export function runningLocks(locks: Locks) {
 export const runningTaskCount = (root: string) =>
 	runningLocks(readLocks(root)).length;
 
-export function blockedWorktrees(root: string) {
-	return Object.entries(readLocks(root)).flatMap(([taskId, lock]) => {
-		const task = blockedReview(lock, taskId);
-		return task ? [{ taskId, worktree: lock.worktree, reqs: task.reqs }] : [];
+export function blockedWorktrees(
+	root: string,
+	onBrokenFile?: (file: string) => void,
+) {
+	let locks: Locks;
+	try {
+		locks = readLocks(root);
+	} catch (error) {
+		if (!onBrokenFile) throw error;
+		onBrokenFile(locksFile);
+		return [];
+	}
+	return Object.entries(locks).flatMap(([taskId, lock]) => {
+		try {
+			const task = blockedReview(lock, taskId);
+			return task ? [{ taskId, worktree: lock.worktree, reqs: task.reqs }] : [];
+		} catch (error) {
+			if (!onBrokenFile) throw error;
+			onBrokenFile(stateFilePath(lock.worktree));
+			return [];
+		}
 	});
 }
 
-const locksPath = (root: string) => join(root, ".trume", "locks.json");
+const locksFile = ".trume/locks.json";
+const locksPath = (root: string) => join(root, locksFile);
 
 export function readLocks(root: string): Locks {
 	if (!existsSync(locksPath(root))) return {};
