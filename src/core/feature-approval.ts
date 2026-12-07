@@ -76,7 +76,7 @@ export function reviseFeature(projectRoot: string): string {
 	)
 		throw new Error("The active feature changed. Read trume status.");
 	appendTaskAudit(projectRoot, {
-		action: "feature-revise",
+		action: "feature-start",
 		taskId: feature.id,
 		reason: `reopened ${feature.id} for revision`,
 		targets: [stagePath(feature, "spec")],

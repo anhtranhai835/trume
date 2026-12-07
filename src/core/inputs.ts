@@ -103,7 +103,7 @@ export function nextBacklogFeature(root: string, closedId?: string) {
 				)
 			)
 				closed.add(row.taskId.toUpperCase());
-			else if (row?.action === "feature-revise" && /^F\d+$/i.test(row.taskId))
+			else if (row?.action === "feature-start" && /^F\d+$/i.test(row.taskId))
 				closed.delete(row.taskId.toUpperCase());
 		} catch {
 			// An interrupted audit append can leave a partial line.
