@@ -29,7 +29,7 @@ If a REQ turns out wrong, contradictory or impossible while you work (not merely
 1. Stop and tell the user in plain words: the REQ quoted, why it is wrong, the evidence and your proposed wording. Name any other task whose REQs the change touches.
 2. Wait. Only after the user agrees, update the REQ in `trume/03-specs/<Fxxx-slug>.md` and append a Changelog row with the reason.
 3. Run `trume:review` on the spec, fix its findings until it passes, then run `trume approve spec`.
-4. If the task's tests are locked, run `trume task reopen-test --reason "REQ-n changed: <why>"`. Change the tests to the new REQ and confirm a valid red before you return to CODE.
+4. If the task's tests are locked, ask the user to run `trume task reopen-test --reason "REQ-n changed: <why>"` in their terminal. Once the task is back in TEST, change the tests to the new REQ and confirm a valid red before you return to CODE.
 
 ## REVIEW
 
