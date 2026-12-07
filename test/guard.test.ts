@@ -1663,6 +1663,9 @@ test("review phase freezes workspace writes and enforces read-only reviewer", ()
 		mainToolEvent("codex", "apply_patch", {
 			command: `*** Begin Patch\n*** Delete File: ${target}\n*** End Patch`,
 		}),
+		mainToolEvent("codex", "apply_patch", {
+			command: `*** Begin Patch\n*** Update File: ${target}\n*** Move to: ../moved.md\n@@\n-Old\n+Revised\n*** End Patch`,
+		}),
 		...[
 			`rm '${target}'`,
 			`mv '${target}' ../moved.md`,
@@ -1672,9 +1675,9 @@ test("review phase freezes workspace writes and enforces read-only reviewer", ()
 			`python -c "from pathlib import Path; Path('${target}').unlink()"`,
 		].map((command) => mainToolEvent("claude", "Bash", { command })),
 	];
-	expect(removals.map((event) => guard(event, root, reviewOptions).type)).toEqual(
-		removals.map(() => "block"),
-	);
+	expect(
+		removals.map((event) => guard(event, root, reviewOptions).type),
+	).toEqual(removals.map(() => "block"));
 });
 
 test("scopes the tester to its current task files", () => {
