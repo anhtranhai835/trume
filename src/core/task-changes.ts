@@ -259,7 +259,7 @@ export function filesOutsideScope(
 	if (!files?.length || !baseChanges) return [];
 	const now = changedFiles(projectRoot);
 	if (!now) return [];
-	const allowed = [...files, ...paths.tests, ...paths.ignore];
+	const allowed = [...paths.tests, ...paths.ignore];
 	// A change committed during the task leaves the checkout clean again:
 	// count what moved since the commit the task started from too.
 	const committed = committedSince(projectRoot, task.baseCommits);
@@ -277,8 +277,8 @@ export function filesOutsideScope(
 			(path) =>
 				!path.startsWith("trume/") &&
 				!Object.hasOwn(task.lockedTests, path) &&
-				!matchesAnyGlob(path, allowed) &&
-				!files.some((entry) => entry.endsWith("/") && path.startsWith(entry)),
+				!plannedFile(path, files) &&
+				!matchesAnyGlob(path, allowed),
 		)
 		.sort();
 }

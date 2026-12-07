@@ -499,6 +499,13 @@ describe("handleSubagentStop", () => {
 						input: { message: "Reviewed: task T01\nClean.\n\nVERDICT: pass" },
 					},
 				]),
+				JSON.stringify({
+					type: "user",
+					message: {
+						role: "user",
+						content: [{ type: "tool_result", content: "Accepted." }],
+					},
+				}),
 				entry([{ type: "text", text: "Report delivered." }]),
 			].join("\n"),
 		);

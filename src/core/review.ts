@@ -346,8 +346,7 @@ function finishDocumentReview(
 }
 
 // A Claude subagent that reports through SubagentHandback ends with closing
-// text that is not the report; the report is the last handback call's message
-// in the subagent's own transcript.
+// text after the report. Only use handback calls from the latest turn.
 function handbackReport(event: SubagentStopEvent): string | undefined {
 	if (event.cli !== "claude" || !event.agentTranscriptPath) return undefined;
 	let lines: string[];
@@ -357,11 +356,19 @@ function handbackReport(event: SubagentStopEvent): string | undefined {
 		return undefined;
 	}
 	for (const line of lines.reverse()) {
-		if (!line.includes("SubagentHandback")) continue;
+		if (!line.trim()) continue;
 		try {
-			const { message } = JSON.parse(line);
-			for (const part of [...(message?.content ?? [])].reverse()) {
-				if (part?.name === "SubagentHandback") {
+			const { role, content } = JSON.parse(line)?.message ?? {};
+			const parts = Array.isArray(content) ? content : [];
+			// Tool results are user-role entries within the same assistant turn.
+			if (
+				role === "user" &&
+				(!parts.length || parts.some((part) => part?.type !== "tool_result"))
+			)
+				break;
+			if (role !== "assistant") continue;
+			for (const part of [...parts].reverse()) {
+				if (part?.type === "tool_use" && part.name === "SubagentHandback") {
 					const report = part.input?.message;
 					if (typeof report === "string" && report.trim()) return report;
 				}
@@ -395,12 +402,14 @@ export function handleSubagentStop(
 		role === "reviewer" ? current.documentReviewRuns?.[agent] : undefined;
 	const named =
 		role === "reviewer" ? reviewedDocument(event.lastMessage) : undefined;
-	const namedTask =
-		current.task?.phase === "review" && named === `task ${current.task.id}`;
 	const registeredReviewer =
 		role === "reviewer" &&
 		Object.hasOwn(current.task?.reviewerRuns ?? {}, agent);
-	if (!namedTask && (documentRun || named !== undefined || registeredReviewer))
+	const taskReview =
+		current.task?.phase === "review" &&
+		(named === `task ${current.task.id}` ||
+			(registeredReviewer && event.stopHookActive && named === undefined));
+	if (!taskReview && (documentRun || named !== undefined || registeredReviewer))
 		return finishDocumentReview(event, projectRoot);
 	if (documentRun) {
 		updateState(stateFilePath(projectRoot), (state) => {
@@ -412,12 +421,12 @@ export function handleSubagentStop(
 	const taskId = current.task.id;
 	// SubagentStart recorded which run this phase waits for. A run that started
 	// before the task entered this phase, another run of the same role (a
-	// parallel session, a late result) or a reviewer that does not name this
-	// task is not its verdict.
+	// parallel session, a late result) cannot give its verdict. A registered
+	// reviewer can finish a retry without repeating the task name.
 	const active = current.task.activeSubagent;
 	const tracked =
 		role === "reviewer"
-			? namedTask && (registeredReviewer || active?.agentId === agent)
+			? taskReview && (registeredReviewer || active?.agentId === agent)
 			: active?.agentId === agent;
 	if (!tracked) return { type: "allow" };
 
@@ -466,8 +475,7 @@ export function handleSubagentStop(
 		if (!event.stopHookActive) {
 			return {
 				type: "continue",
-				reason:
-					"trume: REVIEW — the reviewer's answer does not have exactly one `VERDICT: pass` or `VERDICT: fail` line.\nNext: Add the final verdict.",
+				reason: `trume: REVIEW — the reviewer's answer does not have exactly one VERDICT: pass or VERDICT: fail line.\nNext: Include Reviewed: task ${taskId} and finish with VERDICT: pass or VERDICT: fail.`,
 			};
 		}
 		rejectRun(

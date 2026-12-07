@@ -1,7 +1,10 @@
 import { testCommandUsage } from "../core/foundation.ts";
 import { findProjectRoot } from "../core/raw-log.ts";
-import { takeCommandPrompt } from "../core/user-turn.ts";
-import { runAddCli, runInitCli } from "../install/init-cli.ts";
+import {
+	AmbiguousCommandPrompt,
+	takeCommandPrompt,
+} from "../core/user-turn.ts";
+import { isHelp, runAddCli, runInitCli } from "../install/init-cli.ts";
 import { trumeVersion } from "../install/install-assets.ts";
 import { runUpgradeCli } from "../install/upgrade.ts";
 import { renderBanner, useColor } from "./banner.ts";
@@ -39,26 +42,27 @@ export async function runMain(
 		);
 	} else if (command === "--version") {
 		console.log(trumeVersion);
-	} else if (command === "init") {
-		const existing = findProjectRoot(process.cwd());
-		const prompt =
-			existing && takeCommandPrompt(existing, ["init", ...commandArgs]);
-		process.exitCode = await runInitCli(
-			commandArgs,
-			undefined,
-			prompt || undefined,
-		);
+	} else if (command === "init" || command === "add") {
+		const existing = isHelp(commandArgs)
+			? undefined
+			: findProjectRoot(process.cwd());
+		let prompt: ReturnType<typeof takeCommandPrompt>;
+		if (existing) {
+			try {
+				prompt = takeCommandPrompt(existing, [command, ...commandArgs]);
+			} catch (error) {
+				if (error instanceof AmbiguousCommandPrompt) {
+					console.error(`trume: ${error.message}`);
+					process.exitCode = 2;
+					return;
+				}
+				// Terminal setup can proceed without workflow audit attribution.
+			}
+		}
+		const runSetup = command === "init" ? runInitCli : runAddCli;
+		process.exitCode = await runSetup(commandArgs, undefined, prompt);
 	} else if (command === "upgrade") {
 		process.exitCode = runUpgradeCli(commandArgs);
-	} else if (command === "add") {
-		const existing = findProjectRoot(process.cwd());
-		const prompt =
-			existing && takeCommandPrompt(existing, ["add", ...commandArgs]);
-		process.exitCode = await runAddCli(
-			commandArgs,
-			undefined,
-			prompt || undefined,
-		);
 	} else {
 		await runCommand(command, commandArgs, hookInput);
 	}

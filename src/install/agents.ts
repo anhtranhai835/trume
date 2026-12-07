@@ -295,10 +295,15 @@ legacyFiles.push(
 	".codex/agents/simplifier.toml",
 );
 
-function agentFiles(
-	projectRoot: string,
-	{ install, clis } = readProjectConfig(projectRoot),
-): { cli: HookCli; role: AgentRole; path: string; content: string }[] {
+function agentFiles({
+	install,
+	clis,
+}: ReturnType<typeof readProjectConfig>): {
+	cli: HookCli;
+	role: AgentRole;
+	path: string;
+	content: string;
+}[] {
 	return clis.flatMap((cli) =>
 		agentRoles.map((role) => ({
 			cli,
@@ -332,7 +337,9 @@ export function agentChanges(
 	const clashes: string[] = [];
 	const existing: string[] = [];
 	const missingSkill: string[] = [];
-	for (const { cli, role, path, content } of agentFiles(projectRoot, config)) {
+	const selected = config ?? readProjectConfig(projectRoot);
+	const otherMode = selected.install === "plugin" ? "link" : "plugin";
+	for (const { cli, role, path, content } of agentFiles(selected)) {
 		const current = readOrUndefined(localProjectFile(projectRoot, path));
 		if (current !== undefined && !current.includes(agentMarker)) {
 			clashes.push(path);
@@ -340,13 +347,20 @@ export function agentChanges(
 		}
 		if (current === undefined) {
 			files.push([path, content]);
-		} else if (cli === "claude" && isUneditedWithoutSkill(role, current)) {
-			updates.push([path, content]);
-		} else {
-			existing.push(path);
-			if (cli === "claude" && claudeMissingSkill(current))
-				missingSkill.push(path);
+			continue;
 		}
+		const render = cli === "claude" ? renderClaude : renderCodex;
+		const normalized = current.replaceAll("\r\n", "\n");
+		if (
+			(cli === "claude" && isUneditedWithoutSkill(role, current)) ||
+			(normalized !== content && normalized === render(role, otherMode))
+		) {
+			updates.push([path, content]);
+			continue;
+		}
+		existing.push(path);
+		if (cli === "claude" && claudeMissingSkill(current))
+			missingSkill.push(path);
 	}
 	return { files, updates, clashes, existing, missingSkill };
 }

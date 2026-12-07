@@ -306,6 +306,23 @@ const field = (lines: string[], name: string) =>
 		)
 		?.replace(/^[^:]*:\s*(?:\*\*|__)?/, "");
 
+function planFiles(value: string): string[] {
+	const parts: string[] = [];
+	let depth = 0;
+	let start = 0;
+	for (let i = 0; i < value.length; i++) {
+		const char = value[i];
+		if (char === "{") depth++;
+		else if (char === "}" && depth > 0) depth--;
+		else if (char === "," && depth === 0) {
+			parts.push(value.slice(start, i));
+			start = i + 1;
+		}
+	}
+	parts.push(value.slice(start));
+	return parts.map((file) => file.replaceAll("`", "").trim()).filter(Boolean);
+}
+
 function taskBlocks(content: string): TaskBlock[] {
 	const tasks = sectionBodies(content).get("Tasks") ?? "";
 	return headingParts(tasks, "### ").flatMap((block) => {
@@ -316,10 +333,7 @@ function taskBlocks(content: string): TaskBlock[] {
 		if (!match?.[1]) return [];
 		const req = field(lines, "REQ");
 		const depends = field(lines, "Depends") ?? "";
-		const files = (field(lines, "Files") ?? "")
-			.split(",")
-			.map((file) => file.replaceAll("`", "").trim())
-			.filter(Boolean);
+		const files = planFiles(field(lines, "Files") ?? "");
 		return [
 			{
 				id: match[1],
@@ -477,7 +491,11 @@ export function copyTaskBlock(
 	const from = range(source);
 	const to = range(target);
 	if (!from || !to) return undefined;
-	return target.slice(0, to[0]) + source.slice(...from) + target.slice(to[1]);
+	const block = source.slice(...from);
+	const rest = target.slice(to[1]);
+	const eol = target.includes("\r\n") ? "\r\n" : "\n";
+	const separator = rest && !block.endsWith("\n") ? eol : "";
+	return target.slice(0, to[0]) + block + separator + rest;
 }
 
 // A task is done only when every checklist item is ticked or carries a

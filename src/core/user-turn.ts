@@ -116,6 +116,8 @@ export function allowPromptCommands(
 	});
 }
 
+export class AmbiguousCommandPrompt extends Error {}
+
 // Shell processes do not get a host session ID. Match the argv authorized by
 // PreToolUse and refuse to attribute it if two live sessions authorized it.
 export function takeCommandPrompt(
@@ -137,7 +139,7 @@ export function takeCommandPrompt(
 				commands.includes(key),
 		);
 		if (sessions.length > 1)
-			throw new Error(
+			throw new AmbiguousCommandPrompt(
 				"Multiple sessions authorized this command. Retry once their other turn ends.",
 			);
 		const match = sessions[0];

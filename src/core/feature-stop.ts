@@ -27,7 +27,7 @@ import {
 import { advanceTask } from "./feature-tasks.ts";
 import { foundationProblems } from "./foundation.ts";
 import { sha256 } from "./hash.ts";
-import { pendingInputs, sourceMap, unmappedHeadings } from "./inputs.ts";
+import { pendingInitialInputs, sourceMap, unmappedHeadings } from "./inputs.ts";
 import { designOptionFile, designPath, stagePath } from "./layout.ts";
 import { legacyEvidence } from "./migration-parity.ts";
 import {
@@ -54,9 +54,13 @@ function stopDesign(
 	feature: Feature,
 	explicit = false,
 ): StopDecision {
-	if ((feature.design?.rejections ?? 0) >= maxAttempts)
+	const currentSpec = readDoc(projectRoot, feature, "spec");
+	const approved = specStillApproved(projectRoot, feature, currentSpec);
+	const screensRemoved = approved && !sectionBodies(currentSpec).has("Screens");
+	if (!screensRemoved && (feature.design?.rejections ?? 0) >= maxAttempts)
 		return { type: "allow" };
-	if (!specStillApproved(projectRoot, feature)) {
+	if (!approved || screensRemoved) {
+		const { design: previousDesign, ...approvals } = feature.approvals ?? {};
 		if (
 			!setFeature(
 				projectRoot,
@@ -64,7 +68,7 @@ function stopDesign(
 					...feature,
 					phase: "spec",
 					approvalAsked: undefined,
-					approvals: undefined,
+					approvals: approved ? approvals : undefined,
 					design: undefined,
 				},
 				feature,
@@ -73,8 +77,9 @@ function stopDesign(
 			return { type: "allow" };
 		return {
 			type: "continue",
-			reason:
-				"trume: DESIGN — the spec changed during Design.\nNext: Run the independent reviewer on the current spec. Approve it after a pass, then run trume next.",
+			reason: screensRemoved
+				? "trume: the approved spec no longer has Screens.\nNext: Run trume next from Spec to continue toward Plan."
+				: "trume: DESIGN — the spec changed during Design.\nNext: Run the independent reviewer on the current spec. Approve it after a pass, then run trume next.",
 		};
 	}
 	const root = join(projectRoot, stagePath(feature, "design"));
@@ -160,12 +165,10 @@ function planEntryProblem(root: string, feature: Feature): string | undefined {
 		feature.id === "F001" || feature.initialInputFiles?.length
 			? unmappedHeadings(root)
 			: [];
-	const initialInputs = feature.initialInputFiles ?? [];
-	const undigested = initialInputs.length
-		? pendingInputs(root)
-				.map(({ file }) => file)
-				.filter((file) => initialInputs.includes(file))
-		: [];
+	const undigested = pendingInitialInputs(
+		root,
+		feature.initialInputFiles ?? [],
+	);
 	const digest = undigested.length
 		? "Digest these inputs before Plan: " +
 			undigested.join(", ") +

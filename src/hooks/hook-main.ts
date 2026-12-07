@@ -391,6 +391,7 @@ export async function runHook(
 				state,
 				testConfig: config,
 				execution: config.execution,
+				levels,
 				foundationPending:
 					state.feature !== undefined &&
 					foundationPhases.has(state.feature.phase) &&

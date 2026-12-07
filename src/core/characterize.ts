@@ -480,6 +480,8 @@ export async function characterizationStop(
 			]),
 		);
 	const earlier = state.characterizationPasses ?? {};
+	let remaining = 0;
+	let progressed = false;
 	const deadline = Date.now() + config.commands.timeout * 1000;
 	for (const { test, command, dir, path } of runs) {
 		if (command === undefined) continue;
@@ -490,7 +492,10 @@ export async function characterizationStop(
 		}
 		// Tenths of a second: 900 ms left still runs the next test.
 		const budget = Math.ceil((deadline - Date.now()) / 100) / 10;
-		if (budget <= 0) break;
+		if (budget <= 0) {
+			remaining++;
+			continue;
+		}
 		const invocation = command.replace(
 			/(^|\s)\{test\}(?=\s|$)/g,
 			`$1${argument}`,
@@ -499,6 +504,7 @@ export async function characterizationStop(
 			TRUME_CHARACTERIZATION_TEST: path,
 		});
 		if (result.passed) {
+			progressed = true;
 			passed.add(test);
 			const key = passKey(test);
 			updateState(stateFilePath(root), (latest) => {
@@ -519,9 +525,22 @@ export async function characterizationStop(
 				([test, hash]) => passed.has(test) && fingerprint(root, test) === hash,
 			),
 	);
+	const pending = remaining
+		? `The shared timeout ended with ${remaining} linked ${remaining === 1 ? "test" : "tests"} still to run.`
+		: undefined;
+	const failureDetails = failures.slice(0, 3).join("\n");
+	const pendingAction = failures.length
+		? "Fix the failed linked tests and stop again."
+		: "Stop again to run the remaining tests.";
+	const pendingDetails = failureDetails ? "\n" + failureDetails : "";
+	if (!verified.length && pending && (progressed || !failures.length))
+		return {
+			type: "continue",
+			reason: `trume: CHARACTERIZE — ${pending}${warning}\nNext: ${pendingAction}${pendingDetails}${guidance}`,
+		};
 	if (!verified.length)
 		return report(
-			`trume: CHARACTERIZE — characterization tests must pass on unchanged inherited code.${warning}\nNext: Fix the linked tests and stop again.\n${failures.slice(0, 3).join("\n")}${guidance}`,
+			`trume: CHARACTERIZE — characterization tests must pass on unchanged inherited code.${warning}${pending ? " " + pending : ""}\nNext: Fix the linked tests and stop again.\n${failureDetails}${guidance}`,
 		);
 	const verifiedTests: Record<string, string> = Object.assign(
 		{},
@@ -547,6 +566,6 @@ export async function characterizationStop(
 	});
 	return {
 		type: "continue",
-		reason: `trume: CHARACTERIZE — characterization verified for ${verified.map(([file]) => file).join(", ")}.${warning}\nNext: ${state.task?.phase === "test" ? "Finish any remaining characterization before proceeding with the task's red tests." : "You can edit those files now."}${guidance}`,
+		reason: `trume: CHARACTERIZE — characterization verified for ${verified.map(([file]) => file).join(", ")}.${warning}${pending ? " " + pending : ""}\nNext: ${pending ? pendingAction : state.task?.phase === "test" ? "Finish any remaining characterization before proceeding with the task's red tests." : "You can edit those files now."}${pending ? pendingDetails : ""}${guidance}`,
 	};
 }

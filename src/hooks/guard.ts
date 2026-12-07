@@ -3,7 +3,12 @@ import {
 	configuredTestCommand,
 	parseTestCommandArgs,
 } from "../core/foundation.ts";
-import type { GuardCategory, GuardDecision } from "../core/gates.ts";
+import {
+	categoryGate,
+	type Gate,
+	type GuardCategory,
+	type GuardDecision,
+} from "../core/gates.ts";
 import { digestedFiles } from "../core/inputs.ts";
 import { isInstallAsset } from "../core/install-paths.ts";
 import {
@@ -13,7 +18,7 @@ import {
 	workspaceDirectory,
 } from "../core/layout.ts";
 import { resolveAgentRole, subagentCall } from "../core/models.ts";
-import type { ProjectConfig } from "../core/project.ts";
+import type { GateLevel, ProjectConfig } from "../core/project.ts";
 import {
 	isClosingTask,
 	type RuntimeState,
@@ -49,6 +54,7 @@ export type GuardOptions = {
 	paths?: { tests: readonly string[]; ignore: readonly string[] };
 	feature?: RuntimeState["feature"];
 	state?: RuntimeState;
+	levels?: Record<Gate, GateLevel>;
 	testConfig?: ProjectConfig;
 	execution?: "single" | "multi";
 	foundationPending?: boolean;
@@ -211,6 +217,29 @@ export function guard(
 	const userPrompt =
 		event.sessionId && Object.hasOwn(state.userPrompts ?? {}, event.sessionId);
 	const subagent = Boolean(event.agentId);
+	// Merging requires current user authorization regardless of gate levels.
+	const blockedMerge = ghPrActions.find(
+		(action) =>
+			action.subcommand === "merge" &&
+			(!userPrompt ||
+				subagent ||
+				!asksForMerge(
+					state.userPrompts?.[event.sessionId ?? ""]?.text ?? "",
+					action.operands,
+				)),
+	);
+	if (blockedMerge) {
+		return {
+			...blockDecision(
+				"gh-pr-merge",
+				[blockedMerge.detail],
+				"Merging a PR requires the user to ask for that merge in their current message.",
+				"Wait for the user to request the merge in plain words, then run gh pr merge in that turn.",
+			),
+			requiresAuthorization: true,
+		};
+	}
+
 	const needsTester =
 		activeTask?.phase === "test" &&
 		options?.execution === "multi" &&
@@ -335,16 +364,18 @@ export function guard(
 			rel !== compare(`${inputsDirectory}/README.md`)
 		);
 	};
+	const readInput =
+		tool.kind === "read"
+			? (tool.input as { file_path?: string; path?: string } | null)
+			: undefined;
+	const readPath =
+		tool.name === "Grep" ? (readInput?.path ?? cwd) : readInput?.file_path;
 	const readPaths =
-		tool.kind === "read" &&
-		typeof tool.input === "object" &&
-		tool.input !== null
-			? Object.values(tool.input).filter(
-					(value): value is string => typeof value === "string",
-				)
-			: command === undefined
-				? []
-				: shellArguments(command);
+		command !== undefined
+			? shellArguments(command)
+			: typeof readPath === "string"
+				? [readPath]
+				: [];
 	const initialInputs =
 		state.feature &&
 		["research", "brainstorm", "grill", "spec", "design"].includes(
@@ -479,8 +510,8 @@ export function guard(
 	});
 
 	let trumeAsk: GuardDecision | undefined;
-	// Priority 1: trume-system (hard blocks win immediately; an ask waits until
-	// every hard block below has passed so approving it cannot wave one through).
+	// A hard system denial wins immediately. A native confirmation can wait
+	// for any other hard denial so approval cannot override that denial.
 	if (trumeTargets.size) {
 		const targets = [...trumeTargets.values()];
 		if (
@@ -539,6 +570,18 @@ export function guard(
 		};
 	}
 
+	const workflowBlock = (
+		category: GuardCategory,
+		targets: string[],
+		rule: string,
+		next: string,
+	) => {
+		const level = options?.levels?.[categoryGate(category)] ?? "hard";
+		if (trumeAsk && options?.levels?.system !== "shadow" && level !== "hard")
+			return trumeAsk;
+		return blockDecision(category, targets, rule, next);
+	};
+
 	// Priority 5: reviewer-readonly (Codex inherits the parent sandbox)
 	if (
 		enforceReadOnly &&
@@ -553,7 +596,7 @@ export function guard(
 				...dangerousActions.map((a) => a.via),
 			]),
 		];
-		return blockDecision(
+		return workflowBlock(
 			"reviewer-readonly",
 			targets,
 			`The subagent ${agentRole} (${event.agentType}) is read-only and may not write or delete files (${targets.join(", ")}).`,
@@ -567,7 +610,7 @@ export function guard(
 		const holder = activeTask
 			? `at step ${activeTask.phase.toUpperCase()} of task ${activeTask.id}`
 			: "while their task is parked or finishing";
-		return blockDecision(
+		return workflowBlock(
 			"locked-test",
 			targets,
 			`Locked test files (${targets.join(", ")}) may not be edited or deleted ${holder}.`,
@@ -586,7 +629,7 @@ export function guard(
 			scopedRole === "tester"
 				? `Only ${subagentCall("tester")} may write test files during this TEST step.`
 				: `The planner may write only within ${workspaceDirectory}/.`;
-		return blockDecision(
+		return workflowBlock(
 			"task-guard",
 			nonTrumeScoped,
 			`${scope} Blocked targets: ${nonTrumeScoped.join(", ")}.`,
@@ -595,7 +638,7 @@ export function guard(
 	}
 	if (otherTaskTargets.size) {
 		const targets = [...otherTaskTargets.values()];
-		return blockDecision(
+		return workflowBlock(
 			"task-guard",
 			targets,
 			`These files belong to another task running in parallel (${targets.join(", ")}).`,
@@ -605,7 +648,7 @@ export function guard(
 	if (featureTargets.size && options?.feature) {
 		const { id, phase } = options.feature;
 		const targets = [...featureTargets.values()];
-		return blockDecision(
+		return workflowBlock(
 			"task-guard",
 			targets,
 			featureReasons.has("outside")
@@ -616,7 +659,7 @@ export function guard(
 	}
 	if (sourceTargets.size && activeTask) {
 		const targets = [...sourceTargets.values()];
-		return blockDecision(
+		return workflowBlock(
 			"task-guard",
 			targets,
 			`Task ${activeTask.id} is at step TEST — only test files may be created or edited, not product code (${targets.join(", ")}).`,
@@ -625,7 +668,7 @@ export function guard(
 	}
 	if (legacyTargets.size) {
 		const targets = [...legacyTargets.values()];
-		return blockDecision(
+		return workflowBlock(
 			"task-guard",
 			targets,
 			`Inherited source requires a passing characterization test before editing (${targets.join(", ")}).`,
@@ -635,19 +678,22 @@ export function guard(
 	if (phaseWriteTargets.size && activeTask) {
 		const targets = [...phaseWriteTargets.values()];
 		if (activeTask.phase === "review") {
-			return blockDecision(
+			return workflowBlock(
 				"task-guard",
 				targets,
 				`Task ${activeTask.id} is at step REVIEW — files are frozen (${targets.join(", ")}).`,
 				`Call ${subagentCall("reviewer")} to review.`,
 			);
 		}
-		// The collector adds these targets only during REVIEW or CODE.
-		return blockDecision(
+		const editor =
+			options?.execution === "single"
+				? "the main thread"
+				: subagentCall("implementer");
+		return workflowBlock(
 			"task-guard",
 			targets,
-			`Task ${activeTask.id} is at step CODE — the main thread may not edit code directly (${targets.join(", ")}).`,
-			`Hand it to ${subagentCall("implementer")}.`,
+			`Task ${activeTask.id} is at step CODE — only ${editor} may edit code (${targets.join(", ")}).`,
+			`Ask ${editor} to make the changes.`,
 		);
 	}
 
@@ -660,35 +706,12 @@ export function guard(
 		options?.task &&
 		(options.task.phase !== "done" || options.task.reviewStatus !== "approved")
 	) {
-		return blockDecision(
+		return workflowBlock(
 			"pr-review-gate",
 			["gh pr create"],
 			`\`gh pr create\` cannot run yet: task ${options.task.id} is at step ${options.task.phase} (reviewStatus: ${options.task.reviewStatus ?? "pending"}).`,
 			"Get a passing review before opening the PR.",
 		);
-	}
-
-	// Priority 9: merging belongs to the main agent in the user's turn.
-	const blockedMerge = ghPrActions.find(
-		(action) =>
-			action.subcommand === "merge" &&
-			(!userPrompt ||
-				subagent ||
-				!asksForMerge(
-					state.userPrompts?.[event.sessionId ?? ""]?.text ?? "",
-					action.operands,
-				)),
-	);
-	if (blockedMerge) {
-		return {
-			...blockDecision(
-				"gh-pr-merge",
-				[blockedMerge.detail],
-				"Merging a PR requires the user to ask for that merge in their current message.",
-				"Wait for the user to request the merge in plain words, then run gh pr merge in that turn.",
-			),
-			requiresAuthorization: true,
-		};
 	}
 
 	return trumeAsk ?? { type: "allow" };

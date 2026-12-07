@@ -140,7 +140,13 @@ function skillCopies(
 		const bytes = readFileSync(join(skillsDirectory(), path));
 		let contents = bytes;
 		if (isUtf8(bytes)) {
-			let text = nameSkills(bytes.toString("utf8"), "link");
+			let text = nameSkills(bytes.toString("utf8"), "link").replace(
+				/\.\.\/([a-z][\w-]*)\//g,
+				(link, sibling: string) =>
+					skillIds.has(sibling)
+						? "../" + skillName(sibling, "link") + "/"
+						: link,
+			);
 			if (file === "SKILL.md") {
 				text = text.replace(
 					/^\uFEFF?---\r?\n[\s\S]*?\r?\n---(?=\r?\n|$)/,
@@ -430,10 +436,7 @@ export function planAssets(
 	};
 	for (const [path, digest] of Object.entries(vendorFilesOnDisk ?? {})) {
 		if (files.has(path)) continue;
-		if (
-			belongsTo(path, dropped) ||
-			((operation === "upgrade" || retiringVendor) && activeAsset(path))
-		)
+		if (belongsTo(path, dropped) || (!cloneFiles && activeAsset(path)))
 			remove(path, digest);
 	}
 	for (const [path, bytes] of skillCopies(root, dropped, false)) {

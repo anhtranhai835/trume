@@ -315,6 +315,17 @@ export function digestedFiles(root: string, current = false): Set<string> {
 	);
 }
 
+export function pendingInitialInputs(
+	root: string,
+	files: readonly string[],
+): string[] {
+	if (!files.length) return [];
+	const digested = digestedFiles(root);
+	return pendingInputs(root)
+		.map(({ file }) => file)
+		.filter((file) => files.includes(file) && !digested.has(file));
+}
+
 function sourceRows(root: string) {
 	const features = new Set(
 		backlogEntries(backlogText(root)).map((entry) => entry.id),

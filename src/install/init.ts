@@ -60,6 +60,7 @@ export type InitPlan = {
 	workspace?: string;
 };
 
+const configPath = "trume/project.yaml";
 const manifestPath = ".trume/init.json";
 
 function packageJson(root: string): {
@@ -234,16 +235,20 @@ export function ignoreRepoLines(
 }
 
 export function detectInit(root: string) {
-	const config = parseProjectConfig(reposBlock(root) || "");
-	const repos = projectRepos(root, config);
-	const workspace = Boolean(config.repos);
+	const saved = readText(join(root, configPath));
+	const config = saved === undefined ? undefined : parseProjectConfig(saved);
+	const workspaceConfig = config?.repos
+		? config
+		: parseProjectConfig(reposBlock(root));
+	const repos = projectRepos(root, workspaceConfig);
+	const workspace = Boolean(workspaceConfig.repos);
 	const git =
 		existsSync(join(root, ".git")) ||
 		gitOutput(root, ["rev-parse", "--is-inside-work-tree"])
 			?.toString()
 			.trim() === "true";
 	const location = workspace
-		? `Workspace with Git repos in ${repos.map(({ prefix }) => prefix.slice(0, -1)).join(", ")}.`
+		? `Workspace with ${repos.every(({ dir }) => existsSync(join(dir, ".git"))) ? "Git" : "configured"} repos in ${repos.map(({ prefix }) => prefix.slice(0, -1) || ".").join(", ")}.`
 		: git
 			? "Git repository."
 			: "Folder without a Git repository.";
@@ -284,7 +289,6 @@ export function initProject(
 	options: InitOptions & { dryRun?: boolean },
 ): InitPlan | string[] {
 	const language = options.language.replace(/\s+/g, " ").trim() || "English";
-	const configPath = "trume/project.yaml";
 	const currentConfig = readText(join(root, configPath));
 	const reuseConfig = options.reuseConfig && currentConfig !== undefined;
 	const previous =
@@ -557,7 +561,9 @@ export function initProject(
 		schedule(path, content);
 		lines.push(`✓ wrote ${path}`);
 	}
-	plan.keep.push(...installation.keep);
+	plan.keep.push(
+		...installation.keep.filter((path) => !installation.write.has(path)),
+	);
 	plan.remove.push(...installation.remove.keys());
 	if (installation.remove.size)
 		actions.push(() => {

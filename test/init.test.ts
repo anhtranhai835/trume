@@ -37,7 +37,10 @@ import {
 } from "../src/core/layout.ts";
 import { parseProjectConfig, readProjectConfig } from "../src/core/project.ts";
 import { doctor } from "../src/core/project-commands.ts";
-import { recordUserPrompt } from "../src/core/user-turn.ts";
+import {
+	allowPromptCommands,
+	recordUserPrompt,
+} from "../src/core/user-turn.ts";
 import { documentOrder, renderWorkflow } from "../src/core/workflow.ts";
 import {
 	detectInit,
@@ -1810,17 +1813,33 @@ describe("project install with the Node bundle", () => {
 		expect(read(vendorManifest)).not.toContain(stale);
 	}, 30_000);
 
-	test("init and add help work with unreadable workflow state", () => {
+	test("init and add can run without readable workflow state", () => {
 		cli("init", "--yes", "--install", "link");
 		write(".trume/state.json", "{");
 		for (const [command, flag] of [
 			["init", "--help"],
 			["add", "-h"],
-		]) {
-			expect(cli(command ?? "", flag ?? "")).toContain(
-				"Usage: trume " + command,
-			);
+		] as const) {
+			expect(cli(command, flag)).toContain("Usage: trume " + command);
 		}
+		cli("init", "--yes");
+		const invalid = node([bundle, "add", "unknown"]);
+		expect(invalid.status).toBe(2);
+		expect(invalid.stderr).toContain("Usage: trume add");
+	});
+
+	test("init refuses to attribute a command shared by multiple sessions", () => {
+		cli("init", "--yes", "--install", "link");
+		const args = ["init", "--yes"];
+		for (const session of ["session-a", "session-b"]) {
+			recordUserPrompt(root, session, "Initialize this project.");
+			allowPromptCommands(root, session, [args]);
+		}
+		const result = node([bundle, ...args]);
+		expect(result.status).toBe(2);
+		expect(result.stderr).toMatch(
+			/^trume: Multiple sessions authorized this command\./,
+		);
 	});
 
 	test("moving to vendor drops the link skill ignore lines when no skill copies are on disk", () => {

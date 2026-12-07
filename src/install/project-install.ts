@@ -24,6 +24,7 @@ import {
 	readInstallInventory,
 	removeInstallFiles,
 	vendorEntry,
+	vendorManifest,
 } from "./install-assets.ts";
 import claudeSettings from "./legacy-claude-settings.json" with {
 	type: "json",
@@ -317,7 +318,11 @@ function gitignore(
 // The install mode the files on disk come from. project.yaml can be edited by
 // hand before an upgrade, so its value is only the fallback.
 export function installedMode(root: string, saved: InstallMode): InstallMode {
-	if (existsSync(join(root, vendorDir, "package.json"))) return "vendor";
+	if (
+		existsSync(join(root, vendorDir, "package.json")) ||
+		existsSync(join(root, vendorManifest))
+	)
+		return "vendor";
 	const linked = skillIgnores.some((pattern) => {
 		const dir = join(root, pattern.split("/trume-*")[0] ?? "");
 		try {

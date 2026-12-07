@@ -1020,16 +1020,36 @@ test("a scoped subagent writing trume's own files hits the system gate, not tdd"
 	expect(decision).toMatchObject({ type: "block", category: "trume-system" });
 });
 
-test("system decisions take precedence over task and lock decisions", () => {
-	const decision = guard(
-		mainToolEvent("codex", "apply_patch", {
-			command:
-				"*** Begin Patch\n*** Add File: AGENTS.md\n+fixture\n*** Add File: src/calc.ts\n+fixture\n*** End Patch",
-		}),
-		"C:/proj",
-		{ task: testPhaseTask, paths: defaultPaths },
-	);
-	expect(decision).toMatchObject({ type: "block", category: "trume-system" });
+test("system confirmations survive soft or shadowed workflow decisions", () => {
+	const root = "C:/proj";
+	for (const level of ["soft", "shadow"] as const) {
+		const levels = {
+			verify: "hard",
+			guard: "hard",
+			system: "hard",
+			tdd: level,
+			lock: level,
+		} as const;
+		for (const [task, path] of [
+			[testPhaseTask, "src/calc.ts"],
+			[codePhaseTask, "test/calc.test.ts"],
+		] as const) {
+			const decision = guard(
+				mainToolEvent("codex", "apply_patch", {
+					command:
+						"*** Begin Patch\n*** Add File: AGENTS.md\n+fixture\n*** Add File: " +
+						path +
+						"\n+fixture\n*** End Patch",
+				}),
+				root,
+				{ task, paths: defaultPaths, levels },
+			);
+			expect(applyGateLevel(decision, levels)).toMatchObject({
+				type: "ask",
+				category: "trume-system",
+			});
+		}
+	}
 });
 
 test("a merge authorization decision takes precedence over task review", () => {

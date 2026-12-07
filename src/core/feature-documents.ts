@@ -57,6 +57,7 @@ function hasSource(root: string, config: ProjectConfig): boolean {
 		});
 	}
 	return projectRepos(root, config).some((repo) => {
+		if (!existsSync(repo.dir)) return false;
 		const files = gitOutput(repo.dir, [
 			"ls-files",
 			"-z",
@@ -288,7 +289,7 @@ export function featureContextLine(
 	)
 		return `trume: ${feature.id} is evaluating migration parity for ${feature.migrationUnits.join(", ")}. Ask the user in plain words whether to proceed with production cutover. If they say yes, run trume approve cutover in that turn and relay its notice.`;
 	if (feature.route === "fix") {
-		return `trume: quick fix in progress (skill ${skillName("tdd", install)}): ${feature.name}. Reproduce it with a failing test, then fix it. When verified, run trume done in the user turn or close through the normal Stop checks.`;
+		return `trume: quick fix in progress (skill ${skillName("tdd", install)}): ${feature.name}. Reproduce it with a failing test, then fix it. When verified through Stop checks, run trume done in the user turn to close the quick fix.`;
 	}
 	if (feature.phase === "design") {
 		const selected = feature.design?.selected;

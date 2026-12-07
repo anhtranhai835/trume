@@ -670,9 +670,7 @@ test("reports progress at each Stop until all linked tests can run", async () =>
 		for (const remaining of [2, 1]) {
 			expect(await characterizationStop(root, project, slow)).toMatchObject({
 				type: "continue",
-				reason: expect.stringContaining(
-					String(remaining) + " linked test(s) remain",
-				),
+				reason: expect.stringContaining(String(remaining) + " linked"),
 			});
 			expect(calls).toHaveLength(files.length - remaining);
 		}

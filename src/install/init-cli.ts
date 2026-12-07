@@ -367,7 +367,7 @@ export async function runAddCli(
 	return ok ? 0 : 1;
 }
 
-const isHelp = (args: readonly string[]) =>
+export const isHelp = (args: readonly string[]) =>
 	args.some((arg) => arg === "--help" || arg === "-h");
 
 // The first problem with the flags: an unknown one, a value flag with no
