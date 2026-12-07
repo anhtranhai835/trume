@@ -30,6 +30,6 @@ In Idea mode or when the project has no source, keep this short. Use digests, ba
 
 - **Inherit:** fill `trume/00-baseline/baseline.md` from the code and build the catalog with `trume:catalog` (full scan).
 - **Migration:** fill the baseline, unit map and legacy semantics under `trume/00-baseline/` from the read-only legacy repositories.
-- **Docs:** build a **section map** first: list every section of each converted source (headings, numbered or bold titles) with its count, the expected total. Map each section to `BR-n` rows, to Out of scope, or to `## Gaps and Conflicts`. Before you mark the baseline done, compare the expected and mapped counts and name any section that is missing; never drop one silently.
+- **Docs:** follow [Input digest](references/input-digest.md) for the baseline sources. Save one digest per source under `trume/00-baseline/inputs/` and list every heading in its Source Headings section. Record backlog features in `backlog.md` and give each heading its own `SRC-n` row in `source-map.md` with a feature ID or an out-of-scope reason.
 
 For Inherit or Migration baseline approval, run a separate reviewer on the completed evidence. Fix and re-review any issues, then run trume approve baseline after a pass and relay its notice.
