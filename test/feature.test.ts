@@ -43,6 +43,7 @@ import {
 import { verifyStop } from "../src/core/verify.ts";
 import { userCommand } from "../src/core/workflow-actions.ts";
 import { guard } from "../src/hooks/guard.ts";
+import { runCli } from "./fixtures/cli.ts";
 import { commitAll, headCommit } from "./fixtures/git.ts";
 
 import {
@@ -1123,6 +1124,48 @@ describe("tasks from the plan", () => {
 		expect(readState(stateFilePath(root)).task).toBeUndefined();
 	});
 
+	test.each(["task", "timed"] as const)(
+		"pausing a feature relocks its tests under a %s override",
+		(scope) => {
+			toImplement(planText.replace("- Depends: T01\n", ""));
+			startNextTask(root, "s2");
+			const statePath = stateFilePath(root);
+			const file = "test/login.test.ts";
+			mkdirSync(join(root, "test"));
+			writeFileSync(join(root, file), "// REQ-1\n");
+			const originalLock = { [file]: hashFile(join(root, file)) };
+			updateState(statePath, (state) => {
+				if (!state.task) throw new Error("Expected an active task");
+				state.task.phase = "blocked";
+				state.task.blockedFrom = "code";
+				state.task.reviewStatus = "failed";
+				state.task.reviewAttempts = 2;
+				state.task.lockedTests = originalLock;
+			});
+			expect(startNextTask(root, "s3")).toContain("starting task T02");
+			updateState(statePath, (state) => {
+				if (!state.task) throw new Error("Expected an active task");
+				state.task.phase = "code";
+				state.task.lockedTests = originalLock;
+			});
+			const backlog = join(root, inputBacklog);
+			mkdirSync(dirname(backlog), { recursive: true });
+			writeFileSync(backlog, "- [ ] F001 Login\n");
+			const duration = scope === "task" ? "task" : { ms: 3_600_000 };
+			const override = setOverride(root, "lock", duration, "cli");
+			writeFileSync(join(root, file), "// REQ-1 edited while unlocked\n");
+
+			expect(closeWork(root)).toContain("paused feature F001");
+			const paused = readState(join(root, ".trume", "paused-F001.json"));
+			const lock = { [file]: hashFile(join(root, file)) };
+			expect(paused.task?.lockedTests).toEqual(lock);
+			expect(paused.feature?.tasks?.[0]?.blockedTask?.lockedTests).toEqual(lock);
+			expect(readState(statePath).overrides?.lock).toEqual(
+				scope === "timed" ? override : undefined,
+			);
+		},
+	);
+
 	test("a spec edited or re-approved during Plan goes back to spec review", () => {
 		startFeature(root, "Login");
 		for (const name of ["research", "brainstorm", "grill"] as const) {
@@ -1396,6 +1439,110 @@ describe("tasks from the plan", () => {
 		);
 		expect(startNextTask(root, "session-2")).toBeUndefined();
 		expect(startNextTask(root, "session-2", true)).toContain("T02");
+	});
+
+	test.each([
+		["open", 0],
+		["expired", 7_200_000],
+	] as const)(
+		"CLI next accepts locked-test edits under an %s override",
+		async (_, elapsed) => {
+			toImplement();
+			startNextTask(root, "s2");
+			const file = "test/login.test.ts";
+			mkdirSync(join(root, "test"));
+			writeFileSync(join(root, file), "// REQ-1\n");
+			const statePath = stateFilePath(root);
+			updateState(statePath, (state) => {
+				if (!state.task) throw new Error("Expected an active task");
+				state.task.phase = "done";
+				state.task.reviewStatus = "approved";
+				state.task.lockedTests = { [file]: hashFile(join(root, file)) };
+			});
+			writeFileSync(doc("plan"), planText.replaceAll("- [ ]", "- [x]"));
+			setOverride(root, "lock", { ms: 3_600_000 }, "cli", Date.now() - elapsed);
+			writeFileSync(join(root, file), "// REQ-1 edited while unlocked\n");
+
+			expect(await runCli(root, ["next"])).toMatchObject({
+				code: 0,
+				stdout: expect.stringContaining("task T01 is done"),
+			});
+			const state = readState(statePath);
+			expect(state.feature?.tasks?.[0]?.done).toBe(true);
+			expect(state.task?.lockedTests).toEqual({
+				[file]: hashFile(join(root, file)),
+			});
+			expect(Boolean(state.overrides?.lock)).toBe(elapsed === 0);
+		},
+	);
+
+	test("closing a task carries its tests to tasks parked in CODE and TEST", async () => {
+		const plan = planText.replace("- Depends: T01\n", "");
+		toImplement(
+			`${plan}\n### T03 Retry\n- REQ: REQ-3\n- Files: src/retry.ts\n- [x] retry\n`,
+			"- REQ-3: Retry a session.\n",
+		);
+		const statePath = stateFilePath(root);
+		const parkCode = () =>
+			updateState(statePath, (state) => {
+				if (!state.task) throw new Error("Expected an active task");
+				state.task.phase = "blocked";
+				state.task.blockedFrom = "code";
+				state.task.reviewStatus = "failed";
+				state.task.reviewAttempts = 2;
+			});
+		const first = "test/login.test.ts";
+		const draft = "test/errors.test.ts";
+		const completed = "test/retry.test.ts";
+		mkdirSync(join(root, "test"));
+		expect(startNextTask(root, "s2")).toContain("starting task T01");
+		writeFileSync(join(root, first), "// REQ-1\n");
+		const firstHash = hashFile(join(root, first));
+		updateState(statePath, (state) => {
+			if (!state.task) throw new Error("Expected an active task");
+			state.task.lockedTests = { [first]: firstHash };
+		});
+		parkCode();
+		expect(startNextTask(root, "s3")).toContain("starting task T02");
+		writeFileSync(join(root, draft), "// REQ-2\n");
+		const draftHash = hashFile(join(root, draft));
+		updateState(statePath, (state) => {
+			if (!state.task) throw new Error("Expected an active task");
+			state.task.phase = "blocked";
+			state.task.blockedFrom = "test";
+		});
+		expect(resume(root, "T01")).toContain("back at step code");
+		parkCode();
+		expect(startNextTask(root, "s4")).toContain("starting task T03");
+		writeFileSync(join(root, completed), "// REQ-3\n");
+		const completedHash = hashFile(join(root, completed));
+		updateState(statePath, (state) => {
+			if (!state.task) throw new Error("Expected an active task");
+			state.task.phase = "done";
+			state.task.lockedTests = {
+				[first]: firstHash,
+				[draft]: draftHash,
+				[completed]: completedHash,
+			};
+		});
+
+		expect(
+			await featureTaskStop(root, "s4", readProjectConfig(root)),
+		).toMatchObject({
+			reason: expect.stringContaining("task T03 is done"),
+		});
+		const [code, test] = (feature()?.tasks ?? []).map(
+			(task) => task.blockedTask,
+		);
+		expect({
+			locks: code?.lockedTests,
+			baseline: test?.baseTestSnapshots,
+			requirements: test?.baseTestReqs,
+		}).toEqual({
+			locks: { [first]: firstHash, [draft]: draftHash, [completed]: completedHash },
+			baseline: { [first]: firstHash, [completed]: completedHash },
+			requirements: { [first]: { "REQ-1": 1 }, [completed]: { "REQ-3": 1 } },
+		});
 	});
 
 	test("parks a twice-rejected task and advances independent work", async () => {
