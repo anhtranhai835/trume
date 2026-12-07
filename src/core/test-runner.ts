@@ -129,7 +129,7 @@ function rootInputs(
 				(matchesAnyGlob(path, tests) && !matchesAnyGlob(path, ignore))),
 	);
 	const inputs = testInputs(config);
-	const ignored = ignoredTestPaths(
+	const ignored = listIgnoredTestInputs(
 		projectRoot,
 		inputs,
 		repos
@@ -137,7 +137,7 @@ function rootInputs(
 			.map((repo) => `:(exclude)${repo.prefix.replace(/\/$/, "")}`),
 	);
 	if (ignored) {
-		for (const file of ignored) {
+		for (const file of ignoredTestPaths(inputs, ignored.toString("utf8"))) {
 			if (!outsideRepos(file)) continue;
 			const absolute = join(projectRoot, file);
 			if (lstatSync(absolute, { throwIfNoEntry: false })?.isFile())
@@ -351,13 +351,13 @@ function testInputs(config: ProjectConfig, prefix = ""): TestInputs {
 	};
 }
 
-function ignoredTestPaths(
+function listIgnoredTestInputs(
 	cwd: string,
 	inputs?: TestInputs,
 	excludes: string[] = [],
-): string[] | undefined {
-	if (!inputs?.globs.length) return [];
-	const listed = gitOutput(cwd, [
+): Buffer | undefined {
+	if (!inputs?.globs.length) return Buffer.alloc(0);
+	return gitOutput(cwd, [
 		"ls-files",
 		"--others",
 		"--ignored",
@@ -369,20 +369,13 @@ function ignoredTestPaths(
 		":(exclude,glob)**/node_modules/**",
 		...excludes,
 	]);
-	try {
-		return (
-			listed &&
-			decodeGitPaths(listed)
-				.split("\0")
-				.filter((name) => name && inputs.keep(name))
-		);
-	} catch {
-		return undefined;
-	}
 }
 
 const decodeGitPaths = (data: Buffer) =>
 	new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(data);
+
+const ignoredTestPaths = (inputs: TestInputs | undefined, paths: string) =>
+	paths.split("\0").filter((name) => name && inputs?.keep(name));
 
 export function checkoutChanges(
 	root: string,
@@ -390,9 +383,13 @@ export function checkoutChanges(
 	head: string | null,
 ): Record<string, string> | undefined {
 	const inputs = testInputs(config);
-	const ignored = ignoredTestPaths(root, inputs);
+	const ignored = listIgnoredTestInputs(root, inputs);
 	if (!ignored) return undefined;
-	const files = changedFiles(root, head, ignored);
+	const files = changedFiles(
+		root,
+		head,
+		ignoredTestPaths(inputs, decodeGitPaths(ignored)),
+	);
 	// No checkout file is named ".". This entry forces a full suite if the
 	// baseline predates ignored-input tracking or the declarations changed.
 	if (files && inputs.globs.length) files["."] = JSON.stringify(config.paths);
@@ -423,7 +420,7 @@ function fingerprint(
 			"-z",
 			...paths,
 		]);
-		const ignored = ignoredTestPaths(cwd, inputs);
+		const ignored = listIgnoredTestInputs(cwd, inputs);
 		if (!index || !untracked || !ignored) return undefined;
 		const hash = createHash("sha256");
 		const add = (data: Buffer) => hash.update(`${data.length}:`).update(data);
@@ -454,7 +451,9 @@ function fingerprint(
 				.split("\0")
 				.filter(Boolean)
 				.map((name) => [name, join(cwd, name)] as const),
-			...ignored.map((name) => [name, join(cwd, name)] as const),
+			...ignoredTestPaths(inputs, decodeGitPaths(ignored)).map(
+				(name) => [name, join(cwd, name)] as const,
+			),
 		];
 		for (const [filename, path] of files) {
 			add(Buffer.from(filename));

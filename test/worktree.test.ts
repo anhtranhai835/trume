@@ -881,7 +881,7 @@ test("opens, merges and prunes a task worktree for a project nested inside a Git
 	expect(git(mono, "show", `HEAD:${project}/src/a.js`)).toBe(
 		"export const a = 1;",
 	);
-	const outerFile = join(temp, "mono.F001-T01", "apps/web1/.trume/local.txt");
+	const outerFile = join(temp, "mono.F001-T01", "apps/web1/.trume");
 	mkdirSync(dirname(outerFile), { recursive: true });
 	writeFileSync(outerFile, "only copy\n");
 	expect(pruneMergedWorktrees(nested)).toEqual([]);

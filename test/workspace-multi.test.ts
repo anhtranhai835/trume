@@ -717,6 +717,20 @@ test("prune keeps ignored user files in a child worktree", () => {
 		remove.mockRestore();
 	}
 	writeFileSync(stateFilePath(workspace), "{invalid");
+	const deleteBranch = spyOn(gitCommands, "git").mockImplementation(
+		(cwd, args) =>
+			cwd === api && args.includes("-d")
+				? { ok: false, out: "could not delete the branch" }
+				: realGit(cwd, args),
+	);
+	try {
+		const cleanupNotes: string[] = [];
+		expect(pruneMergedWorktrees(root, cleanupNotes)).toEqual([]);
+		expect(cleanupNotes.join("\n")).toContain(taskBranch);
+		expect(readLocks(root).T01?.merged).toBe(true);
+	} finally {
+		deleteBranch.mockRestore();
+	}
 	expect(pruneMergedWorktrees(root)).toEqual(["T01"]);
 	expect(existsSync(workspace)).toBe(false);
 }, 30_000);

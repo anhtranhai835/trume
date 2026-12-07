@@ -445,15 +445,27 @@ export async function verifyStop(
 	}
 
 	if (activeTask?.phase === "code") {
+		const currentCodeTask = (state: RuntimeState) => {
+			const task = state.task;
+			if (
+				task?.phase === "code" &&
+				task.id === activeTask.id &&
+				task.reopenLog?.length === activeTask.reopenLog?.length
+			)
+				return task;
+		};
 		const tamperedBefore = verifyLockedTestHashes(
 			projectRoot,
 			activeTask.lockedTests,
 		);
 		if (tamperedBefore.length > 0) {
 			ensureRuntimeDir(projectRoot);
-			const details = `locked test files were changed without permission: ${tamperedBefore.join(", ")}`;
 			return updateState(statePath, (state) => {
-				if (existsSync(escalationPath)) return allow;
+				const task = currentCodeTask(state);
+				if (!task || existsSync(escalationPath)) return allow;
+				const tampered = verifyLockedTestHashes(projectRoot, task.lockedTests);
+				if (!tampered.length) return allow;
+				const details = `locked test files were changed without permission: ${tampered.join(", ")}`;
 				return recordFailure(
 					state,
 					escalationPath,
@@ -476,11 +488,11 @@ export async function verifyStop(
 					? `${implementer} has not yet fixed what review ${activeTask.lastReviewFile} found`
 					: `the CODE step must be done by ${implementer}`);
 			return updateState(statePath, (state) => {
-				if (existsSync(escalationPath)) return allow;
+				const task = currentCodeTask(state);
 				if (
-					state.task?.phase !== "code" ||
-					state.task.id !== activeTask.id ||
-					state.task.codeVerifiedBy ||
+					!task ||
+					existsSync(escalationPath) ||
+					task.codeVerifiedBy ||
 					waitOnceForSubagent(state, "implementer")
 				)
 					return allow;
@@ -500,7 +512,7 @@ export async function verifyStop(
 			ensureRuntimeDir(projectRoot);
 			const details = "trume/project.yaml does not set commands.test";
 			return updateState(statePath, (state) => {
-				if (existsSync(escalationPath)) return allow;
+				if (!currentCodeTask(state) || existsSync(escalationPath)) return allow;
 				return recordFailure(
 					state,
 					escalationPath,
@@ -523,12 +535,11 @@ export async function verifyStop(
 			after === undefined &&
 			inGitCheckout(projectRoot, config);
 		return updateState(statePath, (state): VerifyDecision => {
-			if (existsSync(escalationPath)) return allow;
-			if (state.task?.phase !== "code" || state.task.id !== activeTask.id)
-				return allow;
+			const task = currentCodeTask(state);
+			if (!task || existsSync(escalationPath)) return allow;
 			const tamperedAfter = verifyLockedTestHashes(
 				projectRoot,
-				state.task.lockedTests,
+				task.lockedTests,
 			);
 			if (tamperedAfter.length > 0) {
 				const details = `locked test files were changed without permission: ${tamperedAfter.join(", ")}`;
@@ -558,11 +569,7 @@ export async function verifyStop(
 				);
 			}
 			if (result.passed) {
-				const outside = filesOutsideScope(
-					projectRoot,
-					state.task,
-					config.paths,
-				);
+				const outside = filesOutsideScope(projectRoot, task, config.paths);
 				const scopeWarning = outside.length
 					? ` Warning: files outside the Files of task ${activeTask.id} were changed: ${outside.join(", ")}. Give this list to the reviewer; add any required file to the task's Files in ${state.feature?.route === "feature" ? stagePath(state.feature, "plan") : "the plan"}.`
 					: "";
@@ -592,8 +599,8 @@ export async function verifyStop(
 				const reviewFingerprint = suiteFingerprint(projectRoot, config, true);
 				if (!tested()) return moved();
 				if (config.mode === "inherit")
-					refreshCharacterizationProofs(projectRoot, state, state.task);
-				const diffProblem = writeReviewDiff(projectRoot, state.task);
+					refreshCharacterizationProofs(projectRoot, state, task);
+				const diffProblem = writeReviewDiff(projectRoot, task);
 				if (diffProblem) {
 					const reason = `trume: VERIFY — the review diff is incomplete (${diffProblem}).\nNext: Fix the Git problem or split the change, then stop again.`;
 					return recordFailure(
@@ -615,22 +622,18 @@ export async function verifyStop(
 				else state.lastPassFingerprint = after;
 				delete state.attempts[event.sessionId];
 				rmSync(adviceFilePath(projectRoot), { force: true });
-				if (state.task?.phase === "code") {
-					state.task = withTask(state.task, {
-						phase: "review",
-						reviewStatus: "pending",
-						reviewRejectedReason: undefined,
-						reviewFingerprint,
-					});
-				}
+				state.task = withTask(task, {
+					phase: "review",
+					reviewStatus: "pending",
+					reviewRejectedReason: undefined,
+					reviewFingerprint,
+				});
 				return {
 					type: "continue",
 					reason: `trume: every test passes. Next: call ${subagentCall("reviewer")} to review the code and return Reviewed: task ${activeTask.id} followed by VERDICT: pass or VERDICT: fail.${uiReference}${scopeWarning}`,
 				};
 			}
-			if (state.task?.phase === "code") {
-				state.task = withTask(state.task, { codeVerifiedBy: undefined });
-			}
+			state.task = withTask(task, { codeVerifiedBy: undefined });
 			const log = failurePreview(projectRoot, result.output);
 			const details = result.problem ? `${result.problem}\n${log}` : log;
 			return recordFailure(
