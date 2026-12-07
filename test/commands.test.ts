@@ -467,10 +467,14 @@ describe("resume", () => {
 		const doneState = readState(stateFilePath(root));
 		if (doneState.feature?.tasks?.[0]) doneState.feature.tasks[0].done = true;
 		if (doneState.task) {
+			const parkedTest = "test/d.test.ts";
+			const parkedHash = hashFile(join(root, parkedTest));
 			doneState.task.phase = "done";
+			doneState.task.baseTestSnapshots[parkedTest] = parkedHash;
 			doneState.task.lockedTests = {
 				"test/a.test.ts": hashFile(join(root, "test", "a.test.ts")),
 				"test/c.test.ts": hashFile(join(root, "test", "c.test.ts")),
+				[parkedTest]: parkedHash,
 			};
 		}
 		writeAtomic(stateFilePath(root), `${JSON.stringify(doneState)}\n`);

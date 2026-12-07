@@ -1862,17 +1862,21 @@ describe("project install with the Node bundle", () => {
 		expect(read(".gitignore")).not.toContain("skills/trume-*/");
 	}, 30_000);
 
-	test("init keeps the recorded version while it keeps an older vendored runtime", () => {
-		cli("init", "--yes", "--install", "vendor");
-		write(
-			"trume/vendor/package.json",
-			`${JSON.stringify({ type: "module", private: true, version: "0.0.1" }, null, 2)}\n`,
-		);
-		write("trume/version", "0.0.1\n");
-		cli("init", "--yes");
-		expect(read("trume/version")).toBe("0.0.1\n");
-		expect(read("trume/vendor/package.json")).toContain("0.0.1");
-	}, 30_000);
+	test.each(["both", "claude"])(
+		"init with %s keeps the recorded version while it keeps an older vendored runtime",
+		(clis) => {
+			cli("init", "--yes", "--install", "vendor", "--cli", clis);
+			write(
+				"trume/vendor/package.json",
+				`${JSON.stringify({ type: "module", private: true, version: "0.0.1" }, null, 2)}\n`,
+			);
+			write("trume/version", "0.0.1\n");
+			cli("init", "--yes");
+			expect(read("trume/version")).toBe("0.0.1\n");
+			expect(read("trume/vendor/package.json")).toContain("0.0.1");
+		},
+		30_000,
+	);
 
 	test("init keeps the recorded version when the vendored package.json is unreadable", () => {
 		cli("init", "--yes", "--install", "vendor");
