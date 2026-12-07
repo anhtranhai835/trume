@@ -289,7 +289,10 @@ export function collectGuardTargets(
 			? compare(stagePath(feature, "spec"))
 			: undefined;
 	const canEditSpec =
-		options.execution === "single" && !subagent && !readOnlyRole && !state.parent;
+		options.execution === "single" &&
+		!subagent &&
+		!readOnlyRole &&
+		!state.parent;
 	const checkPhaseWrite = (rel: string, folderOp = false, isDelete = false) => {
 		const key = compare(rel);
 		const ownSpec = key === featureSpec;
