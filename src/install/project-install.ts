@@ -21,6 +21,7 @@ import {
 	linkSkillInventory,
 	localProjectFile,
 	planAssets,
+	readAsset,
 	readInstallInventory,
 	removeInstallFiles,
 	vendorEntry,
@@ -168,7 +169,7 @@ function readSettings<T>(
 	operation: string,
 	keepInvalid = false,
 ): [T, string | undefined] {
-	const text = readText(localProjectFile(root, path));
+	const text = readAsset(root, path, keepInvalid)?.toString("utf8");
 	if (text === undefined) return [{} as T, text];
 	try {
 		const value = JSON.parse(text);
@@ -367,7 +368,11 @@ export function planProjectInstall(
 			permissions,
 			permissionRecord,
 			markedBlock.test(
-				readText(localProjectFile(root, nativeFiles.claude.guide)) ?? "",
+				readAsset(
+					root,
+					nativeFiles.claude.guide,
+					!clis.includes("claude"),
+				)?.toString("utf8") ?? "",
 			),
 		);
 	if (clis.includes("claude")) {
@@ -410,7 +415,11 @@ export function planProjectInstall(
 			);
 	}
 	if (clis.includes("codex") || dropped.includes("codex")) {
-		const current = readText(localProjectFile(root, codexRulesPath));
+		const current = readAsset(
+			root,
+			codexRulesPath,
+			!clis.includes("codex"),
+		)?.toString("utf8");
 		if (current !== undefined) {
 			const normalized = current.replaceAll("\r\n", "\n");
 			const remaining = normalized.replace(userOnlyTrumeRules, "");
@@ -472,7 +481,7 @@ export function planProjectInstall(
 		}
 		if (cli === "claude" && permissionRecord !== undefined)
 			remove.set(claudePermissionInventory, installDigest(permissionRecord));
-		const text = readText(localProjectFile(root, guide));
+		const text = readAsset(root, guide, true)?.toString("utf8");
 		if (text !== undefined && markedBlock.test(text)) {
 			const rest = text.replace(markedBlock, "");
 			if (rest.trim()) write.set(guide, rest);

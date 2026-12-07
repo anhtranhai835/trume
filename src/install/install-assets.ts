@@ -52,7 +52,7 @@ type AssetPlan = {
 	remove: Map<string, string>;
 };
 
-export function localProjectFile(root: string, path: string): string {
+function localFilePath(root: string, path: string): string | undefined {
 	const parts = path.split("/");
 	let target = root;
 	for (const [index, part] of parts.entries()) {
@@ -62,13 +62,27 @@ export function localProjectFile(root: string, path: string): string {
 			stat &&
 			!(index === parts.length - 1 ? stat.isFile() : stat.isDirectory())
 		)
-			throw new Error(`Expected a local file at ${path}.`);
+			return undefined;
 	}
 	return target;
 }
 
-export function readAsset(root: string, path: string): Buffer | undefined {
-	const target = localProjectFile(root, path);
+export function localProjectFile(root: string, path: string): string {
+	const target = localFilePath(root, path);
+	if (target === undefined)
+		throw new Error(`Expected a local file at ${path}.`);
+	return target;
+}
+
+export function readAsset(
+	root: string,
+	path: string,
+	skipNonlocal = false,
+): Buffer | undefined {
+	const target = skipNonlocal
+		? localFilePath(root, path)
+		: localProjectFile(root, path);
+	if (target === undefined) return undefined;
 	try {
 		return readFileSync(target);
 	} catch (error) {
@@ -274,6 +288,8 @@ export function planAssets(
 	dropped: readonly HookCli[] = [],
 ): AssetPlan {
 	const plan: AssetPlan = { write: new Map(), keep: [], remove: new Map() };
+	const belongsTo = (path: string, hosts: readonly HookCli[]) =>
+		hosts.some((cli) => path.startsWith(`${skillDir[cli]}/`));
 	if (install === "plugin") {
 		// The plugin brings its own skills. Remove the copies an earlier link or
 		// vendor install left (project.yaml may already say plugin), keeping any
@@ -288,7 +304,7 @@ export function planAssets(
 		] as const) {
 			if (!inventory) continue;
 			for (const [path, digest] of Object.entries(inventory)) {
-				const contents = readAsset(root, path);
+				const contents = readAsset(root, path, belongsTo(path, dropped));
 				if (contents && installDigest(contents) === digest)
 					plan.remove.set(path, digest);
 				else if (contents) plan.keep.push(path);
@@ -298,8 +314,6 @@ export function planAssets(
 		}
 		return plan;
 	}
-	const belongsTo = (path: string, hosts: readonly HookCli[]) =>
-		hosts.some((cli) => path.startsWith(`${skillDir[cli]}/`));
 	const activeAsset = (path: string) =>
 		!isProjectSkillPath(path) || belongsTo(path, clis);
 	const vendorFilesOnDisk =
@@ -310,16 +324,14 @@ export function planAssets(
 		previous === "link"
 			? readInstallInventory(root, linkSkillInventory, isProjectSkillPath)
 			: undefined;
+	const vendorPaths = Object.keys(vendorFilesOnDisk ?? {});
 	const cloneFiles =
 		install === "vendor" &&
 		operation === "init" &&
-		!dropped.length &&
 		vendorFilesOnDisk &&
-		clis.every((cli) =>
-			Object.keys(vendorFilesOnDisk).some((path) => belongsTo(path, [cli])),
-		)
-			? vendorFilesOnDisk &&
-				Object.fromEntries(
+		!vendorPaths.some((path) => belongsTo(path, dropped)) &&
+		clis.every((cli) => vendorPaths.some((path) => belongsTo(path, [cli])))
+			? Object.fromEntries(
 					Object.entries(vendorFilesOnDisk).filter(([path]) =>
 						activeAsset(path),
 					),
@@ -427,7 +439,7 @@ export function planAssets(
 	}
 
 	const remove = (path: string, digest: string) => {
-		const contents = readAsset(root, path);
+		const contents = readAsset(root, path, belongsTo(path, dropped));
 		if (contents && installDigest(contents) === digest)
 			plan.remove.set(path, digest);
 		else if (contents) plan.keep.push(path);
@@ -440,7 +452,7 @@ export function planAssets(
 	for (const [path, bytes] of skillCopies(root, dropped, false)) {
 		if (Object.hasOwn(vendorFilesOnDisk ?? {}, path)) continue;
 		const known = linkFilesOnDisk?.[path];
-		const current = !known && readAsset(root, path);
+		const current = !known && readAsset(root, path, true);
 		const currentDigest = current ? installDigest(current) : undefined;
 		const legacy = legacySkillDigests[path.split("/").slice(2).join("/")];
 		remove(

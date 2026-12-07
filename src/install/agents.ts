@@ -15,7 +15,7 @@ import {
 import { type InstallMode, readProjectConfig } from "../core/project.ts";
 import { nameSkills } from "../core/skill-names.ts";
 import type { HookCli } from "../hooks/types.ts";
-import { localProjectFile } from "./install-assets.ts";
+import { localProjectFile, readAsset } from "./install-assets.ts";
 
 function tomlMultiline(value: string): string {
 	const escaped = value.replaceAll("\\", "\\\\").replaceAll('"""', '\\"""');
@@ -375,7 +375,8 @@ export function legacyAgentFiles(
 			agentRoles.map((role) => agentFilePath(cli, role)),
 		),
 	].filter((path) => {
-		const content = readOrUndefined(localProjectFile(projectRoot, path));
+		const isDropped = dropped.some((cli) => path.startsWith(`.${cli}/`));
+		const content = readAsset(projectRoot, path, isDropped)?.toString("utf8");
 		return (
 			content !== undefined &&
 			(legacyFiles.includes(path)
