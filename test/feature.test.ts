@@ -32,6 +32,7 @@ import { designPath, stagedFeature, stagePath } from "../src/core/layout.ts";
 import { readProjectConfig } from "../src/core/project.ts";
 import { resume } from "../src/core/project-commands.ts";
 import { appendTaskAudit } from "../src/core/raw-log.ts";
+import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
 import { productSnapshot } from "../src/core/review-diff.ts";
 import * as runtimeState from "../src/core/state.ts";
 import { startTask } from "../src/core/task.ts";
@@ -192,6 +193,11 @@ describe("UI design", () => {
 		expect(spec).toContain("[Option C](../04-design/F001-login/option-c.html)");
 		expect(spec).toContain("Rejected option A: split.");
 		expect(spec).toContain("Record design option C");
+		const versions = documentReviewVersions(
+			root,
+			readState(stateFilePath(root)),
+		);
+		expect(versions[stagePath(login, "spec")]).toBeUndefined();
 		fill(doc("plan"));
 		featureStop(root);
 		expect(feature()?.phase).toBe("implement");
@@ -622,16 +628,69 @@ describe("feature flow", () => {
 		);
 	});
 
-	test("a spec edited after approval is reviewed again until the feature closes", () => {
+	test("an approved spec leaves ship review alone and returns to review after edits", () => {
 		startFeature(root, "Login");
+		for (const name of ["research", "brainstorm", "grill", "spec"] as const) {
+			fill(doc(name));
+			featureStop(root);
+		}
 		const target = stagePath(login, "spec");
+		const statePath = stateFilePath(root);
 		const reviewable = () =>
-			Object.keys(documentReviewVersions(root, readState(stateFilePath(root))));
+			Object.keys(documentReviewVersions(root, readState(statePath)));
 		const setPhase = (phase: runtimeState.Feature["phase"]) =>
-			updateState(stateFilePath(root), (state) => {
+			updateState(statePath, (state) => {
 				if (state.feature) state.feature.phase = phase;
 			});
+		const reviewer = {
+			cli: "claude",
+			cwd: root,
+			sessionId: "ship-session",
+			agentId: "ship-reviewer",
+			agentType: "reviewer",
+		} as const;
+		handleSubagentStart({ ...reviewer, kind: "subagent-start" }, root);
+		expect(
+			handleSubagentStop(
+				{
+					...reviewer,
+					kind: "subagent-stop",
+					stopHookActive: false,
+					lastMessage: `Reviewed: ${target}\nVERDICT: pass`,
+				},
+				root,
+			),
+		).toEqual({ type: "allow" });
+		approveDoc(root, "F001", "spec");
+		const approvedReviews = readState(statePath).documentReviews;
+		expect(approvedReviews?.[target]).toBeDefined();
+
+		setPhase("evaluate");
+		for (const lastMessage of [
+			"Reviewed: PR diff\nNo findings.",
+			"VERDICT: fail",
+		]) {
+			handleSubagentStart({ ...reviewer, kind: "subagent-start" }, root);
+			expect(
+				handleSubagentStop(
+					{
+						...reviewer,
+						kind: "subagent-stop",
+						stopHookActive: false,
+						lastMessage,
+					},
+					root,
+				),
+			).toEqual({ type: "allow" });
+			expect(readState(statePath).documentReviews).toEqual(approvedReviews);
+		}
+
 		const phases = ["spec", "design", "plan", "implement", "evaluate"] as const;
+		for (const phase of phases) {
+			setPhase(phase);
+			expect(reviewable()).not.toContain(target);
+		}
+		writeFileSync(doc("spec"), readFileSync(doc("spec"), "utf8") + revisionRow);
 		for (const phase of phases) {
 			setPhase(phase);
 			expect(reviewable()).toContain(target);
@@ -1184,7 +1243,10 @@ describe("tasks from the plan", () => {
 		);
 	});
 
-	test("a valid plan stores the tasks and asks the agent to advance", () => {
+	test.each([
+		["with remaining tasks", true],
+		["with every task complete", false],
+	])("a valid plan stores tasks and supports a revision %s", (_, remaining) => {
 		const moved = toImplement();
 		expect(moved?.type).toBe("continue");
 		if (moved?.type === "continue")
@@ -1192,6 +1254,56 @@ describe("tasks from the plan", () => {
 		expect(feature()?.phase).toBe("implement");
 		expect(feature()?.tasks?.map((task) => task.id)).toEqual(["T01", "T02"]);
 		expect(readState(stateFilePath(root)).task).toBeUndefined();
+
+		updateState(stateFilePath(root), (state) => {
+			if (!state.feature) throw new Error("Expected a feature");
+			state.feature.phase = "closed";
+			for (const task of state.feature.tasks ?? []) task.done = true;
+		});
+		const completed = planText.replaceAll("- [ ]", "- [x]");
+		writeFileSync(doc("plan"), completed);
+		expect(userCommand(root, "revise", [])?.()).toContain("reopened F001");
+		writeFileSync(
+			doc("spec"),
+			readFileSync(doc("spec"), "utf8").replace(
+				"Show an error.",
+				"Show a clear error.",
+			) + revisionRow,
+		);
+		approveDoc(root, "F001", "spec");
+		featureStop(root);
+		const errorsOnly = completed
+			.replace(/### T01[\s\S]+?(?=### T02)/, "")
+			.replace("- Depends: T01\n", "");
+		writeFileSync(doc("plan"), errorsOnly);
+		expect(featureStop(root)).toMatchObject({
+			reason: expect.stringContaining("REQ-1 is not covered by any task"),
+		});
+		expect(feature()?.phase).toBe("plan");
+
+		const revised = remaining
+			? completed.replace("- [x] show errors", "- [ ] show errors") +
+				"\n### T03 Log errors\n- REQ: REQ-2\n- Files: src/log.ts\n- [x] log errors\n"
+			: completed.replace("### T02 Errors", "### T02 Clear errors");
+		writeFileSync(doc("plan"), revised);
+		featureStop(root, "revision-plan");
+		if (!remaining) {
+			expect(feature()?.tasks).toMatchObject([
+				{ id: "T01", done: true },
+				{ id: "T02", done: true },
+			]);
+			expect(feature()?.phase).toBe("evaluate");
+			return;
+		}
+		expect(feature()?.tasks).toMatchObject([
+			{ id: "T01", done: true },
+			{ id: "T02", done: false },
+			{ id: "T03", done: false },
+		]);
+		expect(startNextTask(root, "revision-implement")).toContain(
+			"starting task T02",
+		);
+		expect(readState(stateFilePath(root)).task?.phase).toBe("test");
 	});
 
 	test("the next task starts only in a new session unless the user says so", () => {
@@ -1277,6 +1389,7 @@ describe("tasks from the plan", () => {
 				if (!state.task) throw new Error("Expected an active task");
 				state.task.phase = "done";
 				state.task.reviewStatus = "approved";
+				state.task.reviewAttempts = 1;
 				state.task.reviewFingerprint = "0".repeat(64);
 				state.task.reviewedProduct = productSnapshot(root, state.task);
 			});
@@ -1346,6 +1459,7 @@ describe("tasks from the plan", () => {
 				id: "F001-T01",
 				phase: "code",
 				reviewStatus: "pending",
+				reviewAttempts: 0,
 				reviewRejectedReason: "the code changed after the review passed",
 			});
 			expect(task?.reviewedProduct).toBeUndefined();
@@ -1658,7 +1772,7 @@ describe("tasks from the plan", () => {
 		expect(report).not.toContain("REQ-99");
 	});
 
-	test("shared test files count only the requirements a task adds", async () => {
+	test("shared test files count new references and in-place edits to this feature's tests", async () => {
 		toImplement(
 			planText
 				.replace("- REQ: REQ-2", "- REQ: REQ-2, REQ-3")
@@ -1700,14 +1814,46 @@ describe("tasks from the plan", () => {
 			reason: expect.stringContaining("fail as expected"),
 		});
 		updateState(stateFilePath(root), (state) => {
+			if (!state.task) throw new Error("Expected a task");
+			state.task.phase = "done";
+		});
+		const config = readProjectConfig(root);
+		writeFileSync(
+			doc("plan"),
+			readFileSync(doc("plan"), "utf8").replace(
+				"- [ ] write login",
+				"- [x] write login",
+			),
+		);
+		expect(await featureTaskStop(root, "s2", config)).toMatchObject({
+			reason: expect.stringContaining("task T01 is done"),
+		});
+		expect(feature()?.testReqs).toEqual({ "test/shared.test.js": ["REQ-2"] });
+		expect(startNextTask(root, "s3")).toContain("starting task T02");
+		const passing =
+			previous + 'require("node:test")("REQ-2", () => {}); // REQ-3\n';
+		writeFileSync(file, passing);
+		const nextStop = { ...stop, sessionId: "s3" };
+		expect(await verifyStop(nextStop, root)).toMatchObject({
+			reason: expect.stringContaining("already pass"),
+		});
+		expect(readState(stateFilePath(root)).task?.phase).toBe("test");
+
+		writeFileSync(file, passing.replace("=> {}", '=> { throw Error("red"); }'));
+		expect(await verifyStop(nextStop, root)).toMatchObject({
+			reason: expect.stringContaining("fail as expected"),
+		});
+		expect(readState(stateFilePath(root)).task?.phase).toBe("code");
+		updateState(stateFilePath(root), (state) => {
 			if (!state.feature || !state.task) throw new Error("Expected a task");
 			state.task.phase = "done";
 			state.feature.phase = "evaluate";
 		});
-		await featureTaskStop(root, "s2", readProjectConfig(root));
+		await featureTaskStop(root, "s3", config);
 		const report = readFileSync(doc("evaluation"), "utf8");
 		expect(report).toContain("| REQ-1 | — |");
 		expect(report).toContain("| REQ-2 | test/shared.test.js |");
+		expect(report).toContain("| REQ-3 | test/shared.test.js |");
 		expect(report).toContain("REQ-1 is not mentioned by this feature's tests");
 		expect(report).not.toContain("REQ-5");
 	});
