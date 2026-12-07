@@ -119,6 +119,15 @@ test("falls back to killing the child when process-tree cleanup fails", async ()
 	}
 });
 
+test("reports an exit for a missing test command as unverified", async () => {
+	expect(
+		await runTest('node -e "process.exit(127)"', process.cwd(), 10),
+	).toEqual({
+		output: "",
+		problem: "could not verify (the test command did not finish)",
+	});
+});
+
 describe("verifyStop", () => {
 	let temp: string;
 	let root: string;

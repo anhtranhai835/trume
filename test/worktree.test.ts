@@ -340,6 +340,12 @@ test("binds a review snapshot to file contents, removals and Git links through s
 	const deletion = snapshot();
 	expect(deletion).toBeString();
 	expect(deletion).not.toBe(base);
+	const removedPath = join(project, removed);
+	symlinkSync(join(path, "trume"), removedPath, "junction");
+	const linked = snapshot();
+	expect(linked).toBeString();
+	expect(linked).not.toBe(deletion);
+	rmSync(removedPath);
 	const file = process.platform === "win32" ? "space file" : 'quote" and\nline';
 	writeFileSync(join(project, file), "new content\n");
 	if (process.platform !== "win32")
