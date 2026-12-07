@@ -477,17 +477,6 @@
       ],
       "format": "esm"
     },
-    "src/core/layout.ts": {
-      "bytes": 3094,
-      "imports": [
-        {
-          "path": "node:path",
-          "kind": "import-statement",
-          "external": true
-        }
-      ],
-      "format": "esm"
-    },
     "src/core/state.ts": {
       "bytes": 14797,
       "imports": [
@@ -515,6 +504,70 @@
           "path": "src/core/layout.ts",
           "kind": "import-statement",
           "original": "./layout.ts"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/core/plan.ts": {
+      "bytes": 17551,
+      "imports": [
+        {
+          "path": "src/core/globs.ts",
+          "kind": "import-statement",
+          "original": "./globs.ts"
+        },
+        {
+          "path": "src/core/hash.ts",
+          "kind": "import-statement",
+          "original": "./hash.ts"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/core/project-yaml.ts": {
+      "bytes": 7398,
+      "imports": [
+        {
+          "path": "src/core/project.ts",
+          "kind": "import-statement",
+          "original": "./project.ts"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/core/project.ts": {
+      "bytes": 12468,
+      "imports": [
+        {
+          "path": "node:fs",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node:path",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node_modules/zod/index.js",
+          "kind": "import-statement",
+          "original": "zod"
+        },
+        {
+          "path": "src/core/project-yaml.ts",
+          "kind": "import-statement",
+          "original": "./project-yaml.ts"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/core/layout.ts": {
+      "bytes": 3094,
+      "imports": [
+        {
+          "path": "node:path",
+          "kind": "import-statement",
+          "external": true
         }
       ],
       "format": "esm"
@@ -671,11 +724,21 @@
       ],
       "format": "esm"
     },
-    "src/core/project.ts": {
-      "bytes": 12468,
+    "src/overlays/overlay-store.ts": {
+      "bytes": 9236,
       "imports": [
         {
+          "path": "node:child_process",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
           "path": "node:fs",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node:os",
           "kind": "import-statement",
           "external": true
         },
@@ -690,9 +753,172 @@
           "original": "zod"
         },
         {
-          "path": "src/core/project-yaml.ts",
+          "path": "src/core/raw-log.ts",
           "kind": "import-statement",
-          "original": "./project-yaml.ts"
+          "original": "../core/raw-log.ts"
+        },
+        {
+          "path": "src/core/skill-names.ts",
+          "kind": "import-statement",
+          "original": "../core/skill-names.ts"
+        },
+        {
+          "path": "src/core/state.ts",
+          "kind": "import-statement",
+          "original": "../core/state.ts"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/install/stage-scaffold.ts": {
+      "bytes": 2333,
+      "imports": [
+        {
+          "path": "src/core/inputs.ts",
+          "kind": "import-statement",
+          "original": "../core/inputs.ts"
+        },
+        {
+          "path": "src/core/layout.ts",
+          "kind": "import-statement",
+          "original": "../core/layout.ts"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/install/changelog.ts": {
+      "bytes": 5022,
+      "imports": [
+        {
+          "path": "node:fs",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node:path",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "CHANGELOG.md",
+          "kind": "import-statement",
+          "original": "../../CHANGELOG.md",
+          "with": { "type": "text" }
+        },
+        {
+          "path": "src/core/install-paths.ts",
+          "kind": "import-statement",
+          "original": "../core/install-paths.ts"
+        },
+        {
+          "path": "src/core/plan.ts",
+          "kind": "import-statement",
+          "original": "../core/plan.ts"
+        },
+        {
+          "path": "src/core/skill-names.ts",
+          "kind": "import-statement",
+          "original": "../core/skill-names.ts"
+        },
+        {
+          "path": "src/core/state.ts",
+          "kind": "import-statement",
+          "original": "../core/state.ts"
+        },
+        {
+          "path": "src/install/install-assets.ts",
+          "kind": "import-statement",
+          "original": "./install-assets.ts"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/install/project-install.ts": {
+      "bytes": 12210,
+      "imports": [
+        {
+          "path": "node:fs",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node:path",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "plugin/hooks/hooks-claude.json",
+          "kind": "import-statement",
+          "original": "../../plugin/hooks/hooks-claude.json",
+          "with": { "type": "json" }
+        },
+        {
+          "path": "plugin/hooks/hooks-codex.json",
+          "kind": "import-statement",
+          "original": "../../plugin/hooks/hooks-codex.json",
+          "with": { "type": "json" }
+        },
+        {
+          "path": "src/core/install-paths.ts",
+          "kind": "import-statement",
+          "original": "../core/install-paths.ts"
+        },
+        {
+          "path": "src/core/state.ts",
+          "kind": "import-statement",
+          "original": "../core/state.ts"
+        },
+        {
+          "path": "src/core/workflow.ts",
+          "kind": "import-statement",
+          "original": "../core/workflow.ts"
+        },
+        {
+          "path": "src/install/install-assets.ts",
+          "kind": "import-statement",
+          "original": "./install-assets.ts"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/core/install-paths.ts": {
+      "bytes": 1233,
+      "imports": [
+      ],
+      "format": "esm"
+    },
+    "src/install/agents.ts": {
+      "bytes": 16622,
+      "imports": [
+        {
+          "path": "node:fs",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node:path",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "src/core/models.ts",
+          "kind": "import-statement",
+          "original": "../core/models.ts"
+        },
+        {
+          "path": "src/core/project.ts",
+          "kind": "import-statement",
+          "original": "../core/project.ts"
+        },
+        {
+          "path": "src/core/skill-names.ts",
+          "kind": "import-statement",
+          "original": "../core/skill-names.ts"
+        },
+        {
+          "path": "src/install/install-assets.ts",
+          "kind": "import-statement",
+          "original": "./install-assets.ts"
         }
       ],
       "format": "esm"
@@ -927,52 +1153,6 @@
     "src/core/skill-names.ts": {
       "bytes": 1289,
       "imports": [
-      ],
-      "format": "esm"
-    },
-    "src/overlays/overlay-store.ts": {
-      "bytes": 9236,
-      "imports": [
-        {
-          "path": "node:child_process",
-          "kind": "import-statement",
-          "external": true
-        },
-        {
-          "path": "node:fs",
-          "kind": "import-statement",
-          "external": true
-        },
-        {
-          "path": "node:os",
-          "kind": "import-statement",
-          "external": true
-        },
-        {
-          "path": "node:path",
-          "kind": "import-statement",
-          "external": true
-        },
-        {
-          "path": "node_modules/zod/index.js",
-          "kind": "import-statement",
-          "original": "zod"
-        },
-        {
-          "path": "src/core/raw-log.ts",
-          "kind": "import-statement",
-          "original": "../core/raw-log.ts"
-        },
-        {
-          "path": "src/core/skill-names.ts",
-          "kind": "import-statement",
-          "original": "../core/skill-names.ts"
-        },
-        {
-          "path": "src/core/state.ts",
-          "kind": "import-statement",
-          "original": "../core/state.ts"
-        }
       ],
       "format": "esm"
     },
@@ -1612,166 +1792,35 @@
       ],
       "format": "esm"
     },
-    "src/install/stage-scaffold.ts": {
-      "bytes": 2333,
+    "node_modules/zod/index.js": {
+      "bytes": 422,
       "imports": [
         {
-          "path": "src/core/inputs.ts",
+          "path": "node_modules/zod/v4/classic/external.js",
           "kind": "import-statement",
-          "original": "../core/inputs.ts"
+          "original": "./v4/classic/external.js"
         },
         {
-          "path": "src/core/layout.ts",
+          "path": "node_modules/zod/v4/classic/external.js",
           "kind": "import-statement",
-          "original": "../core/layout.ts"
+          "original": "./v4/classic/external.js"
         }
       ],
       "format": "esm"
     },
-    "src/install/changelog.ts": {
-      "bytes": 5022,
-      "imports": [
-        {
-          "path": "node:fs",
-          "kind": "import-statement",
-          "external": true
-        },
-        {
-          "path": "node:path",
-          "kind": "import-statement",
-          "external": true
-        },
-        {
-          "path": "CHANGELOG.md",
-          "kind": "import-statement",
-          "original": "../../CHANGELOG.md",
-          "with": { "type": "text" }
-        },
-        {
-          "path": "src/core/install-paths.ts",
-          "kind": "import-statement",
-          "original": "../core/install-paths.ts"
-        },
-        {
-          "path": "src/core/plan.ts",
-          "kind": "import-statement",
-          "original": "../core/plan.ts"
-        },
-        {
-          "path": "src/core/skill-names.ts",
-          "kind": "import-statement",
-          "original": "../core/skill-names.ts"
-        },
-        {
-          "path": "src/core/state.ts",
-          "kind": "import-statement",
-          "original": "../core/state.ts"
-        },
-        {
-          "path": "src/install/install-assets.ts",
-          "kind": "import-statement",
-          "original": "./install-assets.ts"
-        }
-      ],
-      "format": "esm"
-    },
-    "src/install/project-install.ts": {
-      "bytes": 12210,
-      "imports": [
-        {
-          "path": "node:fs",
-          "kind": "import-statement",
-          "external": true
-        },
-        {
-          "path": "node:path",
-          "kind": "import-statement",
-          "external": true
-        },
-        {
-          "path": "plugin/hooks/hooks-claude.json",
-          "kind": "import-statement",
-          "original": "../../plugin/hooks/hooks-claude.json",
-          "with": { "type": "json" }
-        },
-        {
-          "path": "plugin/hooks/hooks-codex.json",
-          "kind": "import-statement",
-          "original": "../../plugin/hooks/hooks-codex.json",
-          "with": { "type": "json" }
-        },
-        {
-          "path": "src/core/install-paths.ts",
-          "kind": "import-statement",
-          "original": "../core/install-paths.ts"
-        },
-        {
-          "path": "src/core/state.ts",
-          "kind": "import-statement",
-          "original": "../core/state.ts"
-        },
-        {
-          "path": "src/core/workflow.ts",
-          "kind": "import-statement",
-          "original": "../core/workflow.ts"
-        },
-        {
-          "path": "src/install/install-assets.ts",
-          "kind": "import-statement",
-          "original": "./install-assets.ts"
-        }
-      ],
-      "format": "esm"
-    },
-    "src/core/install-paths.ts": {
-      "bytes": 1233,
+    "plugin/package.json": {
+      "bytes": 204,
       "imports": [
       ],
-      "format": "esm"
+      "format": "json"
     },
-    "src/core/project-yaml.ts": {
-      "bytes": 7398,
+    "src/core/hash.ts": {
+      "bytes": 160,
       "imports": [
         {
-          "path": "src/core/project.ts",
-          "kind": "import-statement",
-          "original": "./project.ts"
-        }
-      ],
-      "format": "esm"
-    },
-    "src/install/agents.ts": {
-      "bytes": 16622,
-      "imports": [
-        {
-          "path": "node:fs",
+          "path": "node:crypto",
           "kind": "import-statement",
           "external": true
-        },
-        {
-          "path": "node:path",
-          "kind": "import-statement",
-          "external": true
-        },
-        {
-          "path": "src/core/models.ts",
-          "kind": "import-statement",
-          "original": "../core/models.ts"
-        },
-        {
-          "path": "src/core/project.ts",
-          "kind": "import-statement",
-          "original": "../core/project.ts"
-        },
-        {
-          "path": "src/core/skill-names.ts",
-          "kind": "import-statement",
-          "original": "../core/skill-names.ts"
-        },
-        {
-          "path": "src/install/install-assets.ts",
-          "kind": "import-statement",
-          "original": "./install-assets.ts"
         }
       ],
       "format": "esm"
@@ -1899,18 +1948,83 @@
       ],
       "format": "esm"
     },
-    "node_modules/zod/index.js": {
-      "bytes": 422,
+    "node_modules/zod/v4/classic/external.js": {
+      "bytes": 1101,
       "imports": [
         {
-          "path": "node_modules/zod/v4/classic/external.js",
+          "path": "node_modules/zod/v4/core/index.js",
           "kind": "import-statement",
-          "original": "./v4/classic/external.js"
+          "original": "../core/index.js"
         },
         {
-          "path": "node_modules/zod/v4/classic/external.js",
+          "path": "node_modules/zod/v4/classic/schemas.js",
           "kind": "import-statement",
-          "original": "./v4/classic/external.js"
+          "original": "./schemas.js"
+        },
+        {
+          "path": "node_modules/zod/v4/classic/checks.js",
+          "kind": "import-statement",
+          "original": "./checks.js"
+        },
+        {
+          "path": "node_modules/zod/v4/classic/errors.js",
+          "kind": "import-statement",
+          "original": "./errors.js"
+        },
+        {
+          "path": "node_modules/zod/v4/classic/parse.js",
+          "kind": "import-statement",
+          "original": "./parse.js"
+        },
+        {
+          "path": "node_modules/zod/v4/classic/compat.js",
+          "kind": "import-statement",
+          "original": "./compat.js"
+        },
+        {
+          "path": "node_modules/zod/v4/core/index.js",
+          "kind": "import-statement",
+          "original": "../core/index.js"
+        },
+        {
+          "path": "node_modules/zod/v4/core/json-schema-processors.js",
+          "kind": "import-statement",
+          "original": "../core/json-schema-processors.js"
+        },
+        {
+          "path": "node_modules/zod/v4/classic/from-json-schema.js",
+          "kind": "import-statement",
+          "original": "./from-json-schema.js"
+        },
+        {
+          "path": "node_modules/zod/v4/classic/deep-partial.js",
+          "kind": "import-statement",
+          "original": "./deep-partial.js"
+        },
+        {
+          "path": "node_modules/zod/v4/classic/in-out.js",
+          "kind": "import-statement",
+          "original": "./in-out.js"
+        },
+        {
+          "path": "node_modules/zod/v4/locales/index.js",
+          "kind": "import-statement",
+          "original": "../locales/index.js"
+        },
+        {
+          "path": "node_modules/zod/v4/classic/iso.js",
+          "kind": "import-statement",
+          "original": "./iso.js"
+        },
+        {
+          "path": "node_modules/zod/v4/classic/iso.js",
+          "kind": "import-statement",
+          "original": "./iso.js"
+        },
+        {
+          "path": "node_modules/zod/v4/classic/coerce.js",
+          "kind": "import-statement",
+          "original": "./coerce.js"
         }
       ],
       "format": "esm"
@@ -2022,33 +2136,6 @@
       ],
       "format": "esm"
     },
-    "src/core/plan.ts": {
-      "bytes": 17551,
-      "imports": [
-        {
-          "path": "src/core/globs.ts",
-          "kind": "import-statement",
-          "original": "./globs.ts"
-        },
-        {
-          "path": "src/core/hash.ts",
-          "kind": "import-statement",
-          "original": "./hash.ts"
-        }
-      ],
-      "format": "esm"
-    },
-    "src/core/hash.ts": {
-      "bytes": 160,
-      "imports": [
-        {
-          "path": "node:crypto",
-          "kind": "import-statement",
-          "external": true
-        }
-      ],
-      "format": "esm"
-    },
     "src/core/repos.ts": {
       "bytes": 10612,
       "imports": [
@@ -2086,248 +2173,6 @@
           "path": "src/core/state.ts",
           "kind": "import-statement",
           "original": "./state.ts"
-        }
-      ],
-      "format": "esm"
-    },
-    "src/core/workflow.ts": {
-      "bytes": 8067,
-      "imports": [
-        {
-          "path": "src/templates/WORKFLOW.md",
-          "kind": "import-statement",
-          "original": "../templates/WORKFLOW.md",
-          "with": { "type": "text" }
-        },
-        {
-          "path": "src/core/layout.ts",
-          "kind": "import-statement",
-          "original": "./layout.ts"
-        },
-        {
-          "path": "src/core/skill-names.ts",
-          "kind": "import-statement",
-          "original": "./skill-names.ts"
-        }
-      ],
-      "format": "esm"
-    },
-    "plugin/package.json": {
-      "bytes": 204,
-      "imports": [
-      ],
-      "format": "json"
-    },
-    "src/core/templates.ts": {
-      "bytes": 3486,
-      "imports": [
-        {
-          "path": "src/overlays/overlay-store.ts",
-          "kind": "import-statement",
-          "original": "../overlays/overlay-store.ts"
-        },
-        {
-          "path": "src/templates/feature/03-spec.md",
-          "kind": "import-statement",
-          "original": "../templates/feature/03-spec.md",
-          "with": { "type": "text" }
-        },
-        {
-          "path": "src/core/plan.ts",
-          "kind": "import-statement",
-          "original": "./plan.ts"
-        }
-      ],
-      "format": "esm"
-    },
-    "src/overlays/overlay-score.ts": {
-      "bytes": 5232,
-      "imports": [
-        {
-          "path": "src/core/plan.ts",
-          "kind": "import-statement",
-          "original": "../core/plan.ts"
-        }
-      ],
-      "format": "esm"
-    },
-    "src/core/skill-signals.ts": {
-      "bytes": 6640,
-      "imports": [
-        {
-          "path": "node:fs",
-          "kind": "import-statement",
-          "external": true
-        },
-        {
-          "path": "node:path",
-          "kind": "import-statement",
-          "external": true
-        },
-        {
-          "path": "src/core/raw-log.ts",
-          "kind": "import-statement",
-          "original": "./raw-log.ts"
-        },
-        {
-          "path": "src/core/skill-names.ts",
-          "kind": "import-statement",
-          "original": "./skill-names.ts"
-        },
-        {
-          "path": "src/core/state.ts",
-          "kind": "import-statement",
-          "original": "./state.ts"
-        }
-      ],
-      "format": "esm"
-    },
-    "src/core/characterize.ts": {
-      "bytes": 19534,
-      "imports": [
-        {
-          "path": "node:fs",
-          "kind": "import-statement",
-          "external": true
-        },
-        {
-          "path": "node:path",
-          "kind": "import-statement",
-          "external": true
-        },
-        {
-          "path": "src/core/git.ts",
-          "kind": "import-statement",
-          "original": "./git.ts"
-        },
-        {
-          "path": "src/core/globs.ts",
-          "kind": "import-statement",
-          "original": "./globs.ts"
-        },
-        {
-          "path": "src/core/hash.ts",
-          "kind": "import-statement",
-          "original": "./hash.ts"
-        },
-        {
-          "path": "src/core/install-paths.ts",
-          "kind": "import-statement",
-          "original": "./install-paths.ts"
-        },
-        {
-          "path": "src/core/raw-log.ts",
-          "kind": "import-statement",
-          "original": "./raw-log.ts"
-        },
-        {
-          "path": "src/core/repos.ts",
-          "kind": "import-statement",
-          "original": "./repos.ts"
-        },
-        {
-          "path": "src/core/state.ts",
-          "kind": "import-statement",
-          "original": "./state.ts"
-        },
-        {
-          "path": "src/core/test-lock.ts",
-          "kind": "import-statement",
-          "original": "./test-lock.ts"
-        }
-      ],
-      "format": "esm"
-    },
-    "src/core/git.ts": {
-      "bytes": 1673,
-      "imports": [
-        {
-          "path": "node:child_process",
-          "kind": "import-statement",
-          "external": true
-        }
-      ],
-      "format": "esm"
-    },
-    "src/templates/project.yaml": {
-      "bytes": 2565,
-      "imports": [
-      ]
-    },
-    "src/core/globs.ts": {
-      "bytes": 5095,
-      "imports": [
-      ],
-      "format": "esm"
-    },
-    "src/core/task-changes.ts": {
-      "bytes": 9556,
-      "imports": [
-        {
-          "path": "node:fs",
-          "kind": "import-statement",
-          "external": true
-        },
-        {
-          "path": "node:path",
-          "kind": "import-statement",
-          "external": true
-        },
-        {
-          "path": "src/core/git.ts",
-          "kind": "import-statement",
-          "original": "./git.ts"
-        },
-        {
-          "path": "src/core/globs.ts",
-          "kind": "import-statement",
-          "original": "./globs.ts"
-        },
-        {
-          "path": "src/core/install-paths.ts",
-          "kind": "import-statement",
-          "original": "./install-paths.ts"
-        },
-        {
-          "path": "src/core/project.ts",
-          "kind": "import-statement",
-          "original": "./project.ts"
-        },
-        {
-          "path": "src/core/repos.ts",
-          "kind": "import-statement",
-          "original": "./repos.ts"
-        },
-        {
-          "path": "src/core/test-lock.ts",
-          "kind": "import-statement",
-          "original": "./test-lock.ts"
-        }
-      ],
-      "format": "esm"
-    },
-    "CHANGELOG.md": {
-      "bytes": 28591,
-      "imports": [
-      ]
-    },
-    "src/core/models.ts": {
-      "bytes": 1917,
-      "imports": [
-        {
-          "path": "node:fs",
-          "kind": "import-statement",
-          "external": true
-        },
-        {
-          "path": "node:path",
-          "kind": "import-statement",
-          "external": true
-        },
-        {
-          "path": "src/core/project.ts",
-          "kind": "import-statement",
-          "original": "./project.ts"
         }
       ],
       "format": "esm"
@@ -2686,86 +2531,141 @@
       ],
       "format": "esm"
     },
-    "node_modules/zod/v4/classic/external.js": {
-      "bytes": 1101,
+    "src/core/templates.ts": {
+      "bytes": 3486,
       "imports": [
         {
-          "path": "node_modules/zod/v4/core/index.js",
+          "path": "src/overlays/overlay-store.ts",
           "kind": "import-statement",
-          "original": "../core/index.js"
+          "original": "../overlays/overlay-store.ts"
         },
         {
-          "path": "node_modules/zod/v4/classic/schemas.js",
+          "path": "src/templates/feature/03-spec.md",
           "kind": "import-statement",
-          "original": "./schemas.js"
+          "original": "../templates/feature/03-spec.md",
+          "with": { "type": "text" }
         },
         {
-          "path": "node_modules/zod/v4/classic/checks.js",
+          "path": "src/core/plan.ts",
           "kind": "import-statement",
-          "original": "./checks.js"
-        },
-        {
-          "path": "node_modules/zod/v4/classic/errors.js",
-          "kind": "import-statement",
-          "original": "./errors.js"
-        },
-        {
-          "path": "node_modules/zod/v4/classic/parse.js",
-          "kind": "import-statement",
-          "original": "./parse.js"
-        },
-        {
-          "path": "node_modules/zod/v4/classic/compat.js",
-          "kind": "import-statement",
-          "original": "./compat.js"
-        },
-        {
-          "path": "node_modules/zod/v4/core/index.js",
-          "kind": "import-statement",
-          "original": "../core/index.js"
-        },
-        {
-          "path": "node_modules/zod/v4/core/json-schema-processors.js",
-          "kind": "import-statement",
-          "original": "../core/json-schema-processors.js"
-        },
-        {
-          "path": "node_modules/zod/v4/classic/from-json-schema.js",
-          "kind": "import-statement",
-          "original": "./from-json-schema.js"
-        },
-        {
-          "path": "node_modules/zod/v4/classic/deep-partial.js",
-          "kind": "import-statement",
-          "original": "./deep-partial.js"
-        },
-        {
-          "path": "node_modules/zod/v4/classic/in-out.js",
-          "kind": "import-statement",
-          "original": "./in-out.js"
-        },
-        {
-          "path": "node_modules/zod/v4/locales/index.js",
-          "kind": "import-statement",
-          "original": "../locales/index.js"
-        },
-        {
-          "path": "node_modules/zod/v4/classic/iso.js",
-          "kind": "import-statement",
-          "original": "./iso.js"
-        },
-        {
-          "path": "node_modules/zod/v4/classic/iso.js",
-          "kind": "import-statement",
-          "original": "./iso.js"
-        },
-        {
-          "path": "node_modules/zod/v4/classic/coerce.js",
-          "kind": "import-statement",
-          "original": "./coerce.js"
+          "original": "./plan.ts"
         }
       ],
       "format": "esm"
+    },
+    "src/overlays/overlay-score.ts": {
+      "bytes": 5232,
+      "imports": [
+        {
+          "path": "src/core/plan.ts",
+          "kind": "import-statement",
+          "original": "../core/plan.ts"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/core/skill-signals.ts": {
+      "bytes": 6640,
+      "imports": [
+        {
+          "path": "node:fs",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node:path",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "src/core/raw-log.ts",
+          "kind": "import-statement",
+          "original": "./raw-log.ts"
+        },
+        {
+          "path": "src/core/skill-names.ts",
+          "kind": "import-statement",
+          "original": "./skill-names.ts"
+        },
+        {
+          "path": "src/core/state.ts",
+          "kind": "import-statement",
+          "original": "./state.ts"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/core/characterize.ts": {
+      "bytes": 19534,
+      "imports": [
+        {
+          "path": "node:fs",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node:path",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "src/core/git.ts",
+          "kind": "import-statement",
+          "original": "./git.ts"
+        },
+        {
+          "path": "src/core/globs.ts",
+          "kind": "import-statement",
+          "original": "./globs.ts"
+        },
+        {
+          "path": "src/core/hash.ts",
+          "kind": "import-statement",
+          "original": "./hash.ts"
+        },
+        {
+          "path": "src/core/install-paths.ts",
+          "kind": "import-statement",
+          "original": "./install-paths.ts"
+        },
+        {
+          "path": "src/core/raw-log.ts",
+          "kind": "import-statement",
+          "original": "./raw-log.ts"
+        },
+        {
+          "path": "src/core/repos.ts",
+          "kind": "import-statement",
+          "original": "./repos.ts"
+        },
+        {
+          "path": "src/core/state.ts",
+          "kind": "import-statement",
+          "original": "./state.ts"
+        },
+        {
+          "path": "src/core/test-lock.ts",
+          "kind": "import-statement",
+          "original": "./test-lock.ts"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/core/git.ts": {
+      "bytes": 1673,
+      "imports": [
+        {
+          "path": "node:child_process",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "src/templates/project.yaml": {
+      "bytes": 2565,
+      "imports": [
+      ]
     },
     "src/core/feature-evaluation.ts": {
       "bytes": 12848,
@@ -2858,6 +2758,27 @@
       ],
       "format": "esm"
     },
+    "src/core/models.ts": {
+      "bytes": 1917,
+      "imports": [
+        {
+          "path": "node:fs",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node:path",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "src/core/project.ts",
+          "kind": "import-statement",
+          "original": "./project.ts"
+        }
+      ],
+      "format": "esm"
+    },
     "src/core/worktree-merge.ts": {
       "bytes": 14046,
       "imports": [
@@ -2936,6 +2857,12 @@
           "kind": "import-statement",
           "original": "./worktree-paths.ts"
         }
+      ],
+      "format": "esm"
+    },
+    "src/core/globs.ts": {
+      "bytes": 5095,
+      "imports": [
       ],
       "format": "esm"
     },
@@ -3188,18 +3115,6 @@
       ],
       "format": "esm"
     },
-    "plugin/hooks/hooks-codex.json": {
-      "bytes": 3100,
-      "imports": [
-      ],
-      "format": "json"
-    },
-    "plugin/hooks/hooks-claude.json": {
-      "bytes": 1915,
-      "imports": [
-      ],
-      "format": "json"
-    },
     "src/core/worktree-paths.ts": {
       "bytes": 2553,
       "imports": [
@@ -3231,8 +3146,113 @@
       ],
       "format": "esm"
     },
-    "src/core/design.ts": {
-      "bytes": 8133,
+    "node_modules/unpdf/dist/index.mjs": {
+      "bytes": 23992,
+      "imports": [
+        {
+          "path": "./pdfjs.js",
+          "kind": "dynamic-import",
+          "original": "unpdf/pdfjs",
+          "external": true
+        },
+        {
+          "path": "node_modules/unpdf/dist/pdfjs-decoders.mjs",
+          "kind": "dynamic-import",
+          "original": "#pdfjs-decoders"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/mammoth/lib/index.js": {
+      "bytes": 4066,
+      "imports": [
+        {
+          "path": "node_modules/underscore/underscore-node.cjs",
+          "kind": "require-call",
+          "original": "underscore"
+        },
+        {
+          "path": "node_modules/mammoth/lib/docx/docx-reader.js",
+          "kind": "require-call",
+          "original": "./docx/docx-reader"
+        },
+        {
+          "path": "node_modules/mammoth/lib/docx/style-map.js",
+          "kind": "require-call",
+          "original": "./docx/style-map"
+        },
+        {
+          "path": "node_modules/mammoth/lib/document-to-html.js",
+          "kind": "require-call",
+          "original": "./document-to-html"
+        },
+        {
+          "path": "node_modules/mammoth/lib/raw-text.js",
+          "kind": "require-call",
+          "original": "./raw-text"
+        },
+        {
+          "path": "node_modules/mammoth/lib/style-reader.js",
+          "kind": "require-call",
+          "original": "./style-reader"
+        },
+        {
+          "path": "node_modules/mammoth/lib/options-reader.js",
+          "kind": "require-call",
+          "original": "./options-reader"
+        },
+        {
+          "path": "node_modules/mammoth/lib/promises.js",
+          "kind": "require-call",
+          "original": "./promises"
+        },
+        {
+          "path": "node_modules/mammoth/lib/unzip.js",
+          "kind": "require-call",
+          "original": "./unzip"
+        },
+        {
+          "path": "node_modules/mammoth/lib/results.js",
+          "kind": "require-call",
+          "original": "./results"
+        },
+        {
+          "path": "node_modules/mammoth/lib/images.js",
+          "kind": "require-call",
+          "original": "./images"
+        },
+        {
+          "path": "node_modules/mammoth/lib/transforms.js",
+          "kind": "require-call",
+          "original": "./transforms"
+        },
+        {
+          "path": "node_modules/mammoth/lib/underline.js",
+          "kind": "require-call",
+          "original": "./underline"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/turndown/lib/turndown.cjs.js": {
+      "bytes": 24717,
+      "imports": [
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/index.js",
+          "kind": "require-call",
+          "original": "@mixmark-io/domino"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/turndown-plugin-gfm/lib/turndown-plugin-gfm.cjs.js": {
+      "bytes": 4183,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
+    "src/core/task-changes.ts": {
+      "bytes": 9556,
       "imports": [
         {
           "path": "node:fs",
@@ -3245,9 +3265,46 @@
           "external": true
         },
         {
-          "path": "src/core/hash.ts",
+          "path": "src/core/git.ts",
           "kind": "import-statement",
-          "original": "./hash.ts"
+          "original": "./git.ts"
+        },
+        {
+          "path": "src/core/globs.ts",
+          "kind": "import-statement",
+          "original": "./globs.ts"
+        },
+        {
+          "path": "src/core/install-paths.ts",
+          "kind": "import-statement",
+          "original": "./install-paths.ts"
+        },
+        {
+          "path": "src/core/project.ts",
+          "kind": "import-statement",
+          "original": "./project.ts"
+        },
+        {
+          "path": "src/core/repos.ts",
+          "kind": "import-statement",
+          "original": "./repos.ts"
+        },
+        {
+          "path": "src/core/test-lock.ts",
+          "kind": "import-statement",
+          "original": "./test-lock.ts"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/core/workflow.ts": {
+      "bytes": 8067,
+      "imports": [
+        {
+          "path": "src/templates/WORKFLOW.md",
+          "kind": "import-statement",
+          "original": "../templates/WORKFLOW.md",
+          "with": { "type": "text" }
         },
         {
           "path": "src/core/layout.ts",
@@ -3255,19 +3312,9 @@
           "original": "./layout.ts"
         },
         {
-          "path": "src/core/plan.ts",
+          "path": "src/core/skill-names.ts",
           "kind": "import-statement",
-          "original": "./plan.ts"
-        },
-        {
-          "path": "src/core/state.ts",
-          "kind": "import-statement",
-          "original": "./state.ts"
-        },
-        {
-          "path": "src/core/template-assets.ts",
-          "kind": "import-statement",
-          "original": "./template-assets.ts"
+          "original": "./skill-names.ts"
         }
       ],
       "format": "esm"
@@ -3519,508 +3566,53 @@
       ],
       "format": "esm"
     },
-    "src/core/migration-parity.ts": {
-      "bytes": 8290,
-      "imports": [
-        {
-          "path": "node:fs",
-          "kind": "import-statement",
-          "external": true
-        },
-        {
-          "path": "node:path",
-          "kind": "import-statement",
-          "external": true
-        },
-        {
-          "path": "src/core/hash.ts",
-          "kind": "import-statement",
-          "original": "./hash.ts"
-        },
-        {
-          "path": "src/core/layout.ts",
-          "kind": "import-statement",
-          "original": "./layout.ts"
-        },
-        {
-          "path": "src/core/migration-baseline.ts",
-          "kind": "import-statement",
-          "original": "./migration-baseline.ts"
-        },
-        {
-          "path": "src/core/plan.ts",
-          "kind": "import-statement",
-          "original": "./plan.ts"
-        },
-        {
-          "path": "src/core/project.ts",
-          "kind": "import-statement",
-          "original": "./project.ts"
-        },
-        {
-          "path": "src/core/template-assets.ts",
-          "kind": "import-statement",
-          "original": "./template-assets.ts"
-        },
-        {
-          "path": "src/core/test-lock.ts",
-          "kind": "import-statement",
-          "original": "./test-lock.ts"
-        }
-      ],
-      "format": "esm"
-    },
-    "node_modules/unpdf/dist/index.mjs": {
-      "bytes": 23992,
-      "imports": [
-        {
-          "path": "./pdfjs.js",
-          "kind": "dynamic-import",
-          "original": "unpdf/pdfjs",
-          "external": true
-        },
-        {
-          "path": "node_modules/unpdf/dist/pdfjs-decoders.mjs",
-          "kind": "dynamic-import",
-          "original": "#pdfjs-decoders"
-        }
-      ],
-      "format": "esm"
-    },
-    "node_modules/mammoth/lib/index.js": {
-      "bytes": 4066,
-      "imports": [
-        {
-          "path": "node_modules/underscore/underscore-node.cjs",
-          "kind": "require-call",
-          "original": "underscore"
-        },
-        {
-          "path": "node_modules/mammoth/lib/docx/docx-reader.js",
-          "kind": "require-call",
-          "original": "./docx/docx-reader"
-        },
-        {
-          "path": "node_modules/mammoth/lib/docx/style-map.js",
-          "kind": "require-call",
-          "original": "./docx/style-map"
-        },
-        {
-          "path": "node_modules/mammoth/lib/document-to-html.js",
-          "kind": "require-call",
-          "original": "./document-to-html"
-        },
-        {
-          "path": "node_modules/mammoth/lib/raw-text.js",
-          "kind": "require-call",
-          "original": "./raw-text"
-        },
-        {
-          "path": "node_modules/mammoth/lib/style-reader.js",
-          "kind": "require-call",
-          "original": "./style-reader"
-        },
-        {
-          "path": "node_modules/mammoth/lib/options-reader.js",
-          "kind": "require-call",
-          "original": "./options-reader"
-        },
-        {
-          "path": "node_modules/mammoth/lib/promises.js",
-          "kind": "require-call",
-          "original": "./promises"
-        },
-        {
-          "path": "node_modules/mammoth/lib/unzip.js",
-          "kind": "require-call",
-          "original": "./unzip"
-        },
-        {
-          "path": "node_modules/mammoth/lib/results.js",
-          "kind": "require-call",
-          "original": "./results"
-        },
-        {
-          "path": "node_modules/mammoth/lib/images.js",
-          "kind": "require-call",
-          "original": "./images"
-        },
-        {
-          "path": "node_modules/mammoth/lib/transforms.js",
-          "kind": "require-call",
-          "original": "./transforms"
-        },
-        {
-          "path": "node_modules/mammoth/lib/underline.js",
-          "kind": "require-call",
-          "original": "./underline"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/turndown/lib/turndown.cjs.js": {
-      "bytes": 24717,
-      "imports": [
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/index.js",
-          "kind": "require-call",
-          "original": "@mixmark-io/domino"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/turndown-plugin-gfm/lib/turndown-plugin-gfm.cjs.js": {
-      "bytes": 4183,
-      "imports": [
-      ],
-      "format": "cjs"
-    },
-    "src/templates/feature/03-spec.md": {
-      "bytes": 3186,
-      "imports": [
-      ]
-    },
     "src/templates/WORKFLOW.md": {
       "bytes": 3655,
       "imports": [
       ]
     },
-    "src/adapters/codex.ts": {
-      "bytes": 3459,
+    "CHANGELOG.md": {
+      "bytes": 28653,
+      "imports": [
+      ]
+    },
+    "plugin/hooks/hooks-codex.json": {
+      "bytes": 3100,
+      "imports": [
+      ],
+      "format": "json"
+    },
+    "plugin/hooks/hooks-claude.json": {
+      "bytes": 1915,
+      "imports": [
+      ],
+      "format": "json"
+    },
+    "node_modules/@mixmark-io/domino/lib/index.js": {
+      "bytes": 2762,
       "imports": [
         {
-          "path": "src/hooks/event.ts",
-          "kind": "import-statement",
-          "original": "../hooks/event.ts"
+          "path": "node_modules/@mixmark-io/domino/lib/DOMImplementation.js",
+          "kind": "require-call",
+          "original": "./DOMImplementation"
         },
         {
-          "path": "src/hooks/types.ts",
-          "kind": "import-statement",
-          "original": "../hooks/types.ts"
+          "path": "node_modules/@mixmark-io/domino/lib/HTMLParser.js",
+          "kind": "require-call",
+          "original": "./HTMLParser"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/Window.js",
+          "kind": "require-call",
+          "original": "./Window"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/impl.js",
+          "kind": "require-call",
+          "original": "./impl"
         }
       ],
-      "format": "esm"
-    },
-    "src/hooks/shell.ts": {
-      "bytes": 38197,
-      "imports": [
-      ],
-      "format": "esm"
-    },
-    "src/adapters/claude.ts": {
-      "bytes": 3660,
-      "imports": [
-        {
-          "path": "src/hooks/event.ts",
-          "kind": "import-statement",
-          "original": "../hooks/event.ts"
-        },
-        {
-          "path": "src/hooks/types.ts",
-          "kind": "import-statement",
-          "original": "../hooks/types.ts"
-        }
-      ],
-      "format": "esm"
-    },
-    "src/hooks/event.ts": {
-      "bytes": 4163,
-      "imports": [
-      ],
-      "format": "esm"
-    },
-    "src/hooks/guard.ts": {
-      "bytes": 22836,
-      "imports": [
-        {
-          "path": "src/core/feedback.ts",
-          "kind": "import-statement",
-          "original": "../core/feedback.ts"
-        },
-        {
-          "path": "src/core/foundation.ts",
-          "kind": "import-statement",
-          "original": "../core/foundation.ts"
-        },
-        {
-          "path": "src/core/gates.ts",
-          "kind": "import-statement",
-          "original": "../core/gates.ts"
-        },
-        {
-          "path": "src/core/inputs.ts",
-          "kind": "import-statement",
-          "original": "../core/inputs.ts"
-        },
-        {
-          "path": "src/core/layout.ts",
-          "kind": "import-statement",
-          "original": "../core/layout.ts"
-        },
-        {
-          "path": "src/core/models.ts",
-          "kind": "import-statement",
-          "original": "../core/models.ts"
-        },
-        {
-          "path": "src/core/state.ts",
-          "kind": "import-statement",
-          "original": "../core/state.ts"
-        },
-        {
-          "path": "src/core/user-turn.ts",
-          "kind": "import-statement",
-          "original": "../core/user-turn.ts"
-        },
-        {
-          "path": "src/core/workflow.ts",
-          "kind": "import-statement",
-          "original": "../core/workflow.ts"
-        },
-        {
-          "path": "src/hooks/guard-targets.ts",
-          "kind": "import-statement",
-          "original": "./guard-targets.ts"
-        },
-        {
-          "path": "src/hooks/shell.ts",
-          "kind": "import-statement",
-          "original": "./shell.ts"
-        }
-      ],
-      "format": "esm"
-    },
-    "src/core/review.ts": {
-      "bytes": 19546,
-      "imports": [
-        {
-          "path": "node:fs",
-          "kind": "import-statement",
-          "external": true
-        },
-        {
-          "path": "node:path",
-          "kind": "import-statement",
-          "external": true
-        },
-        {
-          "path": "src/core/baseline.ts",
-          "kind": "import-statement",
-          "original": "./baseline.ts"
-        },
-        {
-          "path": "src/core/layout.ts",
-          "kind": "import-statement",
-          "original": "./layout.ts"
-        },
-        {
-          "path": "src/core/models.ts",
-          "kind": "import-statement",
-          "original": "./models.ts"
-        },
-        {
-          "path": "src/core/plan.ts",
-          "kind": "import-statement",
-          "original": "./plan.ts"
-        },
-        {
-          "path": "src/core/project.ts",
-          "kind": "import-statement",
-          "original": "./project.ts"
-        },
-        {
-          "path": "src/core/raw-log.ts",
-          "kind": "import-statement",
-          "original": "./raw-log.ts"
-        },
-        {
-          "path": "src/core/review-diff.ts",
-          "kind": "import-statement",
-          "original": "./review-diff.ts"
-        },
-        {
-          "path": "src/core/skill-signals.ts",
-          "kind": "import-statement",
-          "original": "./skill-signals.ts"
-        },
-        {
-          "path": "src/core/state.ts",
-          "kind": "import-statement",
-          "original": "./state.ts"
-        },
-        {
-          "path": "src/core/test-lock.ts",
-          "kind": "import-statement",
-          "original": "./test-lock.ts"
-        },
-        {
-          "path": "src/core/test-runner.ts",
-          "kind": "import-statement",
-          "original": "./test-runner.ts"
-        },
-        {
-          "path": "src/core/user-turn.ts",
-          "kind": "import-statement",
-          "original": "./user-turn.ts"
-        }
-      ],
-      "format": "esm"
-    },
-    "src/core/verify.ts": {
-      "bytes": 27819,
-      "imports": [
-        {
-          "path": "node:fs",
-          "kind": "import-statement",
-          "external": true
-        },
-        {
-          "path": "node:path",
-          "kind": "import-statement",
-          "external": true
-        },
-        {
-          "path": "src/core/characterize.ts",
-          "kind": "import-statement",
-          "original": "./characterize.ts"
-        },
-        {
-          "path": "src/core/design.ts",
-          "kind": "import-statement",
-          "original": "./design.ts"
-        },
-        {
-          "path": "src/core/feature-documents.ts",
-          "kind": "import-statement",
-          "original": "./feature-documents.ts"
-        },
-        {
-          "path": "src/core/git.ts",
-          "kind": "import-statement",
-          "original": "./git.ts"
-        },
-        {
-          "path": "src/core/layout.ts",
-          "kind": "import-statement",
-          "original": "./layout.ts"
-        },
-        {
-          "path": "src/core/models.ts",
-          "kind": "import-statement",
-          "original": "./models.ts"
-        },
-        {
-          "path": "src/core/plan.ts",
-          "kind": "import-statement",
-          "original": "./plan.ts"
-        },
-        {
-          "path": "src/core/project.ts",
-          "kind": "import-statement",
-          "original": "./project.ts"
-        },
-        {
-          "path": "src/core/raw-log.ts",
-          "kind": "import-statement",
-          "original": "./raw-log.ts"
-        },
-        {
-          "path": "src/core/repos.ts",
-          "kind": "import-statement",
-          "original": "./repos.ts"
-        },
-        {
-          "path": "src/core/review-diff.ts",
-          "kind": "import-statement",
-          "original": "./review-diff.ts"
-        },
-        {
-          "path": "src/core/skill-names.ts",
-          "kind": "import-statement",
-          "original": "./skill-names.ts"
-        },
-        {
-          "path": "src/core/skill-signals.ts",
-          "kind": "import-statement",
-          "original": "./skill-signals.ts"
-        },
-        {
-          "path": "src/core/state.ts",
-          "kind": "import-statement",
-          "original": "./state.ts"
-        },
-        {
-          "path": "src/core/task.ts",
-          "kind": "import-statement",
-          "original": "./task.ts"
-        },
-        {
-          "path": "src/core/task-changes.ts",
-          "kind": "import-statement",
-          "original": "./task-changes.ts"
-        },
-        {
-          "path": "src/core/test-lock.ts",
-          "kind": "import-statement",
-          "original": "./test-lock.ts"
-        },
-        {
-          "path": "src/core/test-runner.ts",
-          "kind": "import-statement",
-          "original": "./test-runner.ts"
-        }
-      ],
-      "format": "esm"
-    },
-    "src/templates/migration/deviation-log.md": {
-      "bytes": 718,
-      "imports": [
-      ]
-    },
-    "src/templates/migration/parity-evidence.md": {
-      "bytes": 1302,
-      "imports": [
-      ]
-    },
-    "src/templates/baseline/inherit.md": {
-      "bytes": 1523,
-      "imports": [
-      ]
-    },
-    "src/templates/baseline/migration.md": {
-      "bytes": 968,
-      "imports": [
-      ]
-    },
-    "src/templates/feature/04-design/design.md": {
-      "bytes": 828,
-      "imports": [
-      ]
-    },
-    "src/templates/feature/04-design/grill-ui.md": {
-      "bytes": 792,
-      "imports": [
-      ]
-    },
-    "src/templates/migration/legacy-semantics.md": {
-      "bytes": 735,
-      "imports": [
-      ]
-    },
-    "src/templates/architecture.md": {
-      "bytes": 1201,
-      "imports": [
-      ]
-    },
-    "src/templates/migration/unit-map.md": {
-      "bytes": 499,
-      "imports": [
-      ]
-    },
-    "src/templates/workspace-README.md": {
-      "bytes": 2975,
-      "imports": [
-      ]
+      "format": "cjs"
     },
     "node_modules/zod/v4/locales/en.js": {
       "bytes": 5302,
@@ -4030,220 +3622,6 @@
           "kind": "import-statement",
           "original": "../core/util.js"
         }
-      ],
-      "format": "esm"
-    },
-    "node_modules/zod/v4/core/memoizer.js": {
-      "bytes": 12517,
-      "imports": [
-        {
-          "path": "node_modules/zod/v4/core/util.js",
-          "kind": "import-statement",
-          "original": "./util.js"
-        }
-      ],
-      "format": "esm"
-    },
-    "node_modules/zod/v4/core/errors.js": {
-      "bytes": 10871,
-      "imports": [
-        {
-          "path": "node_modules/zod/v4/core/core.js",
-          "kind": "import-statement",
-          "original": "./core.js"
-        },
-        {
-          "path": "node_modules/zod/v4/core/util.js",
-          "kind": "import-statement",
-          "original": "./util.js"
-        }
-      ],
-      "format": "esm"
-    },
-    "node_modules/zod/v4/core/checks.js": {
-      "bytes": 19491,
-      "imports": [
-        {
-          "path": "node_modules/zod/v4/core/core.js",
-          "kind": "import-statement",
-          "original": "./core.js"
-        },
-        {
-          "path": "node_modules/zod/v4/core/regexes.js",
-          "kind": "import-statement",
-          "original": "./regexes.js"
-        },
-        {
-          "path": "node_modules/zod/v4/core/util.js",
-          "kind": "import-statement",
-          "original": "./util.js"
-        }
-      ],
-      "format": "esm"
-    },
-    "node_modules/zod/v4/core/api.js": {
-      "bytes": 28953,
-      "imports": [
-        {
-          "path": "node_modules/zod/v4/core/checks.js",
-          "kind": "import-statement",
-          "original": "./checks.js"
-        },
-        {
-          "path": "node_modules/zod/v4/core/registries.js",
-          "kind": "import-statement",
-          "original": "./registries.js"
-        },
-        {
-          "path": "node_modules/zod/v4/core/schemas.js",
-          "kind": "import-statement",
-          "original": "./schemas.js"
-        },
-        {
-          "path": "node_modules/zod/v4/core/util.js",
-          "kind": "import-statement",
-          "original": "./util.js"
-        }
-      ],
-      "format": "esm"
-    },
-    "node_modules/zod/v4/core/to-json-schema.js": {
-      "bytes": 29029,
-      "imports": [
-        {
-          "path": "node_modules/zod/v4/core/registries.js",
-          "kind": "import-statement",
-          "original": "./registries.js"
-        },
-        {
-          "path": "node_modules/zod/v4/core/util.js",
-          "kind": "import-statement",
-          "original": "./util.js"
-        }
-      ],
-      "format": "esm"
-    },
-    "node_modules/zod/v4/core/regexes.js": {
-      "bytes": 11818,
-      "imports": [
-        {
-          "path": "node_modules/zod/v4/core/util.js",
-          "kind": "import-statement",
-          "original": "./util.js"
-        }
-      ],
-      "format": "esm"
-    },
-    "node_modules/zod/v4/core/util.js": {
-      "bytes": 34840,
-      "imports": [
-        {
-          "path": "node_modules/zod/v4/core/core.js",
-          "kind": "import-statement",
-          "original": "./core.js"
-        }
-      ],
-      "format": "esm"
-    },
-    "node_modules/zod/v4/core/registries.js": {
-      "bytes": 1540,
-      "imports": [
-      ],
-      "format": "esm"
-    },
-    "node_modules/zod/v4/core/core.js": {
-      "bytes": 6642,
-      "imports": [
-        {
-          "path": "node_modules/zod/v4/core/util.js",
-          "kind": "import-statement",
-          "original": "./util.js"
-        }
-      ],
-      "format": "esm"
-    },
-    "node_modules/zod/v4/core/schemas.js": {
-      "bytes": 107291,
-      "imports": [
-        {
-          "path": "node_modules/zod/v4/core/checks.js",
-          "kind": "import-statement",
-          "original": "./checks.js"
-        },
-        {
-          "path": "node_modules/zod/v4/core/core.js",
-          "kind": "import-statement",
-          "original": "./core.js"
-        },
-        {
-          "path": "node_modules/zod/v4/core/doc.js",
-          "kind": "import-statement",
-          "original": "./doc.js"
-        },
-        {
-          "path": "node_modules/zod/v4/core/parse.js",
-          "kind": "import-statement",
-          "original": "./parse.js"
-        },
-        {
-          "path": "node_modules/zod/v4/core/regexes.js",
-          "kind": "import-statement",
-          "original": "./regexes.js"
-        },
-        {
-          "path": "node_modules/zod/v4/core/util.js",
-          "kind": "import-statement",
-          "original": "./util.js"
-        },
-        {
-          "path": "node_modules/zod/v4/core/versions.js",
-          "kind": "import-statement",
-          "original": "./versions.js"
-        },
-        {
-          "path": "node_modules/zod/v4/core/util.js",
-          "kind": "import-statement",
-          "original": "./util.js"
-        }
-      ],
-      "format": "esm"
-    },
-    "node_modules/zod/v4/core/parse.js": {
-      "bytes": 8267,
-      "imports": [
-        {
-          "path": "node_modules/zod/v4/core/core.js",
-          "kind": "import-statement",
-          "original": "./core.js"
-        },
-        {
-          "path": "node_modules/zod/v4/core/errors.js",
-          "kind": "import-statement",
-          "original": "./errors.js"
-        },
-        {
-          "path": "node_modules/zod/v4/core/util.js",
-          "kind": "import-statement",
-          "original": "./util.js"
-        }
-      ],
-      "format": "esm"
-    },
-    "node_modules/zod/v4/core/versions.js": {
-      "bytes": 70,
-      "imports": [
-      ],
-      "format": "esm"
-    },
-    "node_modules/zod/v4/core/doc.js": {
-      "bytes": 1290,
-      "imports": [
-      ],
-      "format": "esm"
-    },
-    "node_modules/unpdf/dist/pdfjs.mjs": {
-      "bytes": 1729344,
-      "imports": [
       ],
       "format": "esm"
     },
@@ -4550,39 +3928,606 @@
       ],
       "format": "cjs"
     },
-    "node_modules/@mixmark-io/domino/lib/index.js": {
-      "bytes": 2762,
+    "node_modules/zod/v4/core/memoizer.js": {
+      "bytes": 12517,
       "imports": [
         {
-          "path": "node_modules/@mixmark-io/domino/lib/DOMImplementation.js",
-          "kind": "require-call",
-          "original": "./DOMImplementation"
+          "path": "node_modules/zod/v4/core/util.js",
+          "kind": "import-statement",
+          "original": "./util.js"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/zod/v4/core/errors.js": {
+      "bytes": 10871,
+      "imports": [
+        {
+          "path": "node_modules/zod/v4/core/core.js",
+          "kind": "import-statement",
+          "original": "./core.js"
         },
         {
-          "path": "node_modules/@mixmark-io/domino/lib/HTMLParser.js",
-          "kind": "require-call",
-          "original": "./HTMLParser"
+          "path": "node_modules/zod/v4/core/util.js",
+          "kind": "import-statement",
+          "original": "./util.js"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/zod/v4/core/checks.js": {
+      "bytes": 19491,
+      "imports": [
+        {
+          "path": "node_modules/zod/v4/core/core.js",
+          "kind": "import-statement",
+          "original": "./core.js"
         },
         {
-          "path": "node_modules/@mixmark-io/domino/lib/Window.js",
-          "kind": "require-call",
-          "original": "./Window"
+          "path": "node_modules/zod/v4/core/regexes.js",
+          "kind": "import-statement",
+          "original": "./regexes.js"
         },
         {
-          "path": "node_modules/@mixmark-io/domino/lib/impl.js",
+          "path": "node_modules/zod/v4/core/util.js",
+          "kind": "import-statement",
+          "original": "./util.js"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/zod/v4/core/api.js": {
+      "bytes": 28953,
+      "imports": [
+        {
+          "path": "node_modules/zod/v4/core/checks.js",
+          "kind": "import-statement",
+          "original": "./checks.js"
+        },
+        {
+          "path": "node_modules/zod/v4/core/registries.js",
+          "kind": "import-statement",
+          "original": "./registries.js"
+        },
+        {
+          "path": "node_modules/zod/v4/core/schemas.js",
+          "kind": "import-statement",
+          "original": "./schemas.js"
+        },
+        {
+          "path": "node_modules/zod/v4/core/util.js",
+          "kind": "import-statement",
+          "original": "./util.js"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/zod/v4/core/to-json-schema.js": {
+      "bytes": 29029,
+      "imports": [
+        {
+          "path": "node_modules/zod/v4/core/registries.js",
+          "kind": "import-statement",
+          "original": "./registries.js"
+        },
+        {
+          "path": "node_modules/zod/v4/core/util.js",
+          "kind": "import-statement",
+          "original": "./util.js"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/zod/v4/core/regexes.js": {
+      "bytes": 11818,
+      "imports": [
+        {
+          "path": "node_modules/zod/v4/core/util.js",
+          "kind": "import-statement",
+          "original": "./util.js"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/zod/v4/core/util.js": {
+      "bytes": 34840,
+      "imports": [
+        {
+          "path": "node_modules/zod/v4/core/core.js",
+          "kind": "import-statement",
+          "original": "./core.js"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/zod/v4/core/registries.js": {
+      "bytes": 1540,
+      "imports": [
+      ],
+      "format": "esm"
+    },
+    "node_modules/zod/v4/core/core.js": {
+      "bytes": 6642,
+      "imports": [
+        {
+          "path": "node_modules/zod/v4/core/util.js",
+          "kind": "import-statement",
+          "original": "./util.js"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/zod/v4/core/schemas.js": {
+      "bytes": 107291,
+      "imports": [
+        {
+          "path": "node_modules/zod/v4/core/checks.js",
+          "kind": "import-statement",
+          "original": "./checks.js"
+        },
+        {
+          "path": "node_modules/zod/v4/core/core.js",
+          "kind": "import-statement",
+          "original": "./core.js"
+        },
+        {
+          "path": "node_modules/zod/v4/core/doc.js",
+          "kind": "import-statement",
+          "original": "./doc.js"
+        },
+        {
+          "path": "node_modules/zod/v4/core/parse.js",
+          "kind": "import-statement",
+          "original": "./parse.js"
+        },
+        {
+          "path": "node_modules/zod/v4/core/regexes.js",
+          "kind": "import-statement",
+          "original": "./regexes.js"
+        },
+        {
+          "path": "node_modules/zod/v4/core/util.js",
+          "kind": "import-statement",
+          "original": "./util.js"
+        },
+        {
+          "path": "node_modules/zod/v4/core/versions.js",
+          "kind": "import-statement",
+          "original": "./versions.js"
+        },
+        {
+          "path": "node_modules/zod/v4/core/util.js",
+          "kind": "import-statement",
+          "original": "./util.js"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/zod/v4/core/parse.js": {
+      "bytes": 8267,
+      "imports": [
+        {
+          "path": "node_modules/zod/v4/core/core.js",
+          "kind": "import-statement",
+          "original": "./core.js"
+        },
+        {
+          "path": "node_modules/zod/v4/core/errors.js",
+          "kind": "import-statement",
+          "original": "./errors.js"
+        },
+        {
+          "path": "node_modules/zod/v4/core/util.js",
+          "kind": "import-statement",
+          "original": "./util.js"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/zod/v4/core/versions.js": {
+      "bytes": 70,
+      "imports": [
+      ],
+      "format": "esm"
+    },
+    "node_modules/zod/v4/core/doc.js": {
+      "bytes": 1290,
+      "imports": [
+      ],
+      "format": "esm"
+    },
+    "src/adapters/codex.ts": {
+      "bytes": 3459,
+      "imports": [
+        {
+          "path": "src/hooks/event.ts",
+          "kind": "import-statement",
+          "original": "../hooks/event.ts"
+        },
+        {
+          "path": "src/hooks/types.ts",
+          "kind": "import-statement",
+          "original": "../hooks/types.ts"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/hooks/shell.ts": {
+      "bytes": 38197,
+      "imports": [
+      ],
+      "format": "esm"
+    },
+    "src/adapters/claude.ts": {
+      "bytes": 3660,
+      "imports": [
+        {
+          "path": "src/hooks/event.ts",
+          "kind": "import-statement",
+          "original": "../hooks/event.ts"
+        },
+        {
+          "path": "src/hooks/types.ts",
+          "kind": "import-statement",
+          "original": "../hooks/types.ts"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/hooks/event.ts": {
+      "bytes": 4163,
+      "imports": [
+      ],
+      "format": "esm"
+    },
+    "src/hooks/guard.ts": {
+      "bytes": 22836,
+      "imports": [
+        {
+          "path": "src/core/feedback.ts",
+          "kind": "import-statement",
+          "original": "../core/feedback.ts"
+        },
+        {
+          "path": "src/core/foundation.ts",
+          "kind": "import-statement",
+          "original": "../core/foundation.ts"
+        },
+        {
+          "path": "src/core/gates.ts",
+          "kind": "import-statement",
+          "original": "../core/gates.ts"
+        },
+        {
+          "path": "src/core/inputs.ts",
+          "kind": "import-statement",
+          "original": "../core/inputs.ts"
+        },
+        {
+          "path": "src/core/layout.ts",
+          "kind": "import-statement",
+          "original": "../core/layout.ts"
+        },
+        {
+          "path": "src/core/models.ts",
+          "kind": "import-statement",
+          "original": "../core/models.ts"
+        },
+        {
+          "path": "src/core/state.ts",
+          "kind": "import-statement",
+          "original": "../core/state.ts"
+        },
+        {
+          "path": "src/core/user-turn.ts",
+          "kind": "import-statement",
+          "original": "../core/user-turn.ts"
+        },
+        {
+          "path": "src/core/workflow.ts",
+          "kind": "import-statement",
+          "original": "../core/workflow.ts"
+        },
+        {
+          "path": "src/hooks/guard-targets.ts",
+          "kind": "import-statement",
+          "original": "./guard-targets.ts"
+        },
+        {
+          "path": "src/hooks/shell.ts",
+          "kind": "import-statement",
+          "original": "./shell.ts"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/core/review.ts": {
+      "bytes": 19546,
+      "imports": [
+        {
+          "path": "node:fs",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node:path",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "src/core/baseline.ts",
+          "kind": "import-statement",
+          "original": "./baseline.ts"
+        },
+        {
+          "path": "src/core/layout.ts",
+          "kind": "import-statement",
+          "original": "./layout.ts"
+        },
+        {
+          "path": "src/core/models.ts",
+          "kind": "import-statement",
+          "original": "./models.ts"
+        },
+        {
+          "path": "src/core/plan.ts",
+          "kind": "import-statement",
+          "original": "./plan.ts"
+        },
+        {
+          "path": "src/core/project.ts",
+          "kind": "import-statement",
+          "original": "./project.ts"
+        },
+        {
+          "path": "src/core/raw-log.ts",
+          "kind": "import-statement",
+          "original": "./raw-log.ts"
+        },
+        {
+          "path": "src/core/review-diff.ts",
+          "kind": "import-statement",
+          "original": "./review-diff.ts"
+        },
+        {
+          "path": "src/core/skill-signals.ts",
+          "kind": "import-statement",
+          "original": "./skill-signals.ts"
+        },
+        {
+          "path": "src/core/state.ts",
+          "kind": "import-statement",
+          "original": "./state.ts"
+        },
+        {
+          "path": "src/core/test-lock.ts",
+          "kind": "import-statement",
+          "original": "./test-lock.ts"
+        },
+        {
+          "path": "src/core/test-runner.ts",
+          "kind": "import-statement",
+          "original": "./test-runner.ts"
+        },
+        {
+          "path": "src/core/user-turn.ts",
+          "kind": "import-statement",
+          "original": "./user-turn.ts"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/core/verify.ts": {
+      "bytes": 27819,
+      "imports": [
+        {
+          "path": "node:fs",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node:path",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "src/core/characterize.ts",
+          "kind": "import-statement",
+          "original": "./characterize.ts"
+        },
+        {
+          "path": "src/core/design.ts",
+          "kind": "import-statement",
+          "original": "./design.ts"
+        },
+        {
+          "path": "src/core/feature-documents.ts",
+          "kind": "import-statement",
+          "original": "./feature-documents.ts"
+        },
+        {
+          "path": "src/core/git.ts",
+          "kind": "import-statement",
+          "original": "./git.ts"
+        },
+        {
+          "path": "src/core/layout.ts",
+          "kind": "import-statement",
+          "original": "./layout.ts"
+        },
+        {
+          "path": "src/core/models.ts",
+          "kind": "import-statement",
+          "original": "./models.ts"
+        },
+        {
+          "path": "src/core/plan.ts",
+          "kind": "import-statement",
+          "original": "./plan.ts"
+        },
+        {
+          "path": "src/core/project.ts",
+          "kind": "import-statement",
+          "original": "./project.ts"
+        },
+        {
+          "path": "src/core/raw-log.ts",
+          "kind": "import-statement",
+          "original": "./raw-log.ts"
+        },
+        {
+          "path": "src/core/repos.ts",
+          "kind": "import-statement",
+          "original": "./repos.ts"
+        },
+        {
+          "path": "src/core/review-diff.ts",
+          "kind": "import-statement",
+          "original": "./review-diff.ts"
+        },
+        {
+          "path": "src/core/skill-names.ts",
+          "kind": "import-statement",
+          "original": "./skill-names.ts"
+        },
+        {
+          "path": "src/core/skill-signals.ts",
+          "kind": "import-statement",
+          "original": "./skill-signals.ts"
+        },
+        {
+          "path": "src/core/state.ts",
+          "kind": "import-statement",
+          "original": "./state.ts"
+        },
+        {
+          "path": "src/core/task.ts",
+          "kind": "import-statement",
+          "original": "./task.ts"
+        },
+        {
+          "path": "src/core/task-changes.ts",
+          "kind": "import-statement",
+          "original": "./task-changes.ts"
+        },
+        {
+          "path": "src/core/test-lock.ts",
+          "kind": "import-statement",
+          "original": "./test-lock.ts"
+        },
+        {
+          "path": "src/core/test-runner.ts",
+          "kind": "import-statement",
+          "original": "./test-runner.ts"
+        }
+      ],
+      "format": "esm"
+    },
+    "node_modules/unpdf/dist/pdfjs.mjs": {
+      "bytes": 1729344,
+      "imports": [
+      ],
+      "format": "esm"
+    },
+    "node_modules/mammoth/lib/documents.js": {
+      "bytes": 6437,
+      "imports": [
+        {
+          "path": "node_modules/underscore/underscore-node.cjs",
           "kind": "require-call",
-          "original": "./impl"
+          "original": "underscore"
         }
       ],
       "format": "cjs"
     },
-    "src/hooks/types.ts": {
-      "bytes": 5498,
+    "src/core/design.ts": {
+      "bytes": 8133,
       "imports": [
         {
-          "path": "node_modules/zod/index.js",
+          "path": "node:fs",
           "kind": "import-statement",
-          "original": "zod"
+          "external": true
+        },
+        {
+          "path": "node:path",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "src/core/hash.ts",
+          "kind": "import-statement",
+          "original": "./hash.ts"
+        },
+        {
+          "path": "src/core/layout.ts",
+          "kind": "import-statement",
+          "original": "./layout.ts"
+        },
+        {
+          "path": "src/core/plan.ts",
+          "kind": "import-statement",
+          "original": "./plan.ts"
+        },
+        {
+          "path": "src/core/state.ts",
+          "kind": "import-statement",
+          "original": "./state.ts"
+        },
+        {
+          "path": "src/core/template-assets.ts",
+          "kind": "import-statement",
+          "original": "./template-assets.ts"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/core/migration-parity.ts": {
+      "bytes": 8290,
+      "imports": [
+        {
+          "path": "node:fs",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "node:path",
+          "kind": "import-statement",
+          "external": true
+        },
+        {
+          "path": "src/core/hash.ts",
+          "kind": "import-statement",
+          "original": "./hash.ts"
+        },
+        {
+          "path": "src/core/layout.ts",
+          "kind": "import-statement",
+          "original": "./layout.ts"
+        },
+        {
+          "path": "src/core/migration-baseline.ts",
+          "kind": "import-statement",
+          "original": "./migration-baseline.ts"
+        },
+        {
+          "path": "src/core/plan.ts",
+          "kind": "import-statement",
+          "original": "./plan.ts"
+        },
+        {
+          "path": "src/core/project.ts",
+          "kind": "import-statement",
+          "original": "./project.ts"
+        },
+        {
+          "path": "src/core/template-assets.ts",
+          "kind": "import-statement",
+          "original": "./template-assets.ts"
+        },
+        {
+          "path": "src/core/test-lock.ts",
+          "kind": "import-statement",
+          "original": "./test-lock.ts"
         }
       ],
       "format": "esm"
@@ -4642,6 +4587,72 @@
         }
       ],
       "format": "esm"
+    },
+    "src/hooks/types.ts": {
+      "bytes": 5498,
+      "imports": [
+        {
+          "path": "node_modules/zod/index.js",
+          "kind": "import-statement",
+          "original": "zod"
+        }
+      ],
+      "format": "esm"
+    },
+    "src/templates/feature/03-spec.md": {
+      "bytes": 3186,
+      "imports": [
+      ]
+    },
+    "src/templates/migration/deviation-log.md": {
+      "bytes": 718,
+      "imports": [
+      ]
+    },
+    "src/templates/migration/parity-evidence.md": {
+      "bytes": 1302,
+      "imports": [
+      ]
+    },
+    "src/templates/baseline/inherit.md": {
+      "bytes": 1523,
+      "imports": [
+      ]
+    },
+    "src/templates/baseline/migration.md": {
+      "bytes": 968,
+      "imports": [
+      ]
+    },
+    "src/templates/feature/04-design/design.md": {
+      "bytes": 828,
+      "imports": [
+      ]
+    },
+    "src/templates/feature/04-design/grill-ui.md": {
+      "bytes": 792,
+      "imports": [
+      ]
+    },
+    "src/templates/migration/legacy-semantics.md": {
+      "bytes": 735,
+      "imports": [
+      ]
+    },
+    "src/templates/architecture.md": {
+      "bytes": 1201,
+      "imports": [
+      ]
+    },
+    "src/templates/migration/unit-map.md": {
+      "bytes": 499,
+      "imports": [
+      ]
+    },
+    "src/templates/workspace-README.md": {
+      "bytes": 2975,
+      "imports": [
+      ]
     },
     "node_modules/@mixmark-io/domino/lib/HTMLParser.js": {
       "bytes": 252315,
@@ -4862,6 +4873,580 @@
       ],
       "format": "cjs"
     },
+    "node_modules/@mixmark-io/domino/lib/EventTarget.js": {
+      "bytes": 10495,
+      "imports": [
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/Event.js",
+          "kind": "require-call",
+          "original": "./Event"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/MouseEvent.js",
+          "kind": "require-call",
+          "original": "./MouseEvent"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/utils.js",
+          "kind": "require-call",
+          "original": "./utils"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@mixmark-io/domino/lib/WindowTimers.js": {
+      "bytes": 268,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@mixmark-io/domino/lib/Location.js": {
+      "bytes": 1522,
+      "imports": [
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/URL.js",
+          "kind": "require-call",
+          "original": "./URL"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/URLUtils.js",
+          "kind": "require-call",
+          "original": "./URLUtils"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@mixmark-io/domino/lib/NavigatorID.js": {
+      "bytes": 512,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@mixmark-io/domino/lib/utils.js": {
+      "bytes": 3650,
+      "imports": [
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/DOMException.js",
+          "kind": "require-call",
+          "original": "./DOMException"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/config.js",
+          "kind": "require-call",
+          "original": "./config"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@mixmark-io/domino/lib/CharacterData.js": {
+      "bytes": 4351,
+      "imports": [
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/Leaf.js",
+          "kind": "require-call",
+          "original": "./Leaf"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/utils.js",
+          "kind": "require-call",
+          "original": "./utils"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/ChildNode.js",
+          "kind": "require-call",
+          "original": "./ChildNode"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/NonDocumentTypeChildNode.js",
+          "kind": "require-call",
+          "original": "./NonDocumentTypeChildNode"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@mixmark-io/domino/lib/DOMTokenList.js": {
+      "bytes": 5063,
+      "imports": [
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/utils.js",
+          "kind": "require-call",
+          "original": "./utils"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@mixmark-io/domino/lib/Node.js": {
+      "bytes": 28740,
+      "imports": [
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/EventTarget.js",
+          "kind": "require-call",
+          "original": "./EventTarget"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/LinkedList.js",
+          "kind": "require-call",
+          "original": "./LinkedList"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/NodeUtils.js",
+          "kind": "require-call",
+          "original": "./NodeUtils"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/utils.js",
+          "kind": "require-call",
+          "original": "./utils"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@mixmark-io/domino/lib/NodeList.js": {
+      "bytes": 315,
+      "imports": [
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/NodeList.es6.js",
+          "kind": "require-call",
+          "original": "./NodeList.es6.js"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/NodeList.es5.js",
+          "kind": "require-call",
+          "original": "./NodeList.es5.js"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@mixmark-io/domino/lib/Comment.js": {
+      "bytes": 979,
+      "imports": [
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/Node.js",
+          "kind": "require-call",
+          "original": "./Node"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/CharacterData.js",
+          "kind": "require-call",
+          "original": "./CharacterData"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@mixmark-io/domino/lib/htmlelts.js": {
+      "bytes": 41273,
+      "imports": [
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/Node.js",
+          "kind": "require-call",
+          "original": "./Node"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/Element.js",
+          "kind": "require-call",
+          "original": "./Element"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/CSSStyleDeclaration.js",
+          "kind": "require-call",
+          "original": "./CSSStyleDeclaration"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/utils.js",
+          "kind": "require-call",
+          "original": "./utils"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/URLUtils.js",
+          "kind": "require-call",
+          "original": "./URLUtils"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/defineElement.js",
+          "kind": "require-call",
+          "original": "./defineElement"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@mixmark-io/domino/lib/Document.js": {
+      "bytes": 29822,
+      "imports": [
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/Node.js",
+          "kind": "require-call",
+          "original": "./Node"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/NodeList.js",
+          "kind": "require-call",
+          "original": "./NodeList"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/ContainerNode.js",
+          "kind": "require-call",
+          "original": "./ContainerNode"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/Element.js",
+          "kind": "require-call",
+          "original": "./Element"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/Text.js",
+          "kind": "require-call",
+          "original": "./Text"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/Comment.js",
+          "kind": "require-call",
+          "original": "./Comment"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/Event.js",
+          "kind": "require-call",
+          "original": "./Event"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/DocumentFragment.js",
+          "kind": "require-call",
+          "original": "./DocumentFragment"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/ProcessingInstruction.js",
+          "kind": "require-call",
+          "original": "./ProcessingInstruction"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/DOMImplementation.js",
+          "kind": "require-call",
+          "original": "./DOMImplementation"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/TreeWalker.js",
+          "kind": "require-call",
+          "original": "./TreeWalker"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/NodeIterator.js",
+          "kind": "require-call",
+          "original": "./NodeIterator"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/NodeFilter.js",
+          "kind": "require-call",
+          "original": "./NodeFilter"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/URL.js",
+          "kind": "require-call",
+          "original": "./URL"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/select.js",
+          "kind": "require-call",
+          "original": "./select"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/events.js",
+          "kind": "require-call",
+          "original": "./events"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/xmlnames.js",
+          "kind": "require-call",
+          "original": "./xmlnames"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/htmlelts.js",
+          "kind": "require-call",
+          "original": "./htmlelts"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/svg.js",
+          "kind": "require-call",
+          "original": "./svg"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/utils.js",
+          "kind": "require-call",
+          "original": "./utils"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/MutationConstants.js",
+          "kind": "require-call",
+          "original": "./MutationConstants"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/config.js",
+          "kind": "require-call",
+          "original": "./config"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@mixmark-io/domino/lib/DocumentFragment.js": {
+      "bytes": 2314,
+      "imports": [
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/Node.js",
+          "kind": "require-call",
+          "original": "./Node"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/NodeList.js",
+          "kind": "require-call",
+          "original": "./NodeList"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/ContainerNode.js",
+          "kind": "require-call",
+          "original": "./ContainerNode"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/Element.js",
+          "kind": "require-call",
+          "original": "./Element"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/select.js",
+          "kind": "require-call",
+          "original": "./select"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/utils.js",
+          "kind": "require-call",
+          "original": "./utils"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@mixmark-io/domino/lib/DocumentType.js": {
+      "bytes": 1016,
+      "imports": [
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/Node.js",
+          "kind": "require-call",
+          "original": "./Node"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/Leaf.js",
+          "kind": "require-call",
+          "original": "./Leaf"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/ChildNode.js",
+          "kind": "require-call",
+          "original": "./ChildNode"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@mixmark-io/domino/lib/Element.js": {
+      "bytes": 41409,
+      "imports": [
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/xmlnames.js",
+          "kind": "require-call",
+          "original": "./xmlnames"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/utils.js",
+          "kind": "require-call",
+          "original": "./utils"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/attributes.js",
+          "kind": "require-call",
+          "original": "./attributes"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/Node.js",
+          "kind": "require-call",
+          "original": "./Node"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/NodeList.js",
+          "kind": "require-call",
+          "original": "./NodeList"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/NodeUtils.js",
+          "kind": "require-call",
+          "original": "./NodeUtils"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/FilteredElementList.js",
+          "kind": "require-call",
+          "original": "./FilteredElementList"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/DOMException.js",
+          "kind": "require-call",
+          "original": "./DOMException"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/DOMTokenList.js",
+          "kind": "require-call",
+          "original": "./DOMTokenList"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/select.js",
+          "kind": "require-call",
+          "original": "./select"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/ContainerNode.js",
+          "kind": "require-call",
+          "original": "./ContainerNode"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/ChildNode.js",
+          "kind": "require-call",
+          "original": "./ChildNode"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/NonDocumentTypeChildNode.js",
+          "kind": "require-call",
+          "original": "./NonDocumentTypeChildNode"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/NamedNodeMap.js",
+          "kind": "require-call",
+          "original": "./NamedNodeMap"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@mixmark-io/domino/lib/CSSStyleDeclaration.js": {
+      "bytes": 6728,
+      "imports": [
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/style_parser.js",
+          "kind": "require-call",
+          "original": "./style_parser"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@mixmark-io/domino/lib/NamedNodeMap.js": {
+      "bytes": 1393,
+      "imports": [
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/utils.js",
+          "kind": "require-call",
+          "original": "./utils"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@mixmark-io/domino/lib/Text.js": {
+      "bytes": 2126,
+      "imports": [
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/utils.js",
+          "kind": "require-call",
+          "original": "./utils"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/Node.js",
+          "kind": "require-call",
+          "original": "./Node"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/CharacterData.js",
+          "kind": "require-call",
+          "original": "./CharacterData"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@mixmark-io/domino/lib/svg.js": {
+      "bytes": 2302,
+      "imports": [
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/Element.js",
+          "kind": "require-call",
+          "original": "./Element"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/defineElement.js",
+          "kind": "require-call",
+          "original": "./defineElement"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/utils.js",
+          "kind": "require-call",
+          "original": "./utils"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/CSSStyleDeclaration.js",
+          "kind": "require-call",
+          "original": "./CSSStyleDeclaration"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@mixmark-io/domino/lib/NodeFilter.js": {
+      "bytes": 664,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@mixmark-io/domino/lib/events.js": {
+      "bytes": 184,
+      "imports": [
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/Event.js",
+          "kind": "require-call",
+          "original": "./Event"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/UIEvent.js",
+          "kind": "require-call",
+          "original": "./UIEvent"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/MouseEvent.js",
+          "kind": "require-call",
+          "original": "./MouseEvent"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/CustomEvent.js",
+          "kind": "require-call",
+          "original": "./CustomEvent"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@mixmark-io/domino/lib/DOMException.js": {
+      "bytes": 4791,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@mixmark-io/domino/lib/ProcessingInstruction.js": {
+      "bytes": 1229,
+      "imports": [
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/Node.js",
+          "kind": "require-call",
+          "original": "./Node"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/CharacterData.js",
+          "kind": "require-call",
+          "original": "./CharacterData"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@mixmark-io/domino/lib/xmlnames.js": {
+      "bytes": 4297,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
     "node_modules/mammoth/lib/xml/index.js": {
       "bytes": 277,
       "imports": [
@@ -4952,17 +5537,6 @@
           "path": "node_modules/mammoth/lib/docx/uris.js",
           "kind": "require-call",
           "original": "./uris"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/mammoth/lib/documents.js": {
-      "bytes": 6437,
-      "imports": [
-        {
-          "path": "node_modules/underscore/underscore-node.cjs",
-          "kind": "require-call",
-          "original": "underscore"
         }
       ],
       "format": "cjs"
@@ -5228,6 +5802,23 @@
       ],
       "format": "cjs"
     },
+    "node_modules/@mixmark-io/domino/lib/MouseEvent.js": {
+      "bytes": 1520,
+      "imports": [
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/UIEvent.js",
+          "kind": "require-call",
+          "original": "./UIEvent"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@mixmark-io/domino/lib/Event.js": {
+      "bytes": 1808,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
     "node_modules/lop/lib/Token.js": {
       "bytes": 152,
       "imports": [
@@ -5326,353 +5917,6 @@
       ],
       "format": "cjs"
     },
-    "node_modules/lop/lib/lazy-iterators.js": {
-      "bytes": 1874,
-      "imports": [
-      ],
-      "format": "cjs"
-    },
-    "node_modules/option/index.js": {
-      "bytes": 1657,
-      "imports": [
-      ],
-      "format": "cjs"
-    },
-    "node_modules/lop/lib/TokenIterator.js": {
-      "bytes": 849,
-      "imports": [
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@mixmark-io/domino/lib/htmlelts.js": {
-      "bytes": 41273,
-      "imports": [
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/Node.js",
-          "kind": "require-call",
-          "original": "./Node"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/Element.js",
-          "kind": "require-call",
-          "original": "./Element"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/CSSStyleDeclaration.js",
-          "kind": "require-call",
-          "original": "./CSSStyleDeclaration"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/utils.js",
-          "kind": "require-call",
-          "original": "./utils"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/URLUtils.js",
-          "kind": "require-call",
-          "original": "./URLUtils"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/defineElement.js",
-          "kind": "require-call",
-          "original": "./defineElement"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@mixmark-io/domino/lib/Node.js": {
-      "bytes": 28740,
-      "imports": [
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/EventTarget.js",
-          "kind": "require-call",
-          "original": "./EventTarget"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/LinkedList.js",
-          "kind": "require-call",
-          "original": "./LinkedList"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/NodeUtils.js",
-          "kind": "require-call",
-          "original": "./NodeUtils"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/utils.js",
-          "kind": "require-call",
-          "original": "./utils"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@mixmark-io/domino/lib/Document.js": {
-      "bytes": 29822,
-      "imports": [
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/Node.js",
-          "kind": "require-call",
-          "original": "./Node"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/NodeList.js",
-          "kind": "require-call",
-          "original": "./NodeList"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/ContainerNode.js",
-          "kind": "require-call",
-          "original": "./ContainerNode"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/Element.js",
-          "kind": "require-call",
-          "original": "./Element"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/Text.js",
-          "kind": "require-call",
-          "original": "./Text"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/Comment.js",
-          "kind": "require-call",
-          "original": "./Comment"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/Event.js",
-          "kind": "require-call",
-          "original": "./Event"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/DocumentFragment.js",
-          "kind": "require-call",
-          "original": "./DocumentFragment"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/ProcessingInstruction.js",
-          "kind": "require-call",
-          "original": "./ProcessingInstruction"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/DOMImplementation.js",
-          "kind": "require-call",
-          "original": "./DOMImplementation"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/TreeWalker.js",
-          "kind": "require-call",
-          "original": "./TreeWalker"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/NodeIterator.js",
-          "kind": "require-call",
-          "original": "./NodeIterator"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/NodeFilter.js",
-          "kind": "require-call",
-          "original": "./NodeFilter"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/URL.js",
-          "kind": "require-call",
-          "original": "./URL"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/select.js",
-          "kind": "require-call",
-          "original": "./select"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/events.js",
-          "kind": "require-call",
-          "original": "./events"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/xmlnames.js",
-          "kind": "require-call",
-          "original": "./xmlnames"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/htmlelts.js",
-          "kind": "require-call",
-          "original": "./htmlelts"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/svg.js",
-          "kind": "require-call",
-          "original": "./svg"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/utils.js",
-          "kind": "require-call",
-          "original": "./utils"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/MutationConstants.js",
-          "kind": "require-call",
-          "original": "./MutationConstants"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/config.js",
-          "kind": "require-call",
-          "original": "./config"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@mixmark-io/domino/lib/DocumentType.js": {
-      "bytes": 1016,
-      "imports": [
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/Node.js",
-          "kind": "require-call",
-          "original": "./Node"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/Leaf.js",
-          "kind": "require-call",
-          "original": "./Leaf"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/ChildNode.js",
-          "kind": "require-call",
-          "original": "./ChildNode"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@mixmark-io/domino/lib/utils.js": {
-      "bytes": 3650,
-      "imports": [
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/DOMException.js",
-          "kind": "require-call",
-          "original": "./DOMException"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/config.js",
-          "kind": "require-call",
-          "original": "./config"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@mixmark-io/domino/lib/Element.js": {
-      "bytes": 41409,
-      "imports": [
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/xmlnames.js",
-          "kind": "require-call",
-          "original": "./xmlnames"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/utils.js",
-          "kind": "require-call",
-          "original": "./utils"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/attributes.js",
-          "kind": "require-call",
-          "original": "./attributes"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/Node.js",
-          "kind": "require-call",
-          "original": "./Node"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/NodeList.js",
-          "kind": "require-call",
-          "original": "./NodeList"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/NodeUtils.js",
-          "kind": "require-call",
-          "original": "./NodeUtils"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/FilteredElementList.js",
-          "kind": "require-call",
-          "original": "./FilteredElementList"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/DOMException.js",
-          "kind": "require-call",
-          "original": "./DOMException"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/DOMTokenList.js",
-          "kind": "require-call",
-          "original": "./DOMTokenList"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/select.js",
-          "kind": "require-call",
-          "original": "./select"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/ContainerNode.js",
-          "kind": "require-call",
-          "original": "./ContainerNode"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/ChildNode.js",
-          "kind": "require-call",
-          "original": "./ChildNode"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/NonDocumentTypeChildNode.js",
-          "kind": "require-call",
-          "original": "./NonDocumentTypeChildNode"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/NamedNodeMap.js",
-          "kind": "require-call",
-          "original": "./NamedNodeMap"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@mixmark-io/domino/lib/defineElement.js": {
-      "bytes": 2070,
-      "imports": [
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/attributes.js",
-          "kind": "require-call",
-          "original": "./attributes"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/config.js",
-          "kind": "require-call",
-          "original": "./config"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@mixmark-io/domino/lib/CSSStyleDeclaration.js": {
-      "bytes": 6728,
-      "imports": [
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/style_parser.js",
-          "kind": "require-call",
-          "original": "./style_parser"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@mixmark-io/domino/lib/URLUtils.js": {
-      "bytes": 7335,
-      "imports": [
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/URL.js",
-          "kind": "require-call",
-          "original": "./URL"
-        }
-      ],
-      "format": "cjs"
-    },
     "node_modules/mammoth/lib/writers/markdown-writer.js": {
       "bytes": 4094,
       "imports": [
@@ -5727,55 +5971,6 @@
       ],
       "format": "cjs"
     },
-    "node_modules/@mixmark-io/domino/lib/config.js": {
-      "bytes": 247,
-      "imports": [
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@mixmark-io/domino/lib/DOMException.js": {
-      "bytes": 4791,
-      "imports": [
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@mixmark-io/domino/lib/ChildNode.js": {
-      "bytes": 4639,
-      "imports": [
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/Node.js",
-          "kind": "require-call",
-          "original": "./Node"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/LinkedList.js",
-          "kind": "require-call",
-          "original": "./LinkedList"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@mixmark-io/domino/lib/Leaf.js": {
-      "bytes": 1177,
-      "imports": [
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/Node.js",
-          "kind": "require-call",
-          "original": "./Node"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/NodeList.js",
-          "kind": "require-call",
-          "original": "./NodeList"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/utils.js",
-          "kind": "require-call",
-          "original": "./utils"
-        }
-      ],
-      "format": "cjs"
-    },
     "node_modules/base64-js/index.js": {
       "bytes": 3932,
       "imports": [
@@ -5809,338 +6004,6 @@
           "path": "node_modules/jszip/lib/external.js",
           "kind": "require-call",
           "original": "./external"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@mixmark-io/domino/lib/NodeList.js": {
-      "bytes": 315,
-      "imports": [
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/NodeList.es6.js",
-          "kind": "require-call",
-          "original": "./NodeList.es6.js"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/NodeList.es5.js",
-          "kind": "require-call",
-          "original": "./NodeList.es5.js"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@mixmark-io/domino/lib/ContainerNode.js": {
-      "bytes": 2202,
-      "imports": [
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/Node.js",
-          "kind": "require-call",
-          "original": "./Node"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/NodeList.js",
-          "kind": "require-call",
-          "original": "./NodeList"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@mixmark-io/domino/lib/Comment.js": {
-      "bytes": 979,
-      "imports": [
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/Node.js",
-          "kind": "require-call",
-          "original": "./Node"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/CharacterData.js",
-          "kind": "require-call",
-          "original": "./CharacterData"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@mixmark-io/domino/lib/xmlnames.js": {
-      "bytes": 4297,
-      "imports": [
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@mixmark-io/domino/lib/DocumentFragment.js": {
-      "bytes": 2314,
-      "imports": [
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/Node.js",
-          "kind": "require-call",
-          "original": "./Node"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/NodeList.js",
-          "kind": "require-call",
-          "original": "./NodeList"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/ContainerNode.js",
-          "kind": "require-call",
-          "original": "./ContainerNode"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/Element.js",
-          "kind": "require-call",
-          "original": "./Element"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/select.js",
-          "kind": "require-call",
-          "original": "./select"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/utils.js",
-          "kind": "require-call",
-          "original": "./utils"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@mixmark-io/domino/lib/NodeIterator.js": {
-      "bytes": 6117,
-      "imports": [
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/NodeFilter.js",
-          "kind": "require-call",
-          "original": "./NodeFilter"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/NodeTraversal.js",
-          "kind": "require-call",
-          "original": "./NodeTraversal"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/utils.js",
-          "kind": "require-call",
-          "original": "./utils"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@mixmark-io/domino/lib/select.js": {
-      "bytes": 22726,
-      "imports": [
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@mixmark-io/domino/lib/TreeWalker.js": {
-      "bytes": 9259,
-      "imports": [
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/Node.js",
-          "kind": "require-call",
-          "original": "./Node"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/NodeFilter.js",
-          "kind": "require-call",
-          "original": "./NodeFilter"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/NodeTraversal.js",
-          "kind": "require-call",
-          "original": "./NodeTraversal"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/utils.js",
-          "kind": "require-call",
-          "original": "./utils"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@mixmark-io/domino/lib/Text.js": {
-      "bytes": 2126,
-      "imports": [
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/utils.js",
-          "kind": "require-call",
-          "original": "./utils"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/Node.js",
-          "kind": "require-call",
-          "original": "./Node"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/CharacterData.js",
-          "kind": "require-call",
-          "original": "./CharacterData"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@mixmark-io/domino/lib/Event.js": {
-      "bytes": 1808,
-      "imports": [
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@mixmark-io/domino/lib/URL.js": {
-      "bytes": 5807,
-      "imports": [
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@mixmark-io/domino/lib/svg.js": {
-      "bytes": 2302,
-      "imports": [
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/Element.js",
-          "kind": "require-call",
-          "original": "./Element"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/defineElement.js",
-          "kind": "require-call",
-          "original": "./defineElement"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/utils.js",
-          "kind": "require-call",
-          "original": "./utils"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/CSSStyleDeclaration.js",
-          "kind": "require-call",
-          "original": "./CSSStyleDeclaration"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@mixmark-io/domino/lib/NodeFilter.js": {
-      "bytes": 664,
-      "imports": [
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@mixmark-io/domino/lib/events.js": {
-      "bytes": 184,
-      "imports": [
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/Event.js",
-          "kind": "require-call",
-          "original": "./Event"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/UIEvent.js",
-          "kind": "require-call",
-          "original": "./UIEvent"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/MouseEvent.js",
-          "kind": "require-call",
-          "original": "./MouseEvent"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/CustomEvent.js",
-          "kind": "require-call",
-          "original": "./CustomEvent"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@mixmark-io/domino/lib/MutationConstants.js": {
-      "bytes": 361,
-      "imports": [
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@mixmark-io/domino/lib/ProcessingInstruction.js": {
-      "bytes": 1229,
-      "imports": [
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/Node.js",
-          "kind": "require-call",
-          "original": "./Node"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/CharacterData.js",
-          "kind": "require-call",
-          "original": "./CharacterData"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@mixmark-io/domino/lib/EventTarget.js": {
-      "bytes": 10495,
-      "imports": [
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/Event.js",
-          "kind": "require-call",
-          "original": "./Event"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/MouseEvent.js",
-          "kind": "require-call",
-          "original": "./MouseEvent"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/utils.js",
-          "kind": "require-call",
-          "original": "./utils"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@mixmark-io/domino/lib/LinkedList.js": {
-      "bytes": 1675,
-      "imports": [
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/utils.js",
-          "kind": "require-call",
-          "original": "./utils"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@mixmark-io/domino/lib/NodeUtils.js": {
-      "bytes": 6892,
-      "imports": [
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/utils.js",
-          "kind": "require-call",
-          "original": "./utils"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@mixmark-io/domino/lib/UIEvent.js": {
-      "bytes": 528,
-      "imports": [
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/Event.js",
-          "kind": "require-call",
-          "original": "./Event"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@mixmark-io/domino/lib/MouseEvent.js": {
-      "bytes": 1520,
-      "imports": [
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/UIEvent.js",
-          "kind": "require-call",
-          "original": "./UIEvent"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@mixmark-io/domino/lib/CustomEvent.js": {
-      "bytes": 325,
-      "imports": [
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/Event.js",
-          "kind": "require-call",
-          "original": "./Event"
         }
       ],
       "format": "cjs"
@@ -6215,73 +6078,243 @@
       ],
       "format": "cjs"
     },
-    "node_modules/@mixmark-io/domino/lib/CharacterData.js": {
-      "bytes": 4351,
+    "node_modules/@mixmark-io/domino/lib/UIEvent.js": {
+      "bytes": 528,
       "imports": [
         {
-          "path": "node_modules/@mixmark-io/domino/lib/Leaf.js",
+          "path": "node_modules/@mixmark-io/domino/lib/Event.js",
           "kind": "require-call",
-          "original": "./Leaf"
+          "original": "./Event"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@mixmark-io/domino/lib/CustomEvent.js": {
+      "bytes": 325,
+      "imports": [
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/Event.js",
+          "kind": "require-call",
+          "original": "./Event"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@mixmark-io/domino/lib/defineElement.js": {
+      "bytes": 2070,
+      "imports": [
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/attributes.js",
+          "kind": "require-call",
+          "original": "./attributes"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/config.js",
+          "kind": "require-call",
+          "original": "./config"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@mixmark-io/domino/lib/style_parser.js": {
+      "bytes": 3446,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@mixmark-io/domino/lib/select.js": {
+      "bytes": 22726,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@mixmark-io/domino/lib/ContainerNode.js": {
+      "bytes": 2202,
+      "imports": [
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/Node.js",
+          "kind": "require-call",
+          "original": "./Node"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/NodeList.js",
+          "kind": "require-call",
+          "original": "./NodeList"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@mixmark-io/domino/lib/attributes.js": {
+      "bytes": 5284,
+      "imports": [
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/utils.js",
+          "kind": "require-call",
+          "original": "./utils"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@mixmark-io/domino/lib/NodeUtils.js": {
+      "bytes": 6892,
+      "imports": [
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/utils.js",
+          "kind": "require-call",
+          "original": "./utils"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@mixmark-io/domino/lib/NonDocumentTypeChildNode.js": {
+      "bytes": 653,
+      "imports": [
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/Node.js",
+          "kind": "require-call",
+          "original": "./Node"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@mixmark-io/domino/lib/FilteredElementList.js": {
+      "bytes": 2765,
+      "imports": [
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/Node.js",
+          "kind": "require-call",
+          "original": "./Node"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@mixmark-io/domino/lib/ChildNode.js": {
+      "bytes": 4639,
+      "imports": [
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/Node.js",
+          "kind": "require-call",
+          "original": "./Node"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/LinkedList.js",
+          "kind": "require-call",
+          "original": "./LinkedList"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@mixmark-io/domino/lib/Leaf.js": {
+      "bytes": 1177,
+      "imports": [
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/Node.js",
+          "kind": "require-call",
+          "original": "./Node"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/NodeList.js",
+          "kind": "require-call",
+          "original": "./NodeList"
         },
         {
           "path": "node_modules/@mixmark-io/domino/lib/utils.js",
           "kind": "require-call",
           "original": "./utils"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/ChildNode.js",
-          "kind": "require-call",
-          "original": "./ChildNode"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/NonDocumentTypeChildNode.js",
-          "kind": "require-call",
-          "original": "./NonDocumentTypeChildNode"
         }
       ],
       "format": "cjs"
     },
-    "node_modules/@mixmark-io/domino/lib/WindowTimers.js": {
-      "bytes": 268,
+    "node_modules/@mixmark-io/domino/lib/NodeIterator.js": {
+      "bytes": 6117,
+      "imports": [
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/NodeFilter.js",
+          "kind": "require-call",
+          "original": "./NodeFilter"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/NodeTraversal.js",
+          "kind": "require-call",
+          "original": "./NodeTraversal"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/utils.js",
+          "kind": "require-call",
+          "original": "./utils"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@mixmark-io/domino/lib/config.js": {
+      "bytes": 247,
       "imports": [
       ],
       "format": "cjs"
     },
-    "node_modules/@mixmark-io/domino/lib/Location.js": {
-      "bytes": 1522,
+    "node_modules/@mixmark-io/domino/lib/TreeWalker.js": {
+      "bytes": 9259,
+      "imports": [
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/Node.js",
+          "kind": "require-call",
+          "original": "./Node"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/NodeFilter.js",
+          "kind": "require-call",
+          "original": "./NodeFilter"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/NodeTraversal.js",
+          "kind": "require-call",
+          "original": "./NodeTraversal"
+        },
+        {
+          "path": "node_modules/@mixmark-io/domino/lib/utils.js",
+          "kind": "require-call",
+          "original": "./utils"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@mixmark-io/domino/lib/URL.js": {
+      "bytes": 5807,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@mixmark-io/domino/lib/MutationConstants.js": {
+      "bytes": 361,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@mixmark-io/domino/lib/URLUtils.js": {
+      "bytes": 7335,
       "imports": [
         {
           "path": "node_modules/@mixmark-io/domino/lib/URL.js",
           "kind": "require-call",
           "original": "./URL"
-        },
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/URLUtils.js",
-          "kind": "require-call",
-          "original": "./URLUtils"
         }
       ],
       "format": "cjs"
     },
-    "node_modules/@mixmark-io/domino/lib/NavigatorID.js": {
-      "bytes": 512,
+    "node_modules/@mixmark-io/domino/lib/NodeList.es6.js": {
+      "bytes": 290,
       "imports": [
       ],
       "format": "cjs"
     },
-    "node_modules/@mixmark-io/domino/lib/DOMTokenList.js": {
-      "bytes": 5063,
+    "node_modules/@mixmark-io/domino/lib/NodeList.es5.js": {
+      "bytes": 287,
       "imports": [
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/utils.js",
-          "kind": "require-call",
-          "original": "./utils"
-        }
       ],
       "format": "cjs"
     },
-    "node_modules/@mixmark-io/domino/lib/NamedNodeMap.js": {
-      "bytes": 1393,
+    "node_modules/@mixmark-io/domino/lib/LinkedList.js": {
+      "bytes": 1675,
       "imports": [
         {
           "path": "node_modules/@mixmark-io/domino/lib/utils.js",
@@ -6294,17 +6327,6 @@
     "node_modules/@mixmark-io/domino/lib/NodeTraversal.js": {
       "bytes": 2164,
       "imports": [
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@mixmark-io/domino/lib/NonDocumentTypeChildNode.js": {
-      "bytes": 653,
-      "imports": [
-        {
-          "path": "node_modules/@mixmark-io/domino/lib/Node.js",
-          "kind": "require-call",
-          "original": "./Node"
-        }
       ],
       "format": "cjs"
     },
@@ -6357,18 +6379,6 @@
     },
     "node_modules/dingbat-to-unicode/dist/dingbats.js": {
       "bytes": 21263,
-      "imports": [
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@mixmark-io/domino/lib/NodeList.es6.js": {
-      "bytes": 290,
-      "imports": [
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@mixmark-io/domino/lib/NodeList.es5.js": {
-      "bytes": 287,
       "imports": [
       ],
       "format": "cjs"
@@ -6489,6 +6499,35 @@
           "path": "node_modules/lie/lib/index.js",
           "kind": "require-call",
           "original": "lie"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/lop/lib/lazy-iterators.js": {
+      "bytes": 1874,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
+    "node_modules/option/index.js": {
+      "bytes": 1657,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
+    "node_modules/lop/lib/TokenIterator.js": {
+      "bytes": 849,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
+    "node_modules/lie/lib/index.js": {
+      "bytes": 6970,
+      "imports": [
+        {
+          "path": "node_modules/immediate/lib/index.js",
+          "kind": "require-call",
+          "original": "immediate"
         }
       ],
       "format": "cjs"
@@ -6790,206 +6829,6 @@
       ],
       "format": "cjs"
     },
-    "node_modules/xmlbuilder/lib/XMLDTDElement.js": {
-      "bytes": 1202,
-      "imports": [
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
-          "kind": "require-call",
-          "original": "./XMLNode"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/xmlbuilder/lib/XMLDTDNotation.js": {
-      "bytes": 1381,
-      "imports": [
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
-          "kind": "require-call",
-          "original": "./XMLNode"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/xmlbuilder/lib/XMLStringifier.js": {
-      "bytes": 4596,
-      "imports": [
-      ],
-      "format": "cjs"
-    },
-    "node_modules/xmlbuilder/lib/XMLRaw.js": {
-      "bytes": 1010,
-      "imports": [
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
-          "kind": "require-call",
-          "original": "./XMLNode"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/xmlbuilder/lib/XMLCData.js": {
-      "bytes": 1031,
-      "imports": [
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
-          "kind": "require-call",
-          "original": "./XMLNode"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/xmlbuilder/lib/XMLText.js": {
-      "bytes": 1027,
-      "imports": [
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
-          "kind": "require-call",
-          "original": "./XMLNode"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/xmlbuilder/lib/XMLAttribute.js": {
-      "bytes": 1149,
-      "imports": [
-      ],
-      "format": "cjs"
-    },
-    "node_modules/xmlbuilder/lib/XMLElement.js": {
-      "bytes": 3472,
-      "imports": [
-        {
-          "path": "node_modules/xmlbuilder/lib/Utility.js",
-          "kind": "require-call",
-          "original": "./Utility"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
-          "kind": "require-call",
-          "original": "./XMLNode"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLAttribute.js",
-          "kind": "require-call",
-          "original": "./XMLAttribute"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/xmlbuilder/lib/XMLDeclaration.js": {
-      "bytes": 1399,
-      "imports": [
-        {
-          "path": "node_modules/xmlbuilder/lib/Utility.js",
-          "kind": "require-call",
-          "original": "./Utility"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
-          "kind": "require-call",
-          "original": "./XMLNode"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/xmlbuilder/lib/XMLDocType.js": {
-      "bytes": 3399,
-      "imports": [
-        {
-          "path": "node_modules/xmlbuilder/lib/Utility.js",
-          "kind": "require-call",
-          "original": "./Utility"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
-          "kind": "require-call",
-          "original": "./XMLNode"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLDTDAttList.js",
-          "kind": "require-call",
-          "original": "./XMLDTDAttList"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLDTDEntity.js",
-          "kind": "require-call",
-          "original": "./XMLDTDEntity"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLDTDElement.js",
-          "kind": "require-call",
-          "original": "./XMLDTDElement"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLDTDNotation.js",
-          "kind": "require-call",
-          "original": "./XMLDTDNotation"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/xmlbuilder/lib/XMLComment.js": {
-      "bytes": 1053,
-      "imports": [
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
-          "kind": "require-call",
-          "original": "./XMLNode"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/xmlbuilder/lib/XMLDTDAttList.js": {
-      "bytes": 2244,
-      "imports": [
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
-          "kind": "require-call",
-          "original": "./XMLNode"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/xmlbuilder/lib/XMLDTDEntity.js": {
-      "bytes": 2124,
-      "imports": [
-        {
-          "path": "node_modules/xmlbuilder/lib/Utility.js",
-          "kind": "require-call",
-          "original": "./Utility"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
-          "kind": "require-call",
-          "original": "./XMLNode"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/xmlbuilder/lib/XMLProcessingInstruction.js": {
-      "bytes": 1282,
-      "imports": [
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
-          "kind": "require-call",
-          "original": "./XMLNode"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/lie/lib/index.js": {
-      "bytes": 6970,
-      "imports": [
-        {
-          "path": "node_modules/immediate/lib/index.js",
-          "kind": "require-call",
-          "original": "immediate"
-        }
-      ],
-      "format": "cjs"
-    },
     "node_modules/jszip/lib/utils.js": {
       "bytes": 16926,
       "imports": [
@@ -7189,6 +7028,74 @@
       ],
       "format": "cjs"
     },
+    "node_modules/immediate/lib/index.js": {
+      "bytes": 1982,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
+    "node_modules/xmlbuilder/lib/XMLStringifier.js": {
+      "bytes": 4596,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
+    "node_modules/xmlbuilder/lib/XMLNode.js": {
+      "bytes": 14628,
+      "imports": [
+        {
+          "path": "node_modules/xmlbuilder/lib/Utility.js",
+          "kind": "require-call",
+          "original": "./Utility"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLElement.js",
+          "kind": "require-call",
+          "original": "./XMLElement"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLCData.js",
+          "kind": "require-call",
+          "original": "./XMLCData"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLComment.js",
+          "kind": "require-call",
+          "original": "./XMLComment"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLDeclaration.js",
+          "kind": "require-call",
+          "original": "./XMLDeclaration"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLDocType.js",
+          "kind": "require-call",
+          "original": "./XMLDocType"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLRaw.js",
+          "kind": "require-call",
+          "original": "./XMLRaw"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLText.js",
+          "kind": "require-call",
+          "original": "./XMLText"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLProcessingInstruction.js",
+          "kind": "require-call",
+          "original": "./XMLProcessingInstruction"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLDummy.js",
+          "kind": "require-call",
+          "original": "./XMLDummy"
+        }
+      ],
+      "format": "cjs"
+    },
     "node_modules/readable-stream/readable.js": {
       "bytes": 771,
       "imports": [
@@ -7222,12 +7129,6 @@
           "kind": "require-call",
           "original": "./lib/_stream_passthrough.js"
         }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/@mixmark-io/domino/lib/style_parser.js": {
-      "bytes": 3446,
-      "imports": [
       ],
       "format": "cjs"
     },
@@ -7283,13 +7184,13 @@
       ],
       "format": "cjs"
     },
-    "node_modules/@mixmark-io/domino/lib/attributes.js": {
-      "bytes": 5284,
+    "node_modules/xmlbuilder/lib/XMLProcessingInstruction.js": {
+      "bytes": 1282,
       "imports": [
         {
-          "path": "node_modules/@mixmark-io/domino/lib/utils.js",
+          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
           "kind": "require-call",
-          "original": "./utils"
+          "original": "./XMLNode"
         }
       ],
       "format": "cjs"
@@ -7305,8 +7206,186 @@
       ],
       "format": "cjs"
     },
+    "node_modules/xmlbuilder/lib/XMLDTDElement.js": {
+      "bytes": 1202,
+      "imports": [
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
+          "kind": "require-call",
+          "original": "./XMLNode"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/xmlbuilder/lib/XMLDTDNotation.js": {
+      "bytes": 1381,
+      "imports": [
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
+          "kind": "require-call",
+          "original": "./XMLNode"
+        }
+      ],
+      "format": "cjs"
+    },
     "node_modules/xmlbuilder/lib/XMLWriterBase.js": {
       "bytes": 2888,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
+    "node_modules/xmlbuilder/lib/XMLDocType.js": {
+      "bytes": 3399,
+      "imports": [
+        {
+          "path": "node_modules/xmlbuilder/lib/Utility.js",
+          "kind": "require-call",
+          "original": "./Utility"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
+          "kind": "require-call",
+          "original": "./XMLNode"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLDTDAttList.js",
+          "kind": "require-call",
+          "original": "./XMLDTDAttList"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLDTDEntity.js",
+          "kind": "require-call",
+          "original": "./XMLDTDEntity"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLDTDElement.js",
+          "kind": "require-call",
+          "original": "./XMLDTDElement"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLDTDNotation.js",
+          "kind": "require-call",
+          "original": "./XMLDTDNotation"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/xmlbuilder/lib/XMLDeclaration.js": {
+      "bytes": 1399,
+      "imports": [
+        {
+          "path": "node_modules/xmlbuilder/lib/Utility.js",
+          "kind": "require-call",
+          "original": "./Utility"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
+          "kind": "require-call",
+          "original": "./XMLNode"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/xmlbuilder/lib/XMLElement.js": {
+      "bytes": 3472,
+      "imports": [
+        {
+          "path": "node_modules/xmlbuilder/lib/Utility.js",
+          "kind": "require-call",
+          "original": "./Utility"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
+          "kind": "require-call",
+          "original": "./XMLNode"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLAttribute.js",
+          "kind": "require-call",
+          "original": "./XMLAttribute"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/xmlbuilder/lib/XMLComment.js": {
+      "bytes": 1053,
+      "imports": [
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
+          "kind": "require-call",
+          "original": "./XMLNode"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/xmlbuilder/lib/XMLRaw.js": {
+      "bytes": 1010,
+      "imports": [
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
+          "kind": "require-call",
+          "original": "./XMLNode"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/xmlbuilder/lib/XMLDTDAttList.js": {
+      "bytes": 2244,
+      "imports": [
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
+          "kind": "require-call",
+          "original": "./XMLNode"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/xmlbuilder/lib/XMLDTDEntity.js": {
+      "bytes": 2124,
+      "imports": [
+        {
+          "path": "node_modules/xmlbuilder/lib/Utility.js",
+          "kind": "require-call",
+          "original": "./Utility"
+        },
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
+          "kind": "require-call",
+          "original": "./XMLNode"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/xmlbuilder/lib/XMLCData.js": {
+      "bytes": 1031,
+      "imports": [
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
+          "kind": "require-call",
+          "original": "./XMLNode"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/xmlbuilder/lib/XMLText.js": {
+      "bytes": 1027,
+      "imports": [
+        {
+          "path": "node_modules/xmlbuilder/lib/XMLNode.js",
+          "kind": "require-call",
+          "original": "./XMLNode"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/xmlbuilder/lib/XMLAttribute.js": {
+      "bytes": 1149,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
+    "node_modules/@xmldom/xmldom/lib/conventions.js": {
+      "bytes": 7352,
       "imports": [
       ],
       "format": "cjs"
@@ -7607,14 +7686,100 @@
       ],
       "format": "cjs"
     },
-    "node_modules/@mixmark-io/domino/lib/FilteredElementList.js": {
-      "bytes": 2765,
+    "node_modules/jszip/lib/reader/NodeBufferReader.js": {
+      "bytes": 519,
       "imports": [
         {
-          "path": "node_modules/@mixmark-io/domino/lib/Node.js",
+          "path": "node_modules/jszip/lib/reader/Uint8ArrayReader.js",
           "kind": "require-call",
-          "original": "./Node"
+          "original": "./Uint8ArrayReader"
+        },
+        {
+          "path": "node_modules/jszip/lib/utils.js",
+          "kind": "require-call",
+          "original": "../utils"
         }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/jszip/lib/reader/StringReader.js": {
+      "bytes": 1020,
+      "imports": [
+        {
+          "path": "node_modules/jszip/lib/reader/DataReader.js",
+          "kind": "require-call",
+          "original": "./DataReader"
+        },
+        {
+          "path": "node_modules/jszip/lib/utils.js",
+          "kind": "require-call",
+          "original": "../utils"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/jszip/lib/reader/ArrayReader.js": {
+      "bytes": 1587,
+      "imports": [
+        {
+          "path": "node_modules/jszip/lib/reader/DataReader.js",
+          "kind": "require-call",
+          "original": "./DataReader"
+        },
+        {
+          "path": "node_modules/jszip/lib/utils.js",
+          "kind": "require-call",
+          "original": "../utils"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/jszip/lib/reader/Uint8ArrayReader.js": {
+      "bytes": 652,
+      "imports": [
+        {
+          "path": "node_modules/jszip/lib/reader/ArrayReader.js",
+          "kind": "require-call",
+          "original": "./ArrayReader"
+        },
+        {
+          "path": "node_modules/jszip/lib/utils.js",
+          "kind": "require-call",
+          "original": "../utils"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/core-util-is/lib/util.js": {
+      "bytes": 3039,
+      "imports": [
+        {
+          "path": "buffer",
+          "kind": "require-call",
+          "external": true
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/inherits/inherits.js": {
+      "bytes": 250,
+      "imports": [
+        {
+          "path": "util",
+          "kind": "require-call",
+          "external": true
+        },
+        {
+          "path": "node_modules/inherits/inherits_browser.js",
+          "kind": "require-call",
+          "original": "./inherits_browser.js"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/process-nextick-args/index.js": {
+      "bytes": 1083,
+      "imports": [
       ],
       "format": "cjs"
     },
@@ -7745,45 +7910,6 @@
       ],
       "format": "cjs"
     },
-    "node_modules/core-util-is/lib/util.js": {
-      "bytes": 3039,
-      "imports": [
-        {
-          "path": "buffer",
-          "kind": "require-call",
-          "external": true
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/inherits/inherits.js": {
-      "bytes": 250,
-      "imports": [
-        {
-          "path": "util",
-          "kind": "require-call",
-          "external": true
-        },
-        {
-          "path": "node_modules/inherits/inherits_browser.js",
-          "kind": "require-call",
-          "original": "./inherits_browser.js"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/process-nextick-args/index.js": {
-      "bytes": 1083,
-      "imports": [
-      ],
-      "format": "cjs"
-    },
-    "node_modules/setimmediate/setImmediate.js": {
-      "bytes": 6475,
-      "imports": [
-      ],
-      "format": "cjs"
-    },
     "node_modules/readable-stream/lib/internal/streams/BufferList.js": {
       "bytes": 2009,
       "imports": [
@@ -7839,68 +7965,6 @@
       ],
       "format": "cjs"
     },
-    "node_modules/immediate/lib/index.js": {
-      "bytes": 1982,
-      "imports": [
-      ],
-      "format": "cjs"
-    },
-    "node_modules/xmlbuilder/lib/XMLNode.js": {
-      "bytes": 14628,
-      "imports": [
-        {
-          "path": "node_modules/xmlbuilder/lib/Utility.js",
-          "kind": "require-call",
-          "original": "./Utility"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLElement.js",
-          "kind": "require-call",
-          "original": "./XMLElement"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLCData.js",
-          "kind": "require-call",
-          "original": "./XMLCData"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLComment.js",
-          "kind": "require-call",
-          "original": "./XMLComment"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLDeclaration.js",
-          "kind": "require-call",
-          "original": "./XMLDeclaration"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLDocType.js",
-          "kind": "require-call",
-          "original": "./XMLDocType"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLRaw.js",
-          "kind": "require-call",
-          "original": "./XMLRaw"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLText.js",
-          "kind": "require-call",
-          "original": "./XMLText"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLProcessingInstruction.js",
-          "kind": "require-call",
-          "original": "./XMLProcessingInstruction"
-        },
-        {
-          "path": "node_modules/xmlbuilder/lib/XMLDummy.js",
-          "kind": "require-call",
-          "original": "./XMLDummy"
-        }
-      ],
-      "format": "cjs"
-    },
     "node_modules/util-deprecate/node.js": {
       "bytes": 123,
       "imports": [
@@ -7912,67 +7976,9 @@
       ],
       "format": "cjs"
     },
-    "node_modules/jszip/lib/reader/NodeBufferReader.js": {
-      "bytes": 519,
+    "node_modules/setimmediate/setImmediate.js": {
+      "bytes": 6475,
       "imports": [
-        {
-          "path": "node_modules/jszip/lib/reader/Uint8ArrayReader.js",
-          "kind": "require-call",
-          "original": "./Uint8ArrayReader"
-        },
-        {
-          "path": "node_modules/jszip/lib/utils.js",
-          "kind": "require-call",
-          "original": "../utils"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/jszip/lib/reader/StringReader.js": {
-      "bytes": 1020,
-      "imports": [
-        {
-          "path": "node_modules/jszip/lib/reader/DataReader.js",
-          "kind": "require-call",
-          "original": "./DataReader"
-        },
-        {
-          "path": "node_modules/jszip/lib/utils.js",
-          "kind": "require-call",
-          "original": "../utils"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/jszip/lib/reader/ArrayReader.js": {
-      "bytes": 1587,
-      "imports": [
-        {
-          "path": "node_modules/jszip/lib/reader/DataReader.js",
-          "kind": "require-call",
-          "original": "./DataReader"
-        },
-        {
-          "path": "node_modules/jszip/lib/utils.js",
-          "kind": "require-call",
-          "original": "../utils"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/jszip/lib/reader/Uint8ArrayReader.js": {
-      "bytes": 652,
-      "imports": [
-        {
-          "path": "node_modules/jszip/lib/reader/ArrayReader.js",
-          "kind": "require-call",
-          "original": "./ArrayReader"
-        },
-        {
-          "path": "node_modules/jszip/lib/utils.js",
-          "kind": "require-call",
-          "original": "../utils"
-        }
       ],
       "format": "cjs"
     },
@@ -8013,12 +8019,6 @@
       ],
       "format": "cjs"
     },
-    "node_modules/@xmldom/xmldom/lib/conventions.js": {
-      "bytes": 7352,
-      "imports": [
-      ],
-      "format": "cjs"
-    },
     "node_modules/@xmldom/xmldom/lib/sax.js": {
       "bytes": 20949,
       "imports": [
@@ -8032,23 +8032,6 @@
           "kind": "require-call",
           "original": "./conventions"
         }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/jszip/lib/reader/DataReader.js": {
-      "bytes": 3709,
-      "imports": [
-        {
-          "path": "node_modules/jszip/lib/utils.js",
-          "kind": "require-call",
-          "original": "../utils"
-        }
-      ],
-      "format": "cjs"
-    },
-    "node_modules/inherits/inherits_browser.js": {
-      "bytes": 753,
-      "imports": [
       ],
       "format": "cjs"
     },
@@ -8069,6 +8052,23 @@
           "path": "node_modules/jszip/lib/stream/GenericWorker.js",
           "kind": "require-call",
           "original": "./stream/GenericWorker"
+        }
+      ],
+      "format": "cjs"
+    },
+    "node_modules/inherits/inherits_browser.js": {
+      "bytes": 753,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
+    "node_modules/jszip/lib/reader/DataReader.js": {
+      "bytes": 3709,
+      "imports": [
+        {
+          "path": "node_modules/jszip/lib/utils.js",
+          "kind": "require-call",
+          "original": "../utils"
         }
       ],
       "format": "cjs"
@@ -8274,8 +8274,14 @@
       ],
       "format": "cjs"
     },
-    "node_modules/pako/lib/zlib/trees.js": {
-      "bytes": 39879,
+    "node_modules/pako/lib/zlib/inffast.js": {
+      "bytes": 12668,
+      "imports": [
+      ],
+      "format": "cjs"
+    },
+    "node_modules/pako/lib/zlib/inftrees.js": {
+      "bytes": 12500,
       "imports": [
         {
           "path": "node_modules/pako/lib/utils/common.js",
@@ -8297,14 +8303,8 @@
       ],
       "format": "cjs"
     },
-    "node_modules/pako/lib/zlib/inffast.js": {
-      "bytes": 12668,
-      "imports": [
-      ],
-      "format": "cjs"
-    },
-    "node_modules/pako/lib/zlib/inftrees.js": {
-      "bytes": 12500,
+    "node_modules/pako/lib/zlib/trees.js": {
+      "bytes": 39879,
       "imports": [
         {
           "path": "node_modules/pako/lib/utils/common.js",
@@ -8317,7 +8317,7 @@
   },
   "outputs": {
     "./trume.js": {
-      "bytes": 370268,
+      "bytes": 370330,
       "inputs": {
         "src/core/globs.ts": {
           "bytesInOutput": 1995
@@ -8458,7 +8458,7 @@
           "bytesInOutput": 11365
         },
         "CHANGELOG.md": {
-          "bytesInOutput": 29064
+          "bytesInOutput": 29126
         },
         "src/install/changelog.ts": {
           "bytesInOutput": 1872
