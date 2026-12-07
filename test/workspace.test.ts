@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
 import {
 	existsSync,
 	mkdirSync,
@@ -31,6 +30,7 @@ import { recordSessionBaseline, verifyStop } from "../src/core/verify.ts";
 import { userCommand } from "../src/core/workflow-actions.ts";
 import { initProject } from "../src/install/init.ts";
 import { runCli } from "./fixtures/cli.ts";
+import { git as gitIn } from "./fixtures/git.ts";
 import {
 	completedArchitecture,
 	deliveryRow,
@@ -43,11 +43,7 @@ const write = (path: string, content: string) => {
 	writeFileSync(join(root, path), content);
 };
 const git = (repo: string, ...args: string[]) =>
-	spawnSync(
-		"git",
-		["-c", "user.name=t", "-c", "user.email=t@example.test", ...args],
-		{ cwd: join(root, repo), encoding: "utf8" },
-	).stdout.trim();
+	gitIn(join(root, repo), ...args);
 // Each repo's test appends its name to ../runs.txt, so the test sees which ran.
 const recorder = (name: string) =>
 	`require("node:fs").appendFileSync("../runs.txt", "${name} ");`;

@@ -27,13 +27,8 @@ import {
 	vendorEntry,
 	vendorManifest,
 } from "./install-assets.ts";
-import claudeSettings from "./legacy-claude-settings.json" with {
-	type: "json",
-};
-import codexRules from "./legacy-trume.rules" with { type: "text" };
 
 const taskInventory = ".trume/task-install.json";
-const claudePermissionInventory = ".trume/claude-permissions.json";
 const nativeFiles = {
 	claude: { settings: ".claude/settings.json", guide: "CLAUDE.md" },
 	codex: {
@@ -41,12 +36,6 @@ const nativeFiles = {
 		guide: "AGENTS.md",
 	},
 };
-// Older trume.rules forbade trume's own commands in Codex, so the agent told
-// the user to run them. trume's Guard now decides who may run each one.
-const codexRulesPath = ".codex/rules/trume.rules";
-const userOnlyTrumeRules =
-	/prefix_rule\(\r?\n {4}pattern = \["trume",[^\r\n]*\],\r?\n {4}decision = "forbidden",\r?\n {4}justification = "Only the user may run this command\.",\r?\n\)(?:\r?\n){0,2}/g;
-
 export const installSettingsPaths = (clis: readonly HookCli[]) => [
 	...clis.flatMap((cli) => Object.values(nativeFiles[cli])),
 	".gitignore",
@@ -59,7 +48,6 @@ function taskInstallFiles(root: string) {
 		(path) =>
 			installSettingsPaths(["claude", "codex"]).includes(path) ||
 			path === linkSkillInventory ||
-			path === claudePermissionInventory ||
 			isProjectSkillPath(path),
 	);
 }
@@ -100,69 +88,6 @@ export function writeProjectFile(
 type CommandHook = { type: string; command?: string };
 type HookGroup = { matcher?: string; hooks: CommandHook[] };
 type HookSettings = { hooks?: Record<string, HookGroup[]> };
-type Permissions = { deny?: string[]; ask?: string[] };
-const permissionKeys = ["deny", "ask"] as const;
-const codexPermission = "Edit(.codex/**)";
-const bundledPermissions: Required<Permissions> = claudeSettings.permissions;
-// Older installs denied trume's own commands, so Claude refused them before
-// Guard could decide. Guard now decides who may run each one; upgrade drops
-// these rules even when no inventory recorded them.
-const retiredClaudeRules = new Set([
-	"Bash(trume approve:*)",
-	"Bash(trume override:*)",
-	"Bash(trume resume:*)",
-	"Bash(trume mode:*)",
-	"Bash(trume upgrade:*)",
-	"Bash(trume task resume:*)",
-	"Bash(trume task reopen-test:*)",
-]);
-
-function claudePermissions(clis: readonly HookCli[]): Permissions {
-	return {
-		deny: bundledPermissions.deny,
-		ask: bundledPermissions.ask.filter(
-			(rule) => rule !== codexPermission || clis.includes("codex"),
-		),
-	};
-}
-
-function ownedClaudePermissions(
-	current: Permissions | undefined,
-	record: string | undefined,
-	isLegacyInstall: boolean,
-): Permissions {
-	if (record !== undefined) {
-		const value = JSON.parse(record) as Permissions;
-		return Object.fromEntries(
-			permissionKeys.map((key) => [
-				key,
-				Array.isArray(value?.[key])
-					? value[key].filter((rule) => bundledPermissions[key].includes(rule))
-					: [],
-			]),
-		);
-	}
-	// Legacy installs did not track individual additions. An exact bundled
-	// block in a trume install can be removed, while mixed rules are preserved.
-	// Older blocks omit the empty deny list.
-	const { deny, ask, ...rest } = current ?? {};
-	const unretired = current && {
-		deny: (deny ?? []).filter((rule) => !retiredClaudeRules.has(rule)),
-		ask: ask ?? [],
-		...rest,
-	};
-	if (
-		isLegacyInstall &&
-		[["claude"], ["claude", "codex"]].some(
-			(clis) =>
-				JSON.stringify(unretired) ===
-				JSON.stringify(claudePermissions(clis as HookCli[])),
-		)
-	)
-		return current ?? {};
-	return {};
-}
-
 function readSettings<T>(
 	root: string,
 	path: string,
@@ -359,86 +284,21 @@ export function planProjectInstall(
 		if (next !== undefined && next !== current) write.set(path, next);
 		else keep.push(path);
 	};
-	const permissionRecord =
-		clis.includes("claude") || dropped.includes("claude")
-			? readText(localProjectFile(root, claudePermissionInventory))
-			: undefined;
-	const previousPermissions = (permissions: Permissions | undefined) =>
-		ownedClaudePermissions(
-			permissions,
-			permissionRecord,
-			markedBlock.test(
-				readAsset(
-					root,
-					nativeFiles.claude.guide,
-					!clis.includes("claude"),
-				)?.toString("utf8") ?? "",
-			),
-		);
-	if (clis.includes("claude")) {
-		const settingsPath = nativeFiles.claude.settings;
-		const [settings, current] = readSettings<
-			HookSettings & { permissions?: Permissions }
-		>(root, settingsPath, operation);
-		const permissions: Permissions = { ...settings.permissions };
-		const owned = previousPermissions(permissions);
-		for (const key of permissionKeys) {
-			const user = (permissions[key] ?? []).filter(
-				(rule) => !owned[key]?.includes(rule) && !retiredClaudeRules.has(rule),
-			);
-			if (user.length) permissions[key] = user;
-			else delete permissions[key];
-		}
-		const next = withProjectHooks({ ...settings }, "claude", install);
-		if (Object.keys(permissions).length) next.permissions = permissions;
-		else delete next.permissions;
-		// A plugin install brings its own hooks: do not create the project file.
-		if (install !== "plugin" || current !== undefined)
-			add(settingsPath, current, `${JSON.stringify(next, null, 2)}\n`);
-		if (permissionRecord !== undefined)
-			remove.set(claudePermissionInventory, installDigest(permissionRecord));
-	}
-
-	if (clis.includes("codex")) {
-		const path = nativeFiles.codex.settings;
+	for (const cli of clis) {
+		const path = nativeFiles[cli].settings;
 		const [settings, current] = readSettings<HookSettings>(
 			root,
 			path,
 			operation,
 		);
-		// A plugin install brings its own hooks: drop the project copies only.
+		// A plugin install brings its own hooks: do not create the project file.
 		if (install !== "plugin" || current !== undefined)
 			add(
 				path,
 				current,
-				`${JSON.stringify(withProjectHooks(settings, "codex", install), null, 2)}\n`,
+				`${JSON.stringify(withProjectHooks(settings, cli, install), null, 2)}\n`,
 			);
 	}
-	if (clis.includes("codex") || dropped.includes("codex")) {
-		const current = readAsset(
-			root,
-			codexRulesPath,
-			!clis.includes("codex"),
-		)?.toString("utf8");
-		if (current !== undefined) {
-			const normalized = current.replaceAll("\r\n", "\n");
-			const remaining = normalized.replace(userOnlyTrumeRules, "");
-			const retired = codexRules.replaceAll("\r\n", "\n").trim().split("\n\n");
-			const userRules = retired.reduce(
-				(text, rule) => text.replace(rule, ""),
-				remaining,
-			);
-			if (userRules !== normalized) {
-				if (userRules.trim()) {
-					const text = current.includes("\r\n")
-						? userRules.replaceAll("\n", "\r\n")
-						: userRules;
-					write.set(codexRulesPath, text);
-				} else remove.set(codexRulesPath, installDigest(current));
-			}
-		}
-	}
-
 	const block = trumeBlock(language, install);
 	for (const cli of clis) {
 		const file = nativeFiles[cli].guide;
@@ -447,9 +307,12 @@ export function planProjectInstall(
 	}
 	for (const cli of dropped) {
 		const { settings, guide } = nativeFiles[cli];
-		const [value, current] = readSettings<
-			HookSettings & { permissions?: Permissions }
-		>(root, settings, operation, true);
+		const [value, current] = readSettings<HookSettings>(
+			root,
+			settings,
+			operation,
+			true,
+		);
 		if (current !== undefined) {
 			const hooks = projectHooks(value, cli);
 			const next = { ...value };
@@ -457,30 +320,12 @@ export function planProjectInstall(
 				if (Object.keys(hooks).length) next.hooks = hooks;
 				else delete next.hooks;
 			}
-			if (cli === "claude" && next.permissions) {
-				const owned = previousPermissions(next.permissions);
-				const permissions = { ...next.permissions };
-				for (const key of permissionKeys) {
-					const rules = permissions[key];
-					if (!rules) continue;
-					const remaining = rules.filter(
-						(rule) =>
-							!owned[key]?.includes(rule) && !retiredClaudeRules.has(rule),
-					);
-					if (remaining.length) permissions[key] = remaining;
-					else delete permissions[key];
-				}
-				if (Object.keys(permissions).length) next.permissions = permissions;
-				else if (Object.keys(next.permissions).length) delete next.permissions;
-			}
 			if (JSON.stringify(next) !== JSON.stringify(value)) {
 				if (Object.keys(next).length)
 					write.set(settings, `${JSON.stringify(next, null, 2)}\n`);
 				else remove.set(settings, installDigest(current));
 			}
 		}
-		if (cli === "claude" && permissionRecord !== undefined)
-			remove.set(claudePermissionInventory, installDigest(permissionRecord));
 		const text = readAsset(root, guide, true)?.toString("utf8");
 		if (text !== undefined && markedBlock.test(text)) {
 			const rest = text.replace(markedBlock, "");

@@ -13,14 +13,12 @@ import { join, resolve } from "node:path";
 import { runCli as invokeCli } from "./fixtures/cli.ts";
 
 let cwd: string;
-let logPath: string;
 let errorLogPath: string;
 
 beforeEach(() => {
 	cwd = mkdtempSync(join(tmpdir(), "trume-"));
 	mkdirSync(join(cwd, "trume"));
 	writeFileSync(join(cwd, "trume", "project.yaml"), "execution: single\n");
-	logPath = join(cwd, ".trume", "raw.jsonl");
 	errorLogPath = join(cwd, ".trume", "errors.jsonl");
 });
 
@@ -66,7 +64,6 @@ test.each(preToolFixtures)(
 		const fixture = await Bun.file(
 			join(import.meta.dir, "fixtures", dir, "PreToolUse-subagent.json"),
 		).json();
-		enableRawLog();
 		const command = "echo x > .trume/x";
 		const payload = {
 			...fixture,
@@ -87,9 +84,6 @@ test.each(preToolFixtures)(
 		expect(hookSpecificOutput.permissionDecisionReason).toContain(
 			"━━━ ⚠️ TRUME:",
 		);
-		expect(readEntries()).toEqual([
-			{ ts: expect.any(String), source, payload },
-		]);
 		const audit = readFileSync(join(cwd, ".trume", "audit.jsonl"), "utf8");
 		const lines = audit.split("\n");
 		expect(lines).toHaveLength(2);
@@ -164,13 +158,9 @@ test.each(preToolFixtures)(
 			tool_name: "Bash",
 			tool_input: { command: "cat .trume/x" },
 		};
-		enableRawLog();
 		const result = await runCli(["hook", source], JSON.stringify(payload));
 
 		expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-		expect(readEntries()).toEqual([
-			{ ts: expect.any(String), source, payload },
-		]);
 		expect(existsSync(join(cwd, ".trume", "audit.jsonl"))).toBe(false);
 	},
 );
@@ -214,8 +204,7 @@ test.each(['{"hook_event_name":"PreToolUse"}', "{oops"])(
 	},
 );
 
-test("logs and audits at the project root when a hook runs in a subdirectory", async () => {
-	enableRawLog();
+test("audits at the project root when a hook runs in a subdirectory", async () => {
 	const subdir = join(cwd, "src");
 	mkdirSync(subdir);
 	const fixture = await Bun.file(
@@ -237,9 +226,6 @@ test("logs and audits at the project root when a hook runs in a subdirectory", a
 	expect(JSON.parse(result.stdout).hookSpecificOutput.permissionDecision).toBe(
 		"deny",
 	);
-	expect(readEntries()).toEqual([
-		{ ts: expect.any(String), source: "codex", payload },
-	]);
 	expect(existsSync(join(cwd, ".trume", "audit.jsonl"))).toBe(true);
 	expect(existsSync(join(subdir, ".trume"))).toBe(false);
 });
@@ -256,46 +242,6 @@ async function runCli(
 	);
 	return { exitCode: code, stdout, stderr };
 }
-
-function enableRawLog() {
-	mkdirSync(join(cwd, ".trume"), { recursive: true });
-	writeFileSync(logPath, "");
-}
-
-function readEntries() {
-	const contents = readFileSync(logPath, "utf8");
-	expect(contents).not.toContain("\r");
-	expect(contents.endsWith("\n")).toBe(true);
-	return contents
-		.slice(0, -1)
-		.split("\n")
-		.map((line) => JSON.parse(line));
-}
-
-test("copies payloads only when raw.jsonl exists and keeps .trume out of git", async () => {
-	const fixture = await Bun.file(
-		join(
-			import.meta.dir,
-			"fixtures",
-			"claude-code",
-			"PreToolUse-subagent.json",
-		),
-	).json();
-	const result = await runCli(
-		["hook", "claude"],
-		JSON.stringify({
-			...fixture,
-			cwd,
-			tool_name: "Bash",
-			tool_input: { command: "echo x > .trume/x" },
-		}),
-	);
-
-	expect(result.exitCode).toBe(0);
-	expect(existsSync(logPath)).toBe(false);
-	expect(existsSync(join(cwd, ".trume", "audit.jsonl"))).toBe(true);
-	expect(readFileSync(join(cwd, ".trume", ".gitignore"), "utf8")).toBe("*\n");
-});
 
 test("guards the project when Claude's cwd is outside it", async () => {
 	const outside = mkdtempSync(join(tmpdir(), "trume-outside-"));
@@ -373,15 +319,11 @@ test("records and honors the prompt of a main thread started with --agent", asyn
 	).toBe("deny");
 });
 
-test("blocks a payload without hook_event_name and still logs it", async () => {
-	enableRawLog();
+test("blocks a payload without hook_event_name", async () => {
 	const payload = { message: "first line\nsecond line", values: [1, null] };
 	const result = await runCli(["hook", "claude"], JSON.stringify(payload));
 
 	expectHookError(result, "claude", "unknown", "missing hook_event_name");
-	expect(readEntries()).toEqual([
-		{ ts: expect.any(String), source: "claude", payload },
-	]);
 });
 
 function expectHookError(
@@ -430,7 +372,6 @@ test("blocks malformed JSON", async () => {
 	const result = await runCli(["hook", "codex"], "{oops");
 
 	expectHookError(result, "codex", "unknown", "JSON");
-	expect(existsSync(logPath)).toBe(false);
 });
 
 test.each(preToolFixtures)(
@@ -508,15 +449,7 @@ test("keeps the reviewer verdict when writing skill activity fails", async () =>
 	);
 });
 
-test("handles hook failures while the raw log is unavailable", async () => {
-	mkdirSync(logPath, { recursive: true });
-	const result = await runCli(
-		["hook", "claude"],
-		JSON.stringify({ hook_event_name: "Stop", stop_hook_active: true }),
-	);
-
-	expectHookError(result, "claude", "Stop", "EISDIR", "released");
-
+test("reports startup status as unavailable when SessionStart fails", async () => {
 	for (const [source] of preToolFixtures) {
 		const startup = await runCli(
 			["hook", source],
@@ -625,7 +558,6 @@ test.each(fixtureSets)("has captured $source fixtures", ({ source }) => {
 test.each(fixtures)(
 	"replays $source fixture $path",
 	async ({ source, path }) => {
-		enableRawLog();
 		const payload = JSON.parse(readFileSync(path, "utf8"));
 		if ("cwd" in payload) payload.cwd = cwd;
 		if (
@@ -644,9 +576,6 @@ test.each(fixtures)(
 			expect(result.stdout).toContain("trume: No open work.");
 		else expect(result.stdout).toBe("");
 		expect(existsSync(errorLogPath)).toBe(false);
-		expect(readEntries()).toEqual([
-			{ ts: expect.any(String), source, payload },
-		]);
 	},
 );
 

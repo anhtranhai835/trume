@@ -18,8 +18,9 @@ import {
 } from "../src/core/test-runner.ts";
 import { recordSessionBaseline, verifyStop } from "../src/core/verify.ts";
 import type { HookEvent } from "../src/hooks/event.ts";
+import { git } from "./fixtures/git.ts";
 
-const { ChildProcess, execFileSync } = childProcess;
+const { ChildProcess } = childProcess;
 const {
 	chmodSync,
 	existsSync,
@@ -216,18 +217,11 @@ describe("verifyStop", () => {
 		removeTempDir(temp);
 	});
 
-	function runGit(...args: string[]) {
-		execFileSync("git", args, { cwd: root, stdio: "pipe" });
-	}
-
 	function initGit() {
-		runGit("init", "--quiet");
-		runGit("add", ".");
-		runGit(
-			"-c",
-			"user.name=trume test",
-			"-c",
-			"user.email=test@example.test",
+		git(root, "init", "--quiet");
+		git(root, "add", ".");
+		git(
+			root,
 			"-c",
 			"commit.gpgsign=false",
 			"commit",
@@ -325,7 +319,7 @@ describe("verifyStop", () => {
 			"commands:\n  test: node check.cjs\npaths:\n  ignore: ['reports/**']\nrepos:\n  web:\n    path: web\n",
 		);
 		mkdirSync(join(root, "web"));
-		execFileSync("git", ["init", "--quiet"], { cwd: join(root, "web") });
+		git(join(root, "web"), "init", "--quiet");
 		mkdirSync(join(root, "reports"));
 		const report = join(root, "reports/test-run.json");
 		writeFileSync(report, "");
@@ -361,7 +355,7 @@ describe("verifyStop", () => {
 		);
 		const web = join(root, "web");
 		mkdirSync(web);
-		execFileSync("git", ["init", "--quiet"], { cwd: web });
+		git(web, "init", "--quiet");
 		writeFileSync(join(web, "check.cjs"), "process.exit(0);");
 		const pending = verifyStop(event, root);
 		startFix(root, "Fix the login prompt");
@@ -556,7 +550,7 @@ describe("verifyStop", () => {
 		writeFileSync(join(root, "tracked.txt"), "second");
 		expect(await verifyStop(event, root)).toEqual({ type: "allow" });
 		expect(readFileSync(marker, "utf8")).toBe("xxxxx");
-		runGit("update-index", "--assume-unchanged", "trume/project.yaml");
+		git(root, "update-index", "--assume-unchanged", "trume/project.yaml");
 		writeFileSync(config, "commands:\n  test: node record.cjs changed\n");
 		expect(await verifyStop(event, root)).toEqual({ type: "allow" });
 		expect(readFileSync(marker, "utf8")).toBe("xxxxxx");
@@ -783,20 +777,6 @@ describe("verifyStop", () => {
 	test("reruns after a second edit inside a dirty submodule", async () => {
 		const sub = join(temp, "sub");
 		mkdirSync(sub);
-		const git = (cwd: string, ...args: string[]) =>
-			execFileSync(
-				"git",
-				[
-					"-c",
-					"user.name=t",
-					"-c",
-					"user.email=t@example.test",
-					"-c",
-					"protocol.file.allow=always",
-					...args,
-				],
-				{ cwd, stdio: "pipe" },
-			);
 		writeFileSync(join(sub, "value.txt"), "ok");
 		git(sub, "init", "-q");
 		git(sub, "add", "-A");
@@ -807,7 +787,16 @@ describe("verifyStop", () => {
 			'const fs = require("node:fs"); fs.appendFileSync("../marker.txt", "x"); process.exit(fs.readFileSync("lib/value.txt", "utf8").startsWith("ok") ? 0 : 1);',
 		);
 		initGit();
-		git(root, "submodule", "add", "-q", sub, "lib");
+		git(
+			root,
+			"-c",
+			"protocol.file.allow=always",
+			"submodule",
+			"add",
+			"-q",
+			sub,
+			"lib",
+		);
 		git(root, "commit", "-qm", "submodule");
 		writeFileSync(join(root, "lib", "value.txt"), "ok again");
 		expect(await verifyStop(event, root)).toEqual({ type: "allow" });
@@ -1375,27 +1364,6 @@ describe("verifyStop", () => {
 		},
 	);
 
-	test("a task saved at the removed SIMPLIFY step loads at CODE", () => {
-		mkdirSync(join(root, ".trume"), { recursive: true });
-		writeFileSync(
-			state,
-			JSON.stringify({
-				attempts: {},
-				task: {
-					id: "T01",
-					phase: "simplify",
-					reqs: [],
-					baseTestSnapshots: {},
-					lockedTests: {},
-					simplifySnapshot: ["src/calc.cjs"],
-					simplifierFinished: true,
-				},
-			}),
-		);
-		expect(readState(state).task).toMatchObject({ id: "T01", phase: "code" });
-		expect(readState(state).task).not.toHaveProperty("simplifySnapshot");
-	});
-
 	test("a task that failed one review resumes CODE when its escalation is deleted", async () => {
 		writeFileSync(config, 'commands:\n  test: node -e "process.exit(1)"\n');
 		startTask(root, { id: "T01", reqs: ["REQ-1"] });
@@ -1416,18 +1384,12 @@ describe("verifyStop", () => {
 		writeFileSync(config, "commands:\n  test: bun test\n");
 		mkdirSync(join(root, "src"));
 		writeFileSync(join(root, "src", "a.ts"), "export const a = 1;\n");
-		const git = (...args: string[]) =>
-			execFileSync(
-				"git",
-				["-c", "user.name=t", "-c", "user.email=t@example.test", ...args],
-				{ cwd: root, stdio: "pipe" },
-			);
-		git("init", "-q");
-		git("add", "-A");
-		git("commit", "-qm", "seed");
+		git(root, "init", "-q");
+		git(root, "add", "-A");
+		git(root, "commit", "-qm", "seed");
 		const task = startTask(root, { id: "T01", reqs: [] });
 		writeFileSync(join(root, "src", "a.ts"), "export const a = 2;\n");
-		git("commit", "-qam", "code");
+		git(root, "commit", "-qam", "code");
 		reviewDiff.writeReviewDiff(root, task);
 		expect(
 			readFileSync(join(root, ".trume", "review-diff.patch"), "utf8"),
@@ -1436,18 +1398,12 @@ describe("verifyStop", () => {
 
 	test("the review diff covers the first commit of a repo without history", () => {
 		writeFileSync(config, "commands:\n  test: bun test\n");
-		const git = (...args: string[]) =>
-			execFileSync(
-				"git",
-				["-c", "user.name=t", "-c", "user.email=t@example.test", ...args],
-				{ cwd: root, stdio: "pipe" },
-			);
-		git("init", "-q");
+		git(root, "init", "-q");
 		const task = startTask(root, { id: "T01", reqs: [] });
 		mkdirSync(join(root, "src"));
 		writeFileSync(join(root, "src", "a.ts"), "export const a = 1;\n");
-		git("add", "-A");
-		git("commit", "-qm", "first");
+		git(root, "add", "-A");
+		git(root, "commit", "-qm", "first");
 		expect(reviewDiff.writeReviewDiff(root, task)).toBeUndefined();
 		expect(
 			readFileSync(join(root, ".trume", "review-diff.patch"), "utf8"),
@@ -1769,16 +1725,7 @@ describe("verifyStop", () => {
 		initGit();
 		startTask(root, { id: "F001-T01", reqs: ["REQ-1"], files: ["src/a.ts"] });
 		writeFileSync(join(root, "src", "b.ts"), "export const b = 1;\n");
-		runGit(
-			"-c",
-			"user.name=t",
-			"-c",
-			"user.email=t@example.test",
-			"commit",
-			"--quiet",
-			"-am",
-			"b",
-		);
+		git(root, "commit", "--quiet", "-am", "b");
 		writeFileSync(join(root, "src", "a.ts"), "export const a = 1;\n");
 		const raw = JSON.parse(readFileSync(state, "utf8"));
 		raw.task.phase = "code";

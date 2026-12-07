@@ -5,7 +5,6 @@ import {
 	setDefaultTimeout,
 	test,
 } from "bun:test";
-import { execFileSync } from "node:child_process";
 import {
 	chmodSync,
 	mkdirSync,
@@ -22,6 +21,7 @@ import { parseProjectConfig, readProjectConfig } from "../src/core/project.ts";
 import { stopSuite } from "../src/core/test-runner.ts";
 import { recordSessionBaseline, verifyStop } from "../src/core/verify.ts";
 import { runCli } from "./fixtures/cli.ts";
+import { git as gitIn } from "./fixtures/git.ts";
 
 // Each test spawns git and node several times.
 setDefaultTimeout(30_000);
@@ -35,12 +35,7 @@ const write = (path: string, content: string) => {
 	mkdirSync(dirname(join(root, path)), { recursive: true });
 	writeFileSync(join(root, path), content);
 };
-const git = (...args: string[]) =>
-	execFileSync(
-		"git",
-		["-c", "user.name=Test", "-c", "user.email=test@example.test", ...args],
-		{ cwd: root, stdio: "pipe" },
-	);
+const git = (...args: string[]) => gitIn(root, ...args);
 const configTest = (path: string) =>
 	runCli(root, ["config", "test", "--package", path, "node record.cjs"]);
 const event = { cli: "claude", sessionId: "s1", cwd: "" } as const;
@@ -165,7 +160,7 @@ test("Stop runs the full suite when the session has no starting snapshot", async
 	expect(runs()).toEqual(["root"]);
 
 	const config = readProjectConfig(root);
-	const head = git("rev-parse", "HEAD").toString().trim();
+	const head = git("rev-parse", "HEAD");
 	write(project, "packages: invalid\n");
 	const fallback = stopSuite(root, config, { head, files: {} });
 	expect((await fallback.run()).passed).toBe(true);

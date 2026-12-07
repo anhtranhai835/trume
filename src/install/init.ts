@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readdirSync } from "node:fs";
-import { basename, join, posix, relative, sep } from "node:path";
+import { basename, join, relative, sep } from "node:path";
 import { baselineFile, renderInheritBaseline } from "../core/baseline.ts";
 import {
 	forgetRebaselinedProofs,
@@ -19,7 +19,7 @@ import {
 } from "../core/project.ts";
 import { withProjectClis, withProjectSetting } from "../core/project-yaml.ts";
 import { ensureRuntimeDir } from "../core/raw-log.ts";
-import { projectRepos } from "../core/repos.ts";
+import { projectRepos, repoPath } from "../core/repos.ts";
 import { projectTemplate } from "../core/template-assets.ts";
 import type { HookCli } from "../hooks/types.ts";
 import projectConfigTemplate from "../templates/project.yaml" with {
@@ -432,9 +432,7 @@ export function initProject(
 	// clone does not stop init; running init again retries the missing ones.
 	const repoPaths: string[] = [];
 	for (const [key, repo] of Object.entries(config.repos ?? {})) {
-		const path = posix
-			.normalize(repo.path.replaceAll("\\", "/"))
-			.replace(/\/+$/, "");
+		const path = repoPath(repo.path);
 		if (path !== ".") repoPaths.push(path);
 		if (existsSync(join(root, path, ".git"))) continue;
 		const { remote } = repo;

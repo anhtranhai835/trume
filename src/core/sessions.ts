@@ -7,9 +7,8 @@ import {
 	type SessionState,
 	stateFilePath,
 	updateState,
+	withNewest,
 } from "./state.ts";
-
-const maxSessions = 20;
 
 function getSession(
 	state: RuntimeState,
@@ -20,21 +19,6 @@ function getSession(
 		: undefined;
 }
 
-// Store a session entry as the newest one, keeping the map bounded.
-function putSession(
-	state: RuntimeState,
-	sessionId: string,
-	entry: SessionState,
-): void {
-	const others = Object.entries(state.sessions ?? {}).filter(
-		([id]) => id !== sessionId,
-	);
-	state.sessions = Object.fromEntries([
-		...others.slice(-(maxSessions - 1)),
-		[sessionId, entry],
-	]);
-}
-
 // The shell CLI does not receive a host session ID. PreToolUse marks the
 // main session that is about to call next, including Stop-driven turns.
 export function recordNextInvocation(root: string, sessionId: string): void {
@@ -42,7 +26,7 @@ export function recordNextInvocation(root: string, sessionId: string): void {
 	ensureRuntimeDir(root);
 	updateState(stateFilePath(root), (state) => {
 		const session = getSession(state, sessionId);
-		putSession(state, sessionId, {
+		state.sessions = withNewest(state.sessions, sessionId, {
 			...session,
 			nextInvocationAt: Date.now(),
 		});
@@ -81,7 +65,7 @@ export function workflowAnnouncement(
 		const changed = (previous?.workflowStep ?? "") !== step;
 		const firstStart = startup && !previous?.workflowStarted;
 		if (changed || firstStart)
-			putSession(state, sessionId, {
+			state.sessions = withNewest(state.sessions, sessionId, {
 				...previous,
 				workflowStep: step,
 				workflowStarted: startup || previous?.workflowStarted,

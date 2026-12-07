@@ -34,6 +34,7 @@ import { mergeTaskWorktree } from "../src/core/worktree-merge.ts";
 import { pruneMergedWorktrees } from "../src/core/worktree-prune.ts";
 import { initProject } from "../src/install/init.ts";
 import { runCli } from "./fixtures/cli.ts";
+import { git } from "./fixtures/git.ts";
 
 const {
 	existsSync,
@@ -47,12 +48,6 @@ const {
 
 let temp: string;
 let root: string;
-const git = (cwd: string, ...args: string[]) =>
-	execFileSync(
-		"git",
-		["-c", "user.name=t", "-c", "user.email=t@example.test", ...args],
-		{ cwd, encoding: "utf8", stdio: "pipe" },
-	).trim();
 const task = (id: string, files: string[]) => ({
 	id,
 	title: id,

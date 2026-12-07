@@ -22,7 +22,6 @@ import { readProjectConfig } from "../core/project.ts";
 import {
 	appendGuardAudit,
 	appendHookError,
-	appendRawLog,
 	findProjectRoot,
 } from "../core/raw-log.ts";
 import { syncRepoBranches } from "../core/repos.ts";
@@ -163,7 +162,6 @@ export async function runHook(
 		)
 			return;
 
-		appendRawLog(projectRoot, source, payload);
 		if (!envelope) throw new Error("missing hook_event_name");
 
 		const event =

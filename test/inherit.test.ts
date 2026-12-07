@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import { spawnSync } from "node:child_process";
 import {
 	existsSync,
 	mkdirSync,
@@ -37,6 +36,7 @@ import { runTest } from "../src/core/test-runner.ts";
 import { verifyStop } from "../src/core/verify.ts";
 import { guard } from "../src/hooks/guard.ts";
 import { initProject } from "../src/install/init.ts";
+import { git as gitIn } from "./fixtures/git.ts";
 
 let root: string;
 const source = "lib/legacy.cjs";
@@ -55,10 +55,7 @@ function write(path: string, content: string) {
 	writeFileSync(file, content);
 }
 
-function git(...args: string[]) {
-	const result = spawnSync("git", args, { cwd: root, encoding: "utf8" });
-	if (result.status !== 0) throw result.error ?? new Error(result.stderr);
-}
+const git = (...args: string[]) => gitIn(root, ...args);
 
 const state = () => readState(stateFilePath(root));
 const config = () => readProjectConfig(root);
@@ -223,7 +220,7 @@ test("Quick Fix permits new files and requires genuinely passing linked tests fo
 test("init needs tracked source and leaves no half-made project behind", () => {
 	const empty = mkdtempSync(join(tmpdir(), "trume-inherit-empty-"));
 	try {
-		spawnSync("git", ["init", "-q"], { cwd: empty });
+		gitIn(empty, "init", "-q");
 		writeFileSync(join(empty, "app.cjs"), legacy);
 		expect(() => initProject(empty, settings)).toThrow("git add");
 		expect(existsSync(join(empty, "trume", "project.yaml"))).toBe(false);
@@ -239,15 +236,7 @@ test("init needs tracked source and leaves no half-made project behind", () => {
 test("rerunning init takes a pulled file as the new baseline but keeps an uncommitted edit", () => {
 	write("lib/other.cjs", legacy);
 	git("add", "--", "lib/other.cjs");
-	git(
-		"-c",
-		"user.name=t",
-		"-c",
-		"user.email=t@example.test",
-		"commit",
-		"-qm",
-		"seed",
-	);
+	git("commit", "-qm", "seed");
 	initProject(root, settings);
 	const inventory = () =>
 		JSON.parse(readFileSync(join(root, ".trume/inherited-files.json"), "utf8"));
@@ -255,15 +244,7 @@ test("rerunning init takes a pulled file as the new baseline but keeps an uncomm
 	expect(Object.keys(before)).toContain("lib/other.cjs");
 	// A pulled change to one file and a local edit to the other.
 	write("lib/other.cjs", "module.exports = 2;\n");
-	git(
-		"-c",
-		"user.name=t",
-		"-c",
-		"user.email=t@example.test",
-		"commit",
-		"-qam",
-		"pull",
-	);
+	git("commit", "-qam", "pull");
 	write(source, "module.exports = 3;\n");
 	initProject(root, settings);
 	expect(inventory()[source]).toBe(before[source]);
@@ -274,15 +255,7 @@ test("the first init keeps an edited tracked file at its committed version", () 
 	const inventory = () =>
 		JSON.parse(readFileSync(join(root, ".trume/inherited-files.json"), "utf8"));
 	const committed = inventory()[source];
-	git(
-		"-c",
-		"user.name=t",
-		"-c",
-		"user.email=t@example.test",
-		"commit",
-		"-qm",
-		"seed",
-	);
+	git("commit", "-qm", "seed");
 	write(source, "module.exports = 3;\n");
 	rmSync(join(root, ".trume/inherited-files.json"));
 	initProject(root, settings);
@@ -505,15 +478,7 @@ test("a changed characterization test can use the committed version of previousl
 	expect(editTarget(source).type).toBe("allow");
 	write(source, "module.exports = (value) => value.trim().toLowerCase();\n");
 	git("add", "--", source, testFile);
-	git(
-		"-c",
-		"user.name=Inherit Test",
-		"-c",
-		"user.email=inherit@example.test",
-		"commit",
-		"-qm",
-		"Record the verified behavior change",
-	);
+	git("commit", "-qm", "Record the verified behavior change");
 	write(testFile, originalTest.replace("trim(' a ')", "trim(' A ')"));
 	expect(editTarget(source).type).toBe("block");
 	expect(await characterizationStop(root, config(), runTest)).toMatchObject({
@@ -565,16 +530,7 @@ function hashFileOf(file: string): string {
 	return hashFile(join(root, file));
 }
 
-const commit = (message: string) =>
-	git(
-		"-c",
-		"user.name=t",
-		"-c",
-		"user.email=t@example.test",
-		"commit",
-		"-qm",
-		message,
-	);
+const commit = (message: string) => git("commit", "-qm", message);
 const inventoryOf = (dir: string) =>
 	JSON.parse(readFileSync(join(dir, ".trume/inherited-files.json"), "utf8"));
 const sha = (text: string) =>
