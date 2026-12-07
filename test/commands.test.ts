@@ -663,21 +663,13 @@ describe("doctor", () => {
 		const badState = await runCli(root, ["doctor"]);
 		writeFileSync(locks, "{not json");
 		const badLocks = await runCli(root, ["doctor"]);
-		expect([badState, badLocks]).toMatchObject([
-			{
-				code: 1,
-				stderr: "",
-				stdout: expect.stringContaining(
-					`✗ ${stateFilePath(brokenTree)} is broken`,
-				),
-			},
-			{
-				code: 1,
-				stderr: "",
-				stdout: expect.stringContaining("✗ .trume/locks.json is broken"),
-			},
-		]);
+		expect([badState.code, badLocks.code]).toEqual([1, 1]);
+		expect([badState.stderr, badLocks.stderr]).toEqual(["", ""]);
+		expect(badState.stdout).toContain(
+			`✗ ${stateFilePath(brokenTree)} is broken`,
+		);
 		expect(badState.stdout).toContain(`Task T01 is blocked in ${worktree}`);
+		expect(badLocks.stdout).toContain("✗ .trume/locks.json is broken");
 		expect(badLocks.stdout).toContain("✓ No stale state lock");
 	});
 
