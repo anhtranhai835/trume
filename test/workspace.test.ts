@@ -481,8 +481,32 @@ test("Evaluate reports rewritten history when reading the delivery report fails"
 	mkdirSync(join(root, stagePath(feature, "evaluation")), { recursive: true });
 	const result = await cli(["next"]);
 	expect(result.code).toBe(2);
+	expect(result.stderr).toContain("EISDIR");
 	expect(result.stderr).toContain("is no longer in feat/F001-login's history");
 });
+
+test("Evaluate reruns verification after moving work onto a branch with different code", async () => {
+	startFeature(root, "Login");
+	syncRepoBranches(root);
+	git("backend", "switch", "-qc", "feat/F001-login");
+	write("backend/record.cjs", `${recorder("backend")}\nprocess.exitCode = 1;\n`);
+	git("backend", "commit", "-qam", "test: fail on the feature branch");
+	git("backend", "switch", "-q", "main");
+	write("backend/local.txt", "Local work.\n");
+	updateState(stateFilePath(root), (state) => {
+		if (!state.feature) throw new Error("Expected a feature");
+		state.feature.phase = "evaluate";
+	});
+
+	const moved = await cli(["next"]);
+	expect(moved.stdout).toContain(
+		"files changed while reconciling workspace branches",
+	);
+	expect(git("backend", "branch", "--show-current")).toBe("feat/F001-login");
+	expect(readState(stateFilePath(root)).feature?.phase).toBe("evaluate");
+	const checked = await cli(["next"]);
+	expect(checked.stdout).toContain("test command fails");
+}, 30_000);
 
 test("starting a feature warns about repos that already have uncommitted work", () => {
 	write("backend/notes.txt", "local work\n");

@@ -80,7 +80,7 @@ export function cutoverEvidence(root: string, feature: Feature) {
 	};
 }
 
-type Evaluation = {
+export type Evaluation = {
 	problems: string[];
 	test: string | undefined;
 	exitCode: number | undefined;

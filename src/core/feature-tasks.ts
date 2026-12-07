@@ -5,6 +5,7 @@ import { readDoc } from "./feature-documents.ts";
 import {
 	awaitingCutover,
 	cutoverEvidence,
+	type Evaluation,
 	evaluationProblems,
 	evaluationReportProblems,
 	markBacklog,
@@ -33,6 +34,7 @@ import {
 import { newTask, openTask } from "./task.ts";
 import { multiTaskLine } from "./task-locks.ts";
 import { featureTestReqs, verifyLockedTestHashes } from "./test-lock.ts";
+import { suiteFingerprint } from "./test-runner.ts";
 import type { StopDecision } from "./workflow.ts";
 import { mergeTaskWorktree } from "./worktree-merge.ts";
 import { pruneMergedWorktrees } from "./worktree-prune.ts";
@@ -294,41 +296,56 @@ export async function featureTaskStop(
 	const left: string[] = [];
 	if (!state.parent) pruneMergedWorktrees(projectRoot, left);
 	let repoNote: string | undefined;
-	if (config.repos && !state.parent) {
-		repoNote = syncBranches(projectRoot);
-		// Evaluate the reconciled snapshot of the same feature. The report and
-		// close checks still reject changes made while the tests are running.
-		const current = readState(stateFilePath(projectRoot)).feature;
-		if (current?.id === feature.id && current.phase === "evaluate")
-			feature = current;
+	try {
+		const evaluated = await evaluationProblems(projectRoot, feature, config);
+		if (config.repos && !state.parent) {
+			const before = suiteFingerprint(projectRoot, config);
+			const live = readState(stateFilePath(projectRoot)).feature;
+			repoNote =
+				live?.id === feature.id && live.phase === "evaluate"
+					? syncBranches(projectRoot)
+					: undefined;
+			const current = readState(stateFilePath(projectRoot)).feature;
+			// Use fresh branch records without adopting concurrent spec or task changes.
+			feature = { ...feature, repos: current?.repos };
+			if (before !== suiteFingerprint(projectRoot, config))
+				evaluated.problems.push(
+					"files changed while reconciling workspace branches; rerun evaluation on the current checkout",
+				);
+		}
+		const decision = evaluateFeature(
+			projectRoot,
+			feature,
+			config,
+			explicit,
+			left,
+			evaluated,
+		);
+		return repoNote
+			? {
+					type: "continue",
+					reason: [decision.type === "continue" && decision.reason, repoNote]
+						.filter(Boolean)
+						.join("\n\n"),
+				}
+			: decision;
+	} catch (error) {
+		if (!repoNote) throw error;
+		const message = error instanceof Error ? error.message : String(error);
+		throw new Error(`${message}\n\n${repoNote}`, { cause: error });
 	}
-	const decision = await evaluateFeature(
-		projectRoot,
-		feature,
-		config,
-		explicit,
-		left,
-	);
-	return repoNote
-		? {
-				type: "continue",
-				reason: [decision.type === "continue" && decision.reason, repoNote]
-					.filter(Boolean)
-					.join("\n\n"),
-			}
-		: decision;
 }
 
-async function evaluateFeature(
+function evaluateFeature(
 	projectRoot: string,
 	feature: Feature,
 	config: ProjectConfig,
 	explicit: boolean,
 	left: string[],
-): Promise<StopDecision> {
+	evaluated: Evaluation,
+): StopDecision {
 	const cleanup = left.length ? `\n${left.join("\n")}` : "";
 
-	const evaluated = await evaluationProblems(projectRoot, feature, config);
 	const { problems } = evaluated;
 	const cutover = feature.migrationUnits
 		? cutoverEvidence(projectRoot, feature)
