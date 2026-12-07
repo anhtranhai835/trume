@@ -590,26 +590,17 @@ test("root-anchored git clean pathspecs add a state target only when they cover 
 			({ target }) => target,
 		);
 	for (const anchor of [":(top)", ":/"]) {
-		for (const suffix of [
-			"docs/generated.txt",
-			"docs/**",
-			".trum[abc]/**",
-			".trum[[:digit:]]/**",
-			".trum[z-a]/**",
-			"?docs/**",
-			".tru",
-		])
+		for (const suffix of ["docs/generated.txt", ".tru"])
 			expect(targets(`${anchor}${suffix}`)).toEqual([`${anchor}${suffix}`]);
 		for (const suffix of [
 			"",
 			".",
-			".tr*",
-			"*.json",
 			".trume",
 			".trume/state.json",
-			".trum[de]/**",
-			".trum[!]]*",
-			".trum[[:alpha:]]/**",
+			"docs/**",
+			"docs/file?.txt",
+			"docs/[ab].txt",
+			"docs/file\\.txt",
 		])
 			expect(targets(`${anchor}${suffix}`)).toContain(".trume");
 	}
