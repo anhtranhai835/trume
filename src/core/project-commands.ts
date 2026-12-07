@@ -138,15 +138,15 @@ function resumeHere(projectRoot: string, taskId?: string): string {
 						lockedTests: {},
 					};
 				} else {
-					// Tests that tasks finished while this one waited stay locked: the
-					// snapshots and locks of the active or finished task cover every
-					// test written before it, while this task keeps its own locks.
+					// Tests that tasks edited or added while this one waited stay locked
+					// at their newer hashes; a test only this parked task locked stays
+					// locked too.
 					state.task = {
 						...parked.blockedTask,
 						lockedTests: {
+							...parked.blockedTask.lockedTests,
 							...current?.baseTestSnapshots,
 							...current?.lockedTests,
-							...parked.blockedTask.lockedTests,
 						},
 					};
 				}
