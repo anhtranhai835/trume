@@ -10,7 +10,7 @@ Read the task in `trume/05-plans/<Fxxx-slug>.md`, its REQs in `trume/03-specs/<F
 ## TEST
 
 - Work in vertical slices: each task gets one red–green–refactor cycle. Edit only test files under the project's test paths (`paths.tests` in `trume/project.yaml`) and keep existing test files. Check one observable behavior per test through the public interfaces agreed in the spec or plan. Use `references/good-tests.md`, `references/edge-cases.md`, and `references/mocking.md` when choosing the cases and fixtures.
-- Add each assigned `REQ-n` to a new or changed test name or body. Use IDs from the current feature spec and expected outcomes derived from that spec.
+- Trace both ways. Spec to test: every assigned `REQ-n` gets at least one test, named with its ID from the current feature spec. Test to spec: every new or changed test cites the `REQ-n` it proves, and its expected values are written as literals taken from that REQ's wording, never recomputed the way the code would. A test you cannot trace back to a REQ does not belong in the task; a REQ with no test is not done.
 - Run the configured tests and confirm they fail on the missing behavior. Fix runner, setup or syntax errors first. When the tests are valid red, stop so trume can record their SHA-256 hashes and open CODE.
 
 ## CODE
