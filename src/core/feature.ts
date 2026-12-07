@@ -324,6 +324,20 @@ export function closeWork(projectRoot: string): string {
 		: closeOpenWork(projectRoot, current);
 }
 
+export function clearDesignEscalation(projectRoot: string, feature: Feature) {
+	if (feature.phase !== "design" || feature.design?.rejections !== maxAttempts)
+		return;
+	const escalation = join(projectRoot, runtimeEscalation);
+	if (
+		existsSync(escalation) &&
+		readFileSync(escalation, "utf8").startsWith(
+			`# Design blocked for ${feature.id}\n`,
+		)
+	) {
+		rmSync(escalation);
+	}
+}
+
 function closeOpenWork(projectRoot: string, current: Feature): string {
 	if (
 		!setFeature(projectRoot, undefined, current, (state) => {
@@ -349,20 +363,7 @@ function closeOpenWork(projectRoot: string, current: Feature): string {
 			// A fix's tasks (trume task start <id>) carry no FIX- prefix.
 			if (current.route === "fix" || task)
 				discardTask(projectRoot, state, pause);
-			if (
-				current.phase !== "design" ||
-				current.design?.rejections !== maxAttempts
-			)
-				return;
-			const escalation = join(projectRoot, runtimeEscalation);
-			if (
-				existsSync(escalation) &&
-				readFileSync(escalation, "utf8").startsWith(
-					`# Design blocked for ${current.id}\n`,
-				)
-			) {
-				rmSync(escalation);
-			}
+			clearDesignEscalation(projectRoot, current);
 		})
 	)
 		throw new Error(

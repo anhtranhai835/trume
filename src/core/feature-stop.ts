@@ -7,7 +7,12 @@ import {
 	recordDesignChoice,
 	recordSpecDesign,
 } from "./design.ts";
-import { openFeature, remindOnce, setFeature } from "./feature.ts";
+import {
+	clearDesignEscalation,
+	openFeature,
+	remindOnce,
+	setFeature,
+} from "./feature.ts";
 import {
 	specStillApproved,
 	supportingDocsVersion,
@@ -72,6 +77,7 @@ function stopDesign(
 					design: undefined,
 				},
 				feature,
+				() => clearDesignEscalation(projectRoot, feature),
 			)
 		)
 			return { type: "allow" };
