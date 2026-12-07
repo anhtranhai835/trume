@@ -245,9 +245,13 @@ export function specVersionApproved(
 ): boolean {
 	const approval = feature.approvals;
 	if (spec === undefined || sha256(spec) !== approval?.spec) return false;
-	return approval.specSupport === undefined
-		? approval.specReview === specReviewVersion(root, feature, spec)
-		: approval.specSupport === supportingDocsVersion(root, feature);
+	if (approval.specSupport !== undefined)
+		return approval.specSupport === supportingDocsVersion(root, feature);
+	// Early releases recorded only the approved spec hash.
+	return (
+		approval.specReview === undefined ||
+		approval.specReview === specReviewVersion(root, feature, spec)
+	);
 }
 
 export type CheckDocumentReview = (target: string, version: string) => void;
