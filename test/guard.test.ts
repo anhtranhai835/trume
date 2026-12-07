@@ -1070,9 +1070,15 @@ test("a system override preserves hard test locks and phase checks on other path
 		tdd: "hard",
 		lock: "hard",
 	} as const;
+	const lockedOverlay = "trume/overlays/example.test.ts";
 	for (const [task, path, category] of [
 		[codePhaseTask, "test/calc.test.ts", "locked-test"],
 		[testPhaseTask, "src/calc.ts", "task-guard"],
+		[
+			{ ...codePhaseTask, lockedTests: { [lockedOverlay]: "a".repeat(64) } },
+			lockedOverlay,
+			"locked-test",
+		],
 	] as const) {
 		const event = mainToolEvent("codex", "apply_patch", {
 			command: `*** Begin Patch\n*** Update File: trume/WORKFLOW.md\n*** Update File: ${path}\n*** End Patch`,
