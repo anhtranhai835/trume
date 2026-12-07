@@ -1159,7 +1159,9 @@ describe("tasks from the plan", () => {
 			const paused = readState(join(root, ".trume", "paused-F001.json"));
 			const lock = { [file]: hashFile(join(root, file)) };
 			expect(paused.task?.lockedTests).toEqual(lock);
-			expect(paused.feature?.tasks?.[0]?.blockedTask?.lockedTests).toEqual(lock);
+			expect(paused.feature?.tasks?.[0]?.blockedTask?.lockedTests).toEqual(
+				lock,
+			);
 			expect(readState(statePath).overrides?.lock).toEqual(
 				scope === "timed" ? override : undefined,
 			);
@@ -1539,7 +1541,11 @@ describe("tasks from the plan", () => {
 			baseline: test?.baseTestSnapshots,
 			requirements: test?.baseTestReqs,
 		}).toEqual({
-			locks: { [first]: firstHash, [draft]: draftHash, [completed]: completedHash },
+			locks: {
+				[first]: firstHash,
+				[draft]: draftHash,
+				[completed]: completedHash,
+			},
 			baseline: { [first]: firstHash, [completed]: completedHash },
 			requirements: { [first]: { "REQ-1": 1 }, [completed]: { "REQ-3": 1 } },
 		});
