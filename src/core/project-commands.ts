@@ -34,7 +34,7 @@ import {
 } from "./state.ts";
 import { formatTaskStatus } from "./task.ts";
 import { blockedWorktrees, runningTaskCount } from "./task-locks.ts";
-import { snapshotTestFiles, testReqCounts } from "./test-lock.ts";
+import { testReqCounts } from "./test-lock.ts";
 
 // No state update takes this long, so an older lock was left by a dead hook.
 export const staleLockMs = 60_000;
@@ -122,21 +122,21 @@ function resumeHere(projectRoot: string, taskId?: string): string {
 			);
 			if (parked?.blockedTask) {
 				if (parked.blockedTask.blockedFrom === "test") {
-					const { paths } = readProjectConfig(projectRoot);
-					const baseTestSnapshots = snapshotTestFiles(
-						projectRoot,
-						paths.tests,
-						paths.ignore,
-					);
-					state.task = {
-						...parked.blockedTask,
-						baseTestSnapshots,
-						baseTestReqs: testReqCounts(
-							projectRoot,
-							Object.keys(baseTestSnapshots),
-						),
-						lockedTests: {},
-					};
+					state.task = { ...parked.blockedTask, lockedTests: {} };
+					if (current?.phase === "done") {
+						// Keep the parked task's own test edits outside its baseline.
+						const files = Object.keys(current.lockedTests);
+						const baseTestReqs = { ...state.task.baseTestReqs };
+						for (const file of files) delete baseTestReqs[file];
+						state.task.baseTestSnapshots = {
+							...state.task.baseTestSnapshots,
+							...current.lockedTests,
+						};
+						state.task.baseTestReqs = {
+							...baseTestReqs,
+							...testReqCounts(projectRoot, files),
+						};
+					}
 				} else {
 					// Tests that tasks edited or added while this one waited stay locked
 					// at their newer hashes; a test only this parked task locked stays

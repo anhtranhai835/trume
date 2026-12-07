@@ -149,6 +149,8 @@ export function prepareTaskRepos(
 		if (
 			expected &&
 			(current ?? "HEAD") !== expected &&
+			expected !== "HEAD" &&
+			!isDefaultBranch(repo.dir, expected, repo.mainBranch) &&
 			(expected !== featureBranchName(feature) ||
 				(current !== undefined &&
 					!isDefaultBranch(repo.dir, current, repo.mainBranch)))
