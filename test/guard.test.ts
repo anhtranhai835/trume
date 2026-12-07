@@ -1860,12 +1860,14 @@ test("top-anchored clean checks the actual state location of a nested project", 
 		expect(
 			check("cd src && git clean -fx -- ':/apps/web/.trume/state.json'"),
 		).toMatchObject({
-			type: "block",
+			type: "ask",
 			category: "trume-system",
+			targets: [".trume"],
 		});
 		expect(check("git clean -fdx -- ':(top)apps'")).toMatchObject({
-			type: "block",
+			type: "ask",
 			category: "trume-system",
+			targets: [".trume"],
 		});
 	} finally {
 		rmSync(repo, { recursive: true, force: true });
