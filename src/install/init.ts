@@ -455,8 +455,9 @@ export function initProject(
 		});
 	}
 
-	const dropped =
-		previous?.clis.filter((cli) => !config.clis.includes(cli)) ?? [];
+	const dropped = previous
+		? defaultClis.filter((cli) => !config.clis.includes(cli))
+		: [];
 	const previousInstall = previous
 		? installedMode(root, previous.install)
 		: "plugin";
