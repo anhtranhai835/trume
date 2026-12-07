@@ -187,6 +187,11 @@ async function runUserCli(
 			console.log(statusReport(root));
 			return 0;
 		}
+		if (command === "doctor" && args.length === 0) {
+			const result = doctor(root);
+			console.log(result.lines.join("\n"));
+			return result.ok ? 0 : 1;
+		}
 		if (command === "feedback") {
 			console.log(appendFeedback(root, args.join(" ")));
 			return 0;
@@ -229,11 +234,6 @@ async function runUserCli(
 		if (command === "resume" && args.length <= 1) {
 			console.log(notice(resume(root, args[0])));
 			return 0;
-		}
-		if (command === "doctor" && args.length === 0) {
-			const result = doctor(root);
-			console.log(result.lines.join("\n"));
-			return result.ok ? 0 : 1;
 		}
 		if (workflowVerbs.includes(command)) {
 			const state = readState(stateFilePath(root));
