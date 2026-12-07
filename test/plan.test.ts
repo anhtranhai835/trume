@@ -148,6 +148,21 @@ describe("plan parser", () => {
 				"src/components/Button.tsx",
 			),
 		).toBe(true);
+		expect(
+			plannedFilesOverlap(
+				"src/components/*.{ts,tsx}",
+				"src/components/Button.css",
+			),
+		).toBe(false);
+		expect(
+			plannedFile("src/components/Button.tsx", ["src/components/*.{ts,tsx}"]),
+		).toBe(true);
+		expect(
+			plannedFile("src/app/[id]/page.tsx", ["src/app/[id]/page.tsx"]),
+		).toBe(true);
+		expect(
+			plannedFilesOverlap("src/app/[id]/page.tsx", "src/app/about/page.tsx"),
+		).toBe(false);
 		expect(plannedFilesOverlap("src/auth/a.ts", "src/auth/[ab].ts")).toBe(true);
 		expect(
 			plannedFilesOverlap("src/{auth,user}/index.ts", "test/index.ts"),

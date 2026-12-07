@@ -458,13 +458,21 @@ test("never touches the user's merge, a switched branch or unmerged files", () =
 	// Any other ignored folder may hold the only copy of its files.
 	writeFileSync(
 		join(root, ".git", "info", "exclude"),
-		".env*\nbuild/\nlocal-data/\n",
+		".env*\nbuild/\nlocal-data/\n.claude/skills/trume-*/\n.agents/skills/trume-*/\ntrume/vendor/\n",
 	);
 	mkdirSync(join(t01.path, "local-data"));
 	writeFileSync(join(t01.path, "local-data", "db.sqlite"), "x\n");
 	expect(pruneMergedWorktrees(root)).toEqual([]);
 	expect(existsSync(join(t01.path, "local-data", "db.sqlite"))).toBe(true);
 	rmSync(join(t01.path, "local-data"), { recursive: true });
+	for (const asset of [
+		".claude/skills/trume-tdd/SKILL.md",
+		".agents/skills/trume-tdd/SKILL.md",
+		"trume/vendor/trume.js",
+	]) {
+		mkdirSync(dirname(join(t01.path, asset)), { recursive: true });
+		writeFileSync(join(t01.path, asset), "installed\n");
+	}
 	expect(pruneMergedWorktrees(root)).toEqual(["T01"]);
 	expect(existsSync(t01.path)).toBe(false);
 }, 30_000);
@@ -485,6 +493,31 @@ test("cleanup keeps tracking a task branch that gained a commit after the merge"
 	expect(git(root, "branch", "--list", "trume/F001-T01")).toContain(
 		"trume/F001-T01",
 	);
+
+	// Without a recorded receiving branch, prune still checks ancestry before removing the worktree.
+	rmSync(stateFilePath(t01.path));
+	const noReceiving: string[] = [];
+	expect(pruneMergedWorktrees(root, noReceiving)).toEqual([]);
+	expect(existsSync(t01.path)).toBe(true);
+	expect(noReceiving.join("\n")).toContain("left branch trume/F001-T01");
+
+	// A worktree removal failure is reported rather than silently skipped.
+	git(root, "merge", "--quiet", t01.branch);
+	const realGit = gitCommands.git;
+	const failRemove = spyOn(gitCommands, "git").mockImplementation(
+		(dir, args) =>
+			dir === root && args[0] === "worktree" && args[1] === "remove"
+				? { ok: false, out: "worktree in use" }
+				: realGit(dir, args),
+	);
+	try {
+		const removeError: string[] = [];
+		expect(pruneMergedWorktrees(root, removeError)).toEqual([]);
+		expect(existsSync(t01.path)).toBe(true);
+		expect(removeError.join("\n")).toContain("worktree in use");
+	} finally {
+		failRemove.mockRestore();
+	}
 }, 30_000);
 
 test("a reopened task reattaches its kept worktree and branch", () => {

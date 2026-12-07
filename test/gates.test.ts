@@ -21,6 +21,7 @@ import {
 import { readProjectConfig } from "../src/core/project.ts";
 import { readState, stateFilePath, writeAtomic } from "../src/core/state.ts";
 import { startTask } from "../src/core/task.ts";
+import { hashFile } from "../src/core/test-lock.ts";
 
 let root: string;
 const hour = 3_600_000;
@@ -158,6 +159,40 @@ describe("overrides", () => {
 		expect(clearOverride(root, "verify", "cli")).toBe(false);
 		expect(levels().verify).toBe("hard");
 		expect(audit().at(-1)?.action).toBe("override-close");
+	});
+
+	test("relocks tests inside the same state update that clears the lock override", () => {
+		mkdirSync(join(root, "test"), { recursive: true });
+		const testFile = join(root, "test", "a.test.ts");
+		writeFileSync(testFile, "// v1\n");
+		mkdirSync(join(root, ".trume"), { recursive: true });
+		writeAtomic(
+			stateFilePath(root),
+			`${JSON.stringify({
+				...readState(stateFilePath(root)),
+				task: {
+					id: "T01",
+					phase: "code",
+					reqs: [],
+					baseTestSnapshots: {},
+					lockedTests: { "test/a.test.ts": hashFile(testFile) },
+				},
+			})}\n`,
+		);
+		const open = fs.openSync;
+		const lock = spyOn(fs, "openSync").mockImplementationOnce(() => {
+			setOverride(root, "lock", { ms: hour }, "cli");
+			writeFileSync(testFile, "// v2\n");
+			return open(`${stateFilePath(root)}.lock`, "wx");
+		});
+		try {
+			expect(clearOverride(root, "lock", "cli")).toBe(true);
+			const next = readState(stateFilePath(root));
+			expect(next.overrides?.lock).toBeUndefined();
+			expect(next.task?.lockedTests["test/a.test.ts"]).toBe(hashFile(testFile));
+		} finally {
+			lock.mockRestore();
+		}
 	});
 });
 

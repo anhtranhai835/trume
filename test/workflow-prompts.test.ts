@@ -139,6 +139,22 @@ test("question answers provide user context through the end of the turn", () => 
 	expect(readState(stateFilePath(root)).userPrompts?.[sessionId]?.text).toBe(
 		"Continue",
 	);
+	recordQuestionAnswer(root, sessionId, { answers: { choice: "Stop" } });
+	expect(readState(stateFilePath(root)).userPrompts?.[sessionId]?.text).toBe(
+		"Stop",
+	);
+	recordUserPrompt(root, sessionId, "Check the PR.");
+	recordQuestionAnswer(root, sessionId, {
+		answers: { Merge: "No, don't merge PR #42." },
+	});
+	expect(check("gh pr merge 42").type).toBe("block");
+	recordQuestionAnswer(root, sessionId, {
+		answers: { Merge: "Yes, merge PR #42 now." },
+	});
+	expect(readState(stateFilePath(root)).userPrompts?.[sessionId]?.text).toBe(
+		"Check the PR.\nYes, merge PR #42 now.",
+	);
+	expect(check("gh pr merge 42")).toEqual({ type: "allow" });
 	recordUserPrompt(root, sessionId, "Merge PR #42, ask if squash");
 	const approved = ["approve", "F001", "spec"];
 	allowPromptCommands(root, sessionId, [approved]);
@@ -938,6 +954,8 @@ test("design guidance schedules DESIGN.md for the first UI task's CODE step", ()
 	);
 	expect(design).toMatch(/first UI task[^\n]*`DESIGN\.md`/);
 	expect(design).toMatch(/(?:CODE[^\n]*`DESIGN\.md`|`DESIGN\.md`[^\n]*CODE)/);
+	expect(design).toMatch(/multi-repo workspace[^\n]*UI|UI[^\n]*multi-repo workspace/i);
+	expect(design).toMatch(/<ui-repo>\/DESIGN\.md/);
 	const event: HookEvent = {
 		cli: "claude",
 		kind: "tool-pre",

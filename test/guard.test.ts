@@ -104,6 +104,16 @@ const shellCases: [string, HookCli, Expected][] = [
 		"claude",
 		{ category: "trume-system", targets: [".trume"] },
 	],
+	[
+		"git clean -fdx .",
+		"claude",
+		{ category: "trume-system", targets: [".trume"] },
+	],
+	[
+		"git clean -fX .",
+		"claude",
+		{ category: "trume-system", targets: [".trume"] },
+	],
 
 	// find -delete / -exec rm
 	["find . -name seed-y.txt -delete", "claude", null],

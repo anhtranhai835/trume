@@ -1997,6 +1997,61 @@ describe("project install with the Node bundle", () => {
 		).toContain("trume: refreshed project skills.\n");
 		expect(read(skill)).toContain("name: trume-tdd");
 	}, 30_000);
+
+	test("upgrade and init update unedited Claude role files with Skill and warn for edited ones", async () => {
+		expect(
+			await runInitCli(["--yes", "--install", "link", "--cli", "claude"], terminal()),
+		).toBe(0);
+		const designer = ".claude/agents/designer.md";
+		const implementer = ".claude/agents/implementer.md";
+		const withoutSkill = (text: string) => text.replace("  - Skill\n", "");
+		write(designer, withoutSkill(read(designer)));
+		const editedImpl = withoutSkill(read(implementer)).replace(
+			"name: implementer\n",
+			"name: implementer\nmodel: sonnet\n",
+		);
+		write(implementer, editedImpl);
+
+		const dryRunLog = spyOn(console, "log").mockImplementation(() => {});
+		try {
+			expect(runUpgradeCli(["--dry-run"], root)).toBe(0);
+			const preview = dryRunLog.mock.calls.flat().join("\n");
+			expect(preview).toContain(`Write  ${designer}`);
+			expect(preview).toContain(`Keep   ${implementer}`);
+		} finally {
+			dryRunLog.mockRestore();
+		}
+
+		const upgradeLog = spyOn(console, "log").mockImplementation(() => {});
+		try {
+			expect(runUpgradeCli([], root)).toBe(0);
+			const output = upgradeLog.mock.calls.flat().join("\n");
+			expect(output).toContain(`✓ wrote ${designer}`);
+			expect(output).toContain(implementer);
+			expect(output).toContain("Skill");
+			expect(output).not.toContain("✓ already up to date");
+		} finally {
+			upgradeLog.mockRestore();
+		}
+		expect(read(designer)).toMatch(/^  - Skill$/m);
+		expect(read(implementer)).toBe(editedImpl);
+
+		// Re-running init also updates unedited role files and notices edited ones.
+		write(designer, withoutSkill(read(designer)));
+		const initLines = initProject(root, {
+			mode: "idea",
+			language: "English",
+			force: false,
+			install: "link",
+			clis: ["claude"],
+			reuseConfig: true,
+		});
+		expect(initLines.join("\n")).toContain(designer);
+		expect(initLines.join("\n")).toContain(implementer);
+		expect(initLines.join("\n")).toContain("Skill");
+		expect(read(designer)).toMatch(/^  - Skill$/m);
+		expect(read(implementer)).toBe(editedImpl);
+	}, 30_000);
 });
 
 test("a shared remote keeps no token from the URL query", () => {

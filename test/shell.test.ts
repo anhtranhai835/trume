@@ -157,6 +157,32 @@ const cases: [string, HookCli, [string, string][]][] = [
 		],
 	],
 	[
+		"sed -ri 's/old/new/' test/auth.test.ts",
+		"claude",
+		[["test/auth.test.ts", "sed"]],
+	],
+	[
+		"sed -Ei 's/old/new/' test/auth.test.ts",
+		"claude",
+		[["test/auth.test.ts", "sed"]],
+	],
+	[
+		"sed -ni '1,5p' test/auth.test.ts",
+		"claude",
+		[["test/auth.test.ts", "sed"]],
+	],
+	[
+		"sed -Ei '' 's/old/new/' .trume/state.json",
+		"claude",
+		[[".trume/state.json", "sed"]],
+	],
+	[
+		"sed -e 's/old/new/' -ri .env",
+		"claude",
+		[[".env", "sed"]],
+	],
+	["sed -finit.sed test/auth.test.ts", "claude", []],
+	[
 		"sed -i.bak -e 's/1/2/' -e 's/3/4/' a b",
 		"claude",
 		[
@@ -540,9 +566,24 @@ test("an unscoped git clean targets the worktree and, with -x, the ignored .trum
 	expect(shellWriteTargets("git clean -fd")).toEqual([
 		{ target: ".", via: "git" },
 	]);
+	expect(shellWriteTargets("git clean -fd .")).toEqual([
+		{ target: ".", via: "git" },
+	]);
 	expect(shellWriteTargets("git clean -fdx")).toEqual([
 		{ target: ".", via: "git" },
 		{ target: ".trume", via: "git" },
+	]);
+	expect(shellWriteTargets("git clean -fdx .")).toEqual([
+		{ target: ".", via: "git" },
+		{ target: ".trume", via: "git" },
+	]);
+	expect(shellWriteTargets("git clean -fX ./")).toEqual([
+		{ target: "./", via: "git" },
+		{ target: ".trume", via: "git" },
+	]);
+	expect(shellWriteTargets("cd src && git clean -fdx ..")).toEqual([
+		{ target: "src/..", via: "git" },
+		{ target: "src/../.trume", via: "git" },
 	]);
 	expect(shellWriteTargets("git clean -fdn")).toEqual([]);
 });
