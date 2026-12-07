@@ -466,6 +466,24 @@ test.each([false, true])(
 	30_000,
 );
 
+test("Evaluate reports rewritten history when reading the delivery report fails", async () => {
+	const feature = startFeature(root, "Login");
+	write("frontend/src/app.js", "export const login = 1;\n");
+	syncRepoBranches(root);
+	git("frontend", "commit", "-qam", "feat: login");
+	syncRepoBranches(root);
+	git("frontend", "reset", "-q", "--hard", "HEAD~1");
+	updateState(stateFilePath(root), (state) => {
+		if (!state.feature) throw new Error("Expected a feature");
+		state.feature.phase = "evaluate";
+	});
+	// Reading a directory at the report path fails after the suite runs.
+	mkdirSync(join(root, stagePath(feature, "evaluation")), { recursive: true });
+	const result = await cli(["next"]);
+	expect(result.code).toBe(2);
+	expect(result.stderr).toContain("is no longer in feat/F001-login's history");
+});
+
 test("starting a feature warns about repos that already have uncommitted work", () => {
 	write("backend/notes.txt", "local work\n");
 	const line = userCommand(root, "feature", ["Login"])?.();
