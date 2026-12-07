@@ -156,14 +156,13 @@ type TargetContext = {
 	enforceReadOnly: boolean;
 	extraPathChecks: { target: string; via: string; isDelete: boolean }[];
 	needsTester: boolean;
-	options: GuardOptions | undefined;
+	options: GuardOptions;
 	patchDeletes: string[];
 	paths: ReturnType<typeof guardPaths>;
 	readOnlyRole: boolean;
 	scopedRole: "planner" | "tester" | undefined;
 	scopedShellWrites: ReturnType<typeof shellWriteTargets>;
 	shellPathChecks: string[];
-	state: RuntimeState;
 	subagent: boolean;
 	writes: ReturnType<typeof shellWriteTargets>;
 };
@@ -188,10 +187,11 @@ export function collectGuardTargets(
 		scopedRole,
 		scopedShellWrites,
 		shellPathChecks,
-		state,
 		subagent,
 		writes,
 	} = context;
+	const { state } = options;
+	const { feature, task } = state;
 	const { compare, hostPath, path, relative, resolve, root, rootKey } = paths;
 	const protectedAbsolute = protectedPaths.map((name) =>
 		compare(resolve(name, root)),
@@ -202,15 +202,11 @@ export function collectGuardTargets(
 		...new Set([
 			// A task that just passed review keeps its locks until Stop closes it.
 			...Object.keys(
-				(
-					activeTask ??
-					(isClosingTask(options?.task, state.feature)
-						? options?.task
-						: undefined)
-				)?.lockedTests ?? {},
+				(activeTask ?? (isClosingTask(task, feature) ? task : undefined))
+					?.lockedTests ?? {},
 			),
-			...(state.feature?.tasks ?? []).flatMap((task) =>
-				Object.keys(task.blockedTask?.lockedTests ?? {}),
+			...(feature?.tasks ?? []).flatMap((planTask) =>
+				Object.keys(planTask.blockedTask?.lockedTests ?? {}),
 			),
 		]),
 	];
@@ -218,8 +214,8 @@ export function collectGuardTargets(
 		rel,
 		key: compare(resolve(rel, root)),
 	}));
-	const testGlobs = options?.paths?.tests ?? defaultTestGlobs;
-	const ignoreGlobs = options?.paths?.ignore ?? defaultIgnoreGlobs;
+	const testGlobs = options.paths?.tests ?? defaultTestGlobs;
+	const ignoreGlobs = options.paths?.ignore ?? defaultIgnoreGlobs;
 	const trumeTargets = new Map<string, string>();
 	const trumeMethods = new Set<string>();
 	const lockedTargets = new Map<string, string>();
@@ -280,7 +276,7 @@ export function collectGuardTargets(
 	}
 	const isNonImplementerInCode =
 		activeTask?.phase === "code" &&
-		(options?.execution === "single"
+		(options.execution === "single"
 			? subagent
 			: !event.agentId || agentRole !== "implementer");
 	const isReviewPhase = activeTask?.phase === "review";
@@ -288,11 +284,11 @@ export function collectGuardTargets(
 	const frozenWrite = (rel: string) =>
 		isReviewPhase ||
 		(isNonImplementerInCode && !matchesAnyGlob(rel, ignoreGlobs));
-	const guardsFeature = options?.feature?.route === "feature";
+	const guardsFeature = feature?.route === "feature";
 	const featureTargets = new Map<string, string>();
 	const featureReasons = new Set<"outside" | "stray">();
 	// Files entries may be folders or globs, so match each one, not a lookup.
-	const owners = Object.entries(options?.otherTaskFiles ?? {}).map(
+	const owners = Object.entries(options.otherTaskFiles ?? {}).map(
 		([file, task]) => [compare(slashes(file)), task] as const,
 	);
 	const otherTaskTargets = new Map<string, string>();
@@ -305,7 +301,7 @@ export function collectGuardTargets(
 			(file.split(/[*?[{]/)[0] ?? "").replace(/^(?:\.\/)+/, ""),
 		);
 	const checkFeature = (rel: string, wholeFolder = false) => {
-		if (rel && options?.needsCharacterization?.(rel))
+		if (rel && options.needsCharacterization?.(rel))
 			legacyTargets.set(compare(rel), rel);
 		const owner =
 			rel &&
@@ -316,14 +312,12 @@ export function collectGuardTargets(
 			)?.[1];
 		if (owner) otherTaskTargets.set(compare(rel), `${rel} (${owner})`);
 		const foundationFile =
-			options?.foundationPending &&
+			options.foundationPending &&
 			/^(?:.*\/)?(?:package\.json|(?:bun|uv|poetry|Cargo)\.lockb?|(?:pnpm-lock|yarn\.lock)\.ya?ml|package-lock\.json|yarn\.lock|pyproject\.toml|requirements[^/]*\.txt|go\.(?:mod|sum)|Cargo\.toml|(?:vite|vitest|jest)\.config\.[\w.]+)$/.test(
 				rel,
 			);
 		const reason =
-			rel &&
-			!foundationFile &&
-			featureWriteReason(rel, options?.feature, compare);
+			rel && !foundationFile && featureWriteReason(rel, feature, compare);
 		if (!reason) return;
 		featureTargets.set(compare(rel), rel);
 		featureReasons.add(reason);
@@ -421,7 +415,7 @@ export function collectGuardTargets(
 	}
 
 	// Deleting is writing too for the feature flow.
-	if (guardsFeature || owners.length || options?.needsCharacterization) {
+	if (guardsFeature || owners.length || options.needsCharacterization) {
 		for (const action of dangerousActions) {
 			for (const target of action.targets) {
 				const absolute = resolve(target);

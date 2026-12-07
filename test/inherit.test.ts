@@ -112,6 +112,7 @@ function fillBaseline(ui: "present" | "none") {
 }
 
 function editTarget(file: string) {
+	const currentState = state();
 	return guard(
 		{
 			cli: "claude",
@@ -127,9 +128,12 @@ function editTarget(file: string) {
 		},
 		root,
 		{
-			feature: state().feature,
-			task: state().task,
-			needsCharacterization: characterizationGuard(root, config(), state()),
+			state: currentState,
+			needsCharacterization: characterizationGuard(
+				root,
+				config(),
+				currentState,
+			),
 		},
 	);
 }

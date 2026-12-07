@@ -144,6 +144,7 @@ test("reviews and approves a scored skill draft, rebases it and compares activit
 						},
 					},
 					root,
+					{ state: { attempts: {} } },
 				),
 			).toMatchObject({ type: "block", category: "trume-command" });
 		}

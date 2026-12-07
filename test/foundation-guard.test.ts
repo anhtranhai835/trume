@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { defaultIgnoreGlobs, defaultTestGlobs } from "../src/core/project.ts";
+import type { Feature } from "../src/core/state.ts";
 import type { HookEvent } from "../src/hooks/event.ts";
 import { type GuardOptions, guard } from "../src/hooks/guard.ts";
 
@@ -16,17 +17,22 @@ const write = (file: string): HookEvent => ({
 	},
 });
 
-const options = (phase: string, foundationPending: boolean): GuardOptions =>
-	({
-		feature: { id: "F001", route: "feature", phase },
-		foundationPending,
-		paths: {
-			tests: [...defaultTestGlobs],
-			ignore: [...defaultIgnoreGlobs],
-		},
-	}) as unknown as GuardOptions;
+const options = (
+	phase: Feature["phase"],
+	foundationPending: boolean,
+): GuardOptions => ({
+	state: {
+		attempts: {},
+		feature: { id: "F001", name: "Demo", route: "feature", phase },
+	},
+	foundationPending,
+	paths: {
+		tests: [...defaultTestGlobs],
+		ignore: [...defaultIgnoreGlobs],
+	},
+});
 
-test.each(["grill", "spec", "design", "plan"])(
+test.each(["grill", "spec", "design", "plan"] as const)(
 	"stack files stay writable in %s while the foundation is incomplete",
 	(phase) => {
 		expect(

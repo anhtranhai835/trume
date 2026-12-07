@@ -72,10 +72,7 @@ function grep(path: string) {
 		tool_input: { pattern: "Scope", path },
 		tool_use_id: "toolu_1",
 	});
-	return guard(event, root, {
-		state,
-		...(state.feature && { feature: state.feature }),
-	});
+	return guard(event, root, { state });
 }
 
 function check(command: string, agentId?: string) {
@@ -97,7 +94,6 @@ function check(command: string, agentId?: string) {
 		root,
 		{
 			state,
-			...(state.feature && { feature: state.feature }),
 			testConfig: readProjectConfig(root),
 		},
 	);
@@ -994,9 +990,14 @@ test("design guidance schedules DESIGN.md for the first UI task's CODE step", ()
 		phase: "implement",
 	} as const;
 	expect(
-		guard(event, root, { feature: { ...feature, phase: "plan" } }).type,
+		guard(event, root, {
+			state: { attempts: {}, feature: { ...feature, phase: "plan" } },
+		}).type,
 	).toBe("block");
-	expect(guard(event, root, { feature, execution: "single" })).toEqual({
-		type: "allow",
-	});
+	expect(
+		guard(event, root, {
+			state: { attempts: {}, feature },
+			execution: "single",
+		}),
+	).toEqual({ type: "allow" });
 });

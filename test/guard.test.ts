@@ -10,6 +10,8 @@ import type { HookCli } from "../src/hooks/types.ts";
 import claudeFixture from "./fixtures/claude-code/PreToolUse-subagent.json";
 import codexFixture from "./fixtures/codex/PreToolUse-subagent.json";
 
+const idleOptions: GuardOptions = { state: { attempts: {} } };
+
 type Expected = { category: GuardCategory; targets: string[] } | null;
 
 const shellCases: [string, HookCli, Expected][] = [
@@ -315,7 +317,7 @@ function expectDecision(
 	event: HookEvent,
 	expected: Expected,
 	root = event.cwd,
-	options?: GuardOptions,
+	options = idleOptions,
 ) {
 	const decision = guard(event, root, options);
 	if (!expected) {
@@ -354,7 +356,7 @@ test.each([
 ])("blocks a direct feedback change via %s", (command) => {
 	for (const cli of ["claude", "codex"] as const) {
 		const event = toolEvent(cli, "Bash", { command });
-		expect(guard(event, event.cwd)).toMatchObject({
+		expect(guard(event, event.cwd, idleOptions)).toMatchObject({
 			type: "block",
 			category: "trume-system",
 		});
@@ -366,7 +368,7 @@ test("blocks a feedback deletion via apply_patch", () => {
 		command:
 			"*** Begin Patch\n*** Delete File: trume/FEEDBACK.md\n*** End Patch",
 	});
-	expect(guard(event, event.cwd)).toMatchObject({ type: "block" });
+	expect(guard(event, event.cwd, idleOptions)).toMatchObject({ type: "block" });
 });
 
 test.each([
@@ -375,7 +377,7 @@ test.each([
 	"trume approve overlay skill tdd",
 ])("reserves overlay changes for the user via %s", (command) => {
 	const event = toolEvent("codex", "Bash", { command });
-	expect(guard(event, event.cwd)).toMatchObject({
+	expect(guard(event, event.cwd, idleOptions)).toMatchObject({
 		type: "block",
 		category: "trume-command",
 	});
@@ -392,7 +394,7 @@ test.each(["claude", "codex"] as const)(
 			const event = toolEvent(cli, "Bash", {
 				command: `truncate -s 0 ${path}`,
 			});
-			expect(guard(event, event.cwd)).toMatchObject({
+			expect(guard(event, event.cwd, idleOptions)).toMatchObject({
 				type: "block",
 				category: "trume-system",
 				targets: [path],
@@ -413,7 +415,7 @@ test.each(["claude", "codex"] as const)(
 			command:
 				"truncate --reference .trume/state.json notes.txt trume/project.yaml",
 		});
-		expect(guard(event, event.cwd)).toMatchObject({
+		expect(guard(event, event.cwd, idleOptions)).toMatchObject({
 			type: "block",
 			category: "trume-system",
 			targets: ["trume/project.yaml"],
@@ -427,7 +429,7 @@ test("protects pending proposals and approved overlays against direct writes", (
 		"trume/overlays/skill--tdd.json",
 	]) {
 		const event = toolEvent("codex", "Bash", { command: `echo x > ${path}` });
-		expect(guard(event, event.cwd)).toMatchObject({
+		expect(guard(event, event.cwd, idleOptions)).toMatchObject({
 			type: "block",
 			category: "trume-system",
 			targets: [path],
@@ -607,7 +609,7 @@ test("adapters encode ask differently for Claude (ask) and Codex (deny fallback)
 		file_path: ".trume/a\nb\rc\u2028d",
 		content: "x",
 	});
-	const claudeDecision = guard(claudeEvent, "C:/proj");
+	const claudeDecision = guard(claudeEvent, "C:/proj", idleOptions);
 	expect(claudeDecision.type).toBe("ask");
 	const claudeOut = JSON.parse(
 		claudeResponse(claudeEvent, claudeDecision).stdout,
@@ -625,7 +627,7 @@ test("adapters encode ask differently for Claude (ask) and Codex (deny fallback)
 	const codexEvent = toolEvent("codex", "Bash", {
 		command: `tee ${prefix}/private.md .trume/b .trume/c .trume/d .trume/e`,
 	});
-	const codexDecision = guard(codexEvent, "C:/proj");
+	const codexDecision = guard(codexEvent, "C:/proj", idleOptions);
 	expect(codexDecision.type).toBe("ask");
 	const codexOut = JSON.parse(codexResponse(codexEvent, codexDecision).stdout);
 	expect(codexOut.hookSpecificOutput.permissionDecision).toBe("deny");
@@ -679,7 +681,10 @@ const testPhaseTask: TaskState = {
 
 test("hard-blocks editing or deleting locked test files in code phase across Edit, Write, apply_patch, Bash, and inline scripts", () => {
 	const root = "C:/proj";
-	const opts: GuardOptions = { task: codePhaseTask, paths: defaultPaths };
+	const opts: GuardOptions = {
+		state: { attempts: {}, task: codePhaseTask },
+		paths: defaultPaths,
+	};
 	const cheatEvents: HookEvent[] = [
 		toolEvent("claude", "Edit", {
 			file_path: "C:/proj/test/calc.test.ts",
@@ -735,7 +740,7 @@ test("checks relative locked-test mentions after changing directories", () => {
 	const command = `cd src && node -e "const path = '../test/calc.test.ts'; fs.writeFileSync(path, '')"`;
 	expect(
 		guard(mainToolEvent("claude", "Bash", { command }), "C:/proj", {
-			task: codePhaseTask,
+			state: { attempts: {}, task: codePhaseTask },
 			paths: defaultPaths,
 		}),
 	).toMatchObject({
@@ -753,7 +758,7 @@ test("a trume file in the same command does not turn a hard block into a questio
 					command: "echo x > .trume/a && echo cheat > test/calc.test.ts",
 				}),
 				"C:/proj",
-				{ task: codePhaseTask, paths: defaultPaths },
+				{ state: { attempts: {}, task: codePhaseTask }, paths: defaultPaths },
 			),
 		).toMatchObject({ type: "block", category: "locked-test" });
 		expect(
@@ -763,7 +768,7 @@ test("a trume file in the same command does not turn a hard block into a questio
 				}),
 				"C:/proj",
 				{
-					task: { ...codePhaseTask, phase: "review" },
+					state: { attempts: {}, task: { ...codePhaseTask, phase: "review" } },
 					paths: defaultPaths,
 				},
 			),
@@ -774,24 +779,28 @@ test("a trume file in the same command does not turn a hard block into a questio
 	});
 	expect(
 		guard(mixedProduct, "C:/proj", {
-			task: testPhaseTask,
+			state: { attempts: {}, task: testPhaseTask },
 			paths: defaultPaths,
 		}),
 	).toMatchObject({ type: "block", category: "task-guard" });
 	expect(
 		guard(mixedProduct, "C:/proj", {
-			feature: {
-				id: "F001",
-				name: "Login",
-				route: "feature",
-				phase: "spec",
-				dir: "trume/06-implementation/F001-login",
+			state: {
+				attempts: {},
+				feature: {
+					id: "F001",
+					name: "Login",
+					route: "feature",
+					phase: "spec",
+					dir: "trume/06-implementation/F001-login",
+				},
 			},
 			paths: defaultPaths,
 		}),
 	).toMatchObject({ type: "block", category: "task-guard" });
 	expect(
 		guard(mixedProduct, "C:/proj", {
+			state: idleOptions.state,
 			otherTaskFiles: { "src/calc.ts": "T02" },
 			paths: defaultPaths,
 		}),
@@ -802,7 +811,7 @@ test("a trume file in the same command does not turn a hard block into a questio
 				command: "echo x > .trume/a && echo cheat > src/calc.ts",
 			}),
 			"C:/proj",
-			{ paths: defaultPaths },
+			{ state: idleOptions.state, paths: defaultPaths },
 		),
 	).toMatchObject({ type: "block", category: "reviewer-readonly" });
 	expect(
@@ -811,7 +820,11 @@ test("a trume file in the same command does not turn a hard block into a questio
 				command: "echo x > .trume/a && echo cheat > test/calc.test.ts",
 			}),
 			"C:/proj",
-			{ execution: "multi", task: testPhaseTask, paths: defaultPaths },
+			{
+				state: { attempts: {}, task: testPhaseTask },
+				execution: "multi",
+				paths: defaultPaths,
+			},
 		),
 	).toMatchObject({ type: "block", category: "task-guard" });
 });
@@ -850,7 +863,10 @@ function mainToolEvent(
 
 test("blocked task keeps its locked tests protected until the user resumes it", () => {
 	const opts: GuardOptions = {
-		task: { ...codePhaseTask, phase: "blocked", blockedFrom: "code" },
+		state: {
+			attempts: {},
+			task: { ...codePhaseTask, phase: "blocked", blockedFrom: "code" },
+		},
 		paths: defaultPaths,
 	};
 	expect(
@@ -884,35 +900,54 @@ test("a parked or just-reviewed task keeps its locked tests without an open task
 		old_string: "1",
 		new_string: "2",
 	});
-	const parked = {
-		feature: {
-			tasks: [
-				{
-					id: "T01",
-					blockedTask: {
-						...codePhaseTask,
-						phase: "blocked",
-						blockedFrom: "code",
+	const planTask = {
+		id: "T01",
+		title: "Calculator",
+		reqs: codePhaseTask.reqs,
+		files: [],
+		depends: [],
+		done: false,
+	};
+	const parked: GuardOptions = {
+		state: {
+			attempts: {},
+			feature: {
+				id: "F001",
+				name: "Calculator",
+				route: "feature",
+				phase: "implement",
+				tasks: [
+					{
+						...planTask,
+						blockedTask: {
+							...codePhaseTask,
+							phase: "blocked",
+							blockedFrom: "code",
+						},
 					},
-				},
-			],
+				],
+			},
 		},
 		paths: defaultPaths,
-	} as unknown as GuardOptions;
+	};
 	expect(guard(edit, "C:/proj", parked)).toMatchObject({
 		type: "block",
 		category: "locked-test",
 	});
-	const finished = (planDone: boolean) =>
-		({
+	const finished = (planDone: boolean): GuardOptions => ({
+		state: {
+			attempts: {},
 			task: { ...codePhaseTask, id: "F001-T01", phase: "done" },
 			feature: {
 				id: "F001",
+				name: "Calculator",
+				route: "feature",
 				phase: planDone ? "evaluate" : "implement",
-				tasks: [{ id: "T01", done: planDone }],
+				tasks: [{ ...planTask, done: planDone }],
 			},
-			paths: defaultPaths,
-		}) as unknown as GuardOptions;
+		},
+		paths: defaultPaths,
+	});
 	// Passed review, not closed by Stop yet: still locked.
 	expect(guard(edit, "C:/proj", finished(false))).toMatchObject({
 		type: "block",
@@ -926,7 +961,7 @@ test("a parked or just-reviewed task keeps its locked tests without an open task
 
 test("subshells, groups, call operators and wrappers do not hide commands", () => {
 	const options: GuardOptions = {
-		task: codePhaseTask,
+		state: { attempts: {}, task: codePhaseTask },
 		paths: defaultPaths,
 	};
 	const run = (command: string) =>
@@ -964,7 +999,10 @@ test("a scoped subagent writing trume's own files hits the system gate, not tdd"
 			command: "echo x > trume/WORKFLOW.md",
 		}),
 		"C:/proj",
-		{ execution: "multi", task: { ...task, phase: "test" } },
+		{
+			state: { attempts: {}, task: { ...task, phase: "test" } },
+			execution: "multi",
+		},
 	);
 	expect(decision).toMatchObject({ type: "block", category: "trume-system" });
 });
@@ -988,7 +1026,7 @@ test("system confirmations survive soft or shadowed workflow decisions", () => {
 					command: `*** Begin Patch\n*** Add File: .trume/state.json\n+fixture\n*** Add File: ${path}\n+fixture\n*** End Patch`,
 				}),
 				root,
-				{ task, paths: defaultPaths, levels },
+				{ state: { attempts: {}, task }, paths: defaultPaths, levels },
 			);
 			expect(applyGateLevel(decision, levels)).toMatchObject({
 				type: "ask",
@@ -1011,7 +1049,10 @@ test("a system override still requires authorization for every command in a chai
 		"trume upgrade && trume done",
 	]) {
 		const event = mainToolEvent("claude", "Bash", { command });
-		const decision = guard(event, event.cwd, { levels });
+		const decision = guard(event, event.cwd, {
+			state: idleOptions.state,
+			levels,
+		});
 		expect(applyGateLevel(decision, levels)).toMatchObject({
 			type: "block",
 			category: "trume-command",
@@ -1037,8 +1078,8 @@ test("a system override preserves hard test locks and phase checks on other path
 			command: `*** Begin Patch\n*** Update File: trume/WORKFLOW.md\n*** Update File: ${path}\n*** End Patch`,
 		});
 		const decision = guard(event, event.cwd, {
+			state: { attempts: {}, task },
 			levels,
-			task,
 			paths: defaultPaths,
 		});
 		expect(applyGateLevel(decision, levels)).toMatchObject({
@@ -1057,7 +1098,7 @@ test("an open lock preserves the hard review freeze", () => {
 		}),
 		"C:/proj",
 		{
-			task: { ...codePhaseTask, phase: "review" },
+			state: { attempts: {}, task: { ...codePhaseTask, phase: "review" } },
 			paths: defaultPaths,
 			levels: {
 				verify: "hard",
@@ -1077,7 +1118,7 @@ test("a merge authorization decision takes precedence over task review", () => {
 			command: "gh pr create --unknown-flag && gh pr merge --unknown-flag",
 		}),
 		"C:/proj",
-		{ task: codePhaseTask, paths: defaultPaths },
+		{ state: { attempts: {}, task: codePhaseTask }, paths: defaultPaths },
 	);
 	expect(decision).toMatchObject({
 		type: "block",
@@ -1089,7 +1130,7 @@ test("a merge authorization decision takes precedence over task review", () => {
 test("code phase allows the implementer to edit production code and blocks other roles", () => {
 	const root = "C:/proj";
 	const opts: GuardOptions = {
-		task: codePhaseTask,
+		state: { attempts: {}, task: codePhaseTask },
 		paths: defaultPaths,
 	};
 
@@ -1205,7 +1246,10 @@ test("code phase allows the implementer to edit production code and blocks other
 
 test("hard-blocks editing production code in test phase while allowing test and ignored files", () => {
 	const root = "C:/proj";
-	const opts: GuardOptions = { task: testPhaseTask, paths: defaultPaths };
+	const opts: GuardOptions = {
+		state: { attempts: {}, task: testPhaseTask },
+		paths: defaultPaths,
+	};
 
 	const blocked: HookEvent[] = [
 		toolEvent("claude", "Edit", {
@@ -1269,7 +1313,10 @@ test("hard-blocks editing production code in test phase while allowing test and 
 });
 
 test("hard-blocks AI from running trume task commands via shell during an active task", () => {
-	const opts: GuardOptions = { task: codePhaseTask, paths: defaultPaths };
+	const opts: GuardOptions = {
+		state: { attempts: {}, task: codePhaseTask },
+		paths: defaultPaths,
+	};
 	const decision = guard(
 		toolEvent("claude", "Bash", {
 			command: 'trume task reopen-test --reason "bypass"',
@@ -1298,6 +1345,7 @@ test("Git Bash drive paths resolve to the Windows project", () => {
 				command: "echo x > /c/proj/.trume/state.json",
 			}),
 			"C:/proj",
+			idleOptions,
 		),
 	).toMatchObject({ category: "trume-system" });
 	// Git Bash maps /tmp to the Windows temp folder; only Windows has one.
@@ -1308,6 +1356,7 @@ test("Git Bash drive paths resolve to the Windows project", () => {
 					command: "echo x > /tmp/scratch.txt",
 				}),
 				"C:/proj",
+				idleOptions,
 			),
 		).toEqual({ type: "allow" });
 });
@@ -1325,7 +1374,6 @@ test("blocks trume task commands while a reviewed task waits to close", () => {
 			mainToolEvent("claude", "Bash", { command: "trume task reopen-test" }),
 			"C:/proj",
 			{
-				task,
 				state: {
 					attempts: {},
 					task,
@@ -1347,7 +1395,10 @@ test("blocks trume task start while a feature is open", () => {
 			mainToolEvent("claude", "Bash", { command: "trume task start F001-T02" }),
 			"C:/proj",
 			{
-				state: { attempts: {}, feature: { id: "F001", route, phase } as never },
+				state: {
+					attempts: {},
+					feature: { id: "F001", name: "Login", route, phase },
+				},
 				paths: defaultPaths,
 			},
 		);
@@ -1370,7 +1421,7 @@ test("reviewer and debugger may run only read-only trume commands", () => {
 			const decision = guard(
 				subagentToolEvent("claude", role, "Bash", { command }),
 				"C:/proj",
-				{ paths: defaultPaths },
+				{ state: idleOptions.state, paths: defaultPaths },
 			);
 			if (allowed) expect(decision).toEqual({ type: "allow" });
 			else expect(decision).toMatchObject({ category: "trume-command" });
@@ -1380,7 +1431,7 @@ test("reviewer and debugger may run only read-only trume commands", () => {
 test("hard-blocks rm -rf . as locked-test in code phase", () => {
 	const root = "C:/proj";
 	const opts: GuardOptions = {
-		task: codePhaseTask,
+		state: { attempts: {}, task: codePhaseTask },
 		paths: defaultPaths,
 	};
 	for (const command of ["rm -rf ."]) {
@@ -1397,7 +1448,10 @@ test("hard-blocks rm -rf . as locked-test in code phase", () => {
 
 test("hard-blocks source and whole-project deletions in test phase but allows deleting tests", () => {
 	const root = "C:/proj";
-	const opts: GuardOptions = { task: testPhaseTask, paths: defaultPaths };
+	const opts: GuardOptions = {
+		state: { attempts: {}, task: testPhaseTask },
+		paths: defaultPaths,
+	};
 	for (const command of [
 		"find src -delete",
 		"find . -name '*.ts' -delete",
@@ -1429,7 +1483,7 @@ test("review phase freezes workspace writes and enforces read-only reviewer", ()
 		reviewStatus: "pending",
 	};
 	const opts: GuardOptions = {
-		task: reviewTask,
+		state: { attempts: {}, task: reviewTask },
 		paths: defaultPaths,
 	};
 
@@ -1543,8 +1597,8 @@ test("scopes the tester to its current task files", () => {
 		});
 	const task = { id: "T01", reqs: [], baseTestSnapshots: {}, lockedTests: {} };
 	const testOptions = {
+		state: { attempts: {}, task: { ...task, phase: "test" as const } },
 		execution: "multi" as const,
-		task: { ...task, phase: "test" as const },
 	};
 	expect(guard(edit("tester", "test/calc.test.ts"), cwd, testOptions)).toEqual({
 		type: "allow",
@@ -1578,7 +1632,7 @@ test("enforces debugger read-only without an active task", () => {
 		}),
 	];
 	for (const event of events) {
-		const decision = guard(event, "C:/proj");
+		const decision = guard(event, "C:/proj", idleOptions);
 		if (event.cli === "claude") {
 			expect(decision).toEqual({ type: "allow" });
 			continue;
@@ -1594,7 +1648,7 @@ test("enforces debugger read-only without an active task", () => {
 test("checks review before gh pr create and requires a user turn for gh pr merge", () => {
 	const root = "C:/proj";
 	const optsWith = (task?: TaskState): GuardOptions => ({
-		task,
+		state: { attempts: {}, task },
 		paths: defaultPaths,
 	});
 
@@ -1689,14 +1743,14 @@ test("allows native Claude Agent background scheduling", () => {
 				prompt: "work",
 			}),
 			"C:/proj",
-			{ task: codePhaseTask, paths: defaultPaths },
+			{ state: { attempts: {}, task: codePhaseTask }, paths: defaultPaths },
 		),
 	).toEqual({ type: "allow" });
 });
 
 test("review freeze covers ignored files for inline writes like direct writes", () => {
 	const opts: GuardOptions = {
-		task: { ...codePhaseTask, phase: "review" },
+		state: { attempts: {}, task: { ...codePhaseTask, phase: "review" } },
 		paths: defaultPaths,
 	};
 	for (const command of [
@@ -1710,7 +1764,10 @@ test("review freeze covers ignored files for inline writes like direct writes", 
 });
 
 test("test phase lets the main thread create the test folder but not a source folder", () => {
-	const opts: GuardOptions = { task: testPhaseTask, paths: defaultPaths };
+	const opts: GuardOptions = {
+		state: { attempts: {}, task: testPhaseTask },
+		paths: defaultPaths,
+	};
 	const run = (command: string) =>
 		guard(mainToolEvent("claude", "Bash", { command }), "C:/proj", opts);
 	expect(run("mkdir tests")).toEqual({ type: "allow" });
@@ -1724,8 +1781,11 @@ test.each(["test", "code", "review"] as const)(
 	"the main thread can write overlay drafts during %s with custom ignores",
 	(phase) => {
 		const opts: GuardOptions = {
+			state: {
+				attempts: {},
+				task: phase === "test" ? testPhaseTask : { ...codePhaseTask, phase },
+			},
 			execution: "multi",
-			task: phase === "test" ? testPhaseTask : { ...codePhaseTask, phase },
 			paths: { ...defaultPaths, ignore: ["dist/**"] },
 		};
 		const write = (file: string) =>
@@ -1788,7 +1848,11 @@ test("guards workflow changes while allowing status and opening new work", () =>
 		"trume init --yes --force",
 	]) {
 		expect(
-			guard(mainToolEvent("claude", "Bash", { command }), "C:/proj"),
+			guard(
+				mainToolEvent("claude", "Bash", { command }),
+				"C:/proj",
+				idleOptions,
+			),
 		).toMatchObject({ type: "block", category: "trume-command" });
 	}
 	for (const command of [
@@ -1799,7 +1863,11 @@ test("guards workflow changes while allowing status and opening new work", () =>
 		"trume fix network timeout",
 	]) {
 		expect(
-			guard(mainToolEvent("claude", "Bash", { command }), "C:/proj"),
+			guard(
+				mainToolEvent("claude", "Bash", { command }),
+				"C:/proj",
+				idleOptions,
+			),
 		).toEqual({ type: "allow" });
 	}
 });
@@ -1828,7 +1896,11 @@ test("blocks inline directory deletes covering locked tests", () => {
 				command: `node -e "require('fs').rmSync('test', {recursive: true})"`,
 			}),
 			"C:/proj",
-			{ execution: "single", task: codePhaseTask, paths: defaultPaths },
+			{
+				state: { attempts: {}, task: codePhaseTask },
+				execution: "single",
+				paths: defaultPaths,
+			},
 		),
 	).toMatchObject({
 		type: "block",
@@ -1848,7 +1920,6 @@ test("blocks inline trume spawns and requires a user turn for trume add", () => 
 		expect(
 			guard(mainToolEvent("claude", "Bash", { command }), "C:/proj", {
 				execution: "single",
-				task: codePhaseTask,
 				state: { attempts: {}, task: codePhaseTask },
 			}),
 		).toMatchObject({ type: "block", category: "trume-command" });
@@ -1888,15 +1959,15 @@ test("blocks worktree-mutating git commands in frozen phases and git clean on .t
 	]) {
 		expect(
 			guard(mainToolEvent("claude", "Bash", { command }), "C:/proj", {
+				state: { attempts: {}, task: { ...testPhaseTask, phase: "review" } },
 				execution: "single",
-				task: { ...testPhaseTask, phase: "review" },
 				paths: defaultPaths,
 			}),
 		).toMatchObject({ type: "block", category: "task-guard" });
 		expect(
 			guard(mainToolEvent("claude", "Bash", { command }), "C:/proj", {
+				state: { attempts: {}, task: testPhaseTask },
 				execution: "single",
-				task: testPhaseTask,
 				paths: defaultPaths,
 			}),
 		).toMatchObject({ type: "block", category: "task-guard" });
@@ -1907,6 +1978,7 @@ test("blocks worktree-mutating git commands in frozen phases and git clean on .t
 				command: "git clean -fdx .trume/overlays",
 			}),
 			"C:/proj",
+			idleOptions,
 		),
 	).toMatchObject({ type: "block", category: "trume-system" });
 });
@@ -1918,8 +1990,8 @@ test("a Git pathspec outside a nested project does not block TEST", () => {
 	});
 	expect(
 		guard({ ...event, cwd: project }, project, {
+			state: { attempts: {}, task: testPhaseTask },
 			execution: "single",
-			task: testPhaseTask,
 			paths: defaultPaths,
 		}),
 	).toEqual({ type: "allow" });
@@ -1953,10 +2025,10 @@ test("whole-worktree Git writes honor hard locks when task guards are shadowed",
 				},
 			},
 		],
-	} satisfies NonNullable<GuardOptions["feature"]>;
+	} satisfies NonNullable<GuardOptions["state"]["feature"]>;
 	for (const options of [
-		{ task: { ...codePhaseTask, phase: "review" } },
-		{ task: { ...testPhaseTask, id: "T02" }, feature },
+		{ state: { attempts: {}, task: { ...codePhaseTask, phase: "review" } } },
+		{ state: { attempts: {}, task: { ...testPhaseTask, id: "T02" }, feature } },
 	] satisfies GuardOptions[]) {
 		for (const command of [
 			"git clean -fd",

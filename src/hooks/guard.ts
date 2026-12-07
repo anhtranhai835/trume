@@ -18,11 +18,7 @@ import {
 } from "../core/layout.ts";
 import { resolveAgentRole, subagentCall } from "../core/models.ts";
 import type { GateLevel, ProjectConfig } from "../core/project.ts";
-import {
-	isClosingTask,
-	type RuntimeState,
-	type TaskState,
-} from "../core/state.ts";
+import { isClosingTask, type RuntimeState } from "../core/state.ts";
 import { approvalArgs, needsUserAnswer } from "../core/user-turn.ts";
 import { workflowFile } from "../core/workflow.ts";
 import type { HookEvent } from "./event.ts";
@@ -46,12 +42,10 @@ import {
 import type { HookCli } from "./types.ts";
 
 export type GuardOptions = {
+	state: RuntimeState;
 	clis?: readonly HookCli[];
 	readOnly?: readonly string[];
-	task?: TaskState;
 	paths?: { tests: readonly string[]; ignore: readonly string[] };
-	feature?: RuntimeState["feature"];
-	state?: RuntimeState;
 	levels?: Record<Gate, GateLevel>;
 	testConfig?: ProjectConfig;
 	execution?: "single" | "multi";
@@ -169,18 +163,20 @@ function askTrumeEdit(
 export function guard(
 	hookEvent: HookEvent,
 	projectRoot: string,
-	options?: GuardOptions,
+	options: GuardOptions,
 ): GuardDecision {
 	if (hookEvent.kind !== "tool-pre") return { type: "allow" };
 	const event = hookEvent;
 
 	const { cli, cwd, tool } = event;
+	const { state } = options;
+	const { feature, task } = state;
 	const fallbackDeny = cli === "codex";
 	const agentRole = resolveAgentRole(
 		event.agentType,
 		projectRoot,
 		cli,
-		options?.clis ? { clis: options.clis } : undefined,
+		options.clis ? { clis: options.clis } : undefined,
 	);
 	const readOnlyRole = agentRole === "reviewer" || agentRole === "debugger";
 	// Codex custom agents inherit the parent sandbox. Claude role files restrict tools natively.
@@ -211,19 +207,9 @@ export function guard(
 
 	const patchDeletes = tool.kind === "patch" ? (tool.deletes ?? []) : [];
 	// A blocked task still guards its locked tests until the user resumes it.
-	const activeTask =
-		options?.task && options.task.phase !== "done" ? options.task : undefined;
+	const activeTask = task?.phase === "done" ? undefined : task;
 	const invocations = command === undefined ? [] : trumeInvocations(command);
-	const state = options?.state ?? {
-		attempts: {},
-		feature: options?.feature,
-		task: options?.task,
-	};
-	const step = (
-		activeTask?.phase ??
-		state.feature?.phase ??
-		"setup"
-	).toUpperCase();
+	const step = (activeTask?.phase ?? feature?.phase ?? "setup").toUpperCase();
 	const blockDecision = (
 		category: GuardCategory,
 		targets: string[],
@@ -264,7 +250,7 @@ export function guard(
 
 	const needsTester =
 		activeTask?.phase === "test" &&
-		options?.execution === "multi" &&
+		options.execution === "multi" &&
 		agentRole !== "tester";
 	const scopedRole =
 		needsTester || agentRole === "tester"
@@ -294,7 +280,7 @@ export function guard(
 				verb === "-h" ||
 				(verb === "overlay" && args[1] === "show");
 			if (
-				needsPrompt(args, state, projectRoot, options?.testConfig) &&
+				needsPrompt(args, state, projectRoot, options.testConfig) &&
 				(!userPrompt || subagent)
 			)
 				return {
@@ -329,12 +315,12 @@ export function guard(
 				// its test locks: `task reopen-test` would drop them.
 				(verb === "task" &&
 					(activeTask ||
-						isClosingTask(options?.task, state.feature) ||
+						isClosingTask(task, feature) ||
 						// Starting a task by hand skips the plan's step order,
 						// dependencies and parked tasks.
 						(args[1] === "start" &&
-							state.feature?.route === "feature" &&
-							state.feature.phase !== "closed")))
+							feature?.route === "feature" &&
+							feature.phase !== "closed")))
 			)
 				return {
 					verb,
@@ -367,13 +353,26 @@ export function guard(
 		command !== undefined &&
 		(scopedRole ||
 			enforceReadOnly ||
-			options?.readOnly?.length ||
+			options.readOnly?.length ||
 			dangerousActions.length ||
 			/\bgit\b/i.test(command))
 			? shellWriteTargets(command, true)
 			: [];
 	const shellPathChecks = scopedShellWrites.map(({ target }) => target);
+	const readInput =
+		tool.kind === "read"
+			? (tool.input as { file_path?: string; path?: string } | null)
+			: undefined;
+	const readPath =
+		tool.name === "Grep" ? (readInput?.path ?? cwd) : readInput?.file_path;
+	const readPaths =
+		command !== undefined
+			? shellArguments(command)
+			: typeof readPath === "string"
+				? [readPath]
+				: [];
 
+	// Read targets can still name protected originals even when nothing is written.
 	if (
 		!shellPathChecks.length &&
 		!writes.length &&
@@ -381,7 +380,7 @@ export function guard(
 		!dangerousActions.length &&
 		!patchDeletes.length &&
 		!commandBlock &&
-		!options?.state &&
+		!readPaths.length &&
 		!ghPrActions.length
 	) {
 		return { type: "allow" };
@@ -401,19 +400,7 @@ export function guard(
 				rel !== compare(`${inputsDirectory}/README.md`)
 			);
 		};
-		const readInput =
-			tool.kind === "read"
-				? (tool.input as { file_path?: string; path?: string } | null)
-				: undefined;
-		const readPath =
-			tool.name === "Grep" ? (readInput?.path ?? cwd) : readInput?.file_path;
-		const readPaths =
-			command !== undefined
-				? shellArguments(command)
-				: typeof readPath === "string"
-					? [readPath]
-					: [];
-		const initialInputs = initialInputsForPhase(state.feature);
+		const initialInputs = initialInputsForPhase(feature);
 		// Grep on the inputs folder reads every original in it.
 		const possibleInputs = readPaths.filter((target) =>
 			originalInput(target, tool.name === "Grep"),
@@ -433,7 +420,7 @@ export function guard(
 						(input) => compare(input) === compare(file) && !indexed.has(input),
 					);
 				});
-		if (options?.state && readDenied.length) {
+		if (readDenied.length) {
 			yield blockDecision(
 				"readonly-repository",
 				readDenied,
@@ -465,12 +452,12 @@ export function guard(
 				`Input documents in ${inputsDirectory}/ belong to the user.`,
 				`Record digests in ${inputIndex}.`,
 			);
-		if (options?.readOnly?.length) {
+		if (options.readOnly?.length) {
 			const repositoryWrites =
 				command !== undefined
 					? shellPathChecks
 					: [...tool.writes, ...patchDeletes];
-			const repositories = (options?.readOnly ?? []).map((repo) =>
+			const repositories = options.readOnly.map((repo) =>
 				compare(resolve(repo, root)),
 			);
 			const targets = new Set<string>();
@@ -537,7 +524,6 @@ export function guard(
 			scopedRole,
 			scopedShellWrites,
 			shellPathChecks,
-			state,
 			subagent,
 			writes,
 		});
@@ -649,15 +635,15 @@ export function guard(
 				"Write only this task's files, wait until the other task is merged, or change Files in the plan.",
 			);
 		}
-		if (featureTargets.size && options?.feature) {
-			const { id, phase } = options.feature;
+		if (featureTargets.size && feature) {
+			const { id, phase } = feature;
 			const targets = [...featureTargets.values()];
 			yield blockDecision(
 				"task-guard",
 				targets,
 				featureReasons.has("outside")
 					? `Feature ${id} is at step ${phase.toUpperCase()}, before Implement, so only ${workspaceDirectory}/ may be written (${targets.join(", ")}).`
-					: `Only the assigned design documents and mockups in ${stagePath(options.feature, "design")} may be written during DESIGN.`,
+					: `Only the assigned design documents and mockups in ${stagePath(feature, "design")} may be written during DESIGN.`,
 				"Finish the current step using its stage files in trume/WORKFLOW.md.",
 			);
 		}
@@ -690,7 +676,7 @@ export function guard(
 				);
 			} else {
 				const editor =
-					options?.execution === "single"
+					options.execution === "single"
 						? "the main thread"
 						: subagentCall("implementer");
 				yield blockDecision(
@@ -708,14 +694,13 @@ export function guard(
 		);
 		if (
 			hasPrCreate &&
-			options?.task &&
-			(options.task.phase !== "done" ||
-				options.task.reviewStatus !== "approved")
+			task &&
+			(task.phase !== "done" || task.reviewStatus !== "approved")
 		) {
 			yield blockDecision(
 				"pr-review-gate",
 				["gh pr create"],
-				`\`gh pr create\` cannot run yet: task ${options.task.id} is at step ${options.task.phase} (reviewStatus: ${options.task.reviewStatus ?? "pending"}).`,
+				`\`gh pr create\` cannot run yet: task ${task.id} is at step ${task.phase} (reviewStatus: ${task.reviewStatus ?? "pending"}).`,
 				"Get a passing review before opening the PR.",
 			);
 		}
@@ -725,11 +710,11 @@ export function guard(
 	let softBlock: ReturnType<typeof blockDecision> | undefined;
 	let shadowBlock: ReturnType<typeof blockDecision> | undefined;
 	for (const decision of workflowBlocks()) {
-		const level = options?.levels?.[categoryGate(decision.category)] ?? "hard";
+		const level = options.levels?.[categoryGate(decision.category)] ?? "hard";
 		if (level === "hard") return decision;
 		if (level === "soft") softBlock ??= decision;
 		else shadowBlock ??= decision;
 	}
-	if (trumeAsk && options?.levels?.system !== "shadow") return trumeAsk;
+	if (trumeAsk && options.levels?.system !== "shadow") return trumeAsk;
 	return softBlock ?? shadowBlock ?? trumeAsk ?? { type: "allow" };
 }

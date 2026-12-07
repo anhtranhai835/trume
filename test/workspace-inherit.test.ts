@@ -98,7 +98,7 @@ function editTarget(file: string) {
 		},
 		root,
 		{
-			feature: currentState.feature,
+			state: currentState,
 			readOnly: currentConfig.readOnly,
 			...(currentConfig.mode === "inherit" && {
 				needsCharacterization: characterizationGuard(

@@ -396,8 +396,6 @@ export async function runHook(
 					state.feature !== undefined &&
 					foundationPhases.has(state.feature.phase) &&
 					foundationProblems(projectRoot, config).length > 0,
-				...(state.task && { task: state.task }),
-				...(state.feature && { feature: state.feature }),
 				...(event.kind === "tool-pre" && {
 					otherTaskFiles: filesOfOtherTasks(projectRoot, state),
 					...(config.mode === "inherit" && {

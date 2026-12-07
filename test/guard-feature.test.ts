@@ -8,6 +8,8 @@ import { applyGateLevel } from "../src/core/gates.ts";
 import type { RuntimeState } from "../src/core/state.ts";
 import { type GuardOptions, guard } from "../src/hooks/guard.ts";
 
+const idleOptions: GuardOptions = { state: { attempts: {} } };
+
 const root = "C:/proj";
 const dir = "trume/06-implementation/F001-login";
 const designDir = "trume/04-design/F001-login";
@@ -46,10 +48,15 @@ const codexPatch = (file: string) =>
 		},
 	});
 
-const opts = (f: Feature): GuardOptions => ({ feature: f });
+const opts = (f: Feature): GuardOptions => ({
+	state: { attempts: {}, feature: f },
+});
 
 test("both providers block writes to configured repositories and their ancestors", () => {
-	const options: GuardOptions = { readOnly: ["archives/old", "C:/legacy api"] };
+	const options: GuardOptions = {
+		state: idleOptions.state,
+		readOnly: ["archives/old", "C:/legacy api"],
+	};
 	const codexBash = (command: string) =>
 		codexToEvent({
 			...fixture("codex", "PreToolUse-Bash"),
@@ -105,7 +112,7 @@ test("both providers block writes to configured repositories and their ancestors
 
 test("execution: multi blocks writes to files another running task owns", () => {
 	const others: GuardOptions = {
-		feature: feature("implement"),
+		state: { attempts: {}, feature: feature("implement") },
 		otherTaskFiles: { "src/b.ts": "T02" },
 	};
 	for (const event of [
@@ -133,7 +140,7 @@ test("execution: multi blocks writes to files another running task owns", () => 
 test("execution: multi matches folder and glob Files of another task", () => {
 	for (const owned of ["src/auth/", "src/auth/**"]) {
 		const others: GuardOptions = {
-			feature: feature("implement"),
+			state: { attempts: {}, feature: feature("implement") },
 			otherTaskFiles: { [owned]: "T02" },
 		};
 		expect(guard(claudeWrite("src/auth/login.ts"), root, others)).toMatchObject(
@@ -149,7 +156,7 @@ test("execution: multi matches folder and glob Files of another task", () => {
 
 test("execution: multi blocks moving or deleting a folder that holds another task's file", () => {
 	const others: GuardOptions = {
-		feature: feature("implement"),
+		state: { attempts: {}, feature: feature("implement") },
 		otherTaskFiles: { "src/b.ts": "T02" },
 	};
 	for (const command of ["rm -r src", "mv src lib"]) {
@@ -295,7 +302,7 @@ test("only the input index can be edited by the agent", () => {
 			type: "block",
 			category: "readonly-repository",
 		});
-		expect(guard(event, root)).toMatchObject({ type: "block" });
+		expect(guard(event, root, idleOptions)).toMatchObject({ type: "block" });
 	}
 	expect(
 		guard(claudeWrite("trume/00-inputs/INDEX.md"), root, research),
@@ -334,7 +341,7 @@ test("keeps feedback append-only for inline scripts after changing directories",
 	const event = claudeBash(
 		`cd trume && node -e "fs.writeFileSync('FEEDBACK.md', 'x')"`,
 	);
-	expect(guard(event, root)).toMatchObject({
+	expect(guard(event, root, idleOptions)).toMatchObject({
 		type: "block",
 		category: "trume-system",
 		targets: ["trume/FEEDBACK.md"],
