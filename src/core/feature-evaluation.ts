@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { requireBaseline } from "./baseline.ts";
+import { specStillApproved } from "./feature-approval.ts";
 import { readDoc } from "./feature-documents.ts";
 import { gitOutput } from "./git.ts";
 import { sha256 } from "./hash.ts";
@@ -133,9 +134,9 @@ export async function evaluationProblems(
 			);
 	}
 	const spec = readDoc(projectRoot, feature, "spec");
-	if (feature.approvals?.spec && sha256(spec) !== feature.approvals.spec)
+	if (feature.approvals?.spec && !specStillApproved(projectRoot, feature, spec))
 		problems.push(
-			`${stagePath(feature, "spec")} differs from the approved spec; restore it or approve the change again`,
+			`${stagePath(feature, "spec")} or its supporting documents have changed since approval. Restore the approved versions or have the independent reviewer review the current versions, then run trume approve spec after a pass`,
 		);
 	const reqs = specReqs(spec);
 	const { scoped, mentioned } = featureMentionedReqs(

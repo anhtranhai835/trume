@@ -376,6 +376,8 @@ test.each(["Stop", "trume next"])(
 		git("frontend", "add", "test/login.test.js");
 		git("frontend", "commit", "-qm", "feat: login test");
 		syncRepoBranches(root);
+		// Even when Delivery needs another repo, report a rewritten branch once.
+		git("frontend", "commit", "--amend", "-qm", "test: cover login");
 		updateState(stateFilePath(root), (state) => {
 			if (!state.feature) throw new Error("Expected a feature");
 			state.feature.phase = "evaluate";
@@ -385,9 +387,7 @@ test.each(["Stop", "trume next"])(
 		write("backend/src/app.js", "export const login = 1;\n");
 		git("backend", "commit", "-qam", "feat: login implementation");
 		const report = stagePath(feature, "evaluation");
-		const delivery =
-			"## Delivery\n\n| Repository | Commit | Branch | PR | CI |\n| --- | --- | --- | --- | --- |" +
-			deliveryRow(git("frontend", "rev-parse", "HEAD"), "frontend");
+		const delivery = `## Delivery\n\n| Repository | Commit | Branch | PR | CI |\n| --- | --- | --- | --- | --- |${deliveryRow(git("frontend", "rev-parse", "HEAD"), "frontend")}`;
 		write(report, delivery);
 		const advance = () =>
 			entry === "Stop"
@@ -398,6 +398,9 @@ test.each(["Stop", "trume next"])(
 				: cli(["next"]);
 		const incomplete = await advance();
 		expect(incomplete.stdout).toContain("Delivery has no row for backend");
+		expect(incomplete.stdout).toContain(
+			"is no longer in feat/F001-login's history",
+		);
 		const current = readState(stateFilePath(root)).feature;
 		expect(current?.phase).toBe("evaluate");
 		const head = git("backend", "rev-parse", "HEAD");
@@ -406,7 +409,9 @@ test.each(["Stop", "trume next"])(
 			lastCommit: head,
 		});
 		write(report, delivery + deliveryRow(head, "backend"));
-		expect((await advance()).stdout).toContain("F001 is closed");
+		const closed = await advance();
+		expect(closed.stdout).toContain("F001 is closed");
+		expect(closed.stdout).not.toContain("is no longer in");
 	},
 	30_000,
 );

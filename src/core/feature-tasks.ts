@@ -18,6 +18,7 @@ import { agentFilePath } from "./models.ts";
 import { checklistProblems } from "./plan.ts";
 import { type ProjectConfig, readProjectConfig } from "./project.ts";
 import { appendTaskAudit } from "./raw-log.ts";
+import { syncRepoBranches } from "./repos.ts";
 import { productSnapshot } from "./review-diff.ts";
 import { skillName } from "./skill-names.ts";
 import {
@@ -163,6 +164,7 @@ export async function featureTaskStop(
 	sessionId: string,
 	config: ProjectConfig,
 	explicit = false,
+	syncBranches = syncRepoBranches,
 ): Promise<StopDecision | undefined> {
 	const state = readState(stateFilePath(projectRoot));
 	let feature = state.feature;
@@ -291,6 +293,40 @@ export async function featureTaskStop(
 	// Every task is merged: drop the task worktrees (multi mode) first.
 	const left: string[] = [];
 	if (!state.parent) pruneMergedWorktrees(projectRoot, left);
+	let repoNote: string | undefined;
+	if (config.repos && !state.parent) {
+		repoNote = syncBranches(projectRoot);
+		// Incorporate the new branch records. The evaluation's state checks
+		// still reject any concurrent change to the rest of the feature.
+		feature = {
+			...feature,
+			repos: readState(stateFilePath(projectRoot)).feature?.repos,
+		};
+	}
+	const decision = await evaluateFeature(
+		projectRoot,
+		feature,
+		config,
+		explicit,
+		left,
+	);
+	return repoNote
+		? {
+				type: "continue",
+				reason: [decision.type === "continue" && decision.reason, repoNote]
+					.filter(Boolean)
+					.join("\n\n"),
+			}
+		: decision;
+}
+
+async function evaluateFeature(
+	projectRoot: string,
+	feature: Feature,
+	config: ProjectConfig,
+	explicit: boolean,
+	left: string[],
+): Promise<StopDecision> {
 	const cleanup = left.length ? `\n${left.join("\n")}` : "";
 
 	const evaluated = await evaluationProblems(projectRoot, feature, config);

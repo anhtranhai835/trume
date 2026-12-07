@@ -1422,7 +1422,7 @@ describe("tasks from the plan", () => {
 		});
 		expect(result.problems).toEqual([
 			"trume/project.yaml has no commands.test",
-			expect.stringContaining("differs from the approved spec"),
+			expect.stringContaining("have changed since approval"),
 		]);
 		expect(report).toContain("| REQ-2 | test/another.test.ts |");
 		expect(report).not.toContain("REQ-99");

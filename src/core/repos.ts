@@ -274,8 +274,9 @@ export function syncRepoBranches(root: string): string | undefined {
 					branch !== current
 						? (text(gitOutput(repo.dir, ["rev-parse", "HEAD"])) ?? head)
 						: head;
-				// base lets Delivery skip a repo whose changes were never committed.
-				const base = known?.base && commit === head ? known.base : commit;
+				// Keep the baseline from before the branch switch. The feature
+				// branch may already have commits that Delivery needs to see.
+				const base = known?.base ?? commit;
 				recorded[repo.key] = { branch, lastCommit: commit, base };
 				continue;
 			}

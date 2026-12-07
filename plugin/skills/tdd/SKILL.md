@@ -27,9 +27,9 @@ Read the REQs in `trume/03-specs/<Fxxx-slug>.md` and the task in `trume/05-plans
 If a REQ turns out wrong, contradictory or impossible while you work (not merely hard), do not bend the tests or code around it and do not edit the spec on your own. The spec is the source: fix it first, then the tests, then the code.
 
 1. Stop and tell the user in plain words: the REQ quoted, why it is wrong, the evidence and your proposed wording. Name any other task whose REQs the change touches.
-2. Wait. Only after the user agrees, update the REQ in `trume/03-specs/<Fxxx-slug>.md` and append a Changelog row with the reason.
-3. Run `trume:review` on the spec, fix its findings until it passes, then run `trume approve spec`.
-4. If the task's tests are locked, ask the user to run `trume task reopen-test --reason "REQ-n changed: <why>"` in their terminal. Once the task is back in TEST, change the tests to the new REQ and confirm a valid red before you return to CODE.
+2. Wait for the user to agree. If you are in a task worktree, hand the agreed revision to the orchestrator in the main checkout and pause work affected by the revision.
+3. In the main checkout, update the REQ in `trume/03-specs/<Fxxx-slug>.md` and append a Changelog row with the reason. Run `trume:review` on the spec, fix its findings until it passes, then run `trume approve spec` in the main checkout.
+4. Once the task has the revised spec, ask the user to run `trume task reopen-test --reason "REQ-n changed: <why>"` in their terminal if its tests are locked. Once the task is back in TEST, change the tests to the new REQ and confirm a valid red before you return to CODE.
 
 ## REVIEW
 

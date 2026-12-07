@@ -29,9 +29,16 @@ import { approvedSpecRevision, specReqs } from "./plan.ts";
 import { readProjectConfig } from "./project.ts";
 import { appendTaskAudit } from "./raw-log.ts";
 import { skillSignalContext } from "./skill-signals.ts";
-import { type Feature, maxAttempts, writeAtomic } from "./state.ts";
+import {
+	type Feature,
+	maxAttempts,
+	readState,
+	stateFilePath,
+	writeAtomic,
+} from "./state.ts";
 import { discardTask, unfinishedTaskError } from "./task.ts";
 import type { FeatureDoc } from "./templates.ts";
+import { unknownTestRequirements } from "./test-lock.ts";
 import { type CheckDocumentReview, specReviewVersion } from "./user-turn.ts";
 
 export function reviseFeature(projectRoot: string): string {
@@ -94,7 +101,11 @@ export function approveDoc(
 	doc: FeatureDoc,
 	checkReview?: CheckDocumentReview,
 ): string {
-	const feature = openFeature(projectRoot);
+	const { feature, parent } = readState(stateFilePath(projectRoot));
+	if (doc === "spec" && parent)
+		throw new Error(
+			`Revise and approve the spec in the main checkout (${parent.root}).`,
+		);
 	if (feature?.route !== "feature") {
 		throw new Error("No feature is open to approve.");
 	}
@@ -136,18 +147,21 @@ export function approveDoc(
 			(state) => {
 				if (doc !== "spec") return;
 				if (feature.phase === "evaluate") {
-					const { mentioned } = featureMentionedReqs(
+					const { scoped, mentioned } = featureMentionedReqs(
 						projectRoot,
 						feature,
 						readProjectConfig(projectRoot),
 						state.task,
 					);
-					const uncovered = specReqs(content).filter(
-						(id) => !mentioned.has(id),
-					);
-					if (uncovered.length)
+					const reqs = specReqs(content);
+					const mismatches = reqs
+						.filter((id) => !mentioned.has(id))
+						.map((id) => `${id} is not covered by this feature's tests`);
+					if (scoped)
+						mismatches.push(...unknownTestRequirements(mentioned, reqs));
+					if (mismatches.length)
 						throw new Error(
-							`Cannot approve ${file} in Evaluate with requirements not covered by this feature's tests (${uncovered.join(", ")}). Revert the edit, close ${feature.id}, then run trume revise.`,
+							`Cannot approve ${file} in Evaluate. ${mismatches.join(". ")}. Revert the edit, close ${feature.id}, then run trume revise.`,
 						);
 				}
 				approvals.specSupport = supportingDocsVersion(projectRoot, feature);

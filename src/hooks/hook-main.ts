@@ -211,23 +211,32 @@ export async function runHook(
 			// A feature in a doc step (research…plan) owns Stop: no tests yet.
 			// A finished plan task (checklist, hand-off) and the evaluation
 			// come next; otherwise the normal verification runs.
+			let repoSyncPending = Boolean(config.repos && !event.agentId);
+			const syncStopRepos = () => {
+				if (!repoSyncPending) return undefined;
+				repoSyncPending = false;
+				return syncRepoBranches(projectRoot);
+			};
 			decision =
 				(hasBaseline ? baselineStop(projectRoot) : undefined) ??
 				featureStop(projectRoot, event.sessionId) ??
 				(config.mode === "inherit" && levels.tdd !== "shadow"
 					? await characterizationStop(projectRoot, config, runTest)
 					: undefined) ??
-				(await featureTaskStop(projectRoot, event.sessionId, config)) ??
+				(await featureTaskStop(
+					projectRoot,
+					event.sessionId,
+					config,
+					false,
+					syncStopRepos,
+				)) ??
 				(levels[stopGate] === "shadow"
 					? { type: "allow" }
 					: await verifyStop(event, projectRoot));
 			// Workspace repos get the feature branch on their first change; a
 			// rewritten history is reported once, so it rides along with any
 			// other Stop reason instead of waiting for an allowed Stop.
-			const repoNote =
-				config.repos && !event.agentId
-					? syncRepoBranches(projectRoot)
-					: undefined;
+			const repoNote = syncStopRepos();
 			if (repoNote) {
 				if (decision.type === "allow")
 					decision = { type: "continue", reason: repoNote };
