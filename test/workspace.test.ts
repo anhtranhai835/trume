@@ -360,7 +360,7 @@ test("keeps the watched base when local edits move onto an existing feature bran
 	]);
 });
 
-test.each(["Stop", "trume next"])(
+test.each(["Stop", "trume next", "trume next during a branch switch"])(
 	"%s requires delivery for work committed on a new branch between Stops",
 	async (entry) => {
 		const feature = startFeature(root, "Login");
@@ -372,8 +372,14 @@ test.each(["Stop", "trume next"])(
 		);
 		approveDoc(root, "F001", "spec");
 		write("frontend/test/login.test.js", "// REQ-1\n");
+		const switchDuringTests = entry === "trume next during a branch switch";
+		if (switchDuringTests)
+			write(
+				"frontend/record.cjs",
+				`${recorder("frontend")}\nrequire("node:child_process").execFileSync("git", ["switch", "-q", "feat/F001-login"], { cwd: "../backend" });\n`,
+			);
 		syncRepoBranches(root);
-		git("frontend", "add", "test/login.test.js");
+		git("frontend", "add", "record.cjs", "test/login.test.js");
 		git("frontend", "commit", "-qm", "feat: login test");
 		syncRepoBranches(root);
 		// Even when Delivery needs another repo, report a rewritten branch once.
@@ -386,6 +392,7 @@ test.each(["Stop", "trume next"])(
 		git("backend", "switch", "-qc", "feat/F001-login");
 		write("backend/src/app.js", "export const login = 1;\n");
 		git("backend", "commit", "-qam", "feat: login implementation");
+		if (switchDuringTests) git("backend", "switch", "-q", "main");
 		const report = stagePath(feature, "evaluation");
 		const delivery = `## Delivery\n\n| Repository | Commit | Branch | PR | CI |\n| --- | --- | --- | --- | --- |${deliveryRow(git("frontend", "rev-parse", "HEAD"), "frontend")}`;
 		write(report, delivery);
