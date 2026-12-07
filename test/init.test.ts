@@ -2000,7 +2000,10 @@ describe("project install with the Node bundle", () => {
 
 	test("upgrade and init update unedited Claude role files with Skill and warn for edited ones", async () => {
 		expect(
-			await runInitCli(["--yes", "--install", "link", "--cli", "claude"], terminal()),
+			await runInitCli(
+				["--yes", "--install", "link", "--cli", "claude"],
+				terminal(),
+			),
 		).toBe(0);
 		const designer = ".claude/agents/designer.md";
 		const implementer = ".claude/agents/implementer.md";
@@ -2033,7 +2036,7 @@ describe("project install with the Node bundle", () => {
 		} finally {
 			upgradeLog.mockRestore();
 		}
-		expect(read(designer)).toMatch(/^  - Skill$/m);
+		expect(read(designer)).toMatch(/^ {2}- Skill$/m);
 		expect(read(implementer)).toBe(editedImpl);
 
 		// Re-running init also updates unedited role files and notices edited ones.
@@ -2049,7 +2052,7 @@ describe("project install with the Node bundle", () => {
 		expect(initLines.join("\n")).toContain(designer);
 		expect(initLines.join("\n")).toContain(implementer);
 		expect(initLines.join("\n")).toContain("Skill");
-		expect(read(designer)).toMatch(/^  - Skill$/m);
+		expect(read(designer)).toMatch(/^ {2}- Skill$/m);
 		expect(read(implementer)).toBe(editedImpl);
 	}, 30_000);
 });

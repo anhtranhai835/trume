@@ -954,7 +954,9 @@ test("design guidance schedules DESIGN.md for the first UI task's CODE step", ()
 	);
 	expect(design).toMatch(/first UI task[^\n]*`DESIGN\.md`/);
 	expect(design).toMatch(/(?:CODE[^\n]*`DESIGN\.md`|`DESIGN\.md`[^\n]*CODE)/);
-	expect(design).toMatch(/multi-repo workspace[^\n]*UI|UI[^\n]*multi-repo workspace/i);
+	expect(design).toMatch(
+		/multi-repo workspace[^\n]*UI|UI[^\n]*multi-repo workspace/i,
+	);
 	expect(design).toMatch(/<ui-repo>\/DESIGN\.md/);
 	const event: HookEvent = {
 		cli: "claude",

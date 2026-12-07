@@ -234,7 +234,7 @@ describe("installMissingAgents", () => {
 		writeFileSync(implementer, editedImpl);
 		// Edited role file without tools frontmatter inherits all tools.
 		const noToolsTester = readFileSync(tester, "utf8").replace(
-			/tools:\n(?:  - [^\n]+\n)+/,
+			/tools:\n(?: {2}- [^\n]+\n)+/,
 			"",
 		);
 		writeFileSync(tester, noToolsTester);
@@ -244,8 +244,8 @@ describe("installMissingAgents", () => {
 			".claude/agents/reviewer.md",
 			".claude/agents/designer.md",
 		]);
-		expect(readFileSync(designer, "utf8")).toMatch(/^  - Skill$/m);
-		expect(readFileSync(reviewer, "utf8")).toMatch(/^  - Skill$/m);
+		expect(readFileSync(designer, "utf8")).toMatch(/^ {2}- Skill$/m);
+		expect(readFileSync(reviewer, "utf8")).toMatch(/^ {2}- Skill$/m);
 		expect(readFileSync(implementer, "utf8")).toBe(editedImpl);
 		expect(readFileSync(tester, "utf8")).toBe(noToolsTester);
 	});

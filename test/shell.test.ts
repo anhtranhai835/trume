@@ -176,11 +176,7 @@ const cases: [string, HookCli, [string, string][]][] = [
 		"claude",
 		[[".trume/state.json", "sed"]],
 	],
-	[
-		"sed -e 's/old/new/' -ri .env",
-		"claude",
-		[[".env", "sed"]],
-	],
+	["sed -e 's/old/new/' -ri .env", "claude", [[".env", "sed"]]],
 	["sed -finit.sed test/auth.test.ts", "claude", []],
 	[
 		"sed -i.bak -e 's/1/2/' -e 's/3/4/' a b",
