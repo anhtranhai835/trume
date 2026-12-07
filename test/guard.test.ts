@@ -1652,14 +1652,7 @@ test("review phase freezes workspace writes and enforces read-only reviewer", ()
 	expect(specEdits).toEqual([
 		["test", ["allow", "allow", "allow"], "allow", "block", "block", "block"],
 		["code", ["allow", "allow", "allow"]],
-		[
-			"review",
-			["allow", "allow", "allow"],
-			"allow",
-			"block",
-			"block",
-			"block",
-		],
+		["review", ["allow", "allow", "allow"], "allow", "block", "block", "block"],
 	]);
 });
 
