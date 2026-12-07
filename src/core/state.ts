@@ -76,7 +76,10 @@ const taskObject = z.strictObject({
 	reviewFingerprint: fingerprintSchema.optional(),
 	// The product code a pass approved: finishing the task needs it unchanged.
 	reviewedProduct: fingerprintSchema.optional(),
-	reviewerRuns: sessionMap(z.literal(true)).optional(),
+	// A task-specific retry can finish without repeating the review subject.
+	reviewerRuns: sessionMap(
+		z.union([z.literal(true), z.literal("task-verdict")]),
+	).optional(),
 	reviewAttempts: z.number().int().nonnegative().optional(),
 	lastReviewFile: z.string().min(1).optional(),
 	codeVerifiedBy: z

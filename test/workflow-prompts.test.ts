@@ -604,15 +604,11 @@ test("Plan still waits for source mapping after a digested input changes", () =>
 		if (state.feature) state.feature.phase = "plan";
 	});
 	const decision = featureStop(root, sessionId, true);
-	expect(decision).toMatchObject({
-		type: "continue",
-		reason: expect.stringMatching(
-			/Map these input headings in .*requirements\.md Scope/,
-		),
-	});
-	expect(decision?.type === "continue" && decision.reason).not.toContain(
-		"Digest these inputs before Plan",
+	const reason = decision?.type === "continue" ? decision.reason : "";
+	expect(reason).toMatch(
+		/Map these input headings in .*requirements\.md Scope/,
 	);
+	expect(reason).not.toContain("Digest these inputs before Plan");
 });
 
 test("init refuses to attribute a command shared by multiple sessions", async () => {

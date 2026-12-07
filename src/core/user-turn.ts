@@ -116,7 +116,7 @@ export function allowPromptCommands(
 	});
 }
 
-export class AmbiguousCommandPrompt extends Error {}
+export const ambiguousCommandPrompt = "TRUME_AMBIGUOUS_COMMAND_PROMPT";
 
 // Shell processes do not get a host session ID. Match the argv authorized by
 // PreToolUse and refuse to attribute it if two live sessions authorized it.
@@ -139,8 +139,11 @@ export function takeCommandPrompt(
 				commands.includes(key),
 		);
 		if (sessions.length > 1)
-			throw new AmbiguousCommandPrompt(
-				"Multiple sessions authorized this command. Retry once their other turn ends.",
+			throw Object.assign(
+				new Error(
+					"Multiple sessions authorized this command. Retry once their other turn ends.",
+				),
+				{ code: ambiguousCommandPrompt },
 			);
 		const match = sessions[0];
 		if (!match) return undefined;

@@ -408,7 +408,10 @@ export function handleSubagentStop(
 	const reviewsTask =
 		current.task?.phase === "review" &&
 		(named === `task ${current.task.id}` ||
-			(registeredReviewer && event.stopHookActive && named === undefined));
+			(registeredReviewer &&
+				current.task.reviewerRuns?.[agent] === "task-verdict" &&
+				event.stopHookActive &&
+				named === undefined));
 	if (
 		!reviewsTask &&
 		(documentRun || named !== undefined || registeredReviewer)
@@ -476,6 +479,17 @@ export function handleSubagentStop(
 	const verdict = parseReviewVerdict(event.lastMessage);
 	if (verdict === null) {
 		if (!event.stopHookActive) {
+			updateState(stateFilePath(projectRoot), (state) => {
+				const task = state.task;
+				if (
+					task?.phase === "review" &&
+					task.id === taskId &&
+					(Object.hasOwn(task.reviewerRuns ?? {}, agent) ||
+						task.activeSubagent?.agentId === agent)
+				) {
+					task.reviewerRuns = { ...task.reviewerRuns, [agent]: "task-verdict" };
+				}
+			});
 			return {
 				type: "continue",
 				reason: `trume: REVIEW — the reviewer's answer does not have exactly one VERDICT: pass or VERDICT: fail line.\nNext: Include Reviewed: task ${taskId} and finish with VERDICT: pass or VERDICT: fail.`,

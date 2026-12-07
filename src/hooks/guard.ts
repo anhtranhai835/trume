@@ -570,149 +570,151 @@ export function guard(
 		};
 	}
 
-	const workflowBlock = (
-		category: GuardCategory,
-		targets: string[],
-		rule: string,
-		next: string,
-	) => {
-		const level = options?.levels?.[categoryGate(category)] ?? "hard";
-		if (trumeAsk && options?.levels?.system !== "shadow" && level !== "hard")
-			return trumeAsk;
-		return blockDecision(category, targets, rule, next);
-	};
-
-	// Priority 5: reviewer-readonly (Codex inherits the parent sandbox)
-	if (
-		enforceReadOnly &&
-		(reviewerWriteTargets.size > 0 ||
-			patchDeletes.length > 0 ||
-			dangerousActions.length > 0)
-	) {
-		const targets = [
-			...new Set([
-				...reviewerWriteTargets.values(),
-				...patchDeletes,
-				...dangerousActions.map((a) => a.via),
-			]),
-		];
-		return workflowBlock(
-			"reviewer-readonly",
-			targets,
-			`The subagent ${agentRole} (${event.agentType}) is read-only and may not write or delete files (${targets.join(", ")}).`,
-			`${agentRole === "reviewer" ? "Give your result with VERDICT: pass or VERDICT: fail" : "Report the cause, evidence and smallest fix"} in your final answer.`,
-		);
-	}
-
-	// Priority 6: locked test files while a task holds them (hard block, no user prompt)
-	if (lockedTargets.size) {
-		const targets = [...lockedTargets.values()];
-		const holder = activeTask
-			? `at step ${activeTask.phase.toUpperCase()} of task ${activeTask.id}`
-			: "while their task is parked or finishing";
-		return workflowBlock(
-			"locked-test",
-			targets,
-			`Locked test files (${targets.join(", ")}) may not be edited or deleted ${holder}.`,
-			'Fix the product code. If the test is wrong, explain why in plain words. After the revised spec is approved, ask the user to run trume task reopen-test --reason "<why>" in their terminal.',
-		);
-	}
-
-	// Priority 7: task-guard (role scope, another running task's files, the
-	// feature flow, then test / code / review rules). trume's own files stay
-	// under the system gate so a shadowed tdd gate cannot waive them.
-	const nonTrumeScoped = [...scopedTargets].filter(
-		(target) => !trumeTargets.has(compare(target)),
-	);
-	if (nonTrumeScoped.length && !readOnlyRole) {
-		const scope =
-			scopedRole === "tester"
-				? `Only ${subagentCall("tester")} may write test files during this TEST step.`
-				: `The planner may write only within ${workspaceDirectory}/.`;
-		return workflowBlock(
-			"task-guard",
-			nonTrumeScoped,
-			`${scope} Blocked targets: ${nonTrumeScoped.join(", ")}.`,
-			"Keep changes within the assigned role and step.",
-		);
-	}
-	if (otherTaskTargets.size) {
-		const targets = [...otherTaskTargets.values()];
-		return workflowBlock(
-			"task-guard",
-			targets,
-			`These files belong to another task running in parallel (${targets.join(", ")}).`,
-			"Write only this task's files, wait until the other task is merged, or change Files in the plan.",
-		);
-	}
-	if (featureTargets.size && options?.feature) {
-		const { id, phase } = options.feature;
-		const targets = [...featureTargets.values()];
-		return workflowBlock(
-			"task-guard",
-			targets,
-			featureReasons.has("outside")
-				? `Feature ${id} is at step ${phase.toUpperCase()}, before Implement, so only ${workspaceDirectory}/ may be written (${targets.join(", ")}).`
-				: `Only the assigned design documents and mockups in ${stagePath(options.feature, "design")} may be written during DESIGN.`,
-			"Finish the current step using its stage files in trume/WORKFLOW.md.",
-		);
-	}
-	if (sourceTargets.size && activeTask) {
-		const targets = [...sourceTargets.values()];
-		return workflowBlock(
-			"task-guard",
-			targets,
-			`Task ${activeTask.id} is at step TEST — only test files may be created or edited, not product code (${targets.join(", ")}).`,
-			"Write the requirement tests, run them red, then stop so trume can lock them.",
-		);
-	}
-	if (legacyTargets.size) {
-		const targets = [...legacyTargets.values()];
-		return workflowBlock(
-			"task-guard",
-			targets,
-			`Inherited source requires a passing characterization test before editing (${targets.join(", ")}).`,
-			"Add a trume-characterizes comment for each covered source file, run the test on the existing behavior and stop for verification. Restore a missing inventory with trume init --mode inherit.",
-		);
-	}
-	if (phaseWriteTargets.size && activeTask) {
-		const targets = [...phaseWriteTargets.values()];
-		if (activeTask.phase === "review") {
-			return workflowBlock(
-				"task-guard",
+	function* workflowBlocks() {
+		// Priority 5: reviewer-readonly (Codex inherits the parent sandbox)
+		if (
+			enforceReadOnly &&
+			(reviewerWriteTargets.size > 0 ||
+				patchDeletes.length > 0 ||
+				dangerousActions.length > 0)
+		) {
+			const targets = [
+				...new Set([
+					...reviewerWriteTargets.values(),
+					...patchDeletes,
+					...dangerousActions.map((a) => a.via),
+				]),
+			];
+			yield blockDecision(
+				"reviewer-readonly",
 				targets,
-				`Task ${activeTask.id} is at step REVIEW — files are frozen (${targets.join(", ")}).`,
-				`Call ${subagentCall("reviewer")} to review.`,
+				`The subagent ${agentRole} (${event.agentType}) is read-only and may not write or delete files (${targets.join(", ")}).`,
+				`${agentRole === "reviewer" ? "Give your result with VERDICT: pass or VERDICT: fail" : "Report the cause, evidence and smallest fix"} in your final answer.`,
 			);
 		}
-		const editor =
-			options?.execution === "single"
-				? "the main thread"
-				: subagentCall("implementer");
-		return workflowBlock(
-			"task-guard",
-			targets,
-			`Task ${activeTask.id} is at step CODE — only ${editor} may edit code (${targets.join(", ")}).`,
-			`Ask ${editor} to make the changes.`,
+
+		// Priority 6: locked test files while a task holds them (hard block, no user prompt)
+		if (lockedTargets.size) {
+			const targets = [...lockedTargets.values()];
+			const holder = activeTask
+				? `at step ${activeTask.phase.toUpperCase()} of task ${activeTask.id}`
+				: "while their task is parked or finishing";
+			yield blockDecision(
+				"locked-test",
+				targets,
+				`Locked test files (${targets.join(", ")}) may not be edited or deleted ${holder}.`,
+				'Fix the product code. If the test is wrong, explain why in plain words. After the revised spec is approved, ask the user to run trume task reopen-test --reason "<why>" in their terminal.',
+			);
+		}
+
+		// Priority 7: task-guard (role scope, another running task's files, the
+		// feature flow, then test / code / review rules). trume's own files stay
+		// under the system gate so a shadowed tdd gate cannot waive them.
+		const nonTrumeScoped = [...scopedTargets].filter(
+			(target) => !trumeTargets.has(compare(target)),
 		);
+		if (nonTrumeScoped.length && !readOnlyRole) {
+			const scope =
+				scopedRole === "tester"
+					? `Only ${subagentCall("tester")} may write test files during this TEST step.`
+					: `The planner may write only within ${workspaceDirectory}/.`;
+			yield blockDecision(
+				"task-guard",
+				nonTrumeScoped,
+				`${scope} Blocked targets: ${nonTrumeScoped.join(", ")}.`,
+				"Keep changes within the assigned role and step.",
+			);
+		}
+		if (otherTaskTargets.size) {
+			const targets = [...otherTaskTargets.values()];
+			yield blockDecision(
+				"task-guard",
+				targets,
+				`These files belong to another task running in parallel (${targets.join(", ")}).`,
+				"Write only this task's files, wait until the other task is merged, or change Files in the plan.",
+			);
+		}
+		if (featureTargets.size && options?.feature) {
+			const { id, phase } = options.feature;
+			const targets = [...featureTargets.values()];
+			yield blockDecision(
+				"task-guard",
+				targets,
+				featureReasons.has("outside")
+					? `Feature ${id} is at step ${phase.toUpperCase()}, before Implement, so only ${workspaceDirectory}/ may be written (${targets.join(", ")}).`
+					: `Only the assigned design documents and mockups in ${stagePath(options.feature, "design")} may be written during DESIGN.`,
+				"Finish the current step using its stage files in trume/WORKFLOW.md.",
+			);
+		}
+		if (sourceTargets.size && activeTask) {
+			const targets = [...sourceTargets.values()];
+			yield blockDecision(
+				"task-guard",
+				targets,
+				`Task ${activeTask.id} is at step TEST — only test files may be created or edited, not product code (${targets.join(", ")}).`,
+				"Write the requirement tests, run them red, then stop so trume can lock them.",
+			);
+		}
+		if (legacyTargets.size) {
+			const targets = [...legacyTargets.values()];
+			yield blockDecision(
+				"task-guard",
+				targets,
+				`Inherited source requires a passing characterization test before editing (${targets.join(", ")}).`,
+				"Add a trume-characterizes comment for each covered source file, run the test on the existing behavior and stop for verification. Restore a missing inventory with trume init --mode inherit.",
+			);
+		}
+		if (phaseWriteTargets.size && activeTask) {
+			const targets = [...phaseWriteTargets.values()];
+			if (activeTask.phase === "review") {
+				yield blockDecision(
+					"task-guard",
+					targets,
+					`Task ${activeTask.id} is at step REVIEW — files are frozen (${targets.join(", ")}).`,
+					`Call ${subagentCall("reviewer")} to review.`,
+				);
+			} else {
+				const editor =
+					options?.execution === "single"
+						? "the main thread"
+						: subagentCall("implementer");
+				yield blockDecision(
+					"task-guard",
+					targets,
+					`Task ${activeTask.id} is at step CODE — only ${editor} may edit code (${targets.join(", ")}).`,
+					`Ask ${editor} to make the changes.`,
+				);
+			}
+		}
+
+		// Priority 8: pr-review-gate (`gh pr create` blocked if active task isn't done+approved)
+		const hasPrCreate = ghPrActions.some(
+			(action) => action.subcommand === "create",
+		);
+		if (
+			hasPrCreate &&
+			options?.task &&
+			(options.task.phase !== "done" ||
+				options.task.reviewStatus !== "approved")
+		) {
+			yield blockDecision(
+				"pr-review-gate",
+				["gh pr create"],
+				`\`gh pr create\` cannot run yet: task ${options.task.id} is at step ${options.task.phase} (reviewStatus: ${options.task.reviewStatus ?? "pending"}).`,
+				"Get a passing review before opening the PR.",
+			);
+		}
 	}
 
-	// Priority 8: pr-review-gate (`gh pr create` blocked if active task isn't done+approved)
-	const hasPrCreate = ghPrActions.some(
-		(action) => action.subcommand === "create",
-	);
-	if (
-		hasPrCreate &&
-		options?.task &&
-		(options.task.phase !== "done" || options.task.reviewStatus !== "approved")
-	) {
-		return workflowBlock(
-			"pr-review-gate",
-			["gh pr create"],
-			`\`gh pr create\` cannot run yet: task ${options.task.id} is at step ${options.task.phase} (reviewStatus: ${options.task.reviewStatus ?? "pending"}).`,
-			"Get a passing review before opening the PR.",
-		);
+	// A lowered decision can precede an active hard denial.
+	let softBlock: ReturnType<typeof blockDecision> | undefined;
+	let shadowBlock: ReturnType<typeof blockDecision> | undefined;
+	for (const decision of workflowBlocks()) {
+		const level = options?.levels?.[categoryGate(decision.category)] ?? "hard";
+		if (level === "hard") return decision;
+		if (level === "soft") softBlock ??= decision;
+		else shadowBlock ??= decision;
 	}
-
-	return trumeAsk ?? { type: "allow" };
+	if (trumeAsk && options?.levels?.system !== "shadow") return trumeAsk;
+	return softBlock ?? shadowBlock ?? trumeAsk ?? { type: "allow" };
 }

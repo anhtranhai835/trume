@@ -1,7 +1,7 @@
 import { testCommandUsage } from "../core/foundation.ts";
 import { findProjectRoot } from "../core/raw-log.ts";
 import {
-	AmbiguousCommandPrompt,
+	ambiguousCommandPrompt,
 	takeCommandPrompt,
 } from "../core/user-turn.ts";
 import { isHelp, runAddCli, runInitCli } from "../install/init-cli.ts";
@@ -51,7 +51,10 @@ export async function runMain(
 			try {
 				prompt = takeCommandPrompt(existing, [command, ...commandArgs]);
 			} catch (error) {
-				if (error instanceof AmbiguousCommandPrompt) {
+				if (
+					error instanceof Error &&
+					(error as NodeJS.ErrnoException).code === ambiguousCommandPrompt
+				) {
 					console.error(`trume: ${error.message}`);
 					process.exitCode = 2;
 					return;
