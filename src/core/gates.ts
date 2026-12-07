@@ -184,10 +184,9 @@ export function clearOverride(
 	by: Override["by"],
 ): boolean {
 	ensureRuntimeDir(projectRoot);
-	if (gate === "lock" && readState(stateFilePath(projectRoot)).overrides?.lock)
-		relockTests(projectRoot);
 	const removed = updateState(stateFilePath(projectRoot), (state) => {
 		if (!state.overrides?.[gate]) return false;
+		if (gate === "lock") relockTests(projectRoot, state);
 		const overrides = { ...state.overrides };
 		delete overrides[gate];
 		state.overrides = overrides;
