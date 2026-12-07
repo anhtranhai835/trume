@@ -11,6 +11,7 @@ import { resume, statusReport } from "../src/core/project-commands.ts";
 import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
 import * as reviewDiff from "../src/core/review-diff.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
+import * as taskLocks from "../src/core/task-locks.ts";
 import {
 	blockedWorktrees,
 	dropFeatureLocks,
@@ -879,9 +880,51 @@ test("opens, merges and prunes a task worktree for a project nested inside a Git
 	expect(git(mono, "show", "HEAD:apps/web/src/a.js")).toBe(
 		"export const a = 1;",
 	);
+	const outerFile = join(temp, "mono.F001-T01", "local.txt");
+	writeFileSync(outerFile, "only copy\n");
+	expect(pruneMergedWorktrees(nested)).toEqual([]);
+	expect(readFileSync(outerFile, "utf8")).toBe("only copy\n");
+	rmSync(outerFile);
 	expect(pruneMergedWorktrees(nested)).toEqual(["T01"]);
 	expect(existsSync(t01.path)).toBe(false);
 	expect(existsSync(join(temp, "mono.F001-T01"))).toBe(false);
+}, 30_000);
+
+test("single-repo start and prune wait for the shared worktree lock", () => {
+	const lock = spyOn(taskLocks, "withWorkspaceWorktrees").mockImplementation(
+		() => {
+			throw new Error("could not lock worktrees");
+		},
+	);
+	try {
+		expect(() => startTaskWorktree(root, "T01")).toThrow(
+			"could not lock worktrees",
+		);
+		expect(readLocks(root)).toEqual({});
+	} finally {
+		lock.mockRestore();
+	}
+	const started = startTaskWorktree(root, "T01");
+	const child = readState(stateFilePath(started.path));
+	const planTask = child.feature?.tasks?.[0];
+	if (!planTask) throw new Error("missing T01");
+	expect(mergeTaskWorktree(started.path, child, planTask)).toBeUndefined();
+	const pruneLock = spyOn(
+		taskLocks,
+		"withWorkspaceWorktrees",
+	).mockImplementationOnce(() => {
+		throw new Error("could not lock worktrees");
+	});
+	try {
+		expect(() => pruneMergedWorktrees(root)).toThrow(
+			"could not lock worktrees",
+		);
+		expect(existsSync(started.path)).toBe(true);
+		expect(readLocks(root).T01?.merged).toBe(true);
+	} finally {
+		pruneLock.mockRestore();
+	}
+	expect(pruneMergedWorktrees(root)).toEqual(["T01"]);
 }, 30_000);
 
 test("cleanup falls back to git branch -d when the merge target is unknown", () => {

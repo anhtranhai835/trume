@@ -390,6 +390,10 @@ test("keeps the catalog entries a workspace task added, next to entries merged s
 	const catalog = "trume/component-catalog.md";
 	writeFileSync(join(root, catalog), "# Catalog\n\n### Button\n\nUI.\n");
 	startTaskWorktree(root, "T01");
+	const web = join(root, "code/web");
+	const webTip = git(web, "rev-parse", featureBranch);
+	git(web, "switch", "main");
+	git(web, "commit", "--allow-empty", "-qm", "main advanced");
 	writeFileSync(
 		join(workspace, catalog),
 		"# Catalog\n\n### Button\n\nUI.\n\n### Input\n\nField.\n",
@@ -415,11 +419,38 @@ test("keeps the catalog entries a workspace task added, next to entries merged s
 		lock.mockRestore();
 	}
 	expect(mergeTaskWorktree(workspace, child, task)).toBeUndefined();
+	expect(readState(stateFilePath(root)).feature?.repos?.web?.lastCommit).toBe(
+		webTip,
+	);
 	expect(readFileSync(join(root, catalog), "utf8")).toBe(
 		"# Catalog\n\n### Avatar\n\nImage.\n\n### Button\n\nUI.\n\n### Input\n\nField.\n",
 	);
 	pruneMergedWorktrees(root);
 	expect(readFileSync(join(root, catalog), "utf8")).toContain("### Input");
+}, 30_000);
+
+test("keeps a child worktree with a late commit until the feature branch contains it", () => {
+	startTaskWorktree(root, "T01");
+	const api = join(root, "api");
+	const apiTask = join(workspace, "api");
+	writeFileSync(join(apiTask, "app.js"), "export const login = 1;\n");
+	expect(
+		mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), task),
+	).toBeUndefined();
+	git(apiTask, "commit", "--allow-empty", "-qm", "late task commit");
+	const late = git(apiTask, "rev-parse", "HEAD");
+	git(api, "switch", "main");
+	const left: string[] = [];
+	expect(pruneMergedWorktrees(root, left)).toEqual([]);
+	expect(git(apiTask, "rev-parse", "HEAD")).toBe(late);
+	expect(left.join("\n")).toContain("commits that were not merged");
+	expect(readLocks(root).T01?.merged).toBe(true);
+
+	git(api, "switch", featureBranch);
+	git(api, "merge", "--quiet", taskBranch);
+	git(api, "switch", "main");
+	expect(pruneMergedWorktrees(root)).toEqual(["T01"]);
+	expect(existsSync(workspace)).toBe(false);
 }, 30_000);
 
 test("merges only the changed repo and marks the task and lock complete", () => {

@@ -168,6 +168,19 @@ describe("handleSubagentStop", () => {
 		};
 	}
 
+	test("ignores an untracked document verdict in a fresh project", () => {
+		rmSync(join(root, ".trume"), { recursive: true });
+		const decision = handleSubagentStop(
+			subagentStopEvent({
+				stopHookActive: true,
+				lastMessage: "Reviewed: trume/03-specs/F001.md\nVERDICT: pass",
+			}),
+			root,
+		);
+		expect(decision).toEqual({ type: "allow" });
+		expect(readState(statePath).documentReviews).toBeUndefined();
+	});
+
 	test.each(["code", "review", undefined] as const)(
 		"saves Claude debugger advice without changing task state (phase: %s)",
 		(phase) => {

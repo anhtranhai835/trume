@@ -182,6 +182,25 @@ test("Stop runs the full suite for a shared file changed in the Git index", asyn
 	expect(runs()).toEqual(["root"]);
 });
 
+test("Stop runs the full suite when an ignored shared test input changes", async () => {
+	seed();
+	write(
+		project,
+		`${rootTest}${packages}paths:\n  tests: [fixtures/local.json]\n`,
+	);
+	write(".gitignore", "/runs.log\n/.trume/\n/fixtures/\n");
+	git("add", project, ".gitignore");
+	git("commit", "-qm", "declare shared test input");
+	write("fixtures/local.json", "{}");
+	baseline();
+	write("packages/web/app.js", "// changed\n");
+	expect(await stop()).toEqual({ type: "allow" });
+	expect(runs()).toEqual(["web"]);
+	write("fixtures/local.json", '{"changed":true}');
+	expect(await stop()).toEqual({ type: "allow" });
+	expect(runs()).toEqual(["root", "web"]);
+});
+
 test("Stop remembers shared edits made before package tests were configured", async () => {
 	seed();
 	write(project, rootTest);

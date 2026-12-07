@@ -142,6 +142,16 @@ describe("plan parser", () => {
 		);
 		expect(plannedFilesOverlap("src/auth/**", "src/**/login.ts")).toBe(true);
 		expect(plannedFilesOverlap("src/auth/**", "test/**/login.ts")).toBe(false);
+		expect(
+			plannedFilesOverlap(
+				"src/components/*.{ts,tsx}",
+				"src/components/Button.tsx",
+			),
+		).toBe(true);
+		expect(plannedFilesOverlap("src/auth/a.ts", "src/auth/[ab].ts")).toBe(true);
+		expect(
+			plannedFilesOverlap("src/{auth,user}/index.ts", "test/index.ts"),
+		).toBe(false);
 	});
 
 	test("a backslash folder entry covers the files inside it", () => {
