@@ -27,6 +27,7 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 - Drive the workflow with plain prompts. The CLI records the user turn when the agent records a decision. Use `init`, `upgrade`, and `doctor` directly. Task status is included in `trume status`, and `trume docs read --markdown` writes document copies.
 - Sessions start with a compact workflow status. Stop shows a bounded test preview and saves the complete captured output in `.trume/last-test.log`. Skill listings and the first input-digest guidance use less context.
 - `trume init` records the checked-out branch as `mainBranch` in `trume/project.yaml` (or per child repo in a workspace). That branch is protected alongside `main`, `master` and `origin/HEAD` so task worktrees do not merge into it.
+- Hooks no longer copy their payloads to `.trume/raw.jsonl`; Claude Code and Codex keep the full transcripts. Init and upgrade no longer migrate projects set up by 0.5.0-beta.3 or beta.4: run `trume init` again, and remove any trume permission rules left in `.claude/settings.json` or `.codex/rules/trume.rules` yourself.
 
 ### Fixed
 
