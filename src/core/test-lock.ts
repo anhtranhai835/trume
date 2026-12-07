@@ -9,6 +9,7 @@ import { skillSignalContext } from "./skill-signals.ts";
 import {
 	adviceFilePath,
 	type Feature,
+	type RuntimeState,
 	stateFilePath,
 	type TaskState,
 	updateState,
@@ -210,31 +211,35 @@ export function verifyLockedTestHashes(
 // the lock follows the current files (deleted ones drop out). Returns the
 // paths whose lock changed.
 // Parked blocked tasks keep their locks too, so they follow the files as well.
-export function relockTests(projectRoot: string): string[] {
-	const statePath = stateFilePath(projectRoot);
-	if (!existsSync(statePath)) return [];
+export function relockTests(
+	projectRoot: string,
+	state?: RuntimeState,
+): string[] {
+	if (!state) {
+		const statePath = stateFilePath(projectRoot);
+		if (!existsSync(statePath)) return [];
+		return updateState(statePath, (latest) => relockTests(projectRoot, latest));
+	}
 	const all = new Set<string>();
-	updateState(statePath, (state) => {
-		const relock = <T extends TaskState>(task: T): T => {
-			const changed = verifyLockedTestHashes(projectRoot, task.lockedTests);
-			if (!changed.length) return task;
-			const lockedTests = { ...task.lockedTests };
-			for (const relativePath of changed) {
-				all.add(relativePath);
-				const absolutePath = join(projectRoot, relativePath);
-				if (existsSync(absolutePath)) {
-					lockedTests[relativePath] = hashFile(absolutePath);
-				} else {
-					delete lockedTests[relativePath];
-				}
+	const relock = <T extends TaskState>(task: T): T => {
+		const changed = verifyLockedTestHashes(projectRoot, task.lockedTests);
+		if (!changed.length) return task;
+		const lockedTests = { ...task.lockedTests };
+		for (const relativePath of changed) {
+			all.add(relativePath);
+			const absolutePath = join(projectRoot, relativePath);
+			if (existsSync(absolutePath)) {
+				lockedTests[relativePath] = hashFile(absolutePath);
+			} else {
+				delete lockedTests[relativePath];
 			}
-			return { ...task, lockedTests };
-		};
-		if (state.task) state.task = relock(state.task);
-		for (const planTask of state.feature?.tasks ?? [])
-			if (planTask.blockedTask)
-				planTask.blockedTask = relock(planTask.blockedTask);
-	});
+		}
+		return { ...task, lockedTests };
+	};
+	if (state.task) state.task = relock(state.task);
+	for (const planTask of state.feature?.tasks ?? [])
+		if (planTask.blockedTask)
+			planTask.blockedTask = relock(planTask.blockedTask);
 	return [...all].sort((a, b) => a.localeCompare(b));
 }
 

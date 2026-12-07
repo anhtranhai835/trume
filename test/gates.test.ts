@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import * as fs from "node:fs";
 import {
 	mkdirSync,
 	mkdtempSync,
@@ -113,6 +114,28 @@ describe("overrides", () => {
 		const now = Date.parse("2026-11-25T10:00:00Z");
 		const override = setOverride(root, "tdd", { ms: 48 * hour }, "cli", now);
 		expect(Date.parse(override.until ?? "")).toBe(now + 24 * hour);
+	});
+
+	test("keeps an override renewed before the expiry check acquired the lock", () => {
+		const now = Date.parse("2026-11-25T10:00:00Z");
+		setOverride(root, "lock", { ms: hour }, "cli", now - hour);
+		const open = fs.openSync;
+		const lock = spyOn(fs, "openSync").mockImplementationOnce(() => {
+			setOverride(root, "lock", { ms: hour }, "cli", now);
+			return open(`${stateFilePath(root)}.lock`, "wx");
+		});
+		try {
+			expect(levels(now).lock).toBe("shadow");
+			expect(readState(stateFilePath(root)).overrides?.lock?.until).toBe(
+				new Date(now + hour).toISOString(),
+			);
+			expect(audit().map((entry) => entry.action)).toEqual([
+				"override-open",
+				"override-open",
+			]);
+		} finally {
+			lock.mockRestore();
+		}
 	});
 
 	test("keep a task-bound override until that task is done", () => {

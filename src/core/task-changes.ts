@@ -110,9 +110,11 @@ export const emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 export function changedFiles(
 	projectRoot: string,
 	revision?: string | null,
+	additionalPaths: readonly string[] = [],
 ): Record<string, string> | undefined {
 	const config = readProjectConfig(projectRoot);
-	if (!config.repos) return repoChangedFiles(projectRoot, "", revision);
+	if (!config.repos)
+		return repoChangedFiles(projectRoot, "", revision, additionalPaths);
 	// A workspace: every repo's changes, named from the workspace root.
 	const files: Record<string, string> = {};
 	for (const repo of projectRepos(projectRoot, config)) {
@@ -152,6 +154,7 @@ function repoChangedFiles(
 	projectRoot: string,
 	prefix: string,
 	revision?: string | null,
+	additionalPaths: readonly string[] = [],
 ): Record<string, string> | undefined {
 	const paths = ["--", ".", ":(exclude).trume", ...installPathspecs];
 	const diff =
@@ -179,9 +182,11 @@ function repoChangedFiles(
 		...paths,
 	]);
 	if (!tracked || !untracked) return undefined;
-	const names = new Set(
-		`${tracked.toString("utf8")}\0${untracked.toString("utf8")}`.split("\0"),
-	);
+	const names = new Set([
+		...tracked.toString("utf8").split("\0"),
+		...untracked.toString("utf8").split("\0"),
+		...additionalPaths,
+	]);
 	const staged = new Map<string, string>();
 	if (revision !== undefined) {
 		const args =

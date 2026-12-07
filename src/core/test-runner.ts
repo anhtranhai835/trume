@@ -1,6 +1,6 @@
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, readFileSync, readlinkSync } from "node:fs";
+import { lstatSync, readFileSync, readlinkSync } from "node:fs";
 import { join, posix } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { gitOutput } from "./git.ts";
@@ -129,23 +129,16 @@ function rootInputs(
 				(matchesAnyGlob(path, tests) && !matchesAnyGlob(path, ignore))),
 	);
 	const inputs = testInputs(config);
-	if (inputs.globs.length) {
-		const ignored = gitOutput(projectRoot, [
-			"ls-files",
-			"--others",
-			"--ignored",
-			"--exclude-standard",
-			"-z",
-			"--",
-			...inputs.globs.map((glob) => `:(glob)${glob}`),
-			":(exclude).trume",
-			":(exclude,glob)**/node_modules/**",
-			...repos
-				.filter((repo) => repo.prefix)
-				.map((repo) => `:(exclude)${repo.prefix.replace(/\/$/, "")}`),
-		]);
-		for (const file of ignored?.toString("utf8").split("\0") ?? []) {
-			if (!file || !outsideRepos(file) || !inputs.keep(file)) continue;
+	const ignored = listIgnoredTestInputs(
+		projectRoot,
+		inputs,
+		repos
+			.filter((repo) => repo.prefix)
+			.map((repo) => `:(exclude)${repo.prefix.replace(/\/$/, "")}`),
+	);
+	if (ignored) {
+		for (const file of ignoredTestPaths(inputs, ignored.toString("utf8"))) {
+			if (!outsideRepos(file)) continue;
 			const absolute = join(projectRoot, file);
 			if (lstatSync(absolute, { throwIfNoEntry: false })?.isFile())
 				files[file] = sha256(readFileSync(absolute));
@@ -253,7 +246,7 @@ function packageTests(
 	if (!config.packages || !baseline) return undefined;
 	let files: Record<string, string> | undefined;
 	try {
-		files = changedFiles(root, baseline.head);
+		files = checkoutChanges(root, config, baseline.head);
 	} catch {
 		return undefined;
 	}
@@ -358,6 +351,51 @@ function testInputs(config: ProjectConfig, prefix = ""): TestInputs {
 	};
 }
 
+function listIgnoredTestInputs(
+	cwd: string,
+	inputs?: TestInputs,
+	excludes: string[] = [],
+): Buffer | undefined {
+	if (!inputs?.globs.length) return Buffer.alloc(0);
+	return gitOutput(cwd, [
+		"ls-files",
+		"--others",
+		"--ignored",
+		"--exclude-standard",
+		"-z",
+		"--",
+		...inputs.globs.map((glob) => `:(glob)${glob}`),
+		":(exclude).trume",
+		":(exclude,glob)**/node_modules/**",
+		...excludes,
+	]);
+}
+
+const decodeGitPaths = (data: Buffer) =>
+	new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(data);
+
+const ignoredTestPaths = (inputs: TestInputs | undefined, paths: string) =>
+	paths.split("\0").filter((name) => name && inputs?.keep(name));
+
+export function checkoutChanges(
+	root: string,
+	config: ProjectConfig,
+	head: string | null,
+): Record<string, string> | undefined {
+	const inputs = testInputs(config);
+	const ignored = listIgnoredTestInputs(root, inputs);
+	if (!ignored) return undefined;
+	const files = changedFiles(
+		root,
+		head,
+		ignoredTestPaths(inputs, decodeGitPaths(ignored)),
+	);
+	// No checkout file is named ".". This entry forces a full suite if the
+	// baseline predates ignored-input tracking or the declarations changed.
+	if (files && inputs.globs.length) files["."] = JSON.stringify(config.paths);
+	return files;
+}
+
 function fingerprint(
 	cwd: string,
 	command: string,
@@ -382,19 +420,7 @@ function fingerprint(
 			"-z",
 			...paths,
 		]);
-		const ignored = inputs?.globs.length
-			? gitOutput(cwd, [
-					"ls-files",
-					"--others",
-					"--ignored",
-					"--exclude-standard",
-					"-z",
-					"--",
-					...inputs.globs.map((glob) => `:(glob)${glob}`),
-					":(exclude).trume",
-					":(exclude,glob)**/node_modules/**",
-				])
-			: Buffer.alloc(0);
+		const ignored = listIgnoredTestInputs(cwd, inputs);
 		if (!index || !untracked || !ignored) return undefined;
 		const hash = createHash("sha256");
 		const add = (data: Buffer) => hash.update(`${data.length}:`).update(data);
@@ -402,8 +428,6 @@ function fingerprint(
 		add(status);
 		add(index);
 		add(untracked);
-		const decode = (data: Buffer) =>
-			new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(data);
 		// Hash each changed file itself: a full diff can outgrow Git's output
 		// buffer, and a dirty submodule's status stays the same between edits.
 		// Porcelain paths are relative to the repository root, ls-files to cwd.
@@ -412,7 +436,7 @@ function fingerprint(
 			.trim();
 		if (!top) return undefined;
 		const changed = new Map<string, string>();
-		const entries = decode(status).split("\0");
+		const entries = decodeGitPaths(status).split("\0");
 		for (let i = 0; i < entries.length; i++) {
 			const entry = entries[i] ?? "";
 			if (!entry) continue;
@@ -423,22 +447,22 @@ function fingerprint(
 		}
 		const files = [
 			...changed,
-			...decode(untracked)
+			...decodeGitPaths(untracked)
 				.split("\0")
 				.filter(Boolean)
 				.map((name) => [name, join(cwd, name)] as const),
-			...decode(ignored)
-				.split("\0")
-				.filter((name) => name && inputs?.keep(name))
-				.map((name) => [name, join(cwd, name)] as const),
+			...ignoredTestPaths(inputs, decodeGitPaths(ignored)).map(
+				(name) => [name, join(cwd, name)] as const,
+			),
 		];
 		for (const [filename, path] of files) {
 			add(Buffer.from(filename));
-			if (changed.has(filename) && !existsSync(path)) {
+			const entry = lstatSync(path, { throwIfNoEntry: false });
+			if (!entry) {
+				if (!changed.has(filename)) return undefined;
 				add(Buffer.from("deleted"));
 				continue;
 			}
-			const entry = lstatSync(path);
 			// A symlink counts by where it points, as Git records it.
 			if (entry.isSymbolicLink())
 				add(Buffer.from(`link:${readlinkSync(path)}`));

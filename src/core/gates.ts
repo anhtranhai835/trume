@@ -116,24 +116,27 @@ export function effectiveLevels(
 	config: ProjectConfig,
 	now = Date.now(),
 ): Record<Gate, GateLevel> {
-	const current = readState(stateFilePath(projectRoot));
-	const { levels, expired } = levelsFor(config, current, now);
-	if (expired.length) {
+	const path = stateFilePath(projectRoot);
+	const current = levelsFor(config, readState(path), now);
+	if (!current.expired.length) return current.levels;
+	const { levels, expired } = updateState(path, (state) => {
+		const latest = levelsFor(config, state, now);
 		// Test edits made while the lock was open become the locked version.
-		if (expired.includes("lock")) relockTests(projectRoot);
-		updateState(stateFilePath(projectRoot), (state) => {
+		if (latest.expired.includes("lock")) relockTests(projectRoot, state);
+		if (latest.expired.length) {
 			const overrides = { ...state.overrides };
-			for (const gate of expired) delete overrides[gate];
+			for (const gate of latest.expired) delete overrides[gate];
 			state.overrides = overrides;
-		});
-		for (const gate of expired) {
-			appendTaskAudit(projectRoot, {
-				action: "override-expired",
-				taskId: "-",
-				reason: `gate ${gate} override expired, back to ${levels[gate]}`,
-				targets: [gate],
-			});
 		}
+		return latest;
+	});
+	for (const gate of expired) {
+		appendTaskAudit(projectRoot, {
+			action: "override-expired",
+			taskId: "-",
+			reason: `gate ${gate} override expired, back to ${levels[gate]}`,
+			targets: [gate],
+		});
 	}
 	return levels;
 }

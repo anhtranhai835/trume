@@ -39,10 +39,11 @@ export function startTaskWorktree(
 	taskId: string,
 ): { path: string; branch: string } {
 	const config = readProjectConfig(root);
-	const start = () => startWorktree(root, taskId, config);
-	return config.repos && existsSync(stateFilePath(root))
-		? withWorkspaceWorktrees(root, start)
-		: start();
+	if (!existsSync(stateFilePath(root)))
+		throw new Error("No feature is at the Implement step.");
+	return withWorkspaceWorktrees(root, () =>
+		startWorktree(root, taskId, config),
+	);
 }
 
 function startWorktree(

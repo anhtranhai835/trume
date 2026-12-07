@@ -491,6 +491,25 @@ describe("verifyStop", () => {
 		expect(suiteFingerprint(root, project)).not.toBe(first);
 	});
 
+	test.skipIf(process.platform === "win32")(
+		"fingerprints each target of a tracked broken symlink",
+		() => {
+			writeFileSync(config, "commands:\n  test: node record.cjs\n");
+			const link = join(root, "link");
+			fs.symlinkSync("missing-original", link);
+			initGit();
+			const project = readProjectConfig(root);
+			const retarget = (target: string) => {
+				fs.unlinkSync(link);
+				fs.symlinkSync(target, link);
+				return suiteFingerprint(root, project);
+			};
+			const first = retarget("missing-first");
+			expect(first).toBeString();
+			expect(retarget("missing-second")).not.toBe(first);
+		},
+	);
+
 	test("keeps CODE open for unstable tests, changed locks and incomplete review diffs", async () => {
 		writeFileSync(
 			config,
@@ -819,12 +838,26 @@ describe("verifyStop", () => {
 			"execution: multi\ncommands:\n  test: node test/new.test.cjs\n",
 		);
 		const oldTest = join(root, "test", "old.test.cjs");
-		writeFileSync(oldTest, "// REQ-0\nprocess.exit(0);\n");
+		const original = "// REQ-0\nprocess.exit(0);\n";
+		writeFileSync(oldTest, original);
 		startTask(root, { id: "T02", reqs: ["REQ-1"] });
 		writeFileSync(
 			join(root, "test", "new.test.cjs"),
-			'// REQ-1\nrequire("../src/missing.cjs");\n',
+			"// REQ-1\nprocess.exit(1);\n",
 		);
+		for (const change of [
+			() => writeFileSync(oldTest, "// changed during the run\n"),
+			() => rmSync(oldTest),
+		]) {
+			const pending = verifyStop(event, root);
+			change();
+			expect(await pending).toMatchObject({
+				type: "continue",
+				reason: expect.stringContaining("kept changing"),
+			});
+			expect(readState(state).task?.phase).toBe("test");
+			writeFileSync(oldTest, original);
+		}
 		expect(await verifyStop(event, root)).toMatchObject({ type: "continue" });
 		const task = readState(state).task;
 		expect(task?.phase).toBe("code");
@@ -836,6 +869,61 @@ describe("verifyStop", () => {
 			type: "continue",
 			reason: expect.stringContaining("changed without permission"),
 		});
+	});
+
+	test("a stale CODE run leaves a reopened TEST attempt alone", async () => {
+		writeFileSync(
+			config,
+			"execution: single\ncommands:\n  test: node calc.test.cjs\n",
+		);
+		const file = join(root, "calc.test.cjs");
+		writeFileSync(file, "// REQ-1\n");
+		startTask(root, { id: "T01", reqs: ["REQ-1"] });
+		updateState(state, (current) => {
+			if (!current.task) throw new Error("Expected an active task");
+			current.task.phase = "code";
+			current.task.lockedTests = { "calc.test.cjs": hashFile(file) };
+		});
+		const pending = verifyStop(event, root);
+		updateState(state, (current) => {
+			if (!current.task) throw new Error("Expected an active task");
+			current.task = withTask(current.task, { phase: "test", lockedTests: {} });
+		});
+		writeFileSync(file, "// REQ-1 updated\n");
+		expect(await pending).toEqual({ type: "allow" });
+		expect(readState(state)).toMatchObject({
+			task: { phase: "test" },
+			attempts: {},
+		});
+
+		// Another hook can reopen TEST while a pre-run tamper report waits for
+		// the state lock, even though the verifier did not await a test command.
+		updateState(state, (current) => {
+			if (!current.task) throw new Error("Expected an active task");
+			current.task.phase = "code";
+			current.task.lockedTests = { "calc.test.cjs": hashFile(file) };
+		});
+		writeFileSync(file, "// edited before the suite\n");
+		const open = fs.openSync;
+		const lock = spyOn(fs, "openSync").mockImplementationOnce(() => {
+			updateState(state, (current) => {
+				if (!current.task) throw new Error("Expected an active task");
+				current.task = withTask(current.task, {
+					phase: "test",
+					lockedTests: {},
+				});
+			});
+			return open(`${state}.lock`, "wx");
+		});
+		try {
+			expect(await verifyStop(event, root)).toEqual({ type: "allow" });
+			expect(readState(state)).toMatchObject({
+				task: { phase: "test" },
+				attempts: {},
+			});
+		} finally {
+			lock.mockRestore();
+		}
 	});
 
 	test("test phase requires a new/modified test mentioning REQ IDs and failing cleanly before locking and transitioning to code", async () => {
@@ -1371,7 +1459,7 @@ describe("verifyStop", () => {
 			);
 		};
 
-		// Code phase with active implementer -> first Stop allows once (waited=true, 0 attempts), second Stop clears & counts 1/3
+		// The second Stop counts an attempt, while the implementer can still finish.
 		seedActive("code", "implementer");
 		expect(await verifyStop(event, root)).toEqual({ type: "allow" });
 		let nextState = readState(state);
@@ -1381,8 +1469,20 @@ describe("verifyStop", () => {
 		const secondCode = await verifyStop(event, root);
 		expect(secondCode.type).toBe("continue");
 		nextState = readState(state);
-		expect(nextState.task?.activeSubagent).toBeUndefined();
 		expect(nextState.attempts[event.sessionId]).toHaveLength(1);
+		handleSubagentStop(
+			{
+				...event,
+				kind: "subagent-stop",
+				agentType: "implementer",
+				agentId: "implementer-bg",
+			},
+			root,
+		);
+		expect(readState(state).task?.codeVerifiedBy?.agentId).toBe(
+			"implementer-bg",
+		);
+		expect(readState(state).task?.activeSubagent).toBeUndefined();
 
 		// Review phase with active reviewer -> first Stop allows once (waited=true, 0 attempts), second Stop clears & counts 1/3
 		seedActive("review", "reviewer");

@@ -311,6 +311,7 @@ function finishDocumentReview(
 			reason:
 				"trume: REVIEW — the review subject or verdict is missing.\nNext: Use Reviewed: <project-relative path> for a document or Reviewed: task <task ID> for code. Finish with VERDICT: pass or VERDICT: fail.",
 		};
+	ensureRuntimeDir(root);
 	updateState(path, (state) => {
 		// This run was tracked as the task's reviewer at SubagentStart; it
 		// reviewed a document, so the task waits for its own reviewer again.
@@ -426,20 +427,23 @@ export function handleSubagentStop(
 	ensureRuntimeDir(projectRoot);
 
 	if (role === "implementer") {
-		patchTask(
-			projectRoot,
-			"code",
-			{
+		updateState(stateFilePath(projectRoot), (state) => {
+			if (
+				state.task?.phase !== "code" ||
+				state.task.id !== taskId ||
+				state.task.activeSubagent?.agentId !== agent
+			)
+				return;
+			state.task = withTask(state.task, {
 				codeVerifiedBy: {
-					agentId: event.agentId ?? event.sessionId,
+					agentId: agent,
 					agentType: event.agentType,
 					model,
 					at: new Date().toISOString(),
 				},
 				implementerRejectedReason: undefined,
-			},
-			taskId,
-		);
+			});
+		});
 		return { type: "allow" };
 	}
 

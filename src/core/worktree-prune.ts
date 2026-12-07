@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { basename, dirname, join, posix, resolve } from "node:path";
 import { removeTaskWorkspaceInstall } from "../install/project-install.ts";
-import { git } from "./git.ts";
+import { git, gitOutput } from "./git.ts";
 import { isInstallAsset, skillDir } from "./install-paths.ts";
 import { stagePath } from "./layout.ts";
 import { agentFilePath, agentMarker, agentRoles } from "./models.ts";
@@ -178,6 +178,27 @@ function receivingBranch(root: string, worktree: string): string | undefined {
 	}
 }
 
+function workspaceReceivingBranches(workspace: string) {
+	try {
+		return readState(stateFilePath(workspace)).feature?.repos;
+	} catch {
+		// With unreadable task state, use Git's normal safe deletion target.
+		return undefined;
+	}
+}
+
+function branchMerged(root: string, branch: string, target: string): boolean {
+	return git(root, [
+		"merge-base",
+		"--is-ancestor",
+		`refs/heads/${branch}`,
+		target,
+	]).ok;
+}
+
+const unmergedBranch = (branch: string) =>
+	`left branch ${branch}: it has commits that were not merged`;
+
 function pruneWorkspace(
 	root: string,
 	lock: Locks[string],
@@ -199,6 +220,7 @@ function pruneWorkspace(
 			: config;
 	const repos = projectRepos(root, repoConfig);
 	checkWorkspaceRepoPaths(root, repos, repoConfig);
+	const recorded = workspaceReceivingBranches(workspace);
 	let removed = true;
 	const retained = `left ${lock.worktree}: it holds files trume did not create`;
 	for (const repo of repos) {
@@ -227,22 +249,59 @@ function pruneWorkspace(
 				continue;
 			}
 		}
+		const ref = `refs/heads/${lock.branch}`;
+		const receiving = recorded?.[repo.key]?.branch;
+		const exists = git(repo.dir, ["show-ref", "--verify", "--quiet", ref]).ok;
+		const receivingRef = receiving ? `refs/heads/${receiving}` : undefined;
+		const target =
+			receivingRef &&
+			git(repo.dir, ["show-ref", "--verify", "--quiet", receivingRef]).ok
+				? receivingRef
+				: undefined;
+		if (exists) {
+			const upstream =
+				target ??
+				gitOutput(repo.dir, [
+					"rev-parse",
+					"--verify",
+					"--quiet",
+					`${lock.branch}@{upstream}`,
+				])
+					?.toString()
+					.trim();
+			if (!branchMerged(repo.dir, lock.branch, upstream ?? "HEAD")) {
+				left.push(`${repo.key}: ${unmergedBranch(lock.branch)}`);
+				removed = false;
+				continue;
+			}
+		}
 		const worktree = git(repo.dir, ["worktree", "remove", "--force", path]);
 		if (!worktree.ok && existsSync(path)) {
+			left.push(`left ${path}: ${worktree.out}`);
 			removed = false;
 			continue;
 		}
-		const branch = git(repo.dir, ["branch", "-d", lock.branch]);
+		// Let Git recheck ancestry at deletion, using a per-command upstream
+		// for the recorded receiving branch even when HEAD is elsewhere.
 		if (
-			!branch.ok &&
-			git(repo.dir, [
-				"show-ref",
-				"--verify",
-				"--quiet",
-				`refs/heads/${lock.branch}`,
+			exists &&
+			!git(repo.dir, [
+				...(target
+					? [
+							"-c",
+							`branch.${lock.branch}.remote=.`,
+							"-c",
+							`branch.${lock.branch}.merge=${target}`,
+						]
+					: []),
+				"branch",
+				"-d",
+				lock.branch,
 			]).ok
-		)
+		) {
+			left.push(`${repo.key}: ${unmergedBranch(lock.branch)}`);
 			removed = false;
+		}
 	}
 	if (!removed) return false;
 	if (!removeWorkspaceCopies(workspace, repos, repoConfig, root))
@@ -258,9 +317,7 @@ export function pruneMergedWorktrees(
 ): string[] {
 	if (!Object.values(readLocks(root)).some((lock) => lock.merged)) return [];
 	const config = readProjectConfig(root);
-	return config.repos
-		? withWorkspaceWorktrees(root, () => pruneWorktrees(root, config, left))
-		: pruneWorktrees(root, config, left);
+	return withWorkspaceWorktrees(root, () => pruneWorktrees(root, config, left));
 }
 
 function pruneWorktrees(
@@ -276,27 +333,32 @@ function pruneWorktrees(
 			if (pruneWorkspace(root, lock, config, left)) removed.push(taskId);
 			continue;
 		}
-		let checkout = lock.worktree;
+		const prefix = gitOutput(root, ["rev-parse", "--show-prefix"])
+			?.toString("utf8")
+			.replace(/\r?\n$/, "");
+		if (prefix === undefined) continue;
+		const projectParts = prefix.split("/").filter(Boolean);
+		const checkout = resolve(lock.worktree, ...projectParts.map(() => ".."));
 		let receiving: string | undefined;
-		if (existsSync(lock.worktree)) {
-			const top = git(lock.worktree, ["rev-parse", "--show-toplevel"]);
-			if (top.ok && top.out) checkout = resolve(top.out);
-			const prefix = git(lock.worktree, ["rev-parse", "--show-prefix"]);
-			const runtimeIgnore = `!! ${prefix.ok ? prefix.out : ""}.trume/`;
-			const current = git(lock.worktree, ["symbolic-ref", "--short", "HEAD"]);
-			const status = git(lock.worktree, [
+		if (existsSync(checkout)) {
+			const current = git(checkout, ["symbolic-ref", "--short", "HEAD"]);
+			const status = git(checkout, [
 				"status",
 				"--porcelain",
 				"--untracked-files=all",
 				"--ignored=matching",
 				"--",
 				".",
-				":(exclude).trume",
-				...generatedExcludes(lock.worktree),
+				`:(exclude,literal)${prefix}.trume`,
+				...generatedExcludes(lock.worktree).map((spec) =>
+					spec.startsWith(":(exclude,glob)")
+						? spec.replace(")", `)${prefix.replace(/[\\*?[\]]/g, "\\$&")}`)
+						: spec.replace(":(exclude)", `:(exclude,literal)${prefix}`),
+				),
 			]);
 			// ponytail: an ignored folder (node_modules/, dist/) is rebuilt output;
 			// an ignored file (.env.local) may be the only copy, so it is kept.
-			const kept = keptFiles(status.out, runtimeIgnore);
+			const kept = keptFiles(status.out, `!! ${prefix}.trume/`);
 			if (
 				!current.ok ||
 				current.out !== lock.branch ||
@@ -313,16 +375,9 @@ function pruneWorktrees(
 		// is removed, so a commit added after the merge keeps both.
 		if (
 			receiving &&
-			!git(root, [
-				"merge-base",
-				"--is-ancestor",
-				`refs/heads/${lock.branch}`,
-				`refs/heads/${receiving}`,
-			]).ok
+			!branchMerged(root, lock.branch, `refs/heads/${receiving}`)
 		) {
-			left.push(
-				`left branch ${lock.branch}: it has commits that were not merged`,
-			);
+			left.push(unmergedBranch(lock.branch));
 			continue;
 		}
 		const worktree = git(root, ["worktree", "remove", "--force", checkout]);
@@ -339,9 +394,7 @@ function pruneWorktrees(
 				`refs/heads/${lock.branch}`,
 			]).ok
 		) {
-			left.push(
-				`left branch ${lock.branch}: it has commits that were not merged`,
-			);
+			left.push(unmergedBranch(lock.branch));
 			continue;
 		}
 		removed.push(taskId);

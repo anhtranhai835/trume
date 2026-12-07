@@ -356,12 +356,7 @@ function markTaskMerged(
 	// The merge moved each workspace repo's feature branch: record its new
 	// head, so the next Stop does not read the merge as someone else's work.
 	const config = readProjectConfig(parent.root);
-	const heads = config.repos
-		? projectRepos(parent.root, config).flatMap((repo) => {
-				const head = git(repo.dir, ["rev-parse", "HEAD"]);
-				return head.ok ? [[repo.key, head.out] as const] : [];
-			})
-		: [];
+	const repos = config.repos ? projectRepos(parent.root, config) : [];
 	const child = readState(stateFilePath(projectRoot));
 	const recorded = updateState(stateFilePath(parent.root), (main) => {
 		if (
@@ -370,10 +365,15 @@ function markTaskMerged(
 		)
 			return false;
 		carryCharacterizationProofs(parent.root, main, child.characterized);
-		for (const [key, head] of heads) {
-			const recorded = main.feature.repos?.[key];
-			if (recorded && main.feature.repos)
-				main.feature.repos[key] = { ...recorded, lastCommit: head };
+		for (const repo of repos) {
+			const recorded = main.feature.repos?.[repo.key];
+			if (!recorded) continue;
+			const head = git(repo.dir, [
+				"rev-parse",
+				"--verify",
+				`refs/heads/${recorded.branch}`,
+			]);
+			if (head.ok) recorded.lastCommit = head.out;
 		}
 		const tasks = main.feature.tasks.map((planTask) =>
 			planTask.id === task.id ? { ...planTask, done: true } : planTask,
