@@ -411,9 +411,7 @@ function transferTargets(name: string, args: string[]): string[] {
 function sedTargets(args: string[]): string[] {
 	const separator = args.indexOf("--");
 	const options = separator === -1 ? args : args.slice(0, separator);
-	if (
-		!options.some((arg) => /^-[a-dg-hj-zA-Z]*i|^--in-place(?:=|$)/.test(arg))
-	)
+	if (!options.some((arg) => /^-[a-dg-hj-zA-Z]*i|^--in-place(?:=|$)/.test(arg)))
 		return [];
 	const inPlace = options.findIndex((arg) => /^-[a-dg-hj-zA-Z]*i$/.test(arg));
 	const suffix = args[inPlace + 1];

@@ -58,10 +58,7 @@ function globToSource(normalized: string): string {
 		} else if (normalized.startsWith("/**/", i)) {
 			source += "(?:/|/.+/)";
 			i += 4;
-		} else if (
-			normalized.startsWith("/**", i) &&
-			i + 3 === normalized.length
-		) {
+		} else if (normalized.startsWith("/**", i) && i + 3 === normalized.length) {
 			source += "/.*";
 			i += 3;
 		} else if (normalized.startsWith("**", i)) {
