@@ -216,7 +216,9 @@ test("reviews and approves a scored skill draft, rebases it and compares activit
 	expect(compareOverlay(root, "tdd", boundary, 2).result).toBe("unclear");
 	signal(later, "four");
 	expect(compareOverlay(root, "tdd", boundary, 2).result).toBe("worse");
-	applyOverlay(root, updated, revised);
+	writeFileSync(path, revised);
+	expect(propose().code).toBe(0);
+	expect(approve()).toContain("better");
 	const afterApproval = "2099-01-01T00:00:00.000Z";
 	signal(afterApproval, "post-1");
 	signal(afterApproval, "post-1");
