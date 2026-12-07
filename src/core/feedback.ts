@@ -10,6 +10,7 @@ import { runtimeEscalation, stageDirectory } from "./layout.ts";
 import { relativePackagePath } from "./project.ts";
 import { ensureRuntimeDir } from "./raw-log.ts";
 import { skillIds } from "./skill-names.ts";
+import { skillOwner } from "./skill-signals.ts";
 import { readState, stateFilePath } from "./state.ts";
 
 export const feedbackFile = "trume/FEEDBACK.md";
@@ -112,9 +113,10 @@ export function appendFeedback(root: string, text: string): string {
 	const isLesson = /^skill:/i.test(message);
 	const entry = isLesson ? lessonEntry(root, message) : message;
 	const file = isLesson ? lessonFile : feedbackFile;
-	if (isLesson) ensureRuntimeDir(root);
+	const targetRoot = isLesson ? skillOwner(root) : root;
+	if (isLesson) ensureRuntimeDir(targetRoot);
 	else ensureFeedbackFile(root);
-	const path = join(root, file);
+	const path = join(targetRoot, file);
 	const stat = lstatSync(path, { throwIfNoEntry: false });
 	if (stat && !stat.isFile()) {
 		throw new Error(`${file} must be a regular file.`);
@@ -137,8 +139,9 @@ function readLessonFile(path: string): string {
 }
 
 export function readSkillLessons(root: string): SkillLesson[] {
+	const owner = skillOwner(root);
 	// Existing lessons in the shared feedback log still count.
-	const text = `${readLessonFile(join(root, feedbackFile))}\n${readLessonFile(join(root, lessonFile))}`;
+	const text = `${readLessonFile(join(owner, feedbackFile))}\n${readLessonFile(join(owner, lessonFile))}`;
 	return text.split(/\r?\n/).flatMap((line) => {
 		const match = lessonLine.exec(line);
 		if (!match) return [];

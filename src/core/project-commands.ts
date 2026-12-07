@@ -20,7 +20,7 @@ import {
 	unmappedHeadings,
 } from "./inputs.ts";
 import { taskEscalation } from "./layout.ts";
-import { readProjectConfig } from "./project.ts";
+import { type ProjectConfig, readProjectConfig } from "./project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
 import { compareOverlay, skillSignalReport } from "./skill-signals.ts";
 import {
@@ -190,15 +190,22 @@ function stuckFiles(
 	return [...files].filter((file) => existsSync(join(projectRoot, file)));
 }
 
-function lessonReport(projectRoot: string): string[] {
-	return skillLessonReport(readSkillLessons(projectRoot), (skill) => {
+function skillReviewLines(
+	projectRoot: string,
+	skillSignals: ProjectConfig["skillSignals"],
+): string[] {
+	const appliedAt = (skill: string): string | undefined => {
 		try {
 			return savedOverlay(projectRoot, overlayAsset("skill", skill))?.appliedAt;
 		} catch {
-			// Keep lessons available to doctor when runtime state is broken.
+			// Keep signals and lessons available to doctor when runtime state is broken.
 			return undefined;
 		}
-	});
+	};
+	return [
+		...skillSignalReport(projectRoot, skillSignals, appliedAt),
+		...skillLessonReport(readSkillLessons(projectRoot), appliedAt),
+	];
 }
 
 export function statusReport(projectRoot: string): string {
@@ -260,10 +267,7 @@ export function statusReport(projectRoot: string): string {
 			`Retry counters: ${retries.map(([id, times]) => `${id.slice(0, 8)}=${times.length}`).join(", ")}`,
 		);
 	}
-	const signals = [
-		...skillSignalReport(projectRoot, config.skillSignals),
-		...lessonReport(projectRoot),
-	];
+	const signals = skillReviewLines(projectRoot, config.skillSignals);
 	if (signals.length) lines.push("", ...signals);
 	for (const id of skillIds) {
 		const { appliedAt } =
@@ -382,10 +386,6 @@ export function doctor(projectRoot: string): { ok: boolean; lines: string[] } {
 	ok =
 		check(stuckLines.length === 0, "No stuck task", stuckLines.join("\n✗ ")) &&
 		ok;
-	if (config)
-		lines.push(
-			...skillSignalReport(projectRoot, config.skillSignals),
-			...lessonReport(projectRoot),
-		);
+	if (config) lines.push(...skillReviewLines(projectRoot, config.skillSignals));
 	return { ok, lines };
 }

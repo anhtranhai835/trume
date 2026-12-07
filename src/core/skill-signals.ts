@@ -81,7 +81,7 @@ function* signalRows(root: string) {
 	}
 }
 
-function skillOwner(root: string): string {
+export function skillOwner(root: string): string {
 	try {
 		return readState(stateFilePath(root)).parent?.root ?? root;
 	} catch {
@@ -93,11 +93,14 @@ function skillOwner(root: string): string {
 export function skillSignalReport(
 	root: string,
 	{ minSignals, minSessions }: ProjectConfig["skillSignals"],
+	appliedAt?: (skill: string) => string | undefined,
 ): string[] {
 	const counts = new Map<Skill, { total: number; sessions: Set<string> }>();
 	for (const row of signalRows(skillOwner(root))) {
 		const skill = skills.find((name) => name === row.skill);
 		if (!skill) continue;
+		const since = appliedAt?.(skill);
+		if (since && (typeof row.ts !== "string" || row.ts < since)) continue;
 		const { sessionId } = row;
 		const count = counts.get(skill) ?? {
 			total: 0,
