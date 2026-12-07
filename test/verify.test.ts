@@ -227,6 +227,117 @@ describe("verifyStop", () => {
 		);
 	}
 
+	test("keys green Stop results and checkout baselines on ignored brace-glob inputs", async () => {
+		writeFileSync(
+			config,
+			"commands:\n  test: node check.cjs\npaths:\n  tests: ['fixtures/{staging,local}.json']\n",
+		);
+		writeFileSync(join(root, ".gitignore"), "fixtures/\n");
+		mkdirSync(join(root, "fixtures"));
+		const fixture = join(root, "fixtures/local.json");
+		writeFileSync(fixture, "ok");
+		writeFileSync(
+			join(root, "check.cjs"),
+			'const fs = require("node:fs"); process.exit(fs.readFileSync("fixtures/local.json", "utf8") === "ok" ? 0 : 1);',
+		);
+		initGit();
+		expect(await verifyStop(event, root)).toEqual({ type: "allow" });
+		expect(readState(state).lastPassFingerprint).toBeString();
+		writeFileSync(fixture, "broken");
+		expect(await verifyStop(event, root)).toMatchObject({
+			type: "continue",
+			reason: expect.stringContaining("tests do not pass"),
+		});
+		recordSessionBaseline(
+			{ ...event, kind: "session-start", source: "startup" },
+			root,
+		);
+		expect(
+			readState(state).checkoutBaselines?.[event.sessionId]?.files[
+				"fixtures/local.json"
+			],
+		).toBeString();
+	});
+
+	test("workspace TEST takes red evidence only from the repo running a changed test", async () => {
+		writeFileSync(
+			config,
+			"repos:\n  api:\n    path: api\n    commands:\n      test: node check.cjs\n  web:\n    path: web\n    commands:\n      test: node check.cjs\n",
+		);
+		for (const repo of ["api", "web"])
+			mkdirSync(join(root, repo, "test"), { recursive: true });
+		writeFileSync(
+			join(root, "api/check.cjs"),
+			'console.log("FAIL test/auth.test.cjs"); process.exit(1);',
+		);
+		const runner = join(root, "web/check.cjs");
+		writeFileSync(runner, 'console.log("PASS test/auth.test.cjs");');
+		startTask(root, { id: "T01", reqs: ["REQ-1"] });
+		writeFileSync(join(root, "web/test/auth.test.cjs"), "// REQ-1\n");
+		expect(await verifyStop(event, root)).toMatchObject({
+			type: "continue",
+			reason: expect.stringContaining("does not name the new tests"),
+		});
+		expect(readState(state).task?.phase).toBe("test");
+		writeFileSync(
+			runner,
+			'console.log("FAIL test/auth.test.cjs"); process.exit(1);',
+		);
+		await verifyStop(event, root);
+		expect(readState(state).task?.phase).toBe("code");
+	});
+
+	test("TEST drops a baseline file from the lock when it is excluded but still exists", async () => {
+		const command = "commands:\n  test: node red.test.cjs\n";
+		writeFileSync(config, command);
+		const legacy = join(root, "legacy.test.cjs");
+		writeFileSync(legacy, "// Existing test\n");
+		startTask(root, { id: "T01", reqs: ["REQ-1"] });
+		writeFileSync(config, `${command}paths:\n  ignore: [legacy.test.cjs]\n`);
+		writeFileSync(join(root, "red.test.cjs"), "// REQ-1\nprocess.exit(1);\n");
+		await verifyStop(event, root);
+		expect(readState(state).task).toMatchObject({ phase: "code" });
+		expect(Object.keys(readState(state).task?.lockedTests ?? {})).toEqual([
+			"red.test.cjs",
+		]);
+		expect(existsSync(legacy)).toBe(true);
+	});
+
+	test("a workspace root command stays green when it writes an excluded report", async () => {
+		writeFileSync(
+			config,
+			"commands:\n  test: node check.cjs\npaths:\n  ignore: ['reports/**']\nrepos:\n  web:\n    path: web\n",
+		);
+		mkdirSync(join(root, "web"));
+		execFileSync("git", ["init", "--quiet"], { cwd: join(root, "web") });
+		mkdirSync(join(root, "reports"));
+		const report = join(root, "reports/test-run.json");
+		writeFileSync(report, "");
+		writeFileSync(
+			join(root, "check.cjs"),
+			'require("node:fs").appendFileSync("reports/test-run.json", "x");',
+		);
+		expect(await verifyStop(event, root)).toEqual({ type: "allow" });
+		expect(readState(state).lastPassFingerprint).toBeString();
+		expect(readFileSync(report, "utf8")).toBe("x");
+	});
+
+	test("a plain Stop discards a failed result after a task opens", async () => {
+		writeFileSync(config, "commands:\n  test: node fail.cjs\n");
+		writeFileSync(
+			join(root, "fail.cjs"),
+			'console.log("stale failure"); process.exit(1);',
+		);
+		const pending = verifyStop(event, root);
+		startTask(root, { id: "T01", reqs: ["REQ-1"] });
+		expect(await pending).toEqual({ type: "allow" });
+		expect(readState(state)).toMatchObject({
+			task: { phase: "test" },
+			attempts: {},
+		});
+		expect(existsSync(join(root, ".trume/last-test.log"))).toBe(false);
+	});
+
 	test("counts failures per session, escalates on 3, and resumes after removal", async () => {
 		const command =
 			"node -e \"console.error('ERROR test failed'); process.exit(1)\"";

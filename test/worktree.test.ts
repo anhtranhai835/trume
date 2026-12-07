@@ -3,8 +3,10 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { closeWork, startBacklogFeature } from "../src/core/feature.ts";
 import { featureTaskStop, startNextTask } from "../src/core/feature-tasks.ts";
 import * as gitCommands from "../src/core/git.ts";
+import { inputBacklog } from "../src/core/inputs.ts";
 import { stagePath } from "../src/core/layout.ts";
 import { readProjectConfig } from "../src/core/project.ts";
 import { resume, statusReport } from "../src/core/project-commands.ts";
@@ -21,6 +23,7 @@ import {
 	updateLocks,
 } from "../src/core/task-locks.ts";
 import { suiteFingerprint } from "../src/core/test-runner.ts";
+import { verifyStop } from "../src/core/verify.ts";
 import { startTaskWorktree } from "../src/core/worktree.ts";
 import { mergeTaskWorktree } from "../src/core/worktree-merge.ts";
 import { pruneMergedWorktrees } from "../src/core/worktree-prune.ts";
@@ -98,6 +101,76 @@ afterEach(() => {
 	git(root, "worktree", "prune");
 	rmSync(temp, { recursive: true, force: true });
 });
+
+test("a backlog pause restores reservations and leaves running worktree tasks intact", async () => {
+	const backlog = join(root, inputBacklog);
+	mkdirSync(dirname(backlog), { recursive: true });
+	writeFileSync(backlog, "- [ ] F001 Demo\n");
+	writeFileSync(
+		join(root, "trume/project.yaml"),
+		"execution: multi\ncommands:\n  test: node red.test.cjs\n",
+	);
+	const feature = readState(stateFilePath(root)).feature;
+	if (!feature) throw new Error("Expected a feature");
+	const spec = join(root, stagePath(feature, "spec"));
+	mkdirSync(dirname(spec), { recursive: true });
+	writeFileSync(spec, "## Requirements\n\n- REQ-1: Demo\n");
+	git(root, "add", "trume");
+	git(root, "commit", "-qm", "prepare backlog feature");
+	const first = startTaskWorktree(root, "T01");
+	const second = startTaskWorktree(root, "T02");
+	writeFileSync(
+		join(first.path, "red.test.cjs"),
+		"// REQ-1\nprocess.exit(1);\n",
+	);
+	await verifyStop(
+		{
+			cli: "claude",
+			kind: "stop",
+			sessionId: "tester",
+			cwd: first.path,
+			stopHookActive: false,
+		},
+		first.path,
+	);
+	const firstState = readState(stateFilePath(first.path));
+	const secondState = readState(stateFilePath(second.path));
+	expect(firstState.task?.phase).toBe("code");
+	expect(secondState.task?.phase).toBe("test");
+	const reservations = readLocks(root);
+	expect(closeWork(root)).toContain("paused feature F001");
+	expect(readLocks(root)).toEqual({});
+	expect(startBacklogFeature(root)?.id).toBe("F001");
+	expect(readLocks(root)).toEqual(reservations);
+	expect(readState(stateFilePath(first.path))).toEqual(firstState);
+	expect(readState(stateFilePath(second.path))).toEqual(secondState);
+	expect(() => startTaskWorktree(root, "T01")).toThrow("already running");
+}, 30_000);
+
+test("prunes generated ignored folders under a nested project with a quoted Git path", () => {
+	const nested = join(root, "apps", "caf\u00e9 web");
+	mkdirSync(join(nested, "trume"), { recursive: true });
+	writeFileSync(join(nested, "trume/project.yaml"), "execution: multi\n");
+	writeFileSync(
+		join(nested, ".gitignore"),
+		".trume/\n.claude/skills/trume-*/\n",
+	);
+	git(root, "config", "core.quotePath", "true");
+	git(root, "add", "apps");
+	git(root, "commit", "-qm", "seed nested project");
+	mkdirSync(join(nested, ".trume"));
+	writeFileSync(stateFilePath(nested), readFileSync(stateFilePath(root)));
+	const worktree = startTaskWorktree(nested, "T01");
+	const installed = join(worktree.path, ".claude/skills/trume-tdd/SKILL.md");
+	mkdirSync(dirname(installed), { recursive: true });
+	writeFileSync(installed, "installed\n");
+	updateLocks(nested, (locks) => {
+		const reservation = locks.T01;
+		if (reservation) reservation.merged = true;
+	});
+	expect(pruneMergedWorktrees(nested)).toEqual(["T01"]);
+	expect(existsSync(worktree.path)).toBe(false);
+}, 30_000);
 
 test("runs tasks in locked worktrees and keeps review approval on a merge retry", async () => {
 	const featurePlan = readState(stateFilePath(root)).feature;

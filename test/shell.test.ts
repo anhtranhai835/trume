@@ -584,6 +584,19 @@ test("an unscoped git clean targets the worktree and, with -x, the ignored .trum
 	expect(shellWriteTargets("git clean -fdn")).toEqual([]);
 });
 
+test("root-anchored git clean pathspecs add a state target only when they cover it", () => {
+	const targets = (pathspec: string) =>
+		shellWriteTargets(`git clean -fx -- '${pathspec}'`).map(
+			({ target }) => target,
+		);
+	for (const anchor of [":(top)", ":/"]) {
+		for (const suffix of ["docs/generated.txt", "docs/**"])
+			expect(targets(`${anchor}${suffix}`)).toEqual([`${anchor}${suffix}`]);
+		for (const suffix of ["", ".", ".tr*", "*.json"])
+			expect(targets(`${anchor}${suffix}`)).toContain(".trume");
+	}
+});
+
 test("PowerShell path arrays name every file", () => {
 	const targets = (command: string) =>
 		shellWriteTargets(command).map((write) => write.target);

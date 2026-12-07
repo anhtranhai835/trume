@@ -71,6 +71,20 @@ beforeEach(() => {
 	writeFileSync(join(root, "trume", "architecture.md"), completedArchitecture);
 });
 
+test("done leaves a closed feature available for revision", () => {
+	startFeature(root, "Login");
+	const state = stateFilePath(root);
+	updateState(state, (current) => {
+		if (current.feature) current.feature.phase = "closed";
+	});
+	const previous = readFileSync(state, "utf8");
+	const audit = join(root, ".trume/audit.jsonl");
+	const previousAudit = readFileSync(audit, "utf8");
+	expect(closeWork(root)).toBe("trume: no feature or fix is open.");
+	expect(readFileSync(state, "utf8")).toBe(previous);
+	expect(readFileSync(audit, "utf8")).toBe(previousAudit);
+});
+
 describe("UI design", () => {
 	function beginDesign() {
 		startFeature(root, "Login");

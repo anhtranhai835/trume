@@ -367,3 +367,9 @@ test("a map key left empty falls back to its defaults and mode must be known", (
 	writeFileSync(config, "mode: Inherit\n");
 	expect(() => readProjectConfig(root)).toThrow("mode");
 });
+test("route globs match literal brackets as well as character classes", () => {
+	const pattern = "src/app/[id]/*.{spec,test}.ts";
+	expect(matchesGlob("src/app/[id]/page.spec.ts", pattern)).toBe(true);
+	expect(matchesGlob("src/app/i/page.test.ts", pattern)).toBe(true);
+	expect(matchesGlob("src/app/id/page.spec.ts", pattern)).toBe(false);
+});

@@ -10,6 +10,31 @@ const skills = readdirSync(skillsDir, { withFileTypes: true })
 	.filter((entry) => entry.isDirectory())
 	.map((entry) => entry.name);
 
+test("the ship skill runs done only for a quick fix and closes features through Evaluate", () => {
+	const ship = readFileSync(join(skillsDir, "ship", "SKILL.md"), "utf8");
+	const merge = ship.split("### After the user asks to merge")[1];
+	expect(merge).toMatch(
+		/`trume done` only (?:for|if closing) (?:an open |a )quick fix/i,
+	);
+	expect(merge).toMatch(/features close through Evaluate/i);
+});
+
+test("the README hands worktree requirement changes off before reopening tests", () => {
+	const readme = readFileSync(join(repo, "README.md"), "utf8");
+	const revision = readme
+		.split("If a REQ proves wrong during a task")[1]
+		?.split("## Parallel tasks")[0];
+	expect(revision).toMatch(/worktree.*hand.*main checkout/is);
+	expect(revision).toMatch(/once the task has the revised spec.*reopen-test/is);
+});
+
+test("the ship skill names valid paths for lesson evidence", () => {
+	const ship = readFileSync(join(skillsDir, "ship", "SKILL.md"), "utf8");
+	expect(ship).toMatch(
+		/evidence: <(?:project-relative path to a )?review report, escalation file, or \.trume\/last-test\.log>/,
+	);
+});
+
 function sourceFiles(dir: string): string[] {
 	return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
 		const path = join(dir, entry.name);
