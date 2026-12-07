@@ -7,9 +7,50 @@ const pathKey = (value: string) => {
 	return process.platform === "win32" ? path.toLowerCase() : path;
 };
 
-function globToRegExp(pattern: string): RegExp {
-	const normalized = normalizeGlobPath(pattern);
-	let source = "^";
+function findBraceGroup(
+	pattern: string,
+	start: number,
+): { parts: string[]; end: number } | undefined {
+	const parts: string[] = [];
+	let depth = 0;
+	let partStart = start + 1;
+	for (let i = start + 1; i < pattern.length; i++) {
+		const char = pattern[i];
+		if (char === "{") depth++;
+		else if (char === "}") {
+			if (depth === 0) {
+				parts.push(pattern.slice(partStart, i));
+				return parts.length > 1 ? { parts, end: i } : undefined;
+			}
+			depth--;
+		} else if (char === "," && depth === 0) {
+			parts.push(pattern.slice(partStart, i));
+			partStart = i + 1;
+		}
+	}
+	return undefined;
+}
+
+function readCharClass(
+	pattern: string,
+	start: number,
+): { source: string; end: number } | undefined {
+	const negated = pattern[start + 1] === "!" || pattern[start + 1] === "^";
+	const bodyStart = start + (negated ? 2 : 1);
+	const end = pattern.indexOf("]", bodyStart);
+	if (end <= bodyStart) return undefined;
+	const body = pattern.slice(bodyStart, end).replaceAll("\\", "\\\\");
+	const source = `(?!\\/)[${negated ? "^" : ""}${body}]`;
+	try {
+		new RegExp(source);
+		return { source, end };
+	} catch {
+		return undefined;
+	}
+}
+
+function globToSource(normalized: string): string {
+	let source = "";
 	for (let i = 0; i < normalized.length; ) {
 		if (normalized.startsWith("**/", i)) {
 			source += "(?:.+/)?";
@@ -29,16 +70,41 @@ function globToRegExp(pattern: string): RegExp {
 		} else if (normalized[i] === "?") {
 			source += "[^/]";
 			i++;
+		} else if (normalized[i] === "{") {
+			const group = findBraceGroup(normalized, i);
+			if (group) {
+				source += `(?:${group.parts.map(globToSource).join("|")})`;
+				i = group.end + 1;
+			} else {
+				source += "\\{";
+				i++;
+			}
+		} else if (normalized[i] === "[") {
+			const charClass = readCharClass(normalized, i);
+			if (charClass) {
+				source += charClass.source;
+				i = charClass.end + 1;
+			} else {
+				source += "\\[";
+				i++;
+			}
 		} else {
 			source += normalized.charAt(i).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 			i++;
 		}
 	}
-	source += "$";
-	return new RegExp(source, process.platform === "win32" ? "i" : "");
+	return source;
+}
+
+function globToRegExp(pattern: string): RegExp {
+	return new RegExp(
+		`^${globToSource(normalizeGlobPath(pattern))}$`,
+		process.platform === "win32" ? "i" : "",
+	);
 }
 
 export function matchesGlob(relativePath: string, pattern: string): boolean {
+	if (pathKey(relativePath) === pathKey(pattern)) return true;
 	return globToRegExp(pattern).test(normalizeGlobPath(relativePath));
 }
 
@@ -74,10 +140,6 @@ export function plannedFilesOverlap(rawA: string, rawB: string): boolean {
 	const [a, b] = [pathKey(rawA), pathKey(rawB)];
 	if (a === b) return true;
 	if (!openEntry(a) || !openEntry(b)) {
-		// The matcher does not expand braces or character classes. Use the
-		// pattern's literal prefix to avoid scheduling conflicting writers.
-		if (/[{[]/.test(a)) return b.startsWith(fixedPrefix(a));
-		if (/[{[]/.test(b)) return a.startsWith(fixedPrefix(b));
 		return plannedFile(a, [b]) || plannedFile(b, [a]);
 	}
 	const [pa, pb] = [fixedPrefix(a), fixedPrefix(b)];

@@ -24,10 +24,12 @@ export function recordUserPrompt(
 	text: string,
 ): UserPrompt | undefined {
 	if (!sessionId.trim()) return undefined;
+	const original = text.trim().slice(0, 300);
 	const prompt = {
 		sessionId,
 		at: new Date().toISOString(),
-		text: text.trim().slice(0, 300),
+		text: original,
+		prompt: original,
 	};
 	ensureRuntimeDir(root);
 	updateState(stateFilePath(root), (state) => {
@@ -81,13 +83,14 @@ export function recordQuestionAnswer(
 		const previous = Object.hasOwn(state.userPrompts ?? {}, sessionId)
 			? state.userPrompts?.[sessionId]
 			: undefined;
-		const prompt = previous?.text.slice(0, 300);
+		const original = previous?.prompt ?? previous?.text.slice(0, 300) ?? "";
 		state.userPrompts = {
 			...state.userPrompts,
 			[sessionId]: {
 				sessionId,
 				at: previous?.at ?? new Date().toISOString(),
-				text: prompt ? `${prompt}\n${answer}` : answer,
+				text: original ? `${original}\n${answer}` : answer,
+				prompt: original,
 			},
 		};
 	});

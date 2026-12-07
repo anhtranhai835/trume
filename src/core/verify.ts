@@ -31,6 +31,7 @@ import { filesOutsideScope } from "./task-changes.ts";
 import {
 	classifyRedRun,
 	findChangedTestFiles,
+	snapshotTestFiles,
 	testReqCounts,
 	testRequirements,
 	unknownTestRequirements,
@@ -419,7 +420,20 @@ export async function verifyStop(
 			if (existsSync(escalationPath)) return allow;
 			if (state.task?.phase !== "test" || state.task.id !== activeTask.id)
 				return allow;
-			if (verifyLockedTestHashes(projectRoot, lockedTests).length)
+			const latestTests = snapshotTestFiles(
+				projectRoot,
+				config.paths.tests,
+				config.paths.ignore,
+			);
+			const lockedKeys = Object.keys(lockedTests);
+			if (
+				lockedKeys.length !== Object.keys(latestTests).length ||
+				lockedKeys.some(
+					(path) =>
+						!Object.hasOwn(latestTests, path) ||
+						latestTests[path] !== lockedTests[path],
+				)
+			)
 				return {
 					type: "continue",
 					reason:
@@ -657,13 +671,13 @@ export async function verifyStop(
 			activeTask.reviewRejectedReason ??
 			`no valid review result from ${reviewer} yet`;
 		return updateState(statePath, (state) => {
-			if (existsSync(escalationPath)) return allow;
 			if (
-				state.task?.phase === "review" &&
-				waitOnceForSubagent(state, "reviewer")
-			) {
+				existsSync(escalationPath) ||
+				state.task?.phase !== "review" ||
+				state.task.id !== activeTask.id
+			)
 				return allow;
-			}
+			if (waitOnceForSubagent(state, "reviewer")) return allow;
 			return recordFailure(
 				state,
 				escalationPath,
@@ -688,7 +702,12 @@ export async function verifyStop(
 			ensureRuntimeDir(projectRoot);
 			const details = `locked test files were changed without permission: ${tamperedDone.join(", ")}`;
 			return updateState(statePath, (state) => {
-				if (existsSync(escalationPath)) return allow;
+				if (
+					existsSync(escalationPath) ||
+					state.task?.id !== activeTask.id ||
+					!isClosingTask(state.task, state.feature)
+				)
+					return allow;
 				return recordFailure(
 					state,
 					escalationPath,

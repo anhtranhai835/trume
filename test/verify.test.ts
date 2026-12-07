@@ -845,9 +845,11 @@ describe("verifyStop", () => {
 			join(root, "test", "new.test.cjs"),
 			"// REQ-1\nprocess.exit(1);\n",
 		);
+		const extraTest = join(root, "test", "extra.test.cjs");
 		for (const change of [
 			() => writeFileSync(oldTest, "// changed during the run\n"),
 			() => rmSync(oldTest),
+			() => writeFileSync(extraTest, "// REQ-1 added during the run\n"),
 		]) {
 			const pending = verifyStop(event, root);
 			change();
@@ -857,6 +859,7 @@ describe("verifyStop", () => {
 			});
 			expect(readState(state).task?.phase).toBe("test");
 			writeFileSync(oldTest, original);
+			rmSync(extraTest, { force: true });
 		}
 		expect(await verifyStop(event, root)).toMatchObject({ type: "continue" });
 		const task = readState(state).task;
@@ -923,6 +926,76 @@ describe("verifyStop", () => {
 			});
 		} finally {
 			lock.mockRestore();
+		}
+
+		// A concurrent reviewer verdict or task close must not receive a stale failure.
+		updateState(state, (current) => {
+			if (!current.task) throw new Error("Expected an active task");
+			current.task = withTask(current.task, {
+				phase: "review",
+				lockedTests: { "calc.test.cjs": hashFile(file) },
+				reviewStatus: "pending",
+			});
+			current.attempts = {};
+		});
+		const reviewLock = spyOn(fs, "openSync").mockImplementationOnce(() => {
+			updateState(state, (current) => {
+				if (!current.task) throw new Error("Expected an active task");
+				current.task = withTask(current.task, {
+					phase: "done",
+					reviewStatus: "approved",
+				});
+			});
+			return open(`${state}.lock`, "wx");
+		});
+		try {
+			expect(await verifyStop(event, root)).toEqual({ type: "allow" });
+			expect(readState(state)).toMatchObject({
+				task: { phase: "done", reviewStatus: "approved" },
+				attempts: {},
+			});
+		} finally {
+			reviewLock.mockRestore();
+		}
+
+		updateState(state, (current) => {
+			current.feature = {
+				id: "F001",
+				name: "Calc",
+				route: "feature",
+				phase: "implement",
+				tasks: [
+					{
+						id: "T01",
+						title: "T01",
+						reqs: [],
+						files: [],
+						depends: [],
+						done: false,
+					},
+				],
+			};
+			current.task = {
+				id: "F001-T01",
+				phase: "done",
+				reqs: [],
+				baseTestSnapshots: {},
+				lockedTests: { "calc.test.cjs": hashFile(file) },
+			};
+			current.attempts = {};
+		});
+		writeFileSync(file, "// tampered while closing\n");
+		const closingLock = spyOn(fs, "openSync").mockImplementationOnce(() => {
+			updateState(state, (current) => {
+				if (current.feature?.tasks?.[0]) current.feature.tasks[0].done = true;
+			});
+			return open(`${state}.lock`, "wx");
+		});
+		try {
+			expect(await verifyStop(event, root)).toEqual({ type: "allow" });
+			expect(readState(state).attempts).toEqual({});
+		} finally {
+			closingLock.mockRestore();
 		}
 	});
 

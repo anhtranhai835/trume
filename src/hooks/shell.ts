@@ -409,10 +409,13 @@ function transferTargets(name: string, args: string[]): string[] {
 }
 
 function sedTargets(args: string[]): string[] {
-	if (!args.some((arg) => /^-i|^--in-place(?:=|$)/.test(arg))) return [];
-	const inPlace = args.indexOf("-i");
+	const separator = args.indexOf("--");
+	const options = separator === -1 ? args : args.slice(0, separator);
+	if (!options.some((arg) => /^-[a-dg-hj-zA-Z]*i|^--in-place(?:=|$)/.test(arg)))
+		return [];
+	const inPlace = options.findIndex((arg) => /^-[a-dg-hj-zA-Z]*i$/.test(arg));
 	const suffix = args[inPlace + 1];
-	const scriptOption = /^-[ef]|^--(?:expression|file)(?:=|$)/;
+	const scriptOption = /^-[a-dg-hj-zA-Z]*[ef]|^--(?:expression|file)(?:=|$)/;
 	// BSD sed takes a separate backup suffix, including '' for no backup.
 	const scriptArgs =
 		inPlace !== -1 &&
@@ -422,8 +425,11 @@ function sedTargets(args: string[]): string[] {
 				!args.slice(0, inPlace).some((arg) => scriptOption.test(arg))))
 			? args.filter((_, index) => index !== inPlace + 1)
 			: args;
-	const files = operands(scriptArgs, /^(?:-[ef]|--expression|--file)$/);
-	const hasScript = scriptArgs.some((arg) => scriptOption.test(arg));
+	const files = operands(
+		scriptArgs,
+		/^(?:-[a-dg-hj-zA-Z]*[ef]|--expression|--file)$/,
+	);
+	const hasScript = options.some((arg) => scriptOption.test(arg));
 	return hasScript ? files : files.slice(1);
 }
 
@@ -472,12 +478,24 @@ function gitWorktreePaths(sub: string, args: string[]): string[] {
 		return operands(paths, /^(?:-s|--source|--pathspec-from-file)$/);
 	}
 	if (sub === "clean" && !gitCleanDryRun(args)) {
+		const separator = args.indexOf("--");
+		const flags = separator === -1 ? args : args.slice(0, separator);
+		const ignored = flags.some((arg) => /^-[a-z]*x/i.test(arg));
 		const paths = operands(args, /^(?:-e|--exclude)$/);
-		if (paths.length) return paths;
-		// Without a path it cleans the whole worktree; -x and -X also reach the
-		// ignored .trume state.
-		const ignored = args.some((arg) => /^-[a-z]*x/i.test(arg));
-		return ignored ? [".", ".trume"] : ["."];
+		if (!paths.length) return ignored ? [".", ".trume"] : ["."];
+		if (!ignored) return paths;
+		const targets = [...paths];
+		for (const target of paths) {
+			const clean = target.replace(/[\\/]+$/, "");
+			const state =
+				/^\.(?:[\\/]\.)*$/.test(clean) || /^:(?:\/|\(top\))/.test(target)
+					? ".trume"
+					: /^\.\.(?:[\\/]|$)/.test(clean)
+						? `${clean}/.trume`
+						: undefined;
+			if (state && !targets.includes(state)) targets.push(state);
+		}
+		return targets;
 	}
 	if (sub === "stash") {
 		const [action] = operands(args);

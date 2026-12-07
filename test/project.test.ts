@@ -322,6 +322,33 @@ test("matches POSIX and Windows paths against glob patterns", () => {
 	expect(matchesGlob("src/a1.ts", "src/a?.ts")).toBe(true);
 	expect(matchesGlob("src/a12.ts", "src/a?.ts")).toBe(false);
 
+	expect(
+		matchesGlob("src/components/Button.tsx", "src/components/*.{ts,tsx}"),
+	).toBe(true);
+	expect(
+		matchesGlob("src/components/Button.css", "src/components/*.{ts,tsx}"),
+	).toBe(false);
+	expect(matchesGlob("src/b/index.ts", "src/{a,{b,c}}/index.ts")).toBe(true);
+	expect(matchesGlob("src/d/index.ts", "src/{a,{b,c}}/index.ts")).toBe(false);
+	expect(matchesGlob("src/{id}/page.tsx", "src/{id}/page.tsx")).toBe(true);
+	expect(matchesGlob("src/id/page.tsx", "src/{id}/page.tsx")).toBe(false);
+	expect(matchesGlob("src/file2.ts", "src/file[1-3].ts")).toBe(true);
+	expect(matchesGlob("src/file4.ts", "src/file[1-3].ts")).toBe(false);
+	expect(matchesGlob("src/filea.ts", "src/file[!0-9].ts")).toBe(true);
+	expect(matchesGlob("src/file1.ts", "src/file[!0-9].ts")).toBe(false);
+	expect(matchesGlob("src/file/.ts", "src/file[!0-9].ts")).toBe(false);
+	expect(matchesGlob("src/app/[id]/page.tsx", "src/app/[id]/page.tsx")).toBe(
+		true,
+	);
+	expect(
+		matchesGlob("src/app/[user-id]/page.tsx", "src/app/[user-id]/page.tsx"),
+	).toBe(true);
+	expect(
+		matchesGlob("src/app/login/page.tsx", "src/app/[user-id]/page.tsx"),
+	).toBe(false);
+	expect(matchesGlob("src/x.ts", "src/{unclosed.ts")).toBe(false);
+	expect(matchesGlob("src/x.ts", "src/[unclosed.ts")).toBe(false);
+
 	expect(matchesAnyGlob("test\\verify.test.ts", defaultTestGlobs)).toBe(true);
 	expect(matchesAnyGlob("src\\core\\guard.ts", defaultTestGlobs)).toBe(false);
 });

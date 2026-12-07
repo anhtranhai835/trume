@@ -208,4 +208,45 @@ describe("installMissingAgents", () => {
 		writeFileSync(file, readFileSync(file, "utf8").replaceAll("\n", "\r\n"));
 		expect(missingAgentFiles(root)).toEqual([]);
 	});
+
+	test("adds Skill only to unedited Claude role files and preserves edited ones", () => {
+		writeFileSync(join(root, "trume", "project.yaml"), "schemaVersion: 1\n");
+		installMissingAgents(root);
+		const designer = join(root, ".claude", "agents", "designer.md");
+		const implementer = join(root, ".claude", "agents", "implementer.md");
+		const reviewer = join(root, ".claude", "agents", "reviewer.md");
+		const tester = join(root, ".claude", "agents", "tester.md");
+		// Unedited pre-Skill writable and read-only role files (including CRLF).
+		writeFileSync(
+			designer,
+			readFileSync(designer, "utf8").replace("  - Skill\n", ""),
+		);
+		writeFileSync(
+			reviewer,
+			readFileSync(reviewer, "utf8")
+				.replace("  - Skill\n", "")
+				.replaceAll("\n", "\r\n"),
+		);
+		// Edited role file omitting Skill from tools stays untouched.
+		const editedImpl = readFileSync(implementer, "utf8")
+			.replace("  - Skill\n", "")
+			.replace("name: implementer\n", "name: implementer\nmodel: sonnet\n");
+		writeFileSync(implementer, editedImpl);
+		// Edited role file without tools frontmatter inherits all tools.
+		const noToolsTester = readFileSync(tester, "utf8").replace(
+			/tools:\n(?: {2}- [^\n]+\n)+/,
+			"",
+		);
+		writeFileSync(tester, noToolsTester);
+
+		const written = installMissingAgents(root);
+		expect(written).toEqual([
+			".claude/agents/reviewer.md",
+			".claude/agents/designer.md",
+		]);
+		expect(readFileSync(designer, "utf8")).toMatch(/^ {2}- Skill$/m);
+		expect(readFileSync(reviewer, "utf8")).toMatch(/^ {2}- Skill$/m);
+		expect(readFileSync(implementer, "utf8")).toBe(editedImpl);
+		expect(readFileSync(tester, "utf8")).toBe(noToolsTester);
+	});
 });
