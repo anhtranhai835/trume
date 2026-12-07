@@ -1,35 +1,25 @@
-# Task format in trume/05-plans/<Fxxx-slug>.md
+# Task blocks
 
-Gates parse these lines in code, so keep the exact shape: a `### T<nn>` heading, plain `- Name:` fields (no bold), and `- [ ]` checklist items.
+Write task blocks as Markdown under `## Tasks` in `trume/05-plans/<Fxxx-slug>.md`. Use a unique `### T<nn> <title>` for each task. Use plain field labels and separate paths with commas. List existing task IDs in `- Depends:` or leave the value empty.
 
 ```markdown
 ## Tasks
 
-### T01 Session API
-- REQ: REQ-1, REQ-2
-- Files: src/session.ts, test/session.test.ts
+### T01 Register a pickup with a confirmation number
+- REQ: REQ-1
+- Files: src/pickup.ts, test/pickup.test.ts
 - Depends:
-- [ ] Test: `REQ-1` creates a session that expires after 30 minutes (literal times, fake clock)
-- [ ] Test: `REQ-2` locks the account after the 5th failure within 10 minutes
-- [ ] Code: `createSession(userId: string, now: Date): Session` in src/session.ts
-- [ ] Run `bun test test/session.test.ts`: all pass
+- [ ] Test through the pickup API that a new pickup returns a confirmation number. Name REQ-1 in the test and verify red.
+- [ ] Implement pickup registration and run the configured pickup test. Verify that REQ-1 passes.
 
-### T02 Login form
-- REQ: REQ-3
-- Files: src/login-form.tsx, test/login-form.test.tsx
+### T02 Show an existing pickup from its confirmation number
+- REQ: REQ-2
+- Files: src/pickup.ts, test/pickup.test.ts
 - Depends: T01
-- [ ] …
+- [ ] Test through the pickup API that an existing confirmation number returns its pickup time. Name REQ-2 and verify red.
+- [ ] Implement lookup and verify that both pickup behaviors pass.
 ```
 
-Rules the gates check:
+Each block needs at least one current spec ID on `- REQ:`, project-relative paths on `- Files:`, and at least one `- [ ]` item. In a workspace, include the repo folder in paths. List the product and test files the task edits, plus any other writes it owns. Cover every spec REQ somewhere in the plan.
 
-- Every task has `- REQ:` with at least one `REQ-n` from the spec, `- Files:` (comma-separated) and at least one `- [ ]` item.
-- `- Depends:` only names tasks that exist in the plan (leave it empty when none).
-- Every REQ of the spec belongs to at least one task.
-
-What makes a step unambiguous (one reasonable thing to write):
-
-- **Test step:** the test's name, the REQ id it names, and the exact expected values from the spec.
-- **Code step:** the exact signature (name, parameters, return type) and the file it lives in; a body only for an algorithm the signature and tests do not determine.
-- **Verification step:** the command and the output that means it passed.
-- **Reuse:** name the existing function or catalog entry to use instead of rewriting it.
+Give the implementer the public interface, expected outcome and a runnable check for each slice. Name the existing component or adapter to reuse when that saves investigation. Leave implementation details that the spec and checks already determine to the implementer.

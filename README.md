@@ -322,9 +322,7 @@ CI typechecks, lints, and builds the plugin. It then runs the Bun test suite wit
 
 ## Credits
 
-Trume draws on Jesse Vincent's Superpowers for comparing approaches, planning before code, test-driven development, systematic debugging, and gating implementation behind an approved design. Parts of the bundled `brainstorm`, `plan`, `tdd` and `debug` skills are adapted under the MIT License. [Superpowers](https://github.com/obra/superpowers) · [NOTICE](./NOTICE)
-
-The Grill's question rounds, the project glossary and ADRs, and the bundled `codebase-design`, `writing-for-agents` and `to-questionnaire` skills are adapted from **[mattpocock/skills](https://github.com/mattpocock/skills)** by Matt Pocock under the MIT License; the notice is in [NOTICE](./NOTICE).
+The Grill's question rounds, the project glossary and ADRs, and the bundled `codebase-design`, `writing-for-agents`, `to-questionnaire`, `brainstorm`, `plan`, `tdd` and `debug` skills draw on Matt Pocock's work under the MIT License. [mattpocock/skills](https://github.com/mattpocock/skills) · [NOTICE](./NOTICE)
 
 The coding rules in trume's agent guidance (think before coding, keep it simple, make surgical changes, define verifiable goals) follow **[Andrej Karpathy](https://x.com/karpathy)**'s observations on common LLM coding mistakes, restated in trume's own words.
 

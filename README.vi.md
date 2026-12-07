@@ -214,9 +214,7 @@ Workflow chạy typecheck, lint, toàn bộ test Bun và build plugin, sau đó 
 
 ## Ghi nhận
 
-Trume tham khảo Superpowers của Jesse Vincent để so sánh phương án, lập kế hoạch trước khi code, phát triển hướng test, debug có hệ thống và chỉ cho code sau khi thiết kế đã được duyệt. Một phần các skill `brainstorm`, `plan`, `tdd` và `debug` đi kèm trume được chuyển thể theo giấy phép MIT. [Superpowers](https://github.com/obra/superpowers) · [NOTICE](./NOTICE)
-
-Các vòng hỏi của Grill, glossary và ADR của dự án, cùng các skill `codebase-design`, `writing-for-agents` và `to-questionnaire` đi kèm được chuyển thể từ **[mattpocock/skills](https://github.com/mattpocock/skills)** của Matt Pocock theo giấy phép MIT; thông báo giấy phép nằm trong [NOTICE](./NOTICE).
+Các vòng hỏi của Grill, glossary và ADR của dự án, cùng các skill `codebase-design`, `writing-for-agents`, `to-questionnaire`, `brainstorm`, `plan`, `tdd` và `debug` đi kèm được chuyển thể từ các skill của Matt Pocock theo giấy phép MIT. [mattpocock/skills](https://github.com/mattpocock/skills) · [NOTICE](./NOTICE)
 
 Các nguyên tắc viết code trong hướng dẫn agent (suy nghĩ trước khi code, giữ đơn giản, sửa đúng chỗ, đặt mục tiêu kiểm chứng được) theo quan sát của **[Andrej Karpathy](https://x.com/karpathy)** về những lỗi LLM hay mắc khi viết code, được trume diễn đạt lại bằng lời của mình.
 
