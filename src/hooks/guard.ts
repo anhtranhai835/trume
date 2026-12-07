@@ -249,83 +249,96 @@ export function guard(
 			: agentRole === "planner"
 				? "planner"
 				: undefined;
-	const commandBlock = invocations
-		.map(
-			(
-				args,
-			):
-				| {
-						verb: string;
-						reason: string;
-						next: string;
-						requiresAuthorization?: true;
-				  }
-				| undefined => {
-				const [verb = ""] = args;
-				// Reviewer and debugger may only look: any other trume command
-				// changes state or files.
-				const readOnlyTrume =
-					verb === "status" ||
-					verb === "doctor" ||
-					verb === "--version" ||
-					verb === "--help" ||
-					verb === "-h" ||
-					(verb === "overlay" && args[1] === "show");
-				if (readOnlyRole && !readOnlyTrume)
-					return {
-						verb,
-						reason: "Reviewer and debugger runs are read-only.",
-						next: "Report what should change in your final answer; the main agent runs the command.",
-					};
-				if (
-					needsPrompt(args, state, projectRoot, options?.testConfig) &&
-					(!userPrompt || subagent)
+	const commandBlocks = invocations.map(
+		(
+			args,
+		):
+			| {
+					verb: string;
+					reason: string;
+					next: string;
+					requiresAuthorization?: true;
+			  }
+			| undefined => {
+			const [verb = ""] = args;
+			// Reviewer and debugger may only look: any other trume command
+			// changes state or files.
+			const readOnlyTrume =
+				verb === "status" ||
+				verb === "doctor" ||
+				verb === "--version" ||
+				verb === "--help" ||
+				verb === "-h" ||
+				(verb === "overlay" && args[1] === "show");
+			if (
+				needsPrompt(args, state, projectRoot, options?.testConfig) &&
+				(!userPrompt || subagent)
+			)
+				return {
+					verb,
+					reason:
+						"This command requires the main agent to act in the user's turn.",
+					next: needsUserAnswer,
+					requiresAuthorization: true,
+				};
+			if (
+				verb === "approve" &&
+				subagent &&
+				["baseline", "spec", "overlay"].includes(
+					approvalArgs(args.slice(1))[0] ?? "",
 				)
-					return {
-						verb,
-						reason:
-							"This command requires the main agent to act in the user's turn.",
-						next: needsUserAnswer,
-						requiresAuthorization: true,
-					};
-				if (
-					verb === "upgrade" ||
-					// A task that passed review but is not closed yet still holds
-					// its test locks: `task reopen-test` would drop them.
-					(verb === "task" &&
-						(activeTask ||
-							isClosingTask(options?.task, state.feature) ||
-							// Starting a task by hand skips the plan's step order,
-							// dependencies and parked tasks.
-							(args[1] === "start" &&
-								state.feature?.route === "feature" &&
-								state.feature.phase !== "closed")))
-				)
-					return {
-						verb,
-						reason: "This command needs the project operator.",
-						next:
-							verb === "task" && args[1] === "reopen-test"
-								? "After the revised spec is approved, ask the user to run this command in their terminal."
-								: "Explain the change needed and continue the current workflow step.",
-					};
-				if (
-					verb === "approve" &&
-					subagent &&
-					["baseline", "spec", "overlay"].includes(
-						approvalArgs(args.slice(1))[0] ?? "",
-					)
-				)
-					return {
-						verb,
-						requiresAuthorization: true,
-						reason: "Document approval belongs to the main agent.",
-						next: "Report the review findings and let the main agent record the approval.",
-					};
-				return undefined;
-			},
-		)
-		.find((result) => result !== undefined);
+			)
+				return {
+					verb,
+					requiresAuthorization: true,
+					reason: "Document approval belongs to the main agent.",
+					next: "Report the review findings and let the main agent record the approval.",
+				};
+			if (readOnlyRole && !readOnlyTrume)
+				return {
+					verb,
+					reason: "Reviewer and debugger runs are read-only.",
+					next: "Report what should change in your final answer; the main agent runs the command.",
+				};
+			if (
+				verb === "upgrade" ||
+				// A task that passed review but is not closed yet still holds
+				// its test locks: `task reopen-test` would drop them.
+				(verb === "task" &&
+					(activeTask ||
+						isClosingTask(options?.task, state.feature) ||
+						// Starting a task by hand skips the plan's step order,
+						// dependencies and parked tasks.
+						(args[1] === "start" &&
+							state.feature?.route === "feature" &&
+							state.feature.phase !== "closed")))
+			)
+				return {
+					verb,
+					reason: "This command needs the project operator.",
+					next:
+						verb === "task" && args[1] === "reopen-test"
+							? "After the revised spec is approved, ask the user to run this command in their terminal."
+							: "Explain the change needed and continue the current workflow step.",
+				};
+			return undefined;
+		},
+	);
+	const authorizationBlock = commandBlocks.find(
+		(result) => result?.requiresAuthorization,
+	);
+	if (authorizationBlock) {
+		return {
+			...blockDecision(
+				"trume-command",
+				[`trume ${authorizationBlock.verb}`],
+				authorizationBlock.reason,
+				authorizationBlock.next,
+			),
+			requiresAuthorization: true,
+		};
+	}
+	const commandBlock = commandBlocks.find((result) => result !== undefined);
 
 	const scopedShellWrites =
 		command !== undefined &&
@@ -351,219 +364,215 @@ export function guard(
 		return { type: "allow" };
 	}
 
-	const paths = guardPaths(cwd, projectRoot);
-	const { compare, path, relative, resolve, root, rootKey } = paths;
-	const originalInput = (target: string, includeFolder: boolean) => {
-		const rel = compare(relative(resolve(target)));
-		const directory = compare(inputsDirectory);
-		return (
-			contains(directory, rel) &&
-			(includeFolder || rel !== directory) &&
-			rel !== compare(inputIndex) &&
-			rel !== compare(`${inputsDirectory}/README.md`)
-		);
-	};
-	const readInput =
-		tool.kind === "read"
-			? (tool.input as { file_path?: string; path?: string } | null)
-			: undefined;
-	const readPath =
-		tool.name === "Grep" ? (readInput?.path ?? cwd) : readInput?.file_path;
-	const readPaths =
-		command !== undefined
-			? shellArguments(command)
-			: typeof readPath === "string"
-				? [readPath]
-				: [];
-	const initialInputs =
-		state.feature &&
-		["research", "brainstorm", "grill", "spec", "design"].includes(
-			state.feature.phase,
-		)
-			? (state.feature.initialInputFiles ?? [])
-			: [];
-	// Grep on the inputs folder reads every original in it.
-	const possibleInputs = readPaths.filter((target) =>
-		originalInput(target, tool.name === "Grep"),
-	);
-	const indexed =
-		possibleInputs.length && initialInputs.length
-			? digestedFiles(projectRoot)
-			: new Set<string>();
-	const refresh = state.inputDigestSession === event.sessionId && userPrompt;
-	const readDenied = refresh
-		? []
-		: possibleInputs.filter((target) => {
-				const file = slashes(
-					path.relative(resolve(inputsDirectory, root), resolve(target)),
-				);
-				return !initialInputs.some(
-					(input) => compare(input) === compare(file) && !indexed.has(input),
-				);
-			});
-	if (options?.state && readDenied.length) {
-		return blockDecision(
-			"readonly-repository",
-			readDenied,
-			"Original inputs are read-only after digestion.",
-			"Use the input digests and backlog. To refresh originals, ask the user in plain words and run trume inputs digest in the turn where they ask for it.",
-		);
-	}
-	const fileTargets = [
-		...patchDeletes,
-		...shellPathChecks,
-		...writes.flatMap(({ target, via, dir }) =>
-			isInlineInterpreter(via)
-				? inlineWritePaths(target).map((literal) => within(dir, literal))
-				: [target],
-		),
-	];
-	const inputTargets = fileTargets.filter((target) => {
-		const absolute = resolve(target);
-		if (!contains(rootKey, compare(absolute))) return false;
-		const rel = compare(relative(absolute));
-		return (
-			rel !== compare(inputIndex) && contains(compare(inputsDirectory), rel)
-		);
-	});
-	if (inputTargets.length)
-		return blockDecision(
-			"readonly-repository",
-			[...new Set(inputTargets)],
-			`Input documents in ${inputsDirectory}/ belong to the user.`,
-			`Record digests in ${inputIndex}.`,
-		);
-	if (options?.readOnly?.length) {
-		const repositoryWrites =
+	let trumeAsk: GuardDecision | undefined;
+	function* workflowBlocks() {
+		const paths = guardPaths(cwd, projectRoot);
+		const { compare, path, relative, resolve, root, rootKey } = paths;
+		const originalInput = (target: string, includeFolder: boolean) => {
+			const rel = compare(relative(resolve(target)));
+			const directory = compare(inputsDirectory);
+			return (
+				contains(directory, rel) &&
+				(includeFolder || rel !== directory) &&
+				rel !== compare(inputIndex) &&
+				rel !== compare(`${inputsDirectory}/README.md`)
+			);
+		};
+		const readInput =
+			tool.kind === "read"
+				? (tool.input as { file_path?: string; path?: string } | null)
+				: undefined;
+		const readPath =
+			tool.name === "Grep" ? (readInput?.path ?? cwd) : readInput?.file_path;
+		const readPaths =
 			command !== undefined
-				? shellPathChecks
-				: [...tool.writes, ...patchDeletes];
-		const repositories = (options?.readOnly ?? []).map((repo) =>
-			compare(resolve(repo, root)),
+				? shellArguments(command)
+				: typeof readPath === "string"
+					? [readPath]
+					: [];
+		const initialInputs =
+			state.feature &&
+			["research", "brainstorm", "grill", "spec", "design"].includes(
+				state.feature.phase,
+			)
+				? (state.feature.initialInputFiles ?? [])
+				: [];
+		// Grep on the inputs folder reads every original in it.
+		const possibleInputs = readPaths.filter((target) =>
+			originalInput(target, tool.name === "Grep"),
 		);
-		const targets = new Set<string>();
-		for (const target of repositoryWrites) {
-			if (ignoredTargets.has(target.toLowerCase())) continue;
+		const indexed =
+			possibleInputs.length && initialInputs.length
+				? digestedFiles(projectRoot)
+				: new Set<string>();
+		const refresh = state.inputDigestSession === event.sessionId && userPrompt;
+		const readDenied = refresh
+			? []
+			: possibleInputs.filter((target) => {
+					const file = slashes(
+						path.relative(resolve(inputsDirectory, root), resolve(target)),
+					);
+					return !initialInputs.some(
+						(input) => compare(input) === compare(file) && !indexed.has(input),
+					);
+				});
+		if (options?.state && readDenied.length) {
+			yield blockDecision(
+				"readonly-repository",
+				readDenied,
+				"Original inputs are read-only after digestion.",
+				"Use the input digests and backlog. To refresh originals, ask the user in plain words and run trume inputs digest in the turn where they ask for it.",
+			);
+		}
+		const fileTargets = [
+			...patchDeletes,
+			...shellPathChecks,
+			...writes.flatMap(({ target, via, dir }) =>
+				isInlineInterpreter(via)
+					? inlineWritePaths(target).map((literal) => within(dir, literal))
+					: [target],
+			),
+		];
+		const inputTargets = fileTargets.filter((target) => {
 			const absolute = resolve(target);
-			const key = compare(absolute);
-			if (
-				repositories.some((repo) => contains(repo, key) || contains(key, repo))
-			) {
-				targets.add(relative(absolute));
+			if (!contains(rootKey, compare(absolute))) return false;
+			const rel = compare(relative(absolute));
+			return (
+				rel !== compare(inputIndex) && contains(compare(inputsDirectory), rel)
+			);
+		});
+		if (inputTargets.length)
+			yield blockDecision(
+				"readonly-repository",
+				[...new Set(inputTargets)],
+				`Input documents in ${inputsDirectory}/ belong to the user.`,
+				`Record digests in ${inputIndex}.`,
+			);
+		if (options?.readOnly?.length) {
+			const repositoryWrites =
+				command !== undefined
+					? shellPathChecks
+					: [...tool.writes, ...patchDeletes];
+			const repositories = (options?.readOnly ?? []).map((repo) =>
+				compare(resolve(repo, root)),
+			);
+			const targets = new Set<string>();
+			for (const target of repositoryWrites) {
+				if (ignoredTargets.has(target.toLowerCase())) continue;
+				const absolute = resolve(target);
+				const key = compare(absolute);
+				if (
+					repositories.some(
+						(repo) => contains(repo, key) || contains(key, repo),
+					)
+				) {
+					targets.add(relative(absolute));
+				}
+			}
+			if (targets.size) {
+				yield blockDecision(
+					"readonly-repository",
+					[...targets],
+					`This write would change a repository listed under readOnly in trume/project.yaml (${[...targets].join(", ")}).`,
+					"Put migration changes in the target repository.",
+				);
 			}
 		}
-		if (targets.size) {
-			return blockDecision(
-				"readonly-repository",
-				[...targets],
-				`This write would change a repository listed under readOnly in trume/project.yaml (${[...targets].join(", ")}).`,
-				"Put migration changes in the target repository.",
+		const feedbackKey = compare(resolve(feedbackFile, root));
+		const modifiesFeedback = fileTargets.some((target) => {
+			const key = compare(resolve(target));
+			return (
+				key !== rootKey && contains(rootKey, key) && contains(key, feedbackKey)
+			);
+		});
+		if (modifiesFeedback) {
+			yield blockDecision(
+				"trume-system",
+				[feedbackFile],
+				`${feedbackFile} is append-only.`,
+				'Use trume feedback "<text>".',
 			);
 		}
-	}
-	const feedbackKey = compare(resolve(feedbackFile, root));
-	const modifiesFeedback = fileTargets.some((target) => {
-		const key = compare(resolve(target));
-		return (
-			key !== rootKey && contains(rootKey, key) && contains(key, feedbackKey)
-		);
-	});
-	if (modifiesFeedback) {
-		return blockDecision(
-			"trume-system",
-			[feedbackFile],
-			`${feedbackFile} is append-only.`,
-			'Use trume feedback "<text>".',
-		);
-	}
-	const {
-		featureReasons,
-		featureTargets,
-		legacyTargets,
-		lockedTargets,
-		otherTaskTargets,
-		phaseWriteTargets,
-		reviewerWriteTargets,
-		scopedTargets,
-		sourceTargets,
-		trumeMethods,
-		trumeTargets,
-	} = collectGuardTargets(event, {
-		activeTask,
-		agentRole,
-		command,
-		dangerousActions,
-		enforceReadOnly,
-		extraPathChecks,
-		needsTester,
-		options,
-		patchDeletes,
-		paths,
-		readOnlyRole,
-		scopedRole,
-		scopedShellWrites,
-		shellPathChecks,
-		state,
-		subagent,
-		writes,
-	});
-
-	let trumeAsk: GuardDecision | undefined;
-	// A hard system denial wins immediately. A native confirmation can wait
-	// for any other hard denial so approval cannot override that denial.
-	if (trumeTargets.size) {
-		const targets = [...trumeTargets.values()];
-		if (targets.some((target) => compare(target) === compare(workflowFile)))
-			return blockDecision(
-				"trume-system",
-				targets,
-				`Direct changes to installed trume files are blocked (${targets.join(", ")}).`,
-				"Explain the needed update to the project operator. These files are generated by trume upgrade.",
-			);
-		if (
-			trumeMethods.has("truncate") ||
-			targets.some((target) =>
-				[".trume/overlays", "trume/overlays"].some((directory) =>
-					contains(directory, compare(target)),
-				),
-			)
-		)
-			return blockDecision(
-				"trume-system",
-				targets,
-				`Direct changes to protected files are blocked (${targets.join(", ")}).`,
-				"Use the matching command in trume/WORKFLOW.md.",
-			);
-		trumeAsk = askDecision(
-			{
-				kind: "trume-system",
-				targets,
-				via: [...trumeMethods].join(", "),
-			},
-			targets,
-			fallbackDeny,
-			step,
+		const {
+			featureReasons,
+			featureTargets,
+			legacyTargets,
+			lockedTargets,
+			otherTaskTargets,
+			phaseWriteTargets,
+			reviewerWriteTargets,
+			scopedTargets,
+			sourceTargets,
+			trumeMethods,
+			trumeTargets,
+		} = collectGuardTargets(event, {
+			activeTask,
+			agentRole,
 			command,
-		);
-	}
+			dangerousActions,
+			enforceReadOnly,
+			extraPathChecks,
+			needsTester,
+			options,
+			patchDeletes,
+			paths,
+			readOnlyRole,
+			scopedRole,
+			scopedShellWrites,
+			shellPathChecks,
+			state,
+			subagent,
+			writes,
+		});
 
-	// Priority 3: workflow command authorization
-	if (commandBlock) {
-		const name = `trume ${commandBlock.verb}`;
-		return {
-			...blockDecision(
+		// A confirmation can wait for any other hard denial.
+		if (trumeTargets.size) {
+			const targets = [...trumeTargets.values()];
+			if (targets.some((target) => compare(target) === compare(workflowFile))) {
+				yield blockDecision(
+					"trume-system",
+					targets,
+					`Direct changes to installed trume files are blocked (${targets.join(", ")}).`,
+					"Explain the needed update to the project operator. These files are generated by trume upgrade.",
+				);
+			} else if (
+				trumeMethods.has("truncate") ||
+				targets.some((target) =>
+					[".trume/overlays", "trume/overlays"].some((directory) =>
+						contains(directory, compare(target)),
+					),
+				)
+			) {
+				yield blockDecision(
+					"trume-system",
+					targets,
+					`Direct changes to protected files are blocked (${targets.join(", ")}).`,
+					"Use the matching command in trume/WORKFLOW.md.",
+				);
+			} else
+				trumeAsk = askDecision(
+					{
+						kind: "trume-system",
+						targets,
+						via: [...trumeMethods].join(", "),
+					},
+					targets,
+					fallbackDeny,
+					step,
+					command,
+				);
+		}
+
+		// Operator-only commands participate in the system gate.
+		if (commandBlock) {
+			yield blockDecision(
 				"trume-command",
-				[name],
+				[`trume ${commandBlock.verb}`],
 				commandBlock.reason,
 				commandBlock.next,
-			),
-			...(commandBlock.requiresAuthorization && {
-				requiresAuthorization: true as const,
-			}),
-		};
-	}
+			);
+		}
 
-	function* workflowBlocks() {
 		// Priority 5: reviewer-readonly (Codex inherits the parent sandbox)
 		if (
 			enforceReadOnly &&
