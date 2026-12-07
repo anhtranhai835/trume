@@ -7,6 +7,7 @@ import * as featureState from "../src/core/feature.ts";
 import {
 	closeWork,
 	slugify,
+	startBacklogFeature,
 	startFeature,
 	startFix,
 } from "../src/core/feature.ts";
@@ -21,10 +22,15 @@ import * as featureEvaluation from "../src/core/feature-evaluation.ts";
 import { evaluationProblems } from "../src/core/feature-evaluation.ts";
 import { featureStop } from "../src/core/feature-stop.ts";
 import { featureTaskStop, startNextTask } from "../src/core/feature-tasks.ts";
-import { inputBacklog, sourceMap } from "../src/core/inputs.ts";
+import {
+	inputBacklog,
+	nextBacklogFeature,
+	sourceMap,
+} from "../src/core/inputs.ts";
 import { designPath, stagedFeature, stagePath } from "../src/core/layout.ts";
 import { readProjectConfig } from "../src/core/project.ts";
 import { resume } from "../src/core/project-commands.ts";
+import { appendTaskAudit } from "../src/core/raw-log.ts";
 import { productSnapshot } from "../src/core/review-diff.ts";
 import * as runtimeState from "../src/core/state.ts";
 import { startTask } from "../src/core/task.ts";
@@ -380,6 +386,23 @@ describe("UI design", () => {
 		userCommand(root, "next", [])?.();
 		expect(readFileSync(escalation, "utf8")).toBe(notice);
 		expect(resume(root)).toContain("new round");
+	});
+
+	test("a pre-upgrade spec approval with Screens stays in Plan after Design", () => {
+		beginDesign();
+		updateState(stateFilePath(root), (state) => {
+			delete state.feature?.approvals?.specSupport;
+		});
+		prepareDesign();
+		featureStop(root);
+		userCommand(root, "approve", ["design", "A"])?.();
+		expect(featureStop(root)).toMatchObject({
+			type: "continue",
+			reason: expect.stringContaining("PLAN"),
+		});
+		expect(feature()?.phase).toBe("plan");
+		expect(featureStop(root)).toEqual({ type: "allow" });
+		expect(feature()?.phase).toBe("plan");
 	});
 });
 
@@ -792,6 +815,56 @@ describe("feature flow", () => {
 		const revised = readFileSync(doc("evaluation"), "utf8");
 		expect(revised).toContain("verdict: revision pending");
 		expect(revised).not.toContain("Old commit.");
+	});
+
+	test("pausing a revised backlog feature keeps it resumable as the next backlog feature", () => {
+		const backlog = join(root, inputBacklog);
+		mkdirSync(dirname(backlog), { recursive: true });
+		writeFileSync(
+			backlog,
+			[
+				"| ID | Feature | Status | Inputs |",
+				"| --- | --- | --- | --- |",
+				"| F001 | Login | done | brief.md |",
+				"| F002 | Signup | open | brief.md |",
+				"",
+			].join("\n"),
+		);
+		startFeature(root, "Login");
+		for (const stage of ["spec", "plan", "evaluation"] as const) {
+			mkdirSync(dirname(doc(stage)), { recursive: true });
+			writeFileSync(doc(stage), "# Doc\n");
+		}
+		writeFileSync(
+			doc("evaluation"),
+			"---\nverdict: pass\n---\n\n## Delivery\n",
+		);
+		updateState(stateFilePath(root), (state) => {
+			if (state.feature) state.feature.phase = "closed";
+		});
+		appendTaskAudit(root, {
+			action: "feature-close",
+			taskId: "F001",
+			reason: "F001 passed evaluation and closed",
+			targets: [stagePath(login, "evaluation")],
+		});
+
+		expect(userCommand(root, "revise", [])?.()).toContain("reopened F001");
+		expect(readFileSync(backlog, "utf8")).toContain(
+			"| F001 | Login | open | brief.md |",
+		);
+		expect(closeWork(root)).toContain("Next in the backlog: F001 Login");
+		expect(nextBacklogFeature(root)).toEqual({ id: "F001", name: "Login" });
+		expect(nextBacklogFeature(root, "F001")).toEqual({
+			id: "F002",
+			name: "Signup",
+		});
+		const resumed = startBacklogFeature(root);
+		expect(resumed).toMatchObject({
+			id: "F001",
+			phase: "spec",
+			revisionRequired: true,
+		});
 	});
 
 	test("context line names the phase, the doc and how to approve", () => {
@@ -1460,6 +1533,33 @@ describe("tasks from the plan", () => {
 			expect.stringMatching(/REQ-8.*test\/login\.test\.ts/),
 			expect.stringMatching(/REQ-9.*test\/login\.test\.ts/),
 		]);
+	});
+
+	test("refuses approving a spec in Evaluate that adds uncovered requirements", () => {
+		toImplement();
+		mkdirSync(join(root, "test"));
+		writeFileSync(join(root, "test/login.test.ts"), "// REQ-1\n");
+		updateState(stateFilePath(root), (state) => {
+			if (!state.feature) throw new Error("Expected an active feature");
+			state.feature.phase = "evaluate";
+			state.feature.testReqs = { "test/login.test.ts": ["REQ-1"] };
+		});
+		const original = readFileSync(doc("spec"), "utf8");
+		const withNewReq = `${original.replace(
+			"- REQ-2: Show an error.",
+			"- REQ-2: Show an error.\n- REQ-3: Logout.",
+		)}| 2026-12-07 | Add REQ-3 | Scope change |\n`;
+		writeFileSync(doc("spec"), withNewReq);
+		expect(() => approveDoc(root, "F001", "spec")).toThrow(/trume revise/);
+
+		const coveredOnly = `${original
+			.replace("- REQ-2: Show an error.\n", "")
+			.replace(
+				"- REQ-1: Create a session.",
+				"- REQ-1: Create a user session.",
+			)}| 2026-12-07 | Clarify REQ-1 | Wording |\n`;
+		writeFileSync(doc("spec"), coveredOnly);
+		expect(approveDoc(root, "F001", "spec")).toContain("approved");
 	});
 
 	test("a slower evaluation leaves the closed feature's passing report intact", async () => {

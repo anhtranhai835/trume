@@ -198,3 +198,45 @@ test("reads existing lessons with free-text evidence and their original fields",
 	});
 	expect(Number.isNaN(Date.parse(lesson?.ts ?? ""))).toBe(false);
 });
+
+test("stores and reads skill lessons in the parent checkout for a task worktree", () => {
+	const worktree = mkdtempSync(join(tmpdir(), "trume-feedback-wt-"));
+	try {
+		mkdirSync(join(worktree, ".trume"), { recursive: true });
+		const report = ".trume/reviews/T01/review-1.md";
+		mkdirSync(dirname(join(worktree, report)), { recursive: true });
+		writeFileSync(join(worktree, report), "VERDICT: fail\n");
+		writeAtomic(
+			stateFilePath(worktree),
+			`${JSON.stringify({
+				attempts: {},
+				parent: { root, branch: "feat/F001-login", task: "T01" },
+				feature: {
+					id: "F001",
+					name: "login",
+					route: "feature",
+					phase: "implement",
+				},
+			})}\n`,
+		);
+		appendFeedback(
+			worktree,
+			`skill:tdd | cue: red pass | lesson: assert failure | evidence: ${report}`,
+		);
+		expect(existsSync(join(worktree, ".trume", "skill-lessons.md"))).toBe(
+			false,
+		);
+		expect(readSkillLessons(root)).toMatchObject([
+			{
+				skill: "tdd",
+				feature: "F001",
+				cue: "red pass",
+				lesson: "assert failure",
+				evidence: report,
+			},
+		]);
+		expect(readSkillLessons(worktree)).toEqual(readSkillLessons(root));
+	} finally {
+		rmSync(worktree, { recursive: true, force: true });
+	}
+});

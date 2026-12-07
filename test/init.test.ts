@@ -1043,6 +1043,19 @@ describe("trume init", () => {
 				both.stdout.destroy();
 				both.stderr.destroy();
 			}
+			const partialFail = terminal([
+				["Set up trume here?", "\r"],
+				["Install the trume plugin for Claude Code now?", "\r"],
+				["Install the trume plugin for Codex now?", "\x03"],
+			]);
+			try {
+				expect(await runInitCli(["--cli", "both"], partialFail)).toBe(1);
+				expect(partialFail.output()).toContain("Plugin setup skipped.");
+			} finally {
+				partialFail.stdin.destroy();
+				partialFail.stdout.destroy();
+				partialFail.stderr.destroy();
+			}
 		} finally {
 			if (path === undefined) delete process.env.PATH;
 			else process.env.PATH = path;

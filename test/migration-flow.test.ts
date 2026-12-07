@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { baselineFile } from "../src/core/baseline.ts";
 import * as featureState from "../src/core/feature.ts";
 import { approveDoc, approveFeature } from "../src/core/feature-approval.ts";
 import { cutoverEvidence } from "../src/core/feature-evaluation.ts";
@@ -17,6 +18,7 @@ import { featureTaskStop } from "../src/core/feature-tasks.ts";
 import { stagePath } from "../src/core/layout.ts";
 import { legacyEvidence } from "../src/core/migration-parity.ts";
 import { readProjectConfig } from "../src/core/project.ts";
+import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import { startTask } from "../src/core/task.ts";
 import { initProject } from "../src/install/init.ts";
@@ -185,8 +187,18 @@ test("a migration feature needs legacy runs before Implement and the user's cuto
 	});
 	expect(await runCli(root, ["next"])).toMatchObject({
 		code: 0,
-		stdout: expect.stringContaining("run trume status for the current step"),
+		stdout: expect.stringContaining("approve F001 cutover"),
 	});
+	expect(await featureTaskStop(root, "s1", config)).toEqual({ type: "allow" });
+	const skipSave = spyOn(featureState, "setFeature").mockReturnValueOnce(false);
+	try {
+		expect(await runCli(root, ["next"])).toMatchObject({
+			code: 0,
+			stdout: expect.stringContaining("run trume status for the current step"),
+		});
+	} finally {
+		skipSave.mockRestore();
+	}
 	expect(feature()?.phase).toBe("evaluate");
 	// A target change after the question needs a new decision.
 	write("src/bill.ts", "export const total = 1;\n");
@@ -227,6 +239,38 @@ test("a migration feature needs legacy runs before Implement and the user's cuto
 		"approve baseline",
 	);
 	write(baseline, approvedBaseline);
+
+	const semantics = "trume/00-baseline/legacy-semantics.md";
+	write(
+		semantics,
+		`${read(semantics)}| LS-002 | Skips zero rows | Include zero | Ignore zero | billing.php |\n`,
+	);
+	expect(cutoverEvidence(root, current).problems.join("\n")).toContain(
+		"approve baseline",
+	);
+	const reviewer = {
+		cli: "codex",
+		sessionId: "main",
+		agentId: "baseline-reapproval",
+		agentType: "reviewer",
+		cwd: root,
+		model: "gpt-6.2-sol",
+	} as const;
+	handleSubagentStart({ ...reviewer, kind: "subagent-start" }, root);
+	handleSubagentStop(
+		{
+			...reviewer,
+			kind: "subagent-stop",
+			stopHookActive: false,
+			lastMessage: `Reviewed: ${baselineFile}\nVERDICT: pass`,
+		},
+		root,
+	);
+	expect(await runCli(root, ["approve", "baseline"])).toMatchObject({
+		code: 0,
+		stdout: expect.stringContaining("approved the Migration baseline"),
+	});
+	expect(cutoverEvidence(root, current).problems).toEqual([]);
 
 	await featureTaskStop(root, "s1", config);
 	const save = spyOn(featureState, "setFeature").mockReturnValueOnce(false);

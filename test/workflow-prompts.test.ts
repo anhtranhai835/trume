@@ -138,6 +138,21 @@ test("question answers provide user context through the end of the turn", () => 
 	expect(readState(stateFilePath(root)).userPrompts?.[sessionId]?.text).toBe(
 		"Continue",
 	);
+	recordUserPrompt(root, sessionId, "Merge PR #42, ask if squash");
+	const approved = ["approve", "F001", "spec"];
+	allowPromptCommands(root, sessionId, [approved]);
+	updateState(stateFilePath(root), (state) => {
+		state.inputDigestSession = sessionId;
+	});
+	recordQuestionAnswer(root, sessionId, { answers: { Mode: "Squash" } });
+	const after = readState(stateFilePath(root));
+	expect(after.userPrompts?.[sessionId]?.text).toBe(
+		"Merge PR #42, ask if squash\nSquash",
+	);
+	expect(after.inputDigestSession).toBe(sessionId);
+	expect(takeCommandPrompt(root, approved)?.text).toBe(
+		"Merge PR #42, ask if squash\nSquash",
+	);
 });
 
 test("agent opens work with no user turn and needs a prompt for design, cutover and changes to open work", () => {

@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { startFeature } from "../src/core/feature.ts";
+import { shippedRepos } from "../src/core/feature-evaluation.ts";
 import { foundationProblems } from "../src/core/foundation.ts";
 import {
 	defaultTestGlobs,
@@ -274,6 +275,58 @@ test("work committed between Stops and a later branch switch keep their record",
 	expect(
 		readState(stateFilePath(root)).feature?.repos?.frontend?.lastCommit,
 	).toBe(head);
+});
+
+test("tracks feature-branch commits between Stops, detached HEAD, and pre-existing feature branches", () => {
+	startFeature(root, "Login");
+	expect(syncRepoBranches(root)).toBeUndefined();
+
+	// Clean watched repo switches to the feature branch and commits before Stop.
+	git("backend", "switch", "-qc", "feat/F001-login");
+	write("backend/src/app.js", "export const b = 3;\n");
+	git("backend", "commit", "-qam", "feat: backend branch");
+	expect(syncRepoBranches(root)).toBeUndefined();
+	const featureAfterBackend = readState(stateFilePath(root)).feature;
+	expect(featureAfterBackend?.repos?.backend?.branch).toBe("feat/F001-login");
+	expect(
+		featureAfterBackend &&
+			shippedRepos(root, readProjectConfig(root), featureAfterBackend),
+	).toEqual(["backend"]);
+
+	// Detached HEAD creates the feature branch on first change instead of recording HEAD.
+	git("frontend", "switch", "-q", "--detach", "HEAD");
+	write("frontend/src/app.js", "export const detached = 1;\n");
+	expect(syncRepoBranches(root)).toBeUndefined();
+	expect(git("frontend", "branch", "--show-current")).toBe("feat/F001-login");
+	expect(readState(stateFilePath(root)).feature?.repos?.frontend?.branch).toBe(
+		"feat/F001-login",
+	);
+
+	// Pre-existing feature branch behind main records the post-switch HEAD.
+	git("frontend", "checkout", "--", ".");
+	git("frontend", "switch", "-q", "main");
+	const branchTip = git("frontend", "rev-parse", "feat/F001-login");
+	write("frontend/src/other.js", "export const m = 1;\n");
+	git("frontend", "add", "src/other.js");
+	git("frontend", "commit", "-qm", "chore: advance main");
+	updateState(stateFilePath(root), (state) => {
+		if (state.feature?.repos) delete state.feature.repos.frontend;
+	});
+	write("frontend/src/dirty.js", "export const d = 1;\n");
+	expect(syncRepoBranches(root)).toBeUndefined();
+	expect(git("frontend", "branch", "--show-current")).toBe("feat/F001-login");
+	expect(readState(stateFilePath(root)).feature?.repos?.frontend).toEqual({
+		branch: "feat/F001-login",
+		lastCommit: branchTip,
+		base: branchTip,
+	});
+	expect(syncRepoBranches(root)).toBeUndefined();
+	rmSync(join(root, "frontend/src/dirty.js"));
+	const featureAfterRevert = readState(stateFilePath(root)).feature;
+	expect(
+		featureAfterRevert &&
+			shippedRepos(root, readProjectConfig(root), featureAfterRevert),
+	).toEqual(["backend"]);
 });
 
 test.each([false, true])(

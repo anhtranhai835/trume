@@ -430,6 +430,48 @@ test("characterization in a task preserves the red requirement-test phase", asyn
 	expect(await characterizationStop(root, config(), runTest)).toBeUndefined();
 });
 
+test("sequential characterization of two inherited files in one test file keeps both proofs valid", async () => {
+	const second = "lib/second.cjs";
+	write(second, "module.exports = (value) => value.toLowerCase();\n");
+	git("add", "--", second);
+	initProject(root, { ...settings, force: true });
+	const project = "trume/project.yaml";
+	write(
+		project,
+		readFileSync(join(root, project), "utf8").replace(
+			"commands:\n",
+			"commands:\n  characterize: node --test {test}\n",
+		),
+	);
+	fillBaseline("none");
+	approveBaseline(root);
+	startTask(root, { id: "T01", reqs: ["REQ-1"], files: [source, second] });
+
+	write(testFile, originalTest);
+	expect(await characterizationStop(root, config(), runTest)).toMatchObject({
+		type: "continue",
+		reason: expect.stringContaining(`verified for ${source}`),
+	});
+
+	const bothTests =
+		`// trume-characterizes: ${second}\n` +
+		originalTest +
+		`const lower = require('../${second}');\n` +
+		"test('preserves lowercasing', () => assert.equal(lower('A'), 'a'));\n";
+	write(testFile, bothTests);
+	expect(await characterizationStop(root, config(), runTest)).toMatchObject({
+		type: "continue",
+		reason: expect.stringContaining(`verified for ${second}`),
+	});
+
+	write(
+		testFile,
+		bothTests +
+			"test('REQ-1 uppercases a plain value', () => assert.equal(trim('a'), 'A'));\n",
+	);
+	expect(await characterizationStop(root, config(), runTest)).toBeUndefined();
+});
+
 test("an unrelated edit does not prevent a valid focused characterization", async () => {
 	write(
 		"package.json",
