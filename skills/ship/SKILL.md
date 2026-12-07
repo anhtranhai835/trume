@@ -23,7 +23,7 @@ Run `git` and `gh` yourself; keep only the lines you need from their output. `<b
 
 For feature evaluation, summarize the implemented behavior under ## What Was Built and fill ## Delivery in `trume/07-evaluation/<Fxxx-slug>.md`. Add a Repository | Commit | Branch | PR | CI row for each shipped repo, using the exact commit with green CI and its PR URL. Stop for trume to close the feature, then give the user the report with its backlog line. For stand-alone shipping, give check results and PR URLs.
 
-If this feature hit a workflow problem that is likely to repeat, record it with `trume feedback "skill:<skill> | cue: <what to notice> | lesson: <what to do instead> | evidence: <where it happened>"`. Otherwise record nothing.
+If this feature hit a workflow problem that is likely to repeat, record it with `trume feedback "skill:<skill> | cue: <what to notice> | lesson: <what to do instead> | evidence: <project-relative path to a review report, escalation file, or .trume/last-test.log>"`. The evidence path must point to an existing file.
 
 ### After the user asks to merge
 
@@ -31,6 +31,6 @@ Leave the PR open with green CI after shipping. When the user explicitly says to
 
 1. Confirm the PR and its green CI. Run `gh pr merge <PR> --delete-branch` using the repository's default merge method. If gh requires a strategy flag, use the repository's configured method. Wait for the PR to be merged if it enters a merge queue.
 2. Verify the PR branch is deleted. Switch to the default branch and pull it. In a workspace complete these steps in each shipped repo.
-3. From the project root, run `trume done` if the feature is still open. Report the merge commit from `gh pr view <PR> --json mergeCommit -q .mergeCommit.oid` in one line.
+3. From the project root, run `trume done` only for an open quick fix. Features close through Evaluate. Report the merge commit from `gh pr view <PR> --json mergeCommit -q .mergeCommit.oid` in one line.
 
 Never approve PRs, enable auto-merge, force-push, close PRs, edit tests to make CI green, or directly edit `trume/project.yaml` or `.trume/`.
