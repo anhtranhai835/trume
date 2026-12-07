@@ -290,6 +290,10 @@ const checkItem = (line: string) =>
 		.replace(/\s*(?:—|--|-)\s*(?:changed|skipped)\s*:.*$/i, "")
 		.trim();
 
+const checklistItemDone = (line: string) =>
+	/^\s*-\s*\[[xX]\]/.test(line) ||
+	/(?:—|--|-)\s*(?:changed|skipped)\s*:\s*\S/i.test(line);
+
 type TaskBlock = PlanTask & {
 	hasReq: boolean;
 	hasFiles: boolean;
@@ -410,8 +414,7 @@ export function parsePlan(
 			blocks
 				.filter(
 					({ checklist }) =>
-						checklist.length &&
-						checklist.every((line) => /^\s*-\s*\[[xX]\]/.test(line)),
+						checklist.length && checklist.every(checklistItemDone),
 				)
 				.map(({ id }) => id),
 		),
@@ -528,8 +531,7 @@ export function checklistProblems(
 			`${taskId}: approved checklist items were removed or reworded: ${removed.join("; ")}; restore them`,
 		];
 	const open = block.checklist
-		.filter((line) => /^\s*-\s*\[ \]/.test(line))
-		.filter((line) => !/(?:—|--|-)\s*(?:changed|skipped)\s*:\s*\S/i.test(line))
+		.filter((line) => !checklistItemDone(line))
 		.map((line) => line.replace(/^\s*-\s*\[ \]\s*/, "").trim());
 	return open.length
 		? [`${taskId}: not ticked and no reason given: ${open.join("; ")}`]
