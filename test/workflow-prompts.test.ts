@@ -7,6 +7,7 @@ import {
 	readdirSync,
 	readFileSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -472,6 +473,47 @@ test("idea advances through Brainstorm and Plan reports missing foundation and i
 	});
 });
 
+test("a package test command can be updated through a folder alias in the user's turn", async () => {
+	mkdirSync(join(root, "packages", "web"), { recursive: true });
+	symlinkSync(
+		join(root, "packages", "web"),
+		join(root, "web-link"),
+		"junction",
+	);
+	write(
+		projectFile,
+		"mode: idea\npackages:\n  web:\n    path: packages/web\n    commands:\n      test: bun test\n",
+	);
+	const command = 'trume config test --package web-link "vitest run"';
+	const hookInput = JSON.stringify({
+		...claudePreTool,
+		cwd: root,
+		session_id: sessionId,
+		tool_name: "Bash",
+		tool_input: { command },
+		agent_id: undefined,
+		agent_type: undefined,
+	});
+	recordUserPrompt(root, sessionId, "Use Vitest for the web package.");
+	expect((await runCli(root, ["hook", "claude"], hookInput)).stdout).toBe("");
+	expect(
+		await runCli(root, [
+			"config",
+			"test",
+			"--package",
+			"web-link",
+			"vitest run",
+		]),
+	).toMatchObject({
+		code: 0,
+		stdout: expect.stringContaining("set packages.web.commands.test"),
+	});
+	endUserTurn(root, sessionId);
+	expect((await runCli(root, ["hook", "claude"], hookInput)).stdout).toContain(
+		'"permissionDecision":"deny"',
+	);
+});
+
 test("an existing feature at Grill can reach Spec without a Brainstorm document", () => {
 	const feature = startFeature(root, "Intake");
 	write(
@@ -541,6 +583,30 @@ test("pausing keeps the feature in the backlog and continue reopens it", () => {
 		id: "F001",
 		phase: "research",
 	});
+});
+
+test("resuming Implement through the backlog omits completed initial digest guidance", () => {
+	write(
+		"trume/00-baseline/backlog.md",
+		"| ID | Feature | Status |\n| --- | --- | --- |\n| F001 | Intake | Open |\n",
+	);
+	write(input, "# Scope\n");
+	expect(startFeature(root, "Intake").initialInputFiles).toEqual([
+		"requirements.md",
+	]);
+	const fingerprint = pendingInputs(root)[0]?.sha256.slice(0, 12);
+	write(digest, "## Source Headings\n- Scope\n");
+	write(
+		"trume/00-inputs/INDEX.md",
+		`| requirements.md | ${fingerprint} | ${digest} | digested: 2026-11-28 |\n`,
+	);
+	updateState(stateFilePath(root), (state) => {
+		if (state.feature) state.feature.phase = "implement";
+	});
+	closeWork(root);
+	const resumed = userCommand(root, "next", [], sessionId)?.();
+	expect(resumed).toContain("F001 (Intake) is at step IMPLEMENT");
+	expect(resumed).not.toContain("Initial input digests are still pending");
 });
 
 test("trume next repeats what blocks an unchanged invalid spec", () => {
@@ -670,6 +736,15 @@ test("the first feature still waits for an input that is not digested yet", asyn
 		JSON.stringify({ ...claudeStartup, cwd: root, session_id: sessionId }),
 	);
 	expect(startup.stdout).toContain("still pending");
+	rmSync(join(root, "trume/00-inputs/later.md"));
+	write("trume/00-inputs/new.md", "# Another idea\n");
+	const nextStartup = await runCli(
+		root,
+		["hook", "claude"],
+		JSON.stringify({ ...claudeStartup, cwd: root, session_id: sessionId }),
+	);
+	expect(nextStartup.stdout).not.toContain("still pending");
+	expect(nextStartup.stdout).toContain("1 input file is new or changed");
 });
 
 test("new and changed originals are announced once and refreshed only in an authorized turn", async () => {
@@ -794,4 +869,45 @@ test("workflow guidance keeps command entry with the agent", () => {
 	const grill = readFileSync(join(skills, "grill", "SKILL.md"), "utf8");
 	expect(grill).toContain("Ask only genuinely hard");
 	expect(grill).toContain("decided by the agent");
+});
+
+test("reopening locked tests is documented as a command for the user's terminal", () => {
+	const repository = join(import.meta.dir, "..");
+	for (const file of ["README.md", "plugin/skills/tdd/SKILL.md"]) {
+		const guidance = readFileSync(join(repository, file), "utf8");
+		expect(guidance).toMatch(
+			/ask (?:you|the user) to run `trume task reopen-test[^`]*` in (?:your|their) terminal/i,
+		);
+	}
+});
+
+test("design guidance schedules DESIGN.md for the first UI task's CODE step", () => {
+	const design = readFileSync(
+		join(import.meta.dir, "../plugin/skills/design/SKILL.md"),
+		"utf8",
+	);
+	expect(design).toMatch(/first UI task[^\n]*`DESIGN\.md`/);
+	expect(design).toMatch(/(?:CODE[^\n]*`DESIGN\.md`|`DESIGN\.md`[^\n]*CODE)/);
+	const event: HookEvent = {
+		cli: "claude",
+		kind: "tool-pre",
+		cwd: root,
+		sessionId,
+		tool: {
+			name: "Write",
+			kind: "write",
+			input: { file_path: "DESIGN.md" },
+			writes: ["DESIGN.md"],
+		},
+	};
+	const feature = {
+		...startFeature(root, "Intake"),
+		phase: "implement",
+	} as const;
+	expect(
+		guard(event, root, { feature: { ...feature, phase: "plan" } }).type,
+	).toBe("block");
+	expect(guard(event, root, { feature, execution: "single" })).toEqual({
+		type: "allow",
+	});
 });

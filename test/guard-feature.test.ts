@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { claudeToEvent } from "../src/adapters/claude.ts";
 import { codexToEvent } from "../src/adapters/codex.ts";
@@ -185,6 +186,47 @@ test("before Implement only trume/ can be written", () => {
 	}
 });
 
+test.each(["rm -rf .", "find . -delete"])(
+	"blocks %s before Implement",
+	(command) => {
+		expect(
+			guard(claudeBash(command), root, opts(feature("spec"))),
+		).toMatchObject({
+			type: "block",
+			category: "task-guard",
+			targets: ["."],
+		});
+	},
+);
+
+test("checks the real project root and the existing prefix of a new write target", () => {
+	const project = mkdtempSync(join(tmpdir(), "trume-guard-"));
+	try {
+		const alias = join(project, "alias");
+		symlinkSync(project, alias, "junction");
+		for (const [cwd, projectRoot] of [
+			[project, alias],
+			[alias, project],
+		] as const) {
+			const event = claudeToEvent({
+				...fixture("claude-code", "PreToolUse-Write"),
+				cwd,
+				tool_input: {
+					file_path: join(cwd, "new-folder", "new-file.ts"),
+					content: "x",
+				},
+			});
+			expect(guard(event, projectRoot, opts(feature("spec")))).toMatchObject({
+				type: "block",
+				category: "task-guard",
+				targets: ["new-folder/new-file.ts"],
+			});
+		}
+	} finally {
+		rmSync(project, { recursive: true, force: true });
+	}
+});
+
 test("Design permits workflow mockups while product code and later mockup edits stay blocked", () => {
 	const design = opts(feature("design"));
 	const html = `${designDir}/option-a.html`;
@@ -245,6 +287,9 @@ test("only the input index can be edited by the agent", () => {
 		codexPatch("trume/00-inputs/nested/INDEX.md"),
 		claudeBash("cp notes.md trume/00-inputs/"),
 		claudeBash("rm trume/00-inputs/brief.pdf"),
+		claudeBash(
+			`cd trume/00-inputs && node -e "fs.writeFileSync('brief.pdf', 'x')"`,
+		),
 	]) {
 		expect(guard(event, root, research)).toMatchObject({
 			type: "block",
@@ -255,4 +300,15 @@ test("only the input index can be edited by the agent", () => {
 	expect(
 		guard(claudeWrite("trume/00-inputs/INDEX.md"), root, research),
 	).toEqual({ type: "allow" });
+});
+
+test("keeps feedback append-only for inline scripts after changing directories", () => {
+	const event = claudeBash(
+		`cd trume && node -e "fs.writeFileSync('FEEDBACK.md', 'x')"`,
+	);
+	expect(guard(event, root)).toMatchObject({
+		type: "block",
+		category: "trume-system",
+		targets: ["trume/FEEDBACK.md"],
+	});
 });

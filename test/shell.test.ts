@@ -139,6 +139,16 @@ const cases: [string, HookCli, [string, string][]][] = [
 		[["trume/project.yaml", "sed"]],
 	],
 	[
+		"sed -i '' 's/old/new/' test/auth.test.ts",
+		"claude",
+		[["test/auth.test.ts", "sed"]],
+	],
+	[
+		"sed -i .bak -e 's/old/new/' test/auth.test.ts",
+		"claude",
+		[["test/auth.test.ts", "sed"]],
+	],
+	[
 		"sed -i.bak -e 's/1/2/' -e 's/3/4/' a b",
 		"claude",
 		[
@@ -176,6 +186,16 @@ const cases: [string, HookCli, [string, string][]][] = [
 		'bash -c "echo x > .trume/s.json"',
 		"claude",
 		[[".trume/s.json", "redirect"]],
+	],
+	['bash -ce "echo x > out"', "claude", [["out", "redirect"]]],
+	['sh -cu "echo x > out"', "claude", [["out", "redirect"]]],
+	['bash +e -c "echo x > out"', "claude", [["out", "redirect"]]],
+	["cd src && cd - && touch out", "claude", [["out", "touch"]]],
+	["pushd test && popd && touch out", "claude", [["out", "touch"]]],
+	[
+		"pushd src && (pushd sandbox) && popd && touch out",
+		"claude",
+		[["out", "touch"]],
 	],
 	[
 		'pwsh -Command "Set-Content .trume/s x"',
@@ -246,6 +266,10 @@ const cases: [string, HookCli, [string, string][]][] = [
 	['node scripts/build.js -e ".trume/a"', "claude", []],
 	['bash test.sh -c "echo x > .trume/a"', "claude", []],
 	['node --eval="console.log(1)"', "claude", [["console.log(1)", "node"]]],
+	['node -p "1"', "claude", [["1", "node"]]],
+	['node -pe "1"', "claude", [["1", "node"]]],
+	['node --print "1"', "claude", [["1", "node"]]],
+	['python3 -uc "print(1)"', "claude", [["print(1)", "python3"]]],
 ];
 
 test("finds inline write paths after interpreter options with values", () => {
@@ -490,6 +514,7 @@ test("gitWorktreePaths reports explicit git clean targets and worktree-mutating 
 		{ target: ".trume", via: "git" },
 	]);
 	for (const command of [
+		"git reset --hard HEAD",
 		"git stash pop",
 		"git apply fix.patch",
 		"git revert --no-commit HEAD",
@@ -498,6 +523,7 @@ test("gitWorktreePaths reports explicit git clean targets and worktree-mutating 
 		expect(shellWriteTargets(command)).toEqual([{ target: ".", via: "git" }]);
 	}
 	expect(shellWriteTargets("git -C .")).toEqual([]);
+	expect(shellWriteTargets("git reset --soft HEAD")).toEqual([]);
 	expect(shellWriteTargets("git stash list")).toEqual([]);
 	expect(shellWriteTargets("git apply --check fix.patch")).toEqual([]);
 });

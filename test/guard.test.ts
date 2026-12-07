@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { claudeResponse, claudeToEvent } from "../src/adapters/claude.ts";
 import { codexResponse, codexToEvent } from "../src/adapters/codex.ts";
+import { applyGateLevel } from "../src/core/gates.ts";
 import { defaultIgnoreGlobs, defaultTestGlobs } from "../src/core/project.ts";
 import type { TaskState } from "../src/core/state.ts";
 import type { HookEvent } from "../src/hooks/event.ts";
@@ -749,6 +750,20 @@ test("hard-blocks editing or deleting locked test files in code phase across Edi
 	}
 });
 
+test("checks relative locked-test mentions after changing directories", () => {
+	const command = `cd src && node -e "const path = '../test/calc.test.ts'; fs.writeFileSync(path, '')"`;
+	expect(
+		guard(mainToolEvent("claude", "Bash", { command }), "C:/proj", {
+			task: codePhaseTask,
+			paths: defaultPaths,
+		}),
+	).toMatchObject({
+		type: "block",
+		category: "locked-test",
+		targets: ["test/calc.test.ts"],
+	});
+});
+
 test("a trume file in the same command does not turn a hard block into a question", () => {
 	for (const cli of ["claude", "codex"] as const) {
 		expect(
@@ -1170,6 +1185,7 @@ test("hard-blocks AI from running trume task commands via shell during an active
 	expect(decision.type).toBe("block");
 	if (decision.type === "block") {
 		expect(decision.category).toBe("trume-command");
+		expect(decision.reason).toContain("in their terminal");
 	}
 	expect(
 		guard(
@@ -1284,10 +1300,14 @@ test("hard-blocks rm -rf . as locked-test in code phase", () => {
 	}
 });
 
-test("hard-blocks find -delete on source or whole project in test phase but allows deleting tests", () => {
+test("hard-blocks source and whole-project deletions in test phase but allows deleting tests", () => {
 	const root = "C:/proj";
 	const opts: GuardOptions = { task: testPhaseTask, paths: defaultPaths };
-	for (const command of ["find src -delete", "find . -name '*.ts' -delete"]) {
+	for (const command of [
+		"find src -delete",
+		"find . -name '*.ts' -delete",
+		"rm -rf .",
+	]) {
 		const decision = guard(
 			toolEvent("claude", "Bash", { command }),
 			root,
@@ -1605,56 +1625,64 @@ test("test phase lets the main thread create the test folder but not a source fo
 	});
 });
 
-test("review freeze lets the main thread write overlay drafts", () => {
-	const opts: GuardOptions = {
-		task: { ...codePhaseTask, phase: "review" },
-		paths: defaultPaths,
-	};
-	const write = (file: string) =>
-		mainToolEvent("claude", "Write", {
-			file_path: `C:/proj/${file}`,
-			content: "x",
+test.each(["test", "code", "review"] as const)(
+	"the main thread can write overlay drafts during %s with custom ignores",
+	(phase) => {
+		const opts: GuardOptions = {
+			execution: "multi",
+			task: phase === "test" ? testPhaseTask : { ...codePhaseTask, phase },
+			paths: { ...defaultPaths, ignore: ["dist/**"] },
+		};
+		const write = (file: string) =>
+			mainToolEvent("claude", "Write", {
+				file_path: `C:/proj/${file}`,
+				content: "x",
+			});
+		expect(
+			guard(write(".trume/overlay-drafts/skill--review.md"), "C:/proj", opts),
+		).toEqual({
+			type: "allow",
 		});
-	expect(
-		guard(write(".trume/overlay-drafts/skill--review.md"), "C:/proj", opts),
-	).toEqual({
-		type: "allow",
-	});
-	expect(
-		guard(
-			mainToolEvent("claude", "Bash", {
-				command: `node -e "require('fs').writeFileSync('.trume/overlay-drafts/skill--review.md', 'x')"`,
-			}),
-			"C:/proj",
-			opts,
-		),
-	).toEqual({ type: "allow" });
-	expect(
-		guard(
-			mainToolEvent("claude", "Bash", {
-				command: `node -e "require('fs').writeFileSync('.trume/overlays/pending/skill--review.json', '{}')"`,
-			}),
-			"C:/proj",
-			opts,
-		),
-	).toMatchObject({ type: "block", category: "trume-system" });
-	expect(
-		guard(write(".trume/overlays/pending/skill--review.json"), "C:/proj", opts),
-	).toMatchObject({ type: "block", category: "trume-system" });
-	expect(
-		guard(
-			mainToolEvent("claude", "Bash", {
-				command: "mkdir -p .trume/overlay-drafts",
-			}),
-			"C:/proj",
-			opts,
-		),
-	).toEqual({ type: "allow" });
-	expect(guard(write("trume/notes.md"), "C:/proj", opts)).toMatchObject({
-		type: "block",
-		category: "task-guard",
-	});
-});
+		expect(
+			guard(
+				mainToolEvent("claude", "Bash", {
+					command: `node -e "require('fs').writeFileSync('.trume/overlay-drafts/skill--review.md', 'x')"`,
+				}),
+				"C:/proj",
+				opts,
+			),
+		).toEqual({ type: "allow" });
+		expect(
+			guard(
+				mainToolEvent("claude", "Bash", {
+					command: `node -e "require('fs').writeFileSync('.trume/overlays/pending/skill--review.json', '{}')"`,
+				}),
+				"C:/proj",
+				opts,
+			),
+		).toMatchObject({ type: "block", category: "trume-system" });
+		expect(
+			guard(
+				write(".trume/overlays/pending/skill--review.json"),
+				"C:/proj",
+				opts,
+			),
+		).toMatchObject({ type: "block", category: "trume-system" });
+		expect(
+			guard(
+				mainToolEvent("claude", "Bash", {
+					command: "mkdir -p .trume/overlay-drafts",
+				}),
+				"C:/proj",
+				opts,
+			),
+		).toEqual({ type: "allow" });
+		expect(guard(write("trume/notes.md"), "C:/proj", opts)).toMatchObject({
+			type: "block",
+			category: "task-guard",
+		});
+	},
+);
 
 test("guards workflow changes while allowing status and opening new work", () => {
 	for (const command of [
@@ -1773,11 +1801,12 @@ test("blocks worktree-mutating git commands in frozen phases and git clean on .t
 		"git apply fix.patch",
 		"git revert --no-commit HEAD",
 		"git cherry-pick -n abc1234",
+		"git reset --hard HEAD",
 	]) {
 		expect(
 			guard(mainToolEvent("claude", "Bash", { command }), "C:/proj", {
 				execution: "single",
-				task: { ...codePhaseTask, phase: "review" },
+				task: { ...testPhaseTask, phase: "review" },
 				paths: defaultPaths,
 			}),
 		).toMatchObject({ type: "block", category: "task-guard" });
@@ -1797,4 +1826,55 @@ test("blocks worktree-mutating git commands in frozen phases and git clean on .t
 			"C:/proj",
 		),
 	).toMatchObject({ type: "block", category: "trume-system" });
+});
+
+test("whole-worktree Git writes honor hard locks when task guards are shadowed", () => {
+	const gates = {
+		guard: "hard",
+		lock: "hard",
+		system: "hard",
+		tdd: "shadow",
+		verify: "hard",
+	} as const;
+	const feature = {
+		id: "F001",
+		name: "Calculator",
+		route: "feature",
+		phase: "implement",
+		tasks: [
+			{
+				id: "T01",
+				title: "Calculator tests",
+				reqs: ["REQ-1"],
+				files: ["test/calc.test.ts"],
+				depends: [],
+				done: false,
+				blockedTask: {
+					...codePhaseTask,
+					phase: "blocked",
+					blockedFrom: "code",
+				},
+			},
+		],
+	} satisfies NonNullable<GuardOptions["feature"]>;
+	for (const options of [
+		{ task: { ...codePhaseTask, phase: "review" } },
+		{ task: { ...testPhaseTask, id: "T02" }, feature },
+	] satisfies GuardOptions[]) {
+		for (const command of [
+			"git clean -fd",
+			"git stash pop",
+			"git apply fix.patch",
+		]) {
+			const decision = guard(
+				mainToolEvent("claude", "Bash", { command }),
+				"C:/proj",
+				options,
+			);
+			expect(applyGateLevel(decision, gates)).toMatchObject({
+				type: "block",
+				category: "locked-test",
+			});
+		}
+	}
 });
