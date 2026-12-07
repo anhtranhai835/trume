@@ -1,18 +1,18 @@
 ---
 name: brainstorm
-description: "Compare approaches after Research and prepare the decisions Grill needs to settle."
+description: "Compare viable designs after Research and hand unresolved choices to Grill."
 ---
 
 # Brainstorm (trume)
 
-Read the matching Research document, relevant input digests, and any existing glossary or ADRs. Use the research to bound the options. In multi mode, the main agent delegates the comparison to a fresh researcher and checks the result. An assigned researcher writes the document and returns it for checking.
+Start with the matching Research document, relevant input digests, and the project's glossary and ADRs if present. In multi mode, the main agent asks a fresh researcher to draft the comparison and checks the result.
 
-Write `trume/01a-brainstorm/<Fxxx-slug>.md` in English. For a small feature, a few sentences per option are enough.
+Write `trume/01a-brainstorm/<Fxxx-slug>.md` in English using the template headings.
 
-1. Under `## Outcome`, name the users, the result they need, and the constraints any approach must satisfy.
-2. Fill `## Option A` and `## Option B` with distinct, practical approaches. Compare their benefits, costs and risks on the same criteria. Cite the research evidence or mark an assumption. Use the smallest viable change or retaining existing behavior as an option when it fits. Add a third option only when it changes the decision.
-3. Under `## Recommendation`, choose a direction and explain what makes it a better fit and what evidence would change your mind. Keep decisions that depend on a user answer provisional. End the section with a `**Strongest objection:**` paragraph: the best case against the recommended option, and against any option the user already favours, argued as its strongest opponent would, with the concrete condition under which the objection wins. Do not soften it or answer it away in the same paragraph.
-4. Under `## Questions for GRILL`, list only the unresolved decisions that would materially change scope, behavior or risk. Give a recommended answer and reason for each. Write `None.` if the evidence settles them all.
-5. The main agent runs `trume next` when checked and uses `trume:grill` to ask the questions in the same turn.
+1. In `## Outcome`, identify who needs the change, how they will recognize success, and the constraints all designs must meet.
+2. Use `## Option A` and `## Option B` for two materially different designs. Sketch each from its caller's point of view. Compare what callers must know, where future changes land, dependencies, and delivery costs. Cite evidence and label assumptions. Include a small change to the existing design when it can meet the outcome.
+3. If a disputed assumption could decide between the designs, use the smallest disposable sketch or simulation that can answer it. Record the question, what you observed, and which decision it informs. Keep the sketch out of the product.
+4. In `## Recommendation`, explain which trade-off you would accept and which new fact could change your choice. Treat unanswered product decisions as provisional. End with `**Strongest objection:**` and describe the concrete condition in which a reasonable opponent would choose differently. Include the strongest objection to the user's preferred option if it differs. Leave the rebuttal out of that paragraph.
+5. In `## Questions for GRILL`, put each unresolved decision that could change scope, behavior or risk, with a suggested answer and reason. Use `None.` when all are settled. After checking the document, the main agent runs `trume next` and carries those questions into `trume:grill` in the same turn.
 
-Adapted from the option-comparison guidance in [Superpowers Brainstorming](https://github.com/obra/superpowers/blob/main/skills/brainstorming/SKILL.md), see NOTICE.
+<!-- Adapted from prototype and codebase-design in mattpocock/skills (MIT); see NOTICE. -->

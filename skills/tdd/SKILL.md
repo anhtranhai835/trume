@@ -1,41 +1,32 @@
 ---
 name: tdd
-description: "Write red requirement tests in TEST. Change product code in CODE while keeping locked tests intact. Use for tasks and quick fixes."
+description: "Prove missing behavior in TEST, then make it work in CODE with the tests locked."
 ---
 
 # TDD (trume)
 
-Tests verify behavior through public interfaces, never implementation details: the code may change entirely, the tests should not. Before writing or changing a test, read `references/good-tests.md`; before adding a mock, read `references/mocking.md`.
+Read the task in `trume/05-plans/<Fxxx-slug>.md`, its REQs in `trume/03-specs/<Fxxx-slug>.md`, the glossary if present, and the affected code and callers. Read earlier decisions when they clarify a REQ. In single mode the main agent handles TEST and CODE. In multi mode the tester and implementer take those steps in the task workspace.
 
-Read the REQs in `trume/03-specs/<Fxxx-slug>.md` and the task in `trume/05-plans/<Fxxx-slug>.md`. Name tests and code with the terms of `trume/glossary.md` if it exists. Load only what the task needs: its REQs, its plan entry, the glossary, the files it touches and their direct callers. Open Research, Brainstorm, Grill or other tasks only when a REQ is unclear without them. In single mode the main agent runs TEST and CODE. In multi mode delegate TEST to the tester and CODE to the implementer in the task workspace. Use `trume:review` for a separate reviewer in both modes.
+## TEST
 
-## TEST step
-1. Read the assigned REQs and test only at the seams the spec or plan agreed on.
-2. Write tests that add the `REQ-n` ID in the test name or body. Add mentions of IDs defined in the feature spec. Expected values come from the spec as literals, never recomputed the way the code does.
-3. Work in vertical slices: one behavior per test, the tests the task needs, nothing speculative. Pick the edge cases with `references/edge-cases.md`.
-4. Run the test command and confirm a **valid red**: failing because the feature is missing, not because of a syntax or import error.
-5. Stop so the hook locks the SHA-256 of the test files.
+- Work in vertical slices: each task gets one red–green–refactor cycle. Edit only test files under the project's test paths (`paths.tests` in `trume/project.yaml`) and keep existing test files. Check one observable behavior per test through the public interfaces agreed in the spec or plan. Use `references/good-tests.md`, `references/edge-cases.md`, and `references/mocking.md` when choosing the cases and fixtures.
+- Add each assigned `REQ-n` to a new or changed test name or body. Use IDs from the current feature spec and expected outcomes derived from that spec.
+- Run the configured tests and confirm they fail on the missing behavior. Fix runner, setup or syntax errors first. When the tests are valid red, stop so trume can record their SHA-256 hashes and open CODE.
 
-## CODE step
-1. **Never** edit or delete locked test files.
-2. Write only the minimum product code that makes the whole suite pass for the REQs: no hardcoding, no extra features.
-3. After the second failed Stop or a failed review, follow `trume:debug`. If `.trume/advice.md` exists, read the debugger's diagnosis before editing.
-4. Read `trume/component-catalog.md` (if it exists) and reuse what is there; when done, add any new shared piece to the catalog (name, path, one-line API).
+## CODE
 
-## When the spec is wrong
+- Leave locked tests unedited and in place. Use `trume/component-catalog.md` if present to find reusable code. Make the smallest product change that fulfills the REQs. Once green, clean up the changed code as needed and rerun the full suite. Add new shared pieces to the catalog with their name, path and API.
+- After the second failed Stop or a failed review, follow `trume:debug` and read `.trume/advice.md` if present before the next edit.
+- When Stop opens REVIEW, use `trume:review` with an independent reviewer in either mode. The first failed review returns the task to CODE. After two failed reviews, explain the failing REQs, continue independent work, and run `trume resume` when the user gives direction.
 
-If a REQ turns out wrong, contradictory or impossible while you work (not merely hard), do not bend the tests or code around it and do not edit the spec on your own. The spec is the source: fix it first, then the tests, then the code.
+## Revising a requirement
 
-1. Stop and tell the user in plain words: the REQ quoted, why it is wrong, the evidence and your proposed wording. Name any other task whose REQs the change touches.
-2. Wait for the user to agree. If you are in a task worktree, hand the agreed revision to the orchestrator in the main checkout and pause work affected by the revision.
-3. In the main checkout, update the REQ in `trume/03-specs/<Fxxx-slug>.md` and append a Changelog row with the reason. Run `trume:review` on the spec, fix its findings until it passes, then run `trume approve spec` in the main checkout.
-4. Once the task has the revised spec, ask the user to run `trume task reopen-test --reason "REQ-n changed: <why>"` in their terminal if its tests are locked. Once the task is back in TEST, change the tests to the new REQ and confirm a valid red before you return to CODE.
-
-## REVIEW
-
-Call the independent reviewer when Stop opens REVIEW. The first failed review returns the task to CODE. After two failures, explain the failing requirements in plain words, continue independent work, and run trume resume in the turn when the user gives direction.
+1. Stop on a wrong or conflicting REQ. Quote it, give the evidence and proposed wording, and name the affected tasks. Once the user agrees, hand a revision from a task worktree to the main checkout and pause affected work.
+2. In the main checkout, update the spec and append a Changelog row explaining the change. Get a fresh pass through `trume:review` and run `trume approve spec` there.
+3. Once the task has the revised spec, ask the user to run `trume task reopen-test --reason "REQ-n changed: <why>"` in their terminal if its tests are locked. Update the tests in TEST and verify the new red before changing product code.
 
 ## Quick fix
-Reproduce the bug with a failing test first, then fix it with the smallest change.
 
-<!-- Adapted in part from obra/superpowers (MIT, Copyright (c) 2025 Jesse Vincent); see NOTICE. -->
+Reproduce the bug through the affected interface with a failing test, make the smallest fix, and rerun the test and the suite.
+
+<!-- Adapted from tdd in mattpocock/skills (MIT); see NOTICE. -->

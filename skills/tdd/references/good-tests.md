@@ -1,44 +1,15 @@
-# What makes a test worth keeping
+# Tests through public interfaces
 
-Start every test by writing down which wrong production change it should catch. If you cannot name one, the test checks nothing useful: pick a behavior a caller can observe instead.
-
-## Keep
-
-- It drives the code the way a caller does, through the exported function, route, command or rendered screen.
-- It still passes after an internal rewrite that keeps behavior; its name says what the user gets, not how the code works.
-- It checks one outcome. Several `expect` lines are fine when they describe that one outcome.
-- Expected values are written out by hand: literals, a small table of inputs and outputs, or a fixture you checked yourself.
+Before adding a case, name the behavior a caller would lose if it were broken. Drive that behavior through the entry point agreed in the task or spec. Check the result through the same public interface or another interface the caller already uses.
 
 ```typescript
-test("REQ-3: a visit booked for a past date is rejected", async () => {
-  const result = await bookVisit({ patientId: "P-1", date: "2020-01-01" });
-  expect(result).toEqual({ ok: false, error: "date-in-past" });
+test("REQ-4 gives the owner access to a newly saved draft", async () => {
+  const { id } = await saveDraft({ owner: "editor-1", title: "April schedule" });
+  const draft = await readDraft(id, { requester: "editor-1" });
+  expect(draft?.title).toBe("April schedule");
 });
 ```
 
-## Rewrite
+The assertion still means something if storage moves or helper calls change. Use hand-worked expectations, a spec example, or an independently verified fixture. A test that repeats the production calculation can repeat the same mistake.
 
-- **Coupled to internals:** it stubs the code's own helpers, calls private functions, counts internal calls, or reads the database directly to see the result. A safe refactor breaks it.
-- **Self-confirming:** it computes the expected value with the same logic as the code, so it cannot fail.
-- **Constant check:** it only pins a value or wording somebody chose (`expect(LIMIT).toBe(3)`). Test the behavior the value controls: "the fourth upload is refused".
-- **Double check:** it only proves a stub was called, not what the product did.
-
-```typescript
-// Rewrite: same formula as the code
-expect(totalFee(lines)).toBe(lines.reduce((sum, line) => sum + line.fee, 0));
-
-// Keep: hand-checked numbers
-expect(totalFee([{ fee: 120 }, { fee: 80 }])).toBe(200);
-
-// Rewrite: looks behind the interface
-await registerPatient({ name: "Test Patient" });
-expect(await db.select("patients").where({ name: "Test Patient" })).toHaveLength(1);
-
-// Keep: reads the result back the way a caller would
-const patient = await registerPatient({ name: "Test Patient" });
-expect((await findPatient(patient.id))?.name).toBe("Test Patient");
-```
-
-## What to cover
-
-Cover the promises the code makes at its edges. Plain constructors, getters, constants and pass-through wrappers need a test only when they validate, normalize, fill in defaults, derive values or have side effects.
+A case should have one reason to fail. Assertions about private state, helper calls or an internal query tend to fail on harmless rewrites. Test those details through the outcome they affect. Use a separate case when a caller can observe a distinct failure mode.
