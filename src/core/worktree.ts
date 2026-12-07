@@ -2,6 +2,7 @@ import { cpSync, existsSync, mkdirSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { installMissingAgents } from "../install/agents.ts";
 import { setupTaskWorkspaceInstall } from "../install/project-install.ts";
+import { carryCharacterizationProofs } from "./characterize.ts";
 import { git, isDefaultBranch } from "./git.ts";
 import { plannedFilesOverlap } from "./globs.ts";
 import { isInstallAsset } from "./install-paths.ts";
@@ -12,6 +13,7 @@ import { prepareTaskRepos, projectRepos, type Repo } from "./repos.ts";
 import {
 	type Feature,
 	readState,
+	type RuntimeState,
 	stateFilePath,
 	writeAtomic,
 } from "./state.ts";
@@ -237,32 +239,36 @@ function seedTaskWorktree(
 ): void {
 	// The worktree has the committed trume/ files but no runtime state yet.
 	mkdirSync(join(path, ".trume"), { recursive: true });
-	writeAtomic(
-		stateFilePath(path),
-		`${JSON.stringify({
-			attempts: {},
-			feature: {
-				id: feature.id,
-				name: feature.name,
-				route: feature.route,
-				phase: feature.phase,
-				...(feature.dir && { dir: feature.dir }),
-				...(feature.approvals && { approvals: feature.approvals }),
-				...(feature.specRevision && { specRevision: feature.specRevision }),
-				...(feature.legacySpec && { legacySpec: feature.legacySpec }),
-				// The chosen mockup and the migration units steer the task
-				// hints for the implementer and reviewer in the worktree too.
-				...(feature.design && { design: feature.design }),
-				...(feature.migrationUnits && {
-					migrationUnits: feature.migrationUnits,
-				}),
-				...(feature.legacyVersion && { legacyVersion: feature.legacyVersion }),
-				...(feature.repos && { repos: feature.repos }),
-				tasks: feature.tasks,
-			},
-			parent: { root, branch: parentBranch, task: task.id },
-		})}\n`,
+	const state: RuntimeState = {
+		attempts: {},
+		feature: {
+			id: feature.id,
+			name: feature.name,
+			route: feature.route,
+			phase: feature.phase,
+			...(feature.dir && { dir: feature.dir }),
+			...(feature.approvals && { approvals: feature.approvals }),
+			...(feature.specRevision && { specRevision: feature.specRevision }),
+			...(feature.legacySpec && { legacySpec: feature.legacySpec }),
+			// The chosen mockup and the migration units steer the task
+			// hints for the implementer and reviewer in the worktree too.
+			...(feature.design && { design: feature.design }),
+			...(feature.migrationUnits && {
+				migrationUnits: feature.migrationUnits,
+			}),
+			...(feature.legacyVersion && { legacyVersion: feature.legacyVersion }),
+			...(feature.repos && { repos: feature.repos }),
+			tasks: feature.tasks,
+		},
+		parent: { root, branch: parentBranch, task: task.id },
+	};
+	carryCharacterizationProofs(
+		path,
+		state,
+		readState(stateFilePath(root)).characterized,
+		root,
 	);
+	writeAtomic(stateFilePath(path), `${JSON.stringify(state)}\n`);
 	startTask(path, {
 		id: `${feature.id}-${task.id}`,
 		reqs: task.reqs,

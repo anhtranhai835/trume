@@ -773,10 +773,7 @@ test.each(["false", "true"])(
 		const shared = "shared.test.js";
 		const original = `// trume-characterizes: ${source}`;
 		git(root, "config", "core.autocrlf", autocrlf);
-		writeFileSync(
-			join(root, shared),
-			`${original}${autocrlf === "true" ? "\r\n" : "\n"}`,
-		);
+		writeFileSync(join(root, shared), `${original}\n`);
 		const project = "trume/project.yaml";
 		const config = readFileSync(join(root, project), "utf8");
 		writeFileSync(join(root, project), `mode: inherit\n${config}`);
@@ -811,8 +808,17 @@ test.each(["false", "true"])(
 		const planned = child.feature?.tasks?.[0];
 		if (!planned) throw new Error("Expected T01");
 		expect(mergeTaskWorktree(first, child, planned)).toBeUndefined();
+		expect(readFileSync(join(root, shared), "utf8").includes("\r\n")).toBe(
+			autocrlf === "true",
+		);
 		expect(readState(stateFilePath(root)).characterized).toEqual(proof(root));
 		expect(needsProof()).toBe(false);
+		const sibling = readState(stateFilePath(second));
+		const secondPlan = sibling.feature?.tasks?.[1];
+		if (!secondPlan) throw new Error("Expected T02");
+		writeFileSync(join(second, source), "export const b = 1;\n");
+		expect(mergeTaskWorktree(second, sibling, secondPlan)).toBeUndefined();
+		expect(readState(stateFilePath(root)).characterized).toEqual(proof(root));
 	},
 	30_000,
 );

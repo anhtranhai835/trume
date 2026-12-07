@@ -364,7 +364,12 @@ function markTaskMerged(
 			!main.feature.tasks?.some(({ id }) => id === task.id)
 		)
 			return false;
-		carryCharacterizationProofs(parent.root, main, child.characterized);
+		carryCharacterizationProofs(
+			parent.root,
+			main,
+			child.characterized,
+			projectRoot,
+		);
 		for (const repo of repos) {
 			const recorded = main.feature.repos?.[repo.key];
 			if (!recorded) continue;

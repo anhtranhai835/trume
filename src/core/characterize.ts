@@ -14,7 +14,7 @@ import {
 	type TaskState,
 	updateState,
 } from "./state.ts";
-import { hashFile, snapshotTestFiles } from "./test-lock.ts";
+import { snapshotTestFiles } from "./test-lock.ts";
 import type { StopDecision } from "./workflow.ts";
 
 export const inventoryFile = ".trume/inherited-files.json";
@@ -37,10 +37,19 @@ export function isInheritedSource(
 	);
 }
 
-function fingerprint(root: string, file: string): string | undefined {
+function fileContents(root: string, file: string): Buffer | undefined {
 	const path = join(root, file);
 	if (!lstatSync(path, { throwIfNoEntry: false })?.isFile()) return undefined;
-	return hashFile(path);
+	return readFileSync(path);
+}
+
+function fingerprint(root: string, file: string): string | undefined {
+	const bytes = fileContents(root, file);
+	return bytes && sha256(bytes);
+}
+
+function withLf(bytes: Buffer): string {
+	return bytes.toString("latin1").replaceAll("\r\n", "\n");
 }
 
 // The committed file as a checkout writes it: `./` resolves the path from
@@ -53,10 +62,7 @@ function committedFingerprint(dir: string, file: string): string | undefined {
 	let blob = gitOutput(dir, ["cat-file", "--filters", `HEAD:./${file}`]);
 	const path = join(dir, file);
 	if (blob && existsSync(path) && !readFileSync(path).includes("\r\n"))
-		blob = Buffer.from(
-			blob.toString("latin1").replaceAll("\r\n", "\n"),
-			"latin1",
-		);
+		blob = Buffer.from(withLf(blob), "latin1");
 	return blob && sha256(blob);
 }
 
@@ -267,11 +273,30 @@ export function carryCharacterizationProofs(
 	root: string,
 	state: RuntimeState,
 	proofs: RuntimeState["characterized"],
+	sourceRoot?: string,
 ): void {
 	for (const [file, linked] of Object.entries(proofs ?? {})) {
-		if (!proofStillValid(root, { [file]: linked }, file)) continue;
+		const carried = new Map<string, string>();
+		const valid = Object.entries(linked).every(([test, hash]) => {
+			const target = fileContents(root, test);
+			if (!target) return false;
+			const targetHash = sha256(target);
+			if (targetHash !== hash) {
+				// Verify the original bytes before accepting Git's line-ending conversion.
+				const source = sourceRoot && fileContents(sourceRoot, test);
+				if (
+					!source ||
+					sha256(source) !== hash ||
+					withLf(source) !== withLf(target)
+				)
+					return false;
+			}
+			carried.set(test, targetHash);
+			return true;
+		});
+		if (!valid) continue;
 		state.characterized ??= {};
-		state.characterized[file] = linked;
+		state.characterized[file] = Object.fromEntries(carried);
 	}
 }
 
@@ -329,7 +354,7 @@ export async function characterizationStop(
 	const state = readState(stateFilePath(root));
 	if (
 		state.feature?.route === "feature" &&
-		!["implement", "closed"].includes(state.feature.phase)
+		!["implement", "evaluate", "closed"].includes(state.feature.phase)
 	)
 		return undefined;
 	const owner = state.parent?.root ?? root;
@@ -552,7 +577,10 @@ export async function characterizationStop(
 			...advanceValidProofs(root, latest, latest.task, verifiedTests),
 			...Object.fromEntries(verified),
 		};
-		if (latest.task?.phase === "test" && latest.task.id === state.task?.id)
+		if (
+			(latest.task?.phase === "test" || latest.task?.phase === "code") &&
+			latest.task.id === state.task?.id
+		)
 			latest.task.characterizationSnapshots = {
 				...latest.task.characterizationSnapshots,
 				...verifiedTests,

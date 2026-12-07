@@ -178,6 +178,15 @@ export function effectiveLevels(
 	});
 }
 
+export function workflowGateLevels(
+	projectRoot: string,
+	config: ProjectConfig,
+): Record<Gate, GateLevel> {
+	const levels = effectiveLevels(projectRoot, config);
+	if (levels.lock === "shadow") relockTests(projectRoot);
+	return levels;
+}
+
 export function setOverride(
 	projectRoot: string,
 	gate: Gate,

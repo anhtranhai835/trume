@@ -419,14 +419,8 @@ test("a workspace migration protects the legacy sibling and closes after parity 
 		["status: draft", "status: done"],
 		["verdict: pending", "verdict: matches-legacy"],
 	]);
-	expect(await featureTaskStop(root, "s1", config())).toMatchObject({
-		reason: expect.stringContaining("approve F001 cutover"),
-	});
-	expect(feature()?.phase).toBe("evaluate");
-	expect(approveFeature(root, ["F001", "cutover"])).toContain(
-		"approved migration cutover",
-	);
 	const report = stagePath(started, "evaluation");
+	await featureTaskStop(root, "s1", config());
 	write(
 		report,
 		read(report).replace(
@@ -448,6 +442,12 @@ test("a workspace migration protects the legacy sibling and closes after parity 
 			"| app | 1234567 |",
 			`| api | ${git("api", "rev-parse", "HEAD")} |`,
 		),
+	);
+	expect(await featureTaskStop(root, "s1", config())).toMatchObject({
+		reason: expect.stringContaining("approve F001 cutover"),
+	});
+	expect(approveFeature(root, ["F001", "cutover"])).toContain(
+		"approved migration cutover",
 	);
 	expect(await featureTaskStop(root, "s1", config())).toMatchObject({
 		reason: expect.stringContaining("F001 is closed"),

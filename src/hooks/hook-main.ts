@@ -10,7 +10,11 @@ import { featureContextLine } from "../core/feature-documents.ts";
 import { featureStop } from "../core/feature-stop.ts";
 import { featureTaskStop, startNextTask } from "../core/feature-tasks.ts";
 import { foundationProblems } from "../core/foundation.ts";
-import { applyGateLevel, effectiveLevels, guardLevel } from "../core/gates.ts";
+import {
+	applyGateLevel,
+	guardLevel,
+	workflowGateLevels,
+} from "../core/gates.ts";
 import { inputChangeLine } from "../core/inputs.ts";
 import { skillDir, trumeCommand } from "../core/install-paths.ts";
 import { resolveAgentRole } from "../core/models.ts";
@@ -38,7 +42,6 @@ import {
 import { type Feature, readState, stateFilePath } from "../core/state.ts";
 import { taskContextLine } from "../core/task.ts";
 import { filesOfOtherTasks } from "../core/task-locks.ts";
-import { relockTests } from "../core/test-lock.ts";
 import { runTest } from "../core/test-runner.ts";
 import {
 	allowPromptCommands,
@@ -168,8 +171,7 @@ export async function runHook(
 			recordUserPrompt(projectRoot, event.sessionId, event.prompt);
 		const hasBaseline =
 			config.mode === "inherit" || config.mode === "migration";
-		const levels = effectiveLevels(projectRoot, config);
-		if (levels.lock === "shadow") relockTests(projectRoot);
+		const levels = workflowGateLevels(projectRoot, config);
 		// A turn the user interrupts (Codex) or an API error ends (Claude
 		// StopFailure) never reaches Stop, but it ends the turn all the same.
 		const turnBroken =

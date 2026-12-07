@@ -237,7 +237,7 @@ Run `trume init --mode migration` in the target project. In `trume/project.yaml`
 1. Fill in the baseline and unit map under `trume/00-baseline/`. Assign each legacy unit to one backlog feature and record the legacy behavior in `legacy-semantics.md`. The agent has an independent reviewer check the inventory and approves the baseline after a pass.
 2. Say which mapped feature to build. In `trume/06-implementation/<Fxxx-slug>/`, trume creates a parity evidence document for each unit. Run the legacy behavior and record its environment, steps and result before leaving Plan.
 3. Run the same case against the target. Record the target result, automated test, cutover discussion and rollback procedure. For an intentional difference, cite an approved entry for that unit in `deviation-log.md`.
-4. By default, a passing evaluation pauses for your production cutover approval. The agent explains the evidence and rollback, asks whether to proceed and records your approval. With `approvals.migrationCutover: false`, a passing evaluation can proceed without asking when no unit cites a deviation. Any cited deviation still requires your approval. After the cutover requirements are satisfied, the agent completes delivery before trume closes the feature.
+4. After evaluation passes, the agent ships the target and records the commit, PR and green CI. By default, the agent then explains the evidence and rollback for that delivered version and asks for your production cutover approval. With `approvals.migrationCutover: false`, trume can close the feature after delivery when no unit cites a deviation. Any cited deviation still requires your approval.
 
 ## Choose a UI design
 

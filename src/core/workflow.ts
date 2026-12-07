@@ -185,13 +185,13 @@ export function renderWorkflow(config: ProjectConfig, cli: string): string {
 		row(
 			"EVALUATE",
 			mode === "migration"
-				? "Verify parity, record the user's cutover decision, then ship and fill Delivery."
+				? "Verify parity, ship and fill Delivery, then record the user's cutover decision."
 				: "Verify the feature, ship and fill Delivery.",
 			"ship",
 			path("evaluation"),
 			"Checks pass and Delivery records the exact commit, branch, open PR and green CI.",
 			mode === "migration"
-				? "Agent runs `trume approve cutover` in the user's answer turn. Stop closes the feature after delivery."
+				? "Agent runs `trume approve cutover` in the user's answer turn. Stop closes the feature after cutover approval."
 				: "Stop closes the feature after delivery.",
 			"CLOSED",
 			"main",

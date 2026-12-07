@@ -33,7 +33,11 @@ import {
 } from "./state.ts";
 import { newTask, openTask } from "./task.ts";
 import { multiTaskLine } from "./task-locks.ts";
-import { featureTestReqs, verifyLockedTestHashes } from "./test-lock.ts";
+import {
+	featureTestReqs,
+	testReqCounts,
+	verifyLockedTestHashes,
+} from "./test-lock.ts";
 import { suiteFingerprint } from "./test-runner.ts";
 import type { StopDecision } from "./workflow.ts";
 import { mergeTaskWorktree } from "./worktree-merge.ts";
@@ -251,7 +255,7 @@ export async function featureTaskStop(
 			);
 		}
 		const tasks = (feature.tasks ?? []).map((task) =>
-			task.id === planTask.id ? { ...task, done: true } : task,
+			task.id === planTask.id ? { ...task, done: true } : { ...task },
 		);
 		if (state.parent) {
 			const target = config.repos
@@ -275,6 +279,38 @@ export async function featureTaskStop(
 		}
 		const remaining = tasks.find((task) => !task.done);
 		const testReqs = featureTestReqs(feature, state.task);
+		const { lockedTests: completedLocks, baseTestSnapshots } = state.task;
+		const completedTests = Object.fromEntries(
+			Object.entries(completedLocks).filter(
+				([file, hash]) => hash !== baseTestSnapshots[file],
+			),
+		);
+		for (const task of tasks) {
+			const parked = task.blockedTask;
+			if (!parked) continue;
+			if (parked.blockedFrom === "test") {
+				// Unchanged locks can include this parked task's own pending tests.
+				const files = Object.keys(completedTests);
+				const baseTestReqs = { ...parked.baseTestReqs };
+				for (const file of files) delete baseTestReqs[file];
+				task.blockedTask = {
+					...parked,
+					baseTestSnapshots: {
+						...parked.baseTestSnapshots,
+						...completedTests,
+					},
+					baseTestReqs: {
+						...baseTestReqs,
+						...testReqCounts(projectRoot, files),
+					},
+				};
+			} else {
+				task.blockedTask = {
+					...parked,
+					lockedTests: { ...parked.lockedTests, ...completedLocks },
+				};
+			}
+		}
 		const next: Feature = {
 			...feature,
 			tasks,
@@ -399,22 +435,6 @@ function evaluateFeature(
 			? { type: "continue", reason: left.join("\n") }
 			: decision;
 	}
-	if (cutover && needsCutoverApproval) {
-		if (feature.approvalAsked === cutover.version && !explicit)
-			return { type: "allow" };
-		if (
-			!setFeature(
-				projectRoot,
-				{ ...feature, approvalAsked: cutover.version },
-				feature,
-			)
-		)
-			return { type: "allow" };
-		return {
-			type: "continue",
-			reason: `trume: EVALUATE — ${feature.id} passed evaluation and needs a cutover decision. Evidence: ${cutover.targets.join(", ")}.\nNext: Review parity, deviations and rollback with the user. Ask in plain words whether to proceed. When they say yes, run trume approve ${feature.id} cutover yourself and relay its notice.`,
-		};
-	}
 	const closeProblems = [
 		...evaluationReportProblems(
 			report,
@@ -430,9 +450,25 @@ function evaluateFeature(
 			projectRoot,
 			feature,
 			`ship:${closeProblems.join(",")}`,
-			`trume: EVALUATE — verification passed and the delivery record is incomplete. ${closeProblems.join(". ")}.\nNext: Use ${skillName("ship", config.install)} and record the commit, branch, PR and green CI in ## Delivery of ${stagePath(feature, "evaluation")}, then stop to close the feature.`,
+			`trume: EVALUATE — verification passed and the delivery record is incomplete. ${closeProblems.join(". ")}.\nNext: Use ${skillName("ship", config.install)} and record the commit, branch, PR and green CI in ## Delivery of ${stagePath(feature, "evaluation")}, then stop to continue evaluation.`,
 			explicit,
 		);
+	}
+	if (cutover && needsCutoverApproval) {
+		if (feature.approvalAsked === cutover.version && !explicit)
+			return { type: "allow" };
+		if (
+			!setFeature(
+				projectRoot,
+				{ ...feature, approvalAsked: cutover.version },
+				feature,
+			)
+		)
+			return { type: "allow" };
+		return {
+			type: "continue",
+			reason: `trume: EVALUATE — ${feature.id} passed evaluation and needs a cutover decision. Evidence: ${cutover.targets.join(", ")}.\nNext: Review parity, deviations and rollback with the user. Ask in plain words whether to proceed. When they say yes, run trume approve ${feature.id} cutover yourself and relay its notice.`,
+		};
 	}
 	if (repoNote) {
 		return {

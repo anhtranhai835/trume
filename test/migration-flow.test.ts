@@ -180,11 +180,23 @@ test("a migration feature needs legacy runs before Implement and the user's cuto
 		["verdict: pending", "verdict: matches-legacy"],
 	]);
 	expect(() => approveFeature(root, ["F001", "cutover"])).toThrow();
+	write("package.json", '{"version":"1.0.0"}\n');
 	commitAll(root);
 	expect(await runCli(root, ["next"])).toMatchObject({
 		code: 0,
 		stdout: expect.stringContaining("trume:ship"),
 	});
+	write("package.json", '{"version":"1.1.0"}\n');
+	write("CHANGELOG.md", "# 1.1.0\n\nAdd invoice parity.\n");
+	commitAll(root);
+	const report = stagePath(started, "evaluation");
+	write(
+		report,
+		read(report).replace(
+			"\n\n## Requirements",
+			`${deliveryRow(headCommit(root))}\n## Requirements`,
+		),
+	);
 	expect(await runCli(root, ["next"])).toMatchObject({
 		code: 0,
 		stdout: expect.stringContaining("approve F001 cutover"),
@@ -288,14 +300,6 @@ test("a migration feature needs legacy runs before Implement and the user's cuto
 	expect(approveFeature(root, ["F001", "cutover"])).toContain(
 		"approved migration cutover",
 	);
-	const report = stagePath(started, "evaluation");
-	write(
-		report,
-		read(report).replace(
-			"\n\n## Requirements",
-			`${deliveryRow(headCommit(root))}\n## Requirements`,
-		),
-	);
 	expect(await featureTaskStop(root, "s1", config)).toMatchObject({
 		type: "continue",
 		reason: expect.stringContaining("closed"),
@@ -356,6 +360,11 @@ test("with cutover confirmation off, a cited deviation still waits for the user"
 		})}\n`,
 	);
 	commitAll(root);
+	const report = stagePath(started, "evaluation");
+	write(
+		report,
+		`## Delivery\n\n| Repository | Commit | Branch | PR | CI |\n| --- | --- | --- | --- | --- |${deliveryRow(headCommit(root))}`,
+	);
 	expect(
 		await featureTaskStop(root, "s1", readProjectConfig(root)),
 	).toMatchObject({

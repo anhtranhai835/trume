@@ -145,7 +145,7 @@ Mỗi repo chạy test riêng trong thư mục của nó. Stop bỏ qua test ở
 
 ## Phê duyệt cutover khi migration
 
-Theo mặc định, sau khi Evaluate đạt, agent trình bày bằng chứng đối chiếu và cách rollback rồi chờ bạn phê duyệt cutover. Nếu đặt `approvals.migrationCutover: false` trong `trume/project.yaml`, agent có thể tiếp tục khi Evaluate đạt và không có đơn vị nào viện dẫn sai khác với hệ thống cũ. Nếu có sai khác được viện dẫn, bạn vẫn phải phê duyệt cutover. Agent hoàn tất việc ship trước khi trume đóng feature.
+Sau khi Evaluate đạt, agent ship hệ thống đích và ghi lại commit, PR cùng kết quả CI. Theo mặc định, agent trình bày bằng chứng đối chiếu và cách rollback cho phiên bản đã ship rồi chờ bạn phê duyệt cutover. Nếu đặt `approvals.migrationCutover: false` trong `trume/project.yaml`, trume có thể đóng feature sau khi ship nếu không có đơn vị nào viện dẫn sai khác với hệ thống cũ. Nếu có sai khác được viện dẫn, bạn vẫn phải phê duyệt cutover.
 
 ---
 

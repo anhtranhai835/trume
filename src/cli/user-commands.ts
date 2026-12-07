@@ -12,6 +12,7 @@ import {
 	gates,
 	parseDuration,
 	setOverride,
+	workflowGateLevels,
 } from "../core/gates.ts";
 import { runInputs } from "../core/inputs.ts";
 import { readProjectConfig } from "../core/project.ts";
@@ -242,10 +243,12 @@ async function runUserCli(
 				!args.length &&
 				(state.feature?.phase === "evaluate" || state.task?.phase === "done")
 			) {
+				const config = readProjectConfig(root);
+				workflowGateLevels(root, config);
 				const step = await featureTaskStop(
 					root,
 					sessionId ?? "",
-					readProjectConfig(root),
+					config,
 					true,
 				);
 				if (step) {

@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join, relative } from "node:path";
 import { requireBaseline } from "./baseline.ts";
 import { ensureDoc } from "./feature-documents.ts";
+import { expireTaskOverrides } from "./gates.ts";
 import { sha256 } from "./hash.ts";
 import { backlogItems, nextBacklogFeature, pendingInputs } from "./inputs.ts";
 import {
@@ -32,6 +33,7 @@ import {
 	readLocks,
 	withWorkspaceWorktrees,
 } from "./task-locks.ts";
+import { relockTests } from "./test-lock.ts";
 import { documentOrder as docOrder, type StopDecision } from "./workflow.ts";
 
 export function slugify(name: string): string {
@@ -341,27 +343,28 @@ export function clearDesignEscalation(projectRoot: string, feature: Feature) {
 function closeOpenWork(projectRoot: string, current: Feature): string {
 	if (
 		!setFeature(projectRoot, undefined, current, (state) => {
-			const task = state.task?.id.startsWith(`${current.id}-`)
-				? state.task
-				: undefined;
+			const ownsTask = state.task?.id.startsWith(`${current.id}-`);
 			const pause =
 				current.route === "feature" &&
 				backlogItems(projectRoot).some(
 					({ id, done }) => id === current.id && !done,
 				);
 			if (pause) {
+				expireTaskOverrides(projectRoot, state);
+				if (state.overrides?.lock) relockTests(projectRoot, state);
 				// Use the runtime state format so task and feature snapshots are
 				// validated by the same reader as the active state.
+				const task = ownsTask ? state.task : undefined;
 				writeAtomic(
 					pausedFeaturePath(projectRoot, current.id),
-					`${JSON.stringify({ feature: current, task })}\n`,
+					`${JSON.stringify({ feature: state.feature, task })}\n`,
 				);
 				pauseWorktrees(projectRoot, current.id);
 			}
 			// The feature's open plan task closes with it, or the next feature
 			// (or a quick fix) would inherit its phase, test lock and file scope.
 			// A fix's tasks (trume task start <id>) carry no FIX- prefix.
-			if (current.route === "fix" || task)
+			if (current.route === "fix" || ownsTask)
 				discardTask(projectRoot, state, pause);
 			clearDesignEscalation(projectRoot, current);
 		})

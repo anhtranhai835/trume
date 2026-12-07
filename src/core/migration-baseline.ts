@@ -100,7 +100,7 @@ export function migrationTable(
 function filled(value: string): boolean {
 	return (
 		/[\p{L}\p{N}]/u.test(value) &&
-		!/\{[^}]+\}|^(?:todo|tbd|placeholder)$/i.test(value.trim())
+		!/^(?:\{[^}]+\}|todo|tbd|placeholder)$/i.test(value.trim())
 	);
 }
 
@@ -122,12 +122,15 @@ function inventoryProblems(backlog: string, map: string): string[] {
 		problems.push("fill the Feature Backlog table in baseline.md");
 	if (!units?.length) problems.push("fill the Units table in unit-map.md");
 	const declared = new Map<string, Set<string>>();
+	const numbers = new Set<number>();
 	for (const [id = "", name = "", list = ""] of features ?? []) {
-		if (!/^F\d{3,}$/.test(id) || !filled(name) || declared.has(id)) {
+		const number = Number(id.slice(1));
+		if (!/^F\d{3,}$/.test(id) || !filled(name) || numbers.has(number)) {
 			problems.push(
 				`give each backlog feature a unique F-number and name (${id})`,
 			);
 		}
+		numbers.add(number);
 		const ids = list.split(",").map((unit) => unit.trim());
 		if (ids.some((unit) => !unit) || new Set(ids).size !== ids.length)
 			problems.push(`list distinct units for ${id}`);
