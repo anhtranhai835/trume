@@ -40,6 +40,10 @@ test("lists the sections after the installed version up to the running one", () 
 	// A project newer than the running CLI gets nothing, not the old history.
 	expect(changesSince("0.7.0", changelog, "0.6.0")).toBe("");
 	expect(changesSince("0.4.0", changelog, "0.6.0")).toContain("- one");
+	const withUnreleased = "## Unreleased\n\n- draft\n\n## 1.0.0\n\n- release\n";
+	expect(changesSince("1.0.0-beta.1", withUnreleased, "1.0.0")).toBe(
+		"## 1.0.0\n\n- release",
+	);
 });
 
 test("a longer fence keeps an inner fence and its headings as text", () => {

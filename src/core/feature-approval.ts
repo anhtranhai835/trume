@@ -11,7 +11,11 @@ import {
 	readDoc,
 	validDesignEvidence,
 } from "./feature-documents.ts";
-import { cutoverEvidence } from "./feature-evaluation.ts";
+import {
+	cutoverEvidence,
+	featureMentionedReqs,
+	markBacklog,
+} from "./feature-evaluation.ts";
 import { sha256 } from "./hash.ts";
 import {
 	designDoc,
@@ -21,7 +25,8 @@ import {
 	runtimeEscalation,
 	stagePath,
 } from "./layout.ts";
-import { approvedSpecRevision } from "./plan.ts";
+import { approvedSpecRevision, specReqs } from "./plan.ts";
+import { readProjectConfig } from "./project.ts";
 import { appendTaskAudit } from "./raw-log.ts";
 import { skillSignalContext } from "./skill-signals.ts";
 import { type Feature, maxAttempts, writeAtomic } from "./state.ts";
@@ -56,6 +61,7 @@ export function reviseFeature(projectRoot: string): string {
 			if (state.task && state.task.phase !== "done")
 				throw unfinishedTaskError(state.task);
 			discardTask(projectRoot, state);
+			markBacklog(projectRoot, feature.id, true);
 			if (!existsSync(file)) return;
 			writeAtomic(
 				file,
@@ -69,6 +75,12 @@ export function reviseFeature(projectRoot: string): string {
 		})
 	)
 		throw new Error("The active feature changed. Read trume status.");
+	appendTaskAudit(projectRoot, {
+		action: "feature-start",
+		taskId: feature.id,
+		reason: `reopened ${feature.id} for revision`,
+		targets: [stagePath(feature, "spec")],
+	});
 	return (
 		"trume: reopened " +
 		feature.id +
@@ -121,8 +133,23 @@ export function approveDoc(
 				}),
 			},
 			feature,
-			() => {
+			(state) => {
 				if (doc !== "spec") return;
+				if (feature.phase === "evaluate") {
+					const { mentioned } = featureMentionedReqs(
+						projectRoot,
+						feature,
+						readProjectConfig(projectRoot),
+						state.task,
+					);
+					const uncovered = specReqs(content).filter(
+						(id) => !mentioned.has(id),
+					);
+					if (uncovered.length)
+						throw new Error(
+							`Cannot approve ${file} in Evaluate with requirements not covered by this feature's tests (${uncovered.join(", ")}). Revert the edit, close ${feature.id}, then run trume revise.`,
+						);
+				}
 				approvals.specSupport = supportingDocsVersion(projectRoot, feature);
 				const version = specReviewVersion(projectRoot, feature, content);
 				checkReview?.(file, version);
@@ -286,7 +313,7 @@ function approveDesign(
 	return `trume: picked design ${choice} for ${feature.id}`;
 }
 
-function supportingDocsVersion(projectRoot: string, feature: Feature) {
+export function supportingDocsVersion(projectRoot: string, feature: Feature) {
 	// Reuse the review's document set with a fixed spec value. Design can
 	// update the approved spec text without updating the supporting documents.
 	return specReviewVersion(projectRoot, feature, "");

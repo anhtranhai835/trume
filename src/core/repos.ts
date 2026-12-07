@@ -241,51 +241,70 @@ export function syncRepoBranches(root: string): string | undefined {
 	for (const repo of projectRepos(root, config)) {
 		const known = recorded[repo.key];
 		const changed = hasChanges(repo);
-		// A watched repo still on its main branch moves with its first change.
+		// A watched repo still on its main branch (or detached HEAD) moves with
+		// its first change or follows a branch switch before Stop.
 		if (
 			!known ||
-			(changed && isDefaultBranch(repo.dir, known.branch, repo.mainBranch))
+			known.branch === "HEAD" ||
+			isDefaultBranch(repo.dir, known.branch, repo.mainBranch)
 		) {
+			const head = text(gitOutput(repo.dir, ["rev-parse", "--verify", "HEAD"]));
+			if (head === undefined) continue;
 			const current = text(
-				gitOutput(repo.dir, ["rev-parse", "--abbrev-ref", "HEAD"]),
+				gitOutput(repo.dir, ["symbolic-ref", "--short", "HEAD"]),
 			);
-			if (current === undefined) continue;
-			const head = text(gitOutput(repo.dir, ["rev-parse", "HEAD"])) ?? "";
-			if (!changed) {
+			if (changed) {
+				const branch = featureBranch(repo, feature, current);
+				if (!branch) {
+					const expected = featureBranchName(feature);
+					warnings.push(
+						`${repo.key}: could not switch to ${expected}; the changes stay on ${current ?? "detached HEAD"}`,
+					);
+					continue;
+				}
+				if (branch !== current)
+					auditRepoBranch(
+						root,
+						repo,
+						feature,
+						current ?? "detached HEAD",
+						branch,
+					);
+				const commit =
+					branch !== current
+						? (text(gitOutput(repo.dir, ["rev-parse", "HEAD"])) ?? head)
+						: head;
+				// base lets Delivery skip a repo whose changes were never committed.
+				const base = known?.base && commit === head ? known.base : commit;
+				recorded[repo.key] = { branch, lastCommit: commit, base };
+				continue;
+			}
+			if (!known) {
 				// Watch a clean repo from here: work committed before the next
 				// Stop moves its branch past base, so Delivery still lists it.
-				if (!known)
-					recorded[repo.key] = {
-						branch: current,
-						lastCommit: head,
-						...(head && { base: head }),
-					};
+				recorded[repo.key] = {
+					branch: current ?? "HEAD",
+					lastCommit: head,
+					base: head,
+				};
 				continue;
 			}
-			const branch = featureBranch(repo, feature, current);
-			if (!branch) {
-				const expected = featureBranchName(feature);
-				warnings.push(
-					`${repo.key}: could not switch to ${expected}; the changes stay on ${current}`,
-				);
+			if (
+				current !== undefined &&
+				!isDefaultBranch(repo.dir, current, repo.mainBranch)
+			) {
+				recorded[repo.key] = {
+					branch: current,
+					lastCommit: head,
+					...(known.base && { base: known.base }),
+				};
 				continue;
 			}
-			if (branch !== current)
-				auditRepoBranch(root, repo, feature, current, branch);
-			// base lets Delivery skip a repo whose changes were never committed.
-			const base = known?.base ?? head;
-			recorded[repo.key] = {
-				branch,
-				lastCommit: head,
-				...(base && { base }),
-			};
-			continue;
 		}
 		// The recorded branch, not the checkout: switching to main for a while
 		// does not drop the feature's commits.
-		const head =
-			text(gitOutput(repo.dir, ["rev-parse", `refs/heads/${known.branch}`])) ??
-			"";
+		const ref = known.branch === "HEAD" ? "HEAD" : `refs/heads/${known.branch}`;
+		const head = text(gitOutput(repo.dir, ["rev-parse", ref])) ?? "";
 		if (!head || head === known.lastCommit) continue;
 		const kept =
 			!known.lastCommit ||

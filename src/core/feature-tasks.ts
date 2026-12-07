@@ -341,7 +341,8 @@ export async function featureTaskStop(
 			: decision;
 	}
 	if (cutover && needsCutoverApproval) {
-		if (feature.approvalAsked === cutover.version) return { type: "allow" };
+		if (feature.approvalAsked === cutover.version && !explicit)
+			return { type: "allow" };
 		if (
 			!setFeature(
 				projectRoot,

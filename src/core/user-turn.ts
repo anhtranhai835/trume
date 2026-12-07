@@ -54,7 +54,7 @@ export function recordQuestionAnswer(
 	sessionId: string,
 	output: unknown,
 ): void {
-	if (!sessionId) return;
+	if (!sessionId.trim()) return;
 	if (typeof output === "string") {
 		try {
 			output = JSON.parse(output);
@@ -74,7 +74,23 @@ export function recordQuestionAnswer(
 		.map((answer) => answer.trim())
 		.filter(Boolean)
 		.join("\n");
-	if (text) recordUserPrompt(root, sessionId, text);
+	if (!text) return;
+	const answer = text.slice(0, 300);
+	ensureRuntimeDir(root);
+	updateState(stateFilePath(root), (state) => {
+		const previous = Object.hasOwn(state.userPrompts ?? {}, sessionId)
+			? state.userPrompts?.[sessionId]
+			: undefined;
+		const prompt = previous?.text.slice(0, 300);
+		state.userPrompts = {
+			...state.userPrompts,
+			[sessionId]: {
+				sessionId,
+				at: previous?.at ?? new Date().toISOString(),
+				text: prompt ? `${prompt}\n${answer}` : answer,
+			},
+		};
+	});
 }
 
 const commandKey = (args: readonly string[]) => JSON.stringify(args);
@@ -164,12 +180,16 @@ export function documentReviewVersions(
 	// phase until the feature closes.
 	if (feature?.route === "feature" && specReviewPhases.has(feature.phase))
 		versions[stagePath(feature, "spec")] = specReviewVersion(root, feature);
-	if (!feature || feature.phase === "closed") {
-		const mode = readProjectConfig(root).mode;
-		if (mode === "inherit" || mode === "migration") {
-			const proof = baselineEvidence(root, mode);
-			if (!proof.problems.length) versions[baselineFile] = proof.version;
-		}
+	const mode = readProjectConfig(root).mode;
+	if (mode === "inherit" || mode === "migration") {
+		const proof = baselineEvidence(root, mode);
+		if (
+			!proof.problems.length &&
+			(!feature ||
+				feature.phase === "closed" ||
+				proof.version !== state.baselineApproval)
+		)
+			versions[baselineFile] = proof.version;
 	}
 	return versions;
 }

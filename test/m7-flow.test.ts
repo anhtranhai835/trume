@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { statusReport } from "../src/core/project-commands.ts";
+import { doctor, statusReport } from "../src/core/project-commands.ts";
 import { appendLog, appendTaskAudit } from "../src/core/raw-log.ts";
 import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
 import { nameSkills } from "../src/core/skill-names.ts";
@@ -174,6 +174,10 @@ test("reviews and approves a scored skill draft, rebases it and compares activit
 	expect(statusReport(root)).toContain(
 		"Overlay skill tdd: unclear (0.00 → 0.00 signals/session over 0 → 0 sessions).",
 	);
+	expect(statusReport(root)).not.toContain("Skill tdd should be reviewed");
+	expect(doctor(root).lines.join("\n")).not.toContain(
+		"Skill tdd should be reviewed",
+	);
 
 	const updated = {
 		...asset,
@@ -212,6 +216,16 @@ test("reviews and approves a scored skill draft, rebases it and compares activit
 	expect(compareOverlay(root, "tdd", boundary, 2).result).toBe("unclear");
 	signal(later, "four");
 	expect(compareOverlay(root, "tdd", boundary, 2).result).toBe("worse");
+	writeFileSync(path, revised);
+	expect(propose().code).toBe(0);
+	expect(approve()).toContain("better");
+	const afterApproval = "2099-01-01T00:00:00.000Z";
+	signal(afterApproval, "post-1");
+	signal(afterApproval, "post-1");
+	signal(afterApproval, "post-2");
+	expect(statusReport(root)).toContain(
+		"Skill tdd should be reviewed (3 signals across 2 sessions).",
+	);
 });
 
 test("shows bounded evidence without reading a draft or exposing raw audit fields", () => {

@@ -4,7 +4,12 @@ import { requireBaseline } from "./baseline.ts";
 import { readDoc } from "./feature-documents.ts";
 import { gitOutput } from "./git.ts";
 import { sha256 } from "./hash.ts";
-import { inputBacklog, inputSources, markBacklogClosed } from "./inputs.ts";
+import {
+	inputBacklog,
+	inputSources,
+	markBacklogClosed,
+	markBacklogOpen,
+} from "./inputs.ts";
 import { installPathspecs } from "./install-paths.ts";
 import { stagePath } from "./layout.ts";
 import { migrationUnits } from "./migration-baseline.ts";
@@ -16,6 +21,7 @@ import {
 	type Feature,
 	readState,
 	stateFilePath,
+	type TaskState,
 	writeAtomic,
 } from "./state.ts";
 import {
@@ -28,11 +34,15 @@ import {
 } from "./test-lock.ts";
 import { stableFullRun, testLabel } from "./test-runner.ts";
 
-export function markBacklog(root: string, featureId: string): void {
+export function markBacklog(
+	root: string,
+	featureId: string,
+	open = false,
+): void {
 	const backlog = join(root, inputBacklog);
 	if (!existsSync(backlog)) return;
 	const before = readFileSync(backlog, "utf8");
-	const after = markBacklogClosed(before, featureId);
+	const after = (open ? markBacklogOpen : markBacklogClosed)(before, featureId);
 	if (after !== before) writeAtomic(backlog, after);
 }
 
@@ -76,6 +86,32 @@ type Evaluation = {
 	requirements: Map<string, string[]>;
 };
 
+export function featureMentionedReqs(
+	projectRoot: string,
+	feature: Feature,
+	config: ProjectConfig,
+	active?: TaskState,
+) {
+	const scoped = featureTestReqs(
+		feature,
+		active?.phase === "done" ? active : undefined,
+		...(feature.tasks ?? []).map((task) => task.blockedTask),
+	);
+	const files = Object.keys(
+		scoped ??
+			snapshotTestFiles(projectRoot, config.paths.tests, config.paths.ignore),
+	);
+	const mentioned = testRequirements(
+		Object.entries(testReqCounts(projectRoot, files)).map(([file, counts]) => [
+			file,
+			scoped
+				? (scoped[file] ?? []).filter((id) => Object.hasOwn(counts, id))
+				: Object.keys(counts),
+		]),
+	);
+	return { scoped, mentioned };
+}
+
 // Run the full suite, then check both directions of traceability within the feature.
 export async function evaluationProblems(
 	projectRoot: string,
@@ -102,23 +138,11 @@ export async function evaluationProblems(
 			`${stagePath(feature, "spec")} differs from the approved spec; restore it or approve the change again`,
 		);
 	const reqs = specReqs(spec);
-	const active = readState(stateFilePath(projectRoot)).task;
-	const scoped = featureTestReqs(
+	const { scoped, mentioned } = featureMentionedReqs(
+		projectRoot,
 		feature,
-		active?.phase === "done" ? active : undefined,
-		...(feature.tasks ?? []).map((task) => task.blockedTask),
-	);
-	const files = Object.keys(
-		scoped ??
-			snapshotTestFiles(projectRoot, config.paths.tests, config.paths.ignore),
-	);
-	const mentioned = testRequirements(
-		Object.entries(testReqCounts(projectRoot, files)).map(([file, counts]) => [
-			file,
-			scoped
-				? (scoped[file] ?? []).filter((id) => Object.hasOwn(counts, id))
-				: Object.keys(counts),
-		]),
+		config,
+		readState(stateFilePath(projectRoot)).task,
 	);
 	const scope = scoped ? "this feature's tests" : "any test";
 	const requirements = new Map<string, string[]>();

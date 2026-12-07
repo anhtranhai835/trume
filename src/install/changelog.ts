@@ -55,6 +55,9 @@ export function compareVersions(a: string, b: string): number {
 	}
 }
 
+const semverHeading =
+	/^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
+
 // The CHANGELOG.md sections for versions after `from` up to `to`, in file
 // order (newest first). Headings inside code fences are not sections.
 export function changesSince(
@@ -74,7 +77,9 @@ export function changesSince(
 	return sections
 		.filter(
 			({ version }) =>
-				compareVersions(version, from) > 0 && compareVersions(version, to) <= 0,
+				semverHeading.test(version) &&
+				compareVersions(version, from) > 0 &&
+				compareVersions(version, to) <= 0,
 		)
 		.map(({ lines }) => lines.join("\n").trimEnd())
 		.join("\n\n");

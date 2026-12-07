@@ -139,6 +139,33 @@ test("question answers provide user context through the end of the turn", () => 
 	expect(readState(stateFilePath(root)).userPrompts?.[sessionId]?.text).toBe(
 		"Continue",
 	);
+	recordUserPrompt(root, sessionId, "Merge PR #42, ask if squash");
+	const approved = ["approve", "F001", "spec"];
+	allowPromptCommands(root, sessionId, [approved]);
+	updateState(stateFilePath(root), (state) => {
+		state.inputDigestSession = sessionId;
+	});
+	recordQuestionAnswer(root, sessionId, { answers: { Mode: "Squash" } });
+	const after = readState(stateFilePath(root));
+	expect(after.userPrompts?.[sessionId]?.text).toBe(
+		"Merge PR #42, ask if squash\nSquash",
+	);
+	expect(after.inputDigestSession).toBe(sessionId);
+	expect(takeCommandPrompt(root, approved)?.text).toBe(
+		"Merge PR #42, ask if squash\nSquash",
+	);
+	const longPrompt = "a".repeat(310);
+	recordUserPrompt(root, sessionId, longPrompt);
+	recordQuestionAnswer(root, sessionId, { answers: { Mode: "Squash" } });
+	expect(readState(stateFilePath(root)).userPrompts?.[sessionId]?.text).toBe(
+		`${"a".repeat(300)}\nSquash`,
+	);
+	const longAnswer = `${"b".repeat(300)}extra`;
+	recordUserPrompt(root, sessionId, longPrompt);
+	recordQuestionAnswer(root, sessionId, { answers: { Mode: longAnswer } });
+	expect(readState(stateFilePath(root)).userPrompts?.[sessionId]?.text).toBe(
+		`${"a".repeat(300)}\n${"b".repeat(300)}`,
+	);
 });
 
 test("agent opens work with no user turn and needs a prompt for design, cutover and changes to open work", () => {

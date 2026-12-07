@@ -229,6 +229,24 @@ function currentProofs(state: RuntimeState): Proofs {
 	};
 }
 
+function advanceValidProofs(
+	root: string,
+	state: RuntimeState,
+	task: TaskState | undefined,
+	nextHashes: Record<string, string>,
+): Proofs {
+	const refreshed: Proofs = {};
+	for (const [file, linked] of Object.entries(currentProofs(state))) {
+		if (!proofStillValid(root, { [file]: linked }, file, task)) continue;
+		const updated = Object.entries(linked).map(
+			([test, hash]) => [test, nextHashes[test] ?? hash] as const,
+		);
+		if (updated.some(([test, hash]) => linked[test] !== hash))
+			refreshed[file] = Object.fromEntries(updated);
+	}
+	return refreshed;
+}
+
 // Advance an existing proof only after the full suite passed with the locked
 // requirement tests. A new task can then use the updated test without locks.
 export function refreshCharacterizationProofs(
@@ -236,19 +254,13 @@ export function refreshCharacterizationProofs(
 	state: RuntimeState,
 	task: TaskState,
 ): void {
-	for (const [file, linked] of Object.entries(currentProofs(state))) {
-		if (!proofStillValid(root, { [file]: linked }, file, task)) continue;
-		const updated = Object.entries(linked).map(
-			([test, hash]) => [test, task.lockedTests[test] ?? hash] as const,
-		);
-		if (updated.every(([test, hash]) => linked[test] === hash)) continue;
-		state.characterized ??= {};
-		state.characterized[file] = Object.fromEntries(updated);
-		task.characterizationSnapshots = {
-			...task.characterizationSnapshots,
-			...state.characterized[file],
-		};
-	}
+	const refreshed = advanceValidProofs(root, state, task, task.lockedTests);
+	if (!Object.keys(refreshed).length) return;
+	state.characterized = { ...state.characterized, ...refreshed };
+	task.characterizationSnapshots = {
+		...task.characterizationSnapshots,
+		...Object.assign({}, ...Object.values(refreshed)),
+	};
 }
 
 export function carryCharacterizationProofs(
@@ -511,15 +523,20 @@ export async function characterizationStop(
 		return report(
 			`trume: CHARACTERIZE — characterization tests must pass on unchanged inherited code.${warning}\nNext: Fix the linked tests and stop again.\n${failures.slice(0, 3).join("\n")}${guidance}`,
 		);
+	const verifiedTests: Record<string, string> = Object.assign(
+		{},
+		...verified.map(([, linked]) => linked),
+	);
 	updateState(stateFilePath(root), (latest) => {
 		latest.characterized = {
 			...latest.characterized,
+			...advanceValidProofs(root, latest, latest.task, verifiedTests),
 			...Object.fromEntries(verified),
 		};
 		if (latest.task?.phase === "test" && latest.task.id === state.task?.id)
 			latest.task.characterizationSnapshots = {
 				...latest.task.characterizationSnapshots,
-				...Object.assign({}, ...verified.map(([, linked]) => linked)),
+				...verifiedTests,
 			};
 	});
 	appendTaskAudit(owner, {

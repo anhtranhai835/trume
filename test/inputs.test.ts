@@ -52,6 +52,14 @@ test("marks a closed feature in the backlog table or bullet list", () => {
 	expect(markBacklogClosed("- [ ] F001 Login\r\n- F002 B\r\n", "F001")).toBe(
 		"- [x] F001 Login\r\n- F002 B\r\n",
 	);
+	const pipeFree = [
+		"ID | Feature | Status | Inputs",
+		"--- | --- | --- | ---",
+		"F001 | Login | open | brief.md",
+	].join("\n");
+	expect(markBacklogClosed(pipeFree, "F001")).toContain(
+		"F001 | Login | done | brief.md",
+	);
 });
 
 test("a fenced example is not marked closed", () => {
