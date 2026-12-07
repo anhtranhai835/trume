@@ -895,6 +895,35 @@ describe("verifyStop", () => {
 			task: { phase: "test" },
 			attempts: {},
 		});
+
+		// Another hook can reopen TEST while a pre-run tamper report waits for
+		// the state lock, even though the verifier did not await a test command.
+		updateState(state, (current) => {
+			if (!current.task) throw new Error("Expected an active task");
+			current.task.phase = "code";
+			current.task.lockedTests = { "calc.test.cjs": hashFile(file) };
+		});
+		writeFileSync(file, "// edited before the suite\n");
+		const open = fs.openSync;
+		const lock = spyOn(fs, "openSync").mockImplementationOnce(() => {
+			updateState(state, (current) => {
+				if (!current.task) throw new Error("Expected an active task");
+				current.task = withTask(current.task, {
+					phase: "test",
+					lockedTests: {},
+				});
+			});
+			return open(`${state}.lock`, "wx");
+		});
+		try {
+			expect(await verifyStop(event, root)).toEqual({ type: "allow" });
+			expect(readState(state)).toMatchObject({
+				task: { phase: "test" },
+				attempts: {},
+			});
+		} finally {
+			lock.mockRestore();
+		}
 	});
 
 	test("test phase requires a new/modified test mentioning REQ IDs and failing cleanly before locking and transitioning to code", async () => {

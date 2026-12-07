@@ -592,6 +592,7 @@ test.each([false, true])(
 			);
 			expect(readFileSync(customAgent, "utf8")).toBe("# My agent\n");
 		} else {
+			git(join(root, "api"), "branch", "-m", "renamed-feature");
 			expect(pruneMergedWorktrees(root)).toEqual(["T01"]);
 		}
 		for (const repo of repos) {
@@ -715,6 +716,7 @@ test("prune keeps ignored user files in a child worktree", () => {
 	} finally {
 		remove.mockRestore();
 	}
+	writeFileSync(stateFilePath(workspace), "{invalid");
 	expect(pruneMergedWorktrees(root)).toEqual(["T01"]);
 	expect(existsSync(workspace)).toBe(false);
 }, 30_000);

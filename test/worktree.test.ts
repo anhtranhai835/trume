@@ -836,7 +836,8 @@ test("a save after review fingerprint validation cannot close or merge under the
 
 test("opens, merges and prunes a task worktree for a project nested inside a Git repo", () => {
 	const mono = join(temp, "mono");
-	const nested = join(mono, "apps", "web");
+	const project = "apps/web[12]";
+	const nested = join(mono, project);
 	mkdirSync(join(nested, "trume"), { recursive: true });
 	mkdirSync(join(nested, "src"), { recursive: true });
 	writeFileSync(
@@ -877,10 +878,11 @@ test("opens, merges and prunes a task worktree for a project nested inside a Git
 	const planT01 = inside.feature?.tasks?.[0];
 	if (!planT01) throw new Error("missing T01");
 	expect(mergeTaskWorktree(t01.path, inside, planT01)).toBeUndefined();
-	expect(git(mono, "show", "HEAD:apps/web/src/a.js")).toBe(
+	expect(git(mono, "show", `HEAD:${project}/src/a.js`)).toBe(
 		"export const a = 1;",
 	);
-	const outerFile = join(temp, "mono.F001-T01", "local.txt");
+	const outerFile = join(temp, "mono.F001-T01", "apps/web1/.trume/local.txt");
+	mkdirSync(dirname(outerFile), { recursive: true });
 	writeFileSync(outerFile, "only copy\n");
 	expect(pruneMergedWorktrees(nested)).toEqual([]);
 	expect(readFileSync(outerFile, "utf8")).toBe("only copy\n");
