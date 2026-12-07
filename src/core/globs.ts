@@ -31,6 +31,24 @@ function findBraceGroup(
 	return undefined;
 }
 
+export function expandGlobBraces(pattern: string): string[] {
+	const normalized = normalizeGlobPath(pattern);
+	for (
+		let start = normalized.indexOf("{");
+		start !== -1;
+		start = normalized.indexOf("{", start + 1)
+	) {
+		const group = findBraceGroup(normalized, start);
+		if (group)
+			return group.parts.flatMap((part) =>
+				expandGlobBraces(
+					`${normalized.slice(0, start)}${part}${normalized.slice(group.end + 1)}`,
+				),
+			);
+	}
+	return [normalized];
+}
+
 function readCharClass(
 	pattern: string,
 	start: number,

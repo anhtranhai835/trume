@@ -4,7 +4,7 @@ import { lstatSync, readFileSync, readlinkSync } from "node:fs";
 import { join, posix } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { gitOutput } from "./git.ts";
-import { matchesAnyGlob } from "./globs.ts";
+import { expandGlobBraces, matchesAnyGlob, matchesGlob } from "./globs.ts";
 import { sha256 } from "./hash.ts";
 import { installPathspecs } from "./install-paths.ts";
 import {
@@ -346,13 +346,27 @@ export function trimFailureLog(output: string): string {
 // The built-in discovery globs in the init template also match runner output.
 type TestInputs = { globs: string[]; keep: (path: string) => boolean };
 
+function checkoutGlobs(glob: string, prefix: string): string[] {
+	if (!prefix) return [glob];
+	const parts = glob.split("/");
+	return parts.flatMap((part, index) => {
+		// A globstar can span the repo boundary and keep matching inside it.
+		const parent = parts.slice(0, index + (part === "**" ? 1 : 0)).join("/");
+		return matchesGlob(prefix, `${parent}/`)
+			? [parts.slice(index).join("/")]
+			: [];
+	});
+}
+
 function testInputs(config: ProjectConfig, prefix = ""): TestInputs {
 	const { tests, ignore } = config.paths;
 	const declared = tests.filter(
 		(glob) => !defaultTestGlobs.some((pattern) => pattern === glob),
 	);
 	return {
-		globs: declared,
+		globs: declared
+			.flatMap(expandGlobBraces)
+			.flatMap((glob) => checkoutGlobs(glob, prefix)),
 		keep: (path) =>
 			!matchesAnyGlob(`${prefix}${path}`, ignore) &&
 			matchesAnyGlob(`${prefix}${path}`, declared),
@@ -365,7 +379,16 @@ function listIgnoredTestInputs(
 	excludes: string[] = [],
 ): Buffer | undefined {
 	if (!inputs?.globs.length) return Buffer.alloc(0);
-	// Git pathspecs do not implement the same glob syntax as paths.tests.
+	// Pass both bracket forms to Git and keep trume's matcher as the final filter.
+	const magic = process.platform === "win32" ? ":(glob,icase)" : ":(glob)";
+	const pathspecs = new Set(
+		inputs.globs.flatMap((glob) => {
+			const pathspec = `${magic}${glob}`;
+			return glob.includes("[")
+				? [pathspec, `${magic}${glob.replace(/[[\]]/g, "\\$&")}`]
+				: [pathspec];
+		}),
+	);
 	return gitOutput(cwd, [
 		"ls-files",
 		"--others",
@@ -373,7 +396,7 @@ function listIgnoredTestInputs(
 		"--exclude-standard",
 		"-z",
 		"--",
-		".",
+		...pathspecs,
 		":(exclude).trume",
 		":(exclude,glob)**/node_modules/**",
 		...excludes,

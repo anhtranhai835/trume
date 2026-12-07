@@ -26,7 +26,7 @@ import { reviewedCodeChanged } from "../src/core/review-diff.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import { startTask } from "../src/core/task.ts";
 import { changedFiles } from "../src/core/task-changes.ts";
-import { stableFullRun } from "../src/core/test-runner.ts";
+import { stableFullRun, suiteFingerprint } from "../src/core/test-runner.ts";
 import { recordSessionBaseline, verifyStop } from "../src/core/verify.ts";
 import { userCommand } from "../src/core/workflow-actions.ts";
 import { initProject } from "../src/install/init.ts";
@@ -687,7 +687,12 @@ test("Stop reruns a child repo when an ignored root fixture declared in paths.te
 			"    commands:",
 			"      test: node record.cjs",
 			"paths:",
-			`  tests: ${JSON.stringify([...defaultTestGlobs, "fixtures/local.json", "fixtures/notes.md"])}`,
+			`  tests: ${JSON.stringify([
+				...defaultTestGlobs,
+				"fixtures/local.json",
+				"fixtures/notes.md",
+				"{frontend,backend}/**/fixtures/[id]/{local,staging}.json",
+			])}`,
 			"",
 		].join("\n"),
 	);
@@ -703,10 +708,12 @@ test("Stop reruns a child repo when an ignored root fixture declared in paths.te
 	write(".gitignore", "/frontend/\n/backend/\nfixtures/\nruns.txt\n.trume/\n");
 	write("fixtures/local.json", '{"ok":true}\n');
 	write("fixtures/notes.md", "v1\n");
+	write("frontend/.gitignore", "fixtures/\n");
+	write("frontend/fixtures/[id]/local.json", "{}\n");
 	git(".", "init", "-q", "-b", "main");
 	git(".", "add", ".gitignore", "trume/project.yaml");
 	git(".", "commit", "-qm", "seed workspace");
-	git("frontend", "add", "check.cjs");
+	git("frontend", "add", ".gitignore", "check.cjs");
 	git("frontend", "commit", "-qm", "check fixture");
 
 	expect(await verifyStop({ ...stop, cwd: root }, root)).toEqual({
@@ -728,4 +735,12 @@ test("Stop reruns a child repo when an ignored root fixture declared in paths.te
 		reason: expect.stringContaining("frontend"),
 	});
 	expect(runs()).toBe("frontend backend frontend backend");
+
+	const config = readProjectConfig(root);
+	const before = suiteFingerprint(root, config);
+	expect(before).toBeString();
+	write("frontend/fixtures/[id]/local.json", '{"changed":true}\n');
+	const after = suiteFingerprint(root, config);
+	expect(after).toBeString();
+	expect(after).not.toBe(before);
 }, 30_000);
