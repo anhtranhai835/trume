@@ -34,6 +34,7 @@ import {
 } from "./state.ts";
 import { formatTaskStatus } from "./task.ts";
 import { blockedWorktrees, runningTaskCount } from "./task-locks.ts";
+import { snapshotTestFiles, testReqCounts } from "./test-lock.ts";
 
 // No state update takes this long, so an older lock was left by a dead hook.
 export const staleLockMs = 60_000;
@@ -120,16 +121,35 @@ function resumeHere(projectRoot: string, taskId?: string): string {
 				(task) => task.blockedTask && (!taskId || task.id === taskId),
 			);
 			if (parked?.blockedTask) {
-				// Tests that tasks finished while this one waited stay locked: the
-				// locks of the finished task, or of the one just parked, cover every
-				// test written before it.
-				state.task = {
-					...parked.blockedTask,
-					lockedTests: {
-						...parked.blockedTask.lockedTests,
-						...current?.lockedTests,
-					},
-				};
+				if (parked.blockedTask.blockedFrom === "test") {
+					const { paths } = readProjectConfig(projectRoot);
+					const baseTestSnapshots = snapshotTestFiles(
+						projectRoot,
+						paths.tests,
+						paths.ignore,
+					);
+					state.task = {
+						...parked.blockedTask,
+						baseTestSnapshots,
+						baseTestReqs: testReqCounts(
+							projectRoot,
+							Object.keys(baseTestSnapshots),
+						),
+						lockedTests: {},
+					};
+				} else {
+					// Tests that tasks finished while this one waited stay locked: the
+					// snapshots and locks of the active or finished task cover every
+					// test written before it, while this task keeps its own locks.
+					state.task = {
+						...parked.blockedTask,
+						lockedTests: {
+							...current?.baseTestSnapshots,
+							...current?.lockedTests,
+							...parked.blockedTask.lockedTests,
+						},
+					};
+				}
 				delete parked.blockedTask;
 			}
 		}
