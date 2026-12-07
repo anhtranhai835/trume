@@ -751,6 +751,25 @@ test("the first feature still waits for an input that is not digested yet", asyn
 	expect(nextStartup.stdout).toContain("1 input file is new or changed");
 });
 
+test("a changed initial input still needs a refresh after its first digest", async () => {
+	write(input, "# Scope\n");
+	const fingerprint = pendingInputs(root)[0]?.sha256.slice(0, 12);
+	startFeature(root, "Intake");
+	write(digest, "## Source Headings\n- Scope\n");
+	write(
+		"trume/00-inputs/INDEX.md",
+		`| requirements.md | ${fingerprint} | ${digest} | digested: 2026-11-28 |\n`,
+	);
+	write(input, "# Revised scope\n");
+	const startup = await runCli(
+		root,
+		["hook", "claude"],
+		JSON.stringify({ ...claudeStartup, cwd: root, session_id: sessionId }),
+	);
+	expect(startup.stdout).toContain("1 input file is new or changed");
+	expect(check(`cat ${input}`).type).toBe("block");
+});
+
 test("new and changed originals are announced once and refreshed only in an authorized turn", async () => {
 	write(input, "# Scope\n");
 	const fingerprint = pendingInputs(root)[0]?.sha256.slice(0, 12);
