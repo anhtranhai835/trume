@@ -151,28 +151,28 @@ const rebuiltFolders = new Set([
 	"venv",
 ]);
 
-// Status lines that block a prune. Rebuilt output folders are skipped;
-// every other ignored file or folder may be the only copy, so it counts.
-function keptFiles(status: string, runtimeIgnore = "!! .trume/"): string[] {
+// Status lines that block a prune. Rebuilt output folders and trume's own
+// ignored install folders are skipped; every other ignored file or folder may
+// be the only copy, so it counts.
+function keptFiles(status: string, prefix = ""): string[] {
 	return status.split(/\r?\n/).filter((line) => {
-		// An exclude pathspec does not hide the ignored .trume/ folder line.
-		if (!line || line === runtimeIgnore) return false;
+		if (!line) return false;
 		if (!(line.startsWith("!! ") && line.endsWith("/"))) return true;
-		const folder = line.slice(3, -1).split("/").pop() ?? "";
+		const path = line.slice(3, -1);
+		// An exclude pathspec does not hide an ignored folder's own line.
+		if (path.startsWith(prefix)) {
+			const rel = path.slice(prefix.length);
+			if (rel === ".trume" || isInstallAsset(rel)) return false;
+		}
+		const folder = path.split("/").pop() ?? "";
 		return !rebuiltFolders.has(folder);
 	});
 }
 
-// The branch the task merged into, as its worktree recorded it; undefined
-// when the worktree or that branch is gone.
-function receivingBranch(root: string, worktree: string): string | undefined {
+// The branch the task merged into, as its worktree recorded it.
+function receivingBranch(worktree: string): string | undefined {
 	try {
-		const branch = readState(stateFilePath(worktree)).parent?.branch;
-		if (!branch) return undefined;
-		const ref = `refs/heads/${branch}`;
-		return git(root, ["show-ref", "--verify", "--quiet", ref]).ok
-			? branch
-			: undefined;
+		return readState(stateFilePath(worktree)).parent?.branch;
 	} catch {
 		return undefined;
 	}
@@ -198,6 +198,69 @@ function branchMerged(root: string, branch: string, target: string): boolean {
 
 const unmergedBranch = (branch: string) =>
 	`left branch ${branch}: it has commits that were not merged`;
+
+function removeBranchWorktree(
+	repoDir: string,
+	branch: string,
+	checkout: string,
+	displayPath: string,
+	receiving: string | undefined,
+	left: string[],
+	prefix = "",
+): boolean {
+	const ref = `refs/heads/${branch}`;
+	const exists = git(repoDir, ["show-ref", "--verify", "--quiet", ref]).ok;
+	const receivingRef = receiving ? `refs/heads/${receiving}` : undefined;
+	const target =
+		receivingRef &&
+		git(repoDir, ["show-ref", "--verify", "--quiet", receivingRef]).ok
+			? receivingRef
+			: undefined;
+	if (exists) {
+		const upstream =
+			target ??
+			gitOutput(repoDir, [
+				"rev-parse",
+				"--verify",
+				"--quiet",
+				`${branch}@{upstream}`,
+			])
+				?.toString()
+				.trim();
+		if (!branchMerged(repoDir, branch, upstream ?? "HEAD")) {
+			left.push(`${prefix}${unmergedBranch(branch)}`);
+			return false;
+		}
+	}
+	const worktree = git(repoDir, ["worktree", "remove", "--force", checkout]);
+	if (!worktree.ok && existsSync(checkout)) {
+		left.push(`left ${displayPath}: ${worktree.out}`);
+		return false;
+	}
+	// Let Git recheck ancestry at deletion, using a per-command upstream
+	// for the recorded receiving branch even when HEAD is elsewhere.
+	if (
+		exists &&
+		!git(repoDir, [
+			...(target
+				? [
+						"-c",
+						`branch.${branch}.remote=.`,
+						"-c",
+						`branch.${branch}.merge=${target}`,
+					]
+				: []),
+			"branch",
+			"-d",
+			branch,
+		]).ok &&
+		git(repoDir, ["show-ref", "--verify", "--quiet", ref]).ok
+	) {
+		left.push(`${prefix}${unmergedBranch(branch)}`);
+		return false;
+	}
+	return true;
+}
 
 function pruneWorkspace(
 	root: string,
@@ -249,57 +312,17 @@ function pruneWorkspace(
 				continue;
 			}
 		}
-		const ref = `refs/heads/${lock.branch}`;
-		const receiving = recorded?.[repo.key]?.branch;
-		const exists = git(repo.dir, ["show-ref", "--verify", "--quiet", ref]).ok;
-		const receivingRef = receiving ? `refs/heads/${receiving}` : undefined;
-		const target =
-			receivingRef &&
-			git(repo.dir, ["show-ref", "--verify", "--quiet", receivingRef]).ok
-				? receivingRef
-				: undefined;
-		if (exists) {
-			const upstream =
-				target ??
-				gitOutput(repo.dir, [
-					"rev-parse",
-					"--verify",
-					"--quiet",
-					`${lock.branch}@{upstream}`,
-				])
-					?.toString()
-					.trim();
-			if (!branchMerged(repo.dir, lock.branch, upstream ?? "HEAD")) {
-				left.push(`${repo.key}: ${unmergedBranch(lock.branch)}`);
-				removed = false;
-				continue;
-			}
-		}
-		const worktree = git(repo.dir, ["worktree", "remove", "--force", path]);
-		if (!worktree.ok && existsSync(path)) {
-			left.push(`left ${path}: ${worktree.out}`);
-			removed = false;
-			continue;
-		}
-		// Let Git recheck ancestry at deletion, using a per-command upstream
-		// for the recorded receiving branch even when HEAD is elsewhere.
 		if (
-			exists &&
-			!git(repo.dir, [
-				...(target
-					? [
-							"-c",
-							`branch.${lock.branch}.remote=.`,
-							"-c",
-							`branch.${lock.branch}.merge=${target}`,
-						]
-					: []),
-				"branch",
-				"-d",
+			!removeBranchWorktree(
+				repo.dir,
 				lock.branch,
-			]).ok
+				path,
+				path,
+				recorded?.[repo.key]?.branch,
+				left,
+				`${repo.key}: `,
+			)
 		) {
-			left.push(`${repo.key}: ${unmergedBranch(lock.branch)}`);
 			removed = false;
 		}
 	}
@@ -358,7 +381,7 @@ function pruneWorktrees(
 			]);
 			// ponytail: an ignored folder (node_modules/, dist/) is rebuilt output;
 			// an ignored file (.env.local) may be the only copy, so it is kept.
-			const kept = keptFiles(status.out, `!! ${prefix}.trume/`);
+			const kept = keptFiles(status.out, prefix);
 			if (
 				!current.ok ||
 				current.out !== lock.branch ||
@@ -368,35 +391,19 @@ function pruneWorktrees(
 				left.push(`left ${lock.worktree}: it has changes that were not merged`);
 				continue;
 			}
-			receiving = receivingBranch(root, lock.worktree);
+			receiving = receivingBranch(lock.worktree);
 		}
-		// Not -d: it compares with the branch's upstream (or the checked-out
-		// branch), not the branch the task merged into. Check before the checkout
-		// is removed, so a commit added after the merge keeps both.
 		if (
-			receiving &&
-			!branchMerged(root, lock.branch, `refs/heads/${receiving}`)
-		) {
-			left.push(unmergedBranch(lock.branch));
+			!removeBranchWorktree(
+				root,
+				lock.branch,
+				checkout,
+				lock.worktree,
+				receiving,
+				left,
+			)
+		)
 			continue;
-		}
-		const worktree = git(root, ["worktree", "remove", "--force", checkout]);
-		if (!worktree.ok && existsSync(checkout)) continue;
-		// A commit added after the merge makes -d refuse: keep the lock so the
-		// branch stays tracked instead of being forgotten.
-		const branch = git(root, ["branch", receiving ? "-D" : "-d", lock.branch]);
-		if (
-			!branch.ok &&
-			git(root, [
-				"show-ref",
-				"--verify",
-				"--quiet",
-				`refs/heads/${lock.branch}`,
-			]).ok
-		) {
-			left.push(unmergedBranch(lock.branch));
-			continue;
-		}
 		removed.push(taskId);
 	}
 	// Delete only what was removed: a task started meanwhile keeps its entry.
