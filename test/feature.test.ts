@@ -700,7 +700,7 @@ describe("feature flow", () => {
 		expect(() => approveDoc(root, "F001", "spec")).toThrow("is closed");
 	});
 
-	test("a legacy approval still detects a Grill change before Plan", () => {
+	test("older spec approvals use the evidence they recorded", () => {
 		startFeature(root, "Login");
 		for (const name of ["research", "brainstorm", "grill", "spec"] as const) {
 			fill(doc(name));
@@ -720,6 +720,10 @@ describe("feature flow", () => {
 		});
 		expect(feature()?.phase).toBe("spec");
 		approveDoc(root, "F001", "spec");
+		updateState(stateFilePath(root), (state) => {
+			delete state.feature?.approvals?.specReview;
+			delete state.feature?.approvals?.specSupport;
+		});
 		featureStop(root);
 		expect(feature()?.phase).toBe("plan");
 	});
@@ -1281,10 +1285,17 @@ describe("tasks from the plan", () => {
 		});
 		expect(feature()?.phase).toBe("plan");
 
+		const skipped = completed.replace(
+			"- [x] write login",
+			"- [ ] write login — skipped: reuse login",
+		);
 		const revised = remaining
-			? completed.replace("- [x] show errors", "- [ ] show errors") +
+			? skipped.replace("- [x] show errors", "- [ ] show errors") +
 				"\n### T03 Log errors\n- REQ: REQ-2\n- Files: src/log.ts\n- [x] log errors\n"
-			: completed.replace("### T02 Errors", "### T02 Clear errors");
+			: completed.replace(
+					"- [x] show errors",
+					"- [ ] show errors — changed: use the shared error handler",
+				);
 		writeFileSync(doc("plan"), revised);
 		featureStop(root, "revision-plan");
 		if (!remaining) {

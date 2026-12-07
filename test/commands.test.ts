@@ -115,6 +115,14 @@ describe("resume", () => {
 				task: blocked("F001-T02"),
 			})}\n`,
 		);
+		installMissingAgents(root);
+		expect(doctor(root)).toMatchObject({
+			ok: false,
+			lines: expect.arrayContaining([
+				expect.stringMatching(/^✗ .*trume resume F001-T01\./),
+				expect.stringMatching(/^✗ .*trume resume F001-T02\./),
+			]),
+		});
 		expect(() => resume(root, "F999-T01")).toThrow("No blocked task F999-T01");
 		expect(resume(root, "T01")).toContain("task F001-T01 is back");
 		const state = readState(stateFilePath(root));
@@ -617,18 +625,15 @@ describe("statusReport", () => {
 });
 
 describe("doctor", () => {
-	test("reports a task blocked in its own worktree from the parent checkout", () => {
+	test("reports blocked worktrees and corrupt worktree metadata", async () => {
 		writeFileSync(
 			join(root, "trume", "project.yaml"),
 			"execution: multi\ncommands:\n  test: bun test\n",
 		);
 		installMissingAgents(root);
 		const worktree = join(root, "wt-T01");
+		const locks = join(root, ".trume", "locks.json");
 		mkdirSync(join(worktree, ".trume"), { recursive: true });
-		writeAtomic(
-			join(root, ".trume", "locks.json"),
-			`${JSON.stringify({ T01: { files: [], worktree, branch: "feat/x-T01" } })}\n`,
-		);
 		writeAtomic(
 			stateFilePath(worktree),
 			`${JSON.stringify({
@@ -645,11 +650,35 @@ describe("doctor", () => {
 				},
 			})}\n`,
 		);
-		const result = doctor(root);
-		expect(result.ok).toBe(false);
-		expect(result.lines.join("\n")).toContain(
-			`Task T01 is blocked in ${worktree}`,
+		const brokenTree = join(root, "wt-T02");
+		mkdirSync(join(brokenTree, ".trume"), { recursive: true });
+		writeFileSync(stateFilePath(brokenTree), "{not json");
+		writeAtomic(
+			locks,
+			`${JSON.stringify({
+				T02: { files: [], worktree: brokenTree, branch: "feat/x-T02" },
+				T01: { files: [], worktree, branch: "feat/x-T01" },
+			})}\n`,
 		);
+		const badState = await runCli(root, ["doctor"]);
+		writeFileSync(locks, "{not json");
+		const badLocks = await runCli(root, ["doctor"]);
+		expect([badState, badLocks]).toMatchObject([
+			{
+				code: 1,
+				stderr: "",
+				stdout: expect.stringContaining(
+					`✗ ${stateFilePath(brokenTree)} is broken`,
+				),
+			},
+			{
+				code: 1,
+				stderr: "",
+				stdout: expect.stringContaining("✗ .trume/locks.json is broken"),
+			},
+		]);
+		expect(badState.stdout).toContain(`Task T01 is blocked in ${worktree}`);
+		expect(badLocks.stdout).toContain("✓ No stale state lock");
 	});
 
 	test("passes on a healthy project with synced agents", async () => {
