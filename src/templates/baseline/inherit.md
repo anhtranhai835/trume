@@ -34,7 +34,7 @@ mode: inherit
 
 ## UI Inventory
 
-<!-- Write `- UI: present` or `- UI: none`. When present, describe the existing screens and document the observed design system in DESIGN.md at the project root (colors, type, spacing, components, with the files they come from). -->
+<!-- Write `- UI: present` or `- UI: none`. When present, describe the existing screens and document the observed design system in DESIGN.md at the project root, or `<ui-repo>/DESIGN.md` in a multi-repo workspace (colors, type, spacing, components, with the files they come from). -->
 
 ## Feature Backlog
 

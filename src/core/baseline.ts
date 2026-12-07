@@ -9,6 +9,7 @@ import {
 import { sectionBodies } from "./plan.ts";
 import { readProjectConfig } from "./project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
+import { projectRepos } from "./repos.ts";
 import { skillName } from "./skill-names.ts";
 import {
 	type RuntimeState,
@@ -42,6 +43,23 @@ export function renderInheritBaseline(
 		.replace("{YYYY-MM-DD}", date);
 }
 
+function designDocs(
+	root: string,
+	config: ReturnType<typeof readProjectConfig>,
+): [string, string][] {
+	const paths = config.repos
+		? [
+				designFile,
+				...projectRepos(root, config).map(
+					(repo) => `${repo.prefix}${designFile}`,
+				),
+			]
+		: [designFile];
+	return [...new Set(paths)]
+		.map((path): [string, string] => [path, readBaselineDocument(root, path)])
+		.filter(([, text]) => text.replace(/<!--[\s\S]*?-->/g, "").trim());
+}
+
 export function baselineEvidence(root: string, mode: string) {
 	if (mode === "migration") return migrationEvidence(root);
 	const content = readBaselineDocument(root, baselineFile);
@@ -53,11 +71,16 @@ export function baselineEvidence(root: string, mode: string) {
 	const ui = inventory
 		?.match(/^\s*-\s*UI:\s*(present|none)\s*$/im)?.[1]
 		?.toLowerCase();
-	const design = ui === "present" ? readBaselineDocument(root, designFile) : "";
+	const config = readProjectConfig(root);
+	const designs = ui === "present" ? designDocs(root, config) : [];
 	if (inventory && !ui)
 		problems.push("mark UI as present or none in UI Inventory");
-	if (ui === "present" && !design.replace(/<!--[\s\S]*?-->/g, "").trim())
-		problems.push("document the existing UI in DESIGN.md");
+	if (ui === "present" && !designs.length)
+		problems.push(
+			config.repos
+				? "document the existing UI in <repo>/DESIGN.md (or DESIGN.md)"
+				: "document the existing UI in DESIGN.md",
+		);
 	const backlog = sections.get("Feature Backlog");
 	// The same reader as trume next: approve only entries it can open.
 	if (backlog && !backlogEntries(backlog).length)
@@ -73,8 +96,8 @@ export function baselineEvidence(root: string, mode: string) {
 	}
 	return {
 		problems,
-		targets: ui === "present" ? [baselineFile, designFile] : [baselineFile],
-		version: sha256(JSON.stringify([content, design])),
+		targets: [baselineFile, ...designs.map(([path]) => path)],
+		version: sha256(JSON.stringify([content, designs])),
 	};
 }
 
@@ -82,6 +105,11 @@ export function approveBaseline(
 	root: string,
 	checkReview?: import("./user-turn.ts").CheckDocumentReview,
 ): string {
+	const { parent } = readState(stateFilePath(root));
+	if (parent)
+		throw new Error(
+			`Update and approve the baseline in the main checkout (${parent.root}).`,
+		);
 	const mode = readProjectConfig(root).mode;
 	if (mode !== "inherit" && mode !== "migration")
 		throw new Error(
