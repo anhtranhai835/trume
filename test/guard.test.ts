@@ -1613,43 +1613,53 @@ test("review phase freezes workspace writes and enforces read-only reviewer", ()
 			execution: "single",
 			state: { attempts: {}, feature, task },
 		};
+		const main = writes.map((event) => guard(event, root, options).type);
 		if (task.phase !== "code") {
 			const parent = {
 				root: "C:/main",
 				branch: "trume/F001-T01",
 				task: "T01",
 			};
-			for (const restricted of [
+			const withoutIgnores = {
+				...options,
+				paths: { ...defaultPaths, ignore: [] },
+			};
+			return [
+				task.phase,
+				main,
+				guard(direct, root, withoutIgnores).type,
 				guard(
 					subagentToolEvent("claude", "implementer", "Write", edit),
 					root,
 					options,
-				),
+				).type,
 				guard(direct, root, {
 					...options,
 					state: { ...options.state, parent },
-				}),
+				}).type,
 				guard(
 					mainToolEvent("claude", "Write", {
 						...edit,
 						file_path: `${root}/trume/03-specs/F002-other.md`,
 					}),
 					root,
-					options,
-				),
-			]) {
-				expect(restricted.type).toBe("block");
-			}
+					withoutIgnores,
+				).type,
+			];
 		}
-		return [
-			task.phase,
-			writes.map((event) => guard(event, root, options).type),
-		];
+		return [task.phase, main];
 	});
 	expect(specEdits).toEqual([
-		["test", ["allow", "allow", "allow"]],
+		["test", ["allow", "allow", "allow"], "allow", "block", "block", "block"],
 		["code", ["allow", "allow", "allow"]],
-		["review", ["allow", "allow", "allow"]],
+		[
+			"review",
+			["allow", "allow", "allow"],
+			"allow",
+			"block",
+			"block",
+			"block",
+		],
 	]);
 });
 
