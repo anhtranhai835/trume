@@ -257,8 +257,8 @@ export function writeEvaluation(
 	return report;
 }
 
-// Workspace repos the feature changed: recorded with changes (no base), or
-// whose feature branch moved past the commit a task started from.
+// Workspace repos the feature changed: uncommitted code, recorded with
+// changes (no base), or whose feature branch moved past its starting commit.
 export function shippedRepos(
 	root: string,
 	config: ProjectConfig,
@@ -266,13 +266,16 @@ export function shippedRepos(
 ): string[] {
 	return projectRepos(root, config)
 		.filter((repo) => {
+			// Uncommitted work still has to be committed and shipped.
+			if (gitOutput(repo.dir, codeStatus)?.length) return true;
 			const recorded = feature.repos?.[repo.key];
 			if (!recorded) return false;
-			// Uncommitted work still has to be committed and shipped.
-			if (!recorded.base || gitOutput(repo.dir, codeStatus)?.length)
-				return true;
-			const head = gitOutput(repo.dir, ["rev-parse", recorded.branch]);
-			return head?.toString("utf8").trim() !== recorded.base;
+			return (
+				!recorded.base ||
+				gitOutput(repo.dir, ["rev-parse", recorded.branch])
+					?.toString("utf8")
+					.trim() !== recorded.base
+			);
 		})
 		.map((repo) => repo.key);
 }

@@ -308,13 +308,14 @@ test("tracks feature-branch commits between Stops, detached HEAD, and pre-existi
 		"feat/F001-login",
 	);
 
-	// Pre-existing feature branch behind main records the post-switch HEAD.
+	// Pre-existing feature branch behind main keeps the pre-switch HEAD as base.
 	git("frontend", "checkout", "--", ".");
 	git("frontend", "switch", "-q", "main");
 	const branchTip = git("frontend", "rev-parse", "feat/F001-login");
 	write("frontend/src/other.js", "export const m = 1;\n");
 	git("frontend", "add", "src/other.js");
 	git("frontend", "commit", "-qm", "chore: advance main");
+	const mainHead = git("frontend", "rev-parse", "HEAD");
 	updateState(stateFilePath(root), (state) => {
 		if (state.feature?.repos) delete state.feature.repos.frontend;
 	});
@@ -324,7 +325,7 @@ test("tracks feature-branch commits between Stops, detached HEAD, and pre-existi
 	expect(readState(stateFilePath(root)).feature?.repos?.frontend).toEqual({
 		branch: "feat/F001-login",
 		lastCommit: branchTip,
-		base: branchTip,
+		base: mainHead,
 	});
 	expect(syncRepoBranches(root)).toBeUndefined();
 	rmSync(join(root, "frontend/src/dirty.js"));
@@ -332,7 +333,7 @@ test("tracks feature-branch commits between Stops, detached HEAD, and pre-existi
 	expect(
 		featureAfterRevert &&
 			shippedRepos(root, readProjectConfig(root), featureAfterRevert),
-	).toEqual(["backend"]);
+	).toEqual(["frontend", "backend"]);
 });
 
 test("keeps the watched base when local edits move onto an existing feature branch", () => {
@@ -744,3 +745,110 @@ test("Stop reruns a child repo when an ignored root fixture declared in paths.te
 	expect(after).toBeString();
 	expect(after).not.toBe(before);
 }, 30_000);
+
+test("Evaluate keeps a feature open when an unrecorded repo fails to switch branches or history is rewritten", async () => {
+	const feature = startFeature(root, "Login");
+	write(
+		stagePath(feature, "spec"),
+		"## Goal\nLogin.\n\n## Requirements\n- REQ-1: Create a session.\n\n## Out of Scope\nOAuth.\n\n## Open Questions\nNone.\n\n" +
+			specSections,
+	);
+	approveDoc(root, "F001", "spec");
+	write("frontend/test/login.test.js", "// REQ-1\n");
+	syncRepoBranches(root);
+	git("frontend", "add", "test/login.test.js");
+	git("frontend", "commit", "-qm", "feat: login test");
+	syncRepoBranches(root);
+
+	// backend has an existing feature branch and a conflicting edit on main,
+	// while its entry is absent from feature.repos (for example after a revision).
+	git("backend", "switch", "-qc", "feat/F001-login");
+	write("backend/src/app.js", "export const branch = 1;\n");
+	git("backend", "commit", "-qam", "feat: backend login");
+	git("backend", "switch", "-q", "main");
+	const backendMain = git("backend", "rev-parse", "HEAD");
+	write("backend/src/app.js", "export const local = 2;\n");
+	updateState(stateFilePath(root), (state) => {
+		if (!state.feature) throw new Error("Expected a feature");
+		state.feature.phase = "evaluate";
+		state.feature.testReqs = { "frontend/test/login.test.js": ["REQ-1"] };
+		if (state.feature.repos) delete state.feature.repos.backend;
+	});
+
+	const beforeStop = readState(stateFilePath(root)).feature;
+	if (!beforeStop) throw new Error("Expected a feature");
+	expect(shippedRepos(root, readProjectConfig(root), beforeStop)).toEqual([
+		"frontend",
+		"backend",
+	]);
+
+	const report = stagePath(feature, "evaluation");
+	const frontendHead = git("frontend", "rev-parse", "HEAD");
+	const delivery = (rows: string) =>
+		`## Delivery\n\n| Repository | Commit | Branch | PR | CI |\n| --- | --- | --- | --- | --- |${rows}`;
+	write(report, delivery(deliveryRow(frontendHead, "frontend")));
+
+	const blocked = await cli(["next"]);
+	expect(blocked.stdout).toContain("Delivery has no row for backend");
+	expect(blocked.stdout).toContain(
+		"backend: could not switch to feat/F001-login",
+	);
+	expect(blocked.stdout).not.toContain("F001 is closed");
+	const afterFailedSwitch = readState(stateFilePath(root)).feature;
+	expect(afterFailedSwitch?.phase).toBe("evaluate");
+	expect(afterFailedSwitch?.repos?.backend).toEqual({
+		branch: "main",
+		lastCommit: backendMain,
+		base: backendMain,
+	});
+
+	// Clean up backend conflict so only a rewritten frontend history remains,
+	// with Delivery already updated to the amended commit.
+	git("backend", "checkout", "--", "src/app.js");
+	git("backend", "switch", "-q", "feat/F001-login");
+	const backendHead = git("backend", "rev-parse", "HEAD");
+	syncRepoBranches(root);
+	git("frontend", "commit", "--amend", "-qm", "feat: amended login test");
+	const amendedHead = git("frontend", "rev-parse", "HEAD");
+	const frontendRow = deliveryRow(amendedHead, "frontend").trimEnd();
+	const backendRow = deliveryRow(backendHead, "backend");
+	write(report, delivery(`${frontendRow}${backendRow}`));
+
+	const warned = await cli(["next"]);
+	expect(warned.stdout).toContain("is no longer in feat/F001-login's history");
+	expect(warned.stdout).not.toContain("F001 is closed");
+	expect(readState(stateFilePath(root)).feature?.phase).toBe("evaluate");
+	expect(readFileSync(join(root, report), "utf8")).not.toContain(
+		"verdict: pass",
+	);
+
+	// The next Stop has no new reconciliation warning and closes cleanly.
+	const closed = await cli(["next"]);
+	expect(closed.stdout).toContain("F001 is closed");
+	expect(readState(stateFilePath(root)).feature?.phase).toBe("closed");
+}, 30_000);
+
+test("an unrecorded repo switching onto an existing ahead feature branch keeps pre-switch HEAD as base", () => {
+	startFeature(root, "Login");
+	const mainHead = git("backend", "rev-parse", "HEAD");
+	git("backend", "switch", "-qc", "feat/F001-login");
+	write("backend/src/app.js", "export const shipped = 1;\n");
+	git("backend", "commit", "-qam", "feat: backend commit");
+	const featureHead = git("backend", "rev-parse", "HEAD");
+	git("backend", "switch", "-q", "main");
+	write("backend/local.txt", "temporary edit\n");
+
+	expect(syncRepoBranches(root)).toBeUndefined();
+	rmSync(join(root, "backend/local.txt"));
+
+	const feature = readState(stateFilePath(root)).feature;
+	if (!feature) throw new Error("Expected a feature");
+	expect(feature.repos?.backend).toEqual({
+		branch: "feat/F001-login",
+		lastCommit: featureHead,
+		base: mainHead,
+	});
+	expect(shippedRepos(root, readProjectConfig(root), feature)).toEqual([
+		"backend",
+	]);
+});

@@ -12,7 +12,12 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { approveBaseline } from "../src/core/baseline.ts";
+import {
+	approveBaseline,
+	baselineEvidence,
+	baselineFile,
+	baselineStop,
+} from "../src/core/baseline.ts";
 import {
 	characterizationGuard,
 	characterizationStop,
@@ -23,6 +28,7 @@ import { featureStop } from "../src/core/feature-stop.ts";
 import { featureTaskStop } from "../src/core/feature-tasks.ts";
 import { stagePath } from "../src/core/layout.ts";
 import { readProjectConfig } from "../src/core/project.ts";
+import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import { runTest } from "../src/core/test-runner.ts";
 import { guard } from "../src/hooks/guard.ts";
@@ -456,3 +462,60 @@ test("a workspace migration protects the legacy sibling and closes after parity 
 	expect(feature()?.phase).toBe("closed");
 	expect(read(stagePath(started, "evaluation"))).toContain("Approved by user");
 }, 30_000);
+
+test("a workspace inherit baseline accepts a non-empty DESIGN.md in a child repo", () => {
+	initProject(root, inherit);
+	expect(read(baselineFile)).toContain("<ui-repo>/DESIGN.md");
+	edit(baselineFile, [
+		["## Stack and Commands\n", "## Stack and Commands\n\nNode.js.\n"],
+		["## Module Map\n", "## Module Map\n\napi and web.\n"],
+		["## Existing Test State\n", "## Existing Test State\n\nNo tests yet.\n"],
+		["## Tech Debt and Risks\n", "## Tech Debt and Risks\n\nUntested code.\n"],
+		["## UI Inventory\n", "## UI Inventory\n\n- UI: present\n"],
+		["## Feature Backlog\n", "## Feature Backlog\n\n- F001: Refresh UI.\n"],
+	]);
+	expect(baselineEvidence(root, "inherit").problems.join(" ")).toContain(
+		"<repo>/DESIGN.md",
+	);
+	expect(() => approveBaseline(root)).toThrow("DESIGN.md");
+
+	// A comment-only repo DESIGN.md does not count as UI evidence.
+	write("api/DESIGN.md", "<!-- placeholder -->\n");
+	expect(baselineEvidence(root, "inherit").problems.join(" ")).toContain(
+		"<repo>/DESIGN.md",
+	);
+
+	write("web/DESIGN.md", "# Web UI\n\nCompact controls.\n");
+	const proof = baselineEvidence(root, "inherit");
+	expect(proof.problems).toEqual([]);
+	expect(proof.targets).toEqual([baselineFile, "web/DESIGN.md"]);
+	expect(baselineStop(root)).toMatchObject({
+		type: "continue",
+		reason: expect.stringContaining(`${baselineFile} and web/DESIGN.md`),
+	});
+
+	const reviewer = {
+		cli: "codex",
+		sessionId: "main",
+		agentId: "workspace-baseline-review",
+		agentType: "reviewer",
+		cwd: root,
+		model: "gpt-6.2-sol",
+	} as const;
+	handleSubagentStart({ ...reviewer, kind: "subagent-start" }, root);
+	handleSubagentStop(
+		{
+			...reviewer,
+			kind: "subagent-stop",
+			stopHookActive: false,
+			lastMessage: `Reviewed: ${baselineFile} and web/DESIGN.md\nVERDICT: pass`,
+		},
+		root,
+	);
+	expect(state().documentReviews?.[baselineFile]).toBe(proof.version);
+	approveBaseline(root);
+
+	write("web/DESIGN.md", "# Web UI\n\nSpacious controls.\n");
+	expect(baselineEvidence(root, "inherit").version).not.toBe(proof.version);
+	expect(() => startFeature(root, "Refresh UI")).toThrow("approve baseline");
+});

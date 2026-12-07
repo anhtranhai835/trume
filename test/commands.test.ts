@@ -22,6 +22,7 @@ import {
 } from "../src/core/project-commands.ts";
 import { appendLog } from "../src/core/raw-log.ts";
 import * as runtimeState from "../src/core/state.ts";
+import { hashFile } from "../src/core/test-lock.ts";
 import { installMissingAgents } from "../src/install/agents.ts";
 import { runCli } from "./fixtures/cli.ts";
 
@@ -395,6 +396,99 @@ describe("resume", () => {
 
 	test("is harmless when nothing is stuck", () => {
 		expect(resume(root)).toContain("nothing is stuck");
+	});
+
+	test("resuming across a TEST-blocked task preserves locks for CODE/REVIEW and refreshes snapshots for TEST", () => {
+		const hash = (letter: string) => letter.repeat(64);
+		mkdirSync(join(root, "test"), { recursive: true });
+		writeFileSync(join(root, "test", "a.test.ts"), "// REQ-1\n");
+		writeFileSync(join(root, "test", "b.test.ts"), "// REQ-2\n");
+		writeFileSync(join(root, "test", "c.test.ts"), "// REQ-3\n");
+		const planTask = (id: string, done: boolean) => ({
+			id,
+			title: id,
+			reqs: [],
+			files: [],
+			depends: [],
+			done,
+		});
+		writeAtomic(
+			stateFilePath(root),
+			`${JSON.stringify({
+				attempts: {},
+				feature: {
+					id: "F001",
+					name: "Demo",
+					route: "feature",
+					phase: "implement",
+					tasks: [
+						{
+							...planTask("T01", false),
+							blockedTask: {
+								id: "F001-T01",
+								phase: "blocked",
+								blockedFrom: "review",
+								reqs: [],
+								baseTestSnapshots: {},
+								lockedTests: { "test/a.test.ts": hash("a") },
+							},
+						},
+						planTask("T02", true),
+						planTask("T03", false),
+					],
+				},
+				task: {
+					id: "F001-T03",
+					phase: "blocked",
+					blockedFrom: "test",
+					reqs: [],
+					baseTestSnapshots: {
+						"test/a.test.ts": hash("d"),
+						"test/b.test.ts": hash("b"),
+					},
+					lockedTests: {},
+				},
+			})}\n`,
+		);
+
+		expect(resume(root, "T01")).toContain(
+			"task F001-T01 is back at step review",
+		);
+		const resumedT01 = readState(stateFilePath(root));
+		expect(resumedT01.task?.phase).toBe("review");
+		expect(resumedT01.task?.lockedTests).toEqual({
+			"test/a.test.ts": hash("d"),
+			"test/b.test.ts": hash("b"),
+		});
+		expect(resumedT01.feature?.tasks?.[2]?.blockedTask?.id).toBe("F001-T03");
+
+		// Finish T01 with a new test file c.test.ts, then resume the parked TEST-blocked T03.
+		const doneState = readState(stateFilePath(root));
+		if (doneState.feature?.tasks?.[0]) doneState.feature.tasks[0].done = true;
+		if (doneState.task) {
+			doneState.task.phase = "done";
+			doneState.task.lockedTests = {
+				"test/a.test.ts": hash("d"),
+				"test/b.test.ts": hash("b"),
+				"test/c.test.ts": hash("c"),
+			};
+		}
+		writeAtomic(stateFilePath(root), `${JSON.stringify(doneState)}\n`);
+
+		expect(resume(root, "T03")).toContain("task F001-T03 is back at step test");
+		const resumedT03 = readState(stateFilePath(root));
+		expect(resumedT03.task?.phase).toBe("test");
+		expect(resumedT03.task?.lockedTests).toEqual({});
+		expect(resumedT03.task?.baseTestSnapshots).toEqual({
+			"test/a.test.ts": hashFile(join(root, "test", "a.test.ts")),
+			"test/b.test.ts": hashFile(join(root, "test", "b.test.ts")),
+			"test/c.test.ts": hashFile(join(root, "test", "c.test.ts")),
+		});
+		expect(resumedT03.task?.baseTestReqs).toEqual({
+			"test/a.test.ts": { "REQ-1": 1 },
+			"test/b.test.ts": { "REQ-2": 1 },
+			"test/c.test.ts": { "REQ-3": 1 },
+		});
 	});
 });
 
