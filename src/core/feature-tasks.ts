@@ -296,12 +296,11 @@ export async function featureTaskStop(
 	let repoNote: string | undefined;
 	if (config.repos && !state.parent) {
 		repoNote = syncBranches(projectRoot);
-		// Incorporate the new branch records. The evaluation's state checks
-		// still reject any concurrent change to the rest of the feature.
-		feature = {
-			...feature,
-			repos: readState(stateFilePath(projectRoot)).feature?.repos,
-		};
+		// Evaluate the reconciled snapshot of the same feature. The report and
+		// close checks still reject changes made while the tests are running.
+		const current = readState(stateFilePath(projectRoot)).feature;
+		if (current?.id === feature.id && current.phase === "evaluate")
+			feature = current;
 	}
 	const decision = await evaluateFeature(
 		projectRoot,

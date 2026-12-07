@@ -408,7 +408,7 @@ test.each(["Stop", "trume next"])(
 			branch: "feat/F001-login",
 			lastCommit: head,
 		});
-		write(report, delivery + deliveryRow(head, "backend"));
+		write(report, `${delivery.trimEnd()}${deliveryRow(head, "backend")}`);
 		const closed = await advance();
 		expect(closed.stdout).toContain("F001 is closed");
 		expect(closed.stdout).not.toContain("is no longer in");
