@@ -589,7 +589,7 @@ test("Brainstorm can still read an initial input that has no digest", () => {
 	expect(check(`cat ${input}`)).toEqual({ type: "allow" });
 });
 
-test("Plan waits for a digest of the input as it is now", () => {
+test("Plan still waits for source mapping after a digested input changes", () => {
 	write(input, "# Scope\n");
 	startFeature(root, "Intake");
 	const fingerprint = pendingInputs(root)[0]?.sha256.slice(0, 12);
@@ -599,14 +599,32 @@ test("Plan waits for a digest of the input as it is now", () => {
 		`| requirements.md | ${fingerprint} | ${digest} | digested: 2026-11-28 |\n`,
 	);
 	write(input, "# Scope\n# Changed\n");
+	expect(inputChangeLine(root)).toContain("1 input file is new or changed");
 	updateState(stateFilePath(root), (state) => {
 		if (state.feature) state.feature.phase = "plan";
 	});
 	const decision = featureStop(root, sessionId, true);
 	expect(decision).toMatchObject({
 		type: "continue",
-		reason: expect.stringContaining(
-			"Digest these inputs before Plan: requirements.md",
+		reason: expect.stringMatching(
+			/Map these input headings in .*requirements\.md Scope/,
+		),
+	});
+	expect(decision?.type === "continue" && decision.reason).not.toContain(
+		"Digest these inputs before Plan",
+	);
+});
+
+test("init refuses to attribute a command shared by multiple sessions", async () => {
+	const args = ["init", "--yes"];
+	for (const session of ["session-a", "session-b"]) {
+		recordUserPrompt(root, session, "Initialize this project.");
+		allowPromptCommands(root, session, [args]);
+	}
+	expect(await runCli(root, args)).toMatchObject({
+		code: 2,
+		stderr: expect.stringMatching(
+			/^trume: Multiple sessions authorized this command\./,
 		),
 	});
 });

@@ -1049,6 +1049,28 @@ test("system confirmations survive soft or shadowed workflow decisions", () => {
 	}
 });
 
+test("an open lock preserves the hard review freeze", () => {
+	const decision = guard(
+		mainToolEvent("codex", "apply_patch", {
+			command:
+				"*** Begin Patch\n*** Add File: AGENTS.md\n+fixture\n*** Add File: test/calc.test.ts\n+fixture\n*** End Patch",
+		}),
+		"C:/proj",
+		{
+			task: { ...codePhaseTask, phase: "review" },
+			paths: defaultPaths,
+			levels: {
+				verify: "hard",
+				guard: "hard",
+				system: "hard",
+				tdd: "hard",
+				lock: "shadow",
+			},
+		},
+	);
+	expect(decision).toMatchObject({ type: "block", category: "task-guard" });
+});
+
 test("a merge authorization decision takes precedence over task review", () => {
 	const decision = guard(
 		mainToolEvent("claude", "Bash", {

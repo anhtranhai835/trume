@@ -379,6 +379,23 @@ describe("handleSubagentStop", () => {
 		expect(readState(statePath).task?.phase).toBe("done");
 	});
 
+	test("a document reviewer retry cannot finish a task without naming it", () => {
+		seedTask("review");
+		const document = "trume/03-specs/F001-login.md";
+		updateState(statePath, (state) => {
+			state.documentReviewRuns = { "agent-1": { [document]: "a".repeat(64) } };
+		});
+		const stop = subagentStopEvent({
+			lastMessage: `Reviewed: ${document}\nLooks fine.`,
+		});
+		expect(handleSubagentStop(stop, root).type).toBe("continue");
+		handleSubagentStop(
+			{ ...stop, stopHookActive: true, lastMessage: "VERDICT: pass" },
+			root,
+		);
+		expect(readState(statePath).task?.phase).toBe("review");
+	});
+
 	test("ignores a verdict from a reviewer run other than the one the task waits for", () => {
 		seedTask("review");
 		handleSubagentStart(
