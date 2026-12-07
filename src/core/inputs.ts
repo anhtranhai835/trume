@@ -85,7 +85,7 @@ function readOptional(path: string): string {
 }
 
 export function nextBacklogFeature(root: string, closedId?: string) {
-	const closed = new Set(closedId ? [closedId] : []);
+	const closed = new Set<string>();
 	for (const line of readOptional(join(root, ".trume/audit.jsonl")).split(
 		/\r?\n/,
 	)) {
@@ -103,10 +103,13 @@ export function nextBacklogFeature(root: string, closedId?: string) {
 				)
 			)
 				closed.add(row.taskId.toUpperCase());
+			else if (row?.action === "feature-revise" && /^F\d+$/i.test(row.taskId))
+				closed.delete(row.taskId.toUpperCase());
 		} catch {
 			// An interrupted audit append can leave a partial line.
 		}
 	}
+	if (closedId) closed.add(closedId.toUpperCase());
 	// A committed passing evaluation closes the feature on a fresh clone too.
 	const evaluations = join(root, stageDirectory("evaluation"));
 	for (const name of readdirSafe(evaluations)) {
@@ -156,6 +159,14 @@ function backlogText(root: string): string {
 	].join("\n");
 }
 
+function backlogTableCells(line: string, isBullet: boolean): string[] {
+	// GFM rows may leave out the edge pipes, as the Migration backlog may. A
+	// bullet's own | belongs to its name, not to a table.
+	return !isBullet && line.includes("|")
+		? tableCells(`|${line.trim().replace(/^\||\|$/g, "")}|`)
+		: [];
+}
+
 // Backlog features: a table row or a bullet that starts with its F-number.
 // An F-number mentioned inside another feature's text is not an entry.
 export function backlogEntries(content: string) {
@@ -175,12 +186,7 @@ export function backlogEntries(content: string) {
 			/^\s*[-*]\s+(?:\[([ xX])\]\s+)?(F\d+)\s*(?:[:–—-]\s*|\s+)(.+)$/i.exec(
 				line,
 			);
-		// GFM rows may leave out the edge pipes, as the Migration backlog may. A
-		// bullet's own | belongs to its name, not to a table.
-		const cells =
-			!bullet && line.includes("|")
-				? tableCells(`|${line.trim().replace(/^\||\|$/g, "")}|`)
-				: [];
+		const cells = backlogTableCells(line, Boolean(bullet));
 		if (/^id$/i.test(cells[0] ?? "")) {
 			statusColumn = cells.findIndex((cell) => /^status$/i.test(cell));
 			dependsColumn = cells.findIndex((cell) =>
@@ -210,25 +216,34 @@ export function backlogEntries(content: string) {
 	return entries;
 }
 
-// Mark a closed feature in the committed backlog, so a fresh clone (no local
-// audit) does not pick it again. A table without a Status column stays as is.
-export function markBacklogClosed(content: string, id: string): string {
+function setBacklogStatus(
+	content: string,
+	id: string,
+	status: "done" | "open",
+): string {
 	let statusColumn = -1;
 	const mark = (line: string) => {
-		const cells = tableCells(line);
+		const bullet = /^(\s*[-*]\s+)(?:\[[ xX]\]\s+)?(F\d+)\b(.*)$/i.exec(line);
+		if (bullet) {
+			return bullet[2]?.toUpperCase() === id
+				? `${bullet[1]}[${status === "done" ? "x" : " "}] ${bullet[2]}${bullet[3]}`
+				: line;
+		}
+		const cells = backlogTableCells(line, false);
 		if (/^id$/i.test(cells[0] ?? "")) {
 			statusColumn = cells.findIndex((cell) => /^status$/i.test(cell));
 			return line;
 		}
 		if (cells[0]?.toUpperCase() === id) {
 			if (statusColumn < 1 || statusColumn >= cells.length) return line;
-			cells[statusColumn] = "done";
-			return `| ${cells.map((cell) => cell.replaceAll("|", "\\|")).join(" | ")} |`;
+			cells[statusColumn] = status;
+			const formatted = cells
+				.map((cell) => cell.replaceAll("|", "\\|"))
+				.join(" | ");
+			const outerPipes = /^\s*\|/.test(line) && /\|\s*$/.test(line);
+			return outerPipes ? `| ${formatted} |` : formatted;
 		}
-		const bullet = /^(\s*[-*]\s+)(?:\[[ xX]\]\s+)?(F\d+)\b(.*)$/i.exec(line);
-		return bullet?.[2]?.toUpperCase() === id
-			? `${bullet[1]}[x] ${bullet[2]}${bullet[3]}`
-			: line;
+		return line;
 	};
 	// Keep Windows line endings: mark the line without its \r. A fenced
 	// example is not an entry.
@@ -241,6 +256,16 @@ export function markBacklogClosed(content: string, id: string): string {
 					: mark(line),
 		)
 		.join("\n");
+}
+
+// Mark a closed feature in the committed backlog, so a fresh clone (no local
+// audit) does not pick it again. A table without a Status column stays as is.
+export function markBacklogClosed(content: string, id: string): string {
+	return setBacklogStatus(content, id, "done");
+}
+
+export function markBacklogOpen(content: string, id: string): string {
+	return setBacklogStatus(content, id, "open");
 }
 
 export function pendingInputs(root: string): InputFingerprint[] {

@@ -8,7 +8,10 @@ import {
 	recordSpecDesign,
 } from "./design.ts";
 import { openFeature, remindOnce, setFeature } from "./feature.ts";
-import { specStillApproved } from "./feature-approval.ts";
+import {
+	specStillApproved,
+	supportingDocsVersion,
+} from "./feature-approval.ts";
 import {
 	approvalDocs,
 	designGuide,
@@ -115,7 +118,11 @@ function stopDesign(
 				if (selected !== spec) {
 					const revision = approvedSpecRevision(selected);
 					next.specRevision = revision;
-					next.approvals = { ...feature.approvals, spec: revision.hash };
+					next.approvals = {
+						...feature.approvals,
+						spec: revision.hash,
+						specSupport: supportingDocsVersion(projectRoot, next),
+					};
 					next.approvals.design = designVersion(next, current.version);
 					writeAtomic(docPath(projectRoot, feature, "spec"), selected);
 				}
