@@ -859,15 +859,19 @@ function* located(
 const pathlibCall =
 	/\bPath\s*\(\s*(['"`])([^'"`]+)\1\s*\)\s*\.\s*(write_text|write_bytes|touch|mkdir|unlink|rmdir|rename|replace|open)\s*\(\s*(?:(['"`])([^'"`]*)\4)?/g;
 
-export function inlineWritePaths(code: string): string[] {
-	const paths: string[] = [];
+export function inlineWriteTargets(code: string) {
+	const paths: { path: string; removes: boolean }[] = [];
 	// Collapse escaped backslashes ("C:\\\\src") to one; "+" is a real mode.
 	const source = code.replace(/\\+/g, "\\");
 	for (const match of source.matchAll(pathlibCall)) {
 		const [, , path = "", method = "", , arg] = match;
 		if (method === "open" && !/[wax+]/i.test(arg ?? "")) continue;
-		paths.push(path);
-		if ((method === "rename" || method === "replace") && arg) paths.push(arg);
+		const moves = method === "rename" || method === "replace";
+		paths.push({
+			path,
+			removes: moves || method === "unlink" || method === "rmdir",
+		});
+		if (moves && arg) paths.push({ path: arg, removes: false });
 	}
 	const calls =
 		/\b(write\w*|append\w*|copy\w*|cp(?:Sync)?|rename\w*|os\.replace|mkdir\w*|rm\w*|unlink\w*|open\w*|creat(?:e|eWriteStream)\w*|move\w*|save\w*|touch\w*|truncate\w*|chmod\w*|remove\w*)\s*\(\s*(['"`])([^'"`]+)\2(?:\s*,\s*(?:mode\s*=\s*)?(['"`])([^'"`]*)\4)?/gi;
@@ -878,13 +882,21 @@ export function inlineWritePaths(code: string): string[] {
 		const [, name = "", , first = "", , second] = match;
 		if (/^createReadStream$/i.test(name)) continue;
 		const copy = /^(?:copy|cp)/i.test(name);
-		if ((copy || /^(?:rename|os\.replace|move)/i.test(name)) && second)
-			paths.push(second);
+		const moves = /^(?:rename|os\.replace|move)/i.test(name);
+		if ((copy || moves) && second)
+			paths.push({ path: second, removes: false });
 		if (copy) continue;
 		if (/^open/i.test(name) && !/[wax+]/i.test(second ?? "")) continue;
-		paths.push(first);
+		paths.push({
+			path: first,
+			removes: moves || /^(?:rm|unlink|remove)/i.test(name),
+		});
 	}
 	return paths;
+}
+
+export function inlineWritePaths(code: string): string[] {
+	return inlineWriteTargets(code).map(({ path }) => path);
 }
 
 // Git writes both named worktree paths and repository metadata. Resolve -C

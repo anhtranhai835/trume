@@ -15,7 +15,7 @@ import { featureOrder, workflowFile } from "../core/workflow.ts";
 import type { HookEvent } from "./event.ts";
 import type { GuardOptions } from "./guard.ts";
 import {
-	inlineWritePaths,
+	inlineWriteTargets,
 	isInlineInterpreter,
 	type shellDeleteActions,
 	type shellWriteTargets,
@@ -94,12 +94,6 @@ function inlineTargets(
 
 const inlineWriteCall =
 	/\b(?:write|append|copy|cp|rename|rm|unlink|truncate|open|create|move|save|touch|replace|chmod)\w*\s*\(|\bBun\.write\s*\(/i;
-
-function inlineWriteLiterals(code: string): string[] {
-	return inlineWritePaths(code)
-		.map(slashes)
-		.filter((path) => Boolean(path) && path !== "/dev/null");
-}
 
 export function guardPaths(cwd: string, projectRoot: string) {
 	const windows = process.platform === "win32";
@@ -369,7 +363,9 @@ export function collectGuardTargets(
 					checkLocked(compare(resolve(mention, base)));
 				}
 			}
-			for (const literal of inlineWriteLiterals(target)) {
+			for (const { path: raw, removes } of inlineWriteTargets(target)) {
+				const literal = slashes(raw);
+				if (!literal || literal === "/dev/null") continue;
 				const home =
 					literal.startsWith("~") ||
 					(homeDir && !path.isAbsolute(hostPath(literal)));
@@ -386,7 +382,7 @@ export function collectGuardTargets(
 				checkLocked(key);
 				if (overlayDraft) continue;
 				checkFeature(rel);
-				checkPhaseWrite(rel);
+				checkPhaseWrite(rel, false, removes);
 			}
 			if (enforceReadOnly && inlineWriteCall.test(target)) {
 				reviewerWriteTargets.set(compare(via), via);
@@ -413,11 +409,12 @@ export function collectGuardTargets(
 			continue;
 		}
 		if (!inProject || overlayDraft) continue;
-		checkFeature(rel, isDelete || /^(?:mv|move|move-item|git)$/.test(via));
+		const movesOrGit = /^(?:mv|move|move-item|git)$/.test(via);
+		checkFeature(rel, isDelete || movesOrGit);
 		checkPhaseWrite(
 			rel,
 			Boolean(isDelete) || folderCommand.test(via),
-			isDelete || patchDeletes.includes(target),
+			isDelete || movesOrGit || patchDeletes.includes(target),
 		);
 	}
 

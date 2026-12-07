@@ -23,8 +23,13 @@ function patchWrites(patch: string): string[] {
 
 export function patchDeletes(patch: string): string[] {
 	const paths = new Set<string>();
-	for (const line of patch.split(/\r?\n/)) {
-		const path = /^\*\*\* Delete File:(.*)$/.exec(line)?.[1]?.trim();
+	const lines = patch.split(/\r?\n/);
+	for (const [index, line] of lines.entries()) {
+		const deleted = /^\*\*\* Delete File:(.*)$/.exec(line)?.[1];
+		const moved = lines[index + 1]?.startsWith("*** Move to:")
+			? /^\*\*\* Update File:(.*)$/.exec(line)?.[1]
+			: undefined;
+		const path = (deleted ?? moved)?.trim();
 		if (path) {
 			paths.add(path);
 		}
