@@ -145,11 +145,12 @@ function askDecision(
 }
 
 export function guard(
-	event: HookEvent,
+	hookEvent: HookEvent,
 	projectRoot: string,
 	options?: GuardOptions,
 ): GuardDecision {
-	if (event.kind !== "tool-pre") return { type: "allow" };
+	if (hookEvent.kind !== "tool-pre") return { type: "allow" };
+	const event = hookEvent;
 
 	const { cli, cwd, tool } = event;
 	const fallbackDeny = cli === "codex";
