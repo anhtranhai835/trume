@@ -461,6 +461,22 @@ function commandTargets(name: string, args: string[]): string[] {
 	return [];
 }
 
+// Git's wildmatch names for ASCII character classes.
+const gitCharacterClasses: Record<string, string> = {
+	alnum: "A-Za-z0-9",
+	alpha: "A-Za-z",
+	blank: " \\t",
+	cntrl: "\\x00-\\x1f\\x7f",
+	digit: "0-9",
+	graph: "!-~",
+	lower: "a-z",
+	print: " -~",
+	punct: "\\x21-\\x2f\\x3a-\\x40\\x5b-\\x60\\x7b-\\x7e",
+	space: " \\x09-\\x0d",
+	upper: "A-Z",
+	xdigit: "A-Fa-f0-9",
+};
+
 export function rootedCleanCoversState(
 	suffix: string,
 	stateDir = ".trume",
@@ -477,17 +493,20 @@ export function rootedCleanCoversState(
 		if (!char || token === "*") return true;
 		if (token === "?" || token === char || token === `\\${char}`) continue;
 		if (token.startsWith("[") && token.length > 1) {
-			// Keep protection for Git's POSIX character classes and unknown syntax.
-			if (token.includes("[:")) return true;
-			const source = token.replace(
-				/^\[([!^]?)(\]?)/,
-				(_, negated, bracket) =>
-					`[${negated ? "^" : ""}${bracket ? "\\]" : ""}`,
-			);
+			const source = token
+				.replace(
+					/^\[([!^]?)(\]?)/,
+					(_, negated, bracket) =>
+						`[${negated ? "^" : ""}${bracket ? "\\]" : ""}`,
+				)
+				.replace(
+					/\[:([a-z]+):\]/g,
+					(match, name: string) => gitCharacterClasses[name] ?? match,
+				);
 			try {
 				if (new RegExp(source).test(char)) continue;
 			} catch {
-				return true;
+				return false;
 			}
 		}
 		return false;

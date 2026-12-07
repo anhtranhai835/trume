@@ -594,6 +594,8 @@ test("root-anchored git clean pathspecs add a state target only when they cover 
 			"docs/generated.txt",
 			"docs/**",
 			".trum[abc]/**",
+			".trum[[:digit:]]/**",
+			".trum[z-a]/**",
 			"?docs/**",
 			".tru",
 		])
@@ -608,7 +610,6 @@ test("root-anchored git clean pathspecs add a state target only when they cover 
 			".trum[de]/**",
 			".trum[!]]*",
 			".trum[[:alpha:]]/**",
-			".trum[z-a]/**",
 		])
 			expect(targets(`${anchor}${suffix}`)).toContain(".trume");
 	}

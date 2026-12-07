@@ -143,6 +143,7 @@ test("a backlog pause restores reservations and leaves running worktree tasks in
 	expect(firstState.task?.phase).toBe("code");
 	expect(secondState.task?.phase).toBe("test");
 	const { T01, T02 } = readLocks(root);
+	if (!T01 || !T02) throw new Error("Expected both worktree reservations");
 	expect(closeWork(root)).toContain("paused feature F001");
 	expect(readLocks(root)).toEqual({});
 	git(root, "worktree", "remove", "--force", removed.path);
