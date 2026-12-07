@@ -1,10 +1,4 @@
-import {
-	appendFileSync,
-	existsSync,
-	mkdirSync,
-	statSync,
-	writeFileSync,
-} from "node:fs";
+import { appendFileSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import type { HookCli } from "../hooks/types.ts";
 import type { SignalContext } from "./skill-names.ts";
@@ -42,19 +36,6 @@ export function ensureRuntimeDir(rootDir: string): string {
 export function appendLog(rootDir: string, file: string, entry: object): void {
 	const logDir = ensureRuntimeDir(rootDir);
 	appendFileSync(join(logDir, file), `${JSON.stringify(entry)}\n`, "utf8");
-}
-
-// Opt-in: Claude Code and Codex already keep full transcripts, so payloads
-// (file contents, tool output, prompts) are copied only when
-// .trume/raw.jsonl already exists, as the labs create it to capture fixtures.
-export function appendRawLog(
-	rootDir: string,
-	source: HookCli,
-	payload: unknown,
-): void {
-	if (!existsSync(join(rootDir, ".trume", "raw.jsonl"))) return;
-	const entry = { ts: new Date().toISOString(), source, payload };
-	appendLog(rootDir, "raw.jsonl", entry);
 }
 
 export function appendHookError(

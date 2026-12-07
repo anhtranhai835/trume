@@ -1713,7 +1713,6 @@ describe("project install with the Node bundle", () => {
 		"ignores a hook from the other install source in %s mode",
 		(mode, flags) => {
 			cli("init", "--yes", "--install", mode);
-			write(".trume/raw.jsonl", "");
 			if (mode === "link") rmSync(join(root, skill));
 			const result = node(
 				[bundle, "hook", "codex", ...flags],
@@ -1721,7 +1720,6 @@ describe("project install with the Node bundle", () => {
 				session("SessionStart"),
 			);
 			expect(result).toEqual({ status: 0, stdout: "", stderr: "" });
-			expect(read(".trume/raw.jsonl")).toBe("");
 			expect(existsSync(join(root, skill))).toBe(false);
 			expect(read(".codex/agents/implementer.toml")).toContain(
 				mode === "link" ? "trume-debug" : "trume:debug",
