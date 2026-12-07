@@ -47,7 +47,6 @@ function taskInstallFiles(root: string) {
 		(path) =>
 			installSettingsPaths(["claude", "codex"]).includes(path) ||
 			path === linkSkillInventory ||
-			path === claudePermissionInventory ||
 			isProjectSkillPath(path),
 	);
 }
