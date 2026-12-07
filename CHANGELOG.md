@@ -44,7 +44,7 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 - Stop binds a green test run and its review diff to the same checkout snapshot, rejects deleting an existing baseline test during TEST, drops a stale TEST failure if the task moved on, and counts repeated unstable Stops toward the retry limit.
 - Workspace test caching keys each child repo on its own files and shared root test inputs, including declared ignored fixtures matching custom `paths.tests` globs while excluding built-in discovery globs so runner scratch output and environment folders do not invalidate runs. Sequential repo or package runs in Stop share one timeout.
 - Pausing an open backlog feature keeps its active task, completed tasks, requirement evidence and any blocked Design escalation, and restores them when you resume the feature.
-- Withdrawing an undigested original input file no longer blocks Plan, while remaining undigested originals still do. Plan also requires a current input digest.
+- Withdrawing an undigested original input file no longer blocks Plan, while remaining undigested originals still do.
 - Editing Research, Brainstorm or Grill after spec approval requires a fresh spec review before Implement, while automatic design annotations in the spec keep the approval valid. A slower evaluation Stop no longer overwrites a closed feature's passing report.
 - Revised specs can be reviewed in any open feature phase, and `trume approve` rejects a closed feature's spec. Blank feature or fix names are refused, a refused start keeps the existing task and advice, and `trume revise` refuses to run while a task is open.
 - Migration cutover approval is bound to the evaluated target code in each repo, advancing a feature step clears any pending approval prompt so it does not leak into Evaluate, and an explicit `trume next` repeats unchanged Design, checklist and evaluation problems.
@@ -83,6 +83,16 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 - Workspace Delivery counts existing feature-branch commits from the point before the repo switched branches and includes repos with uncommitted code. A failed switch or rewritten-history warning keeps Evaluate from closing the feature on that check.
 - Inherit baselines accept `DESIGN.md` in a child repo. Baseline approval happens in the main checkout, and agents in task worktrees hand off requirement revisions there and wait for the revised spec before asking you to reopen tests.
 - The ship skill uses `trume done` for quick fixes, closes features through Evaluate and points agents to existing files for feedback evidence. Running `trume done` after a feature closes leaves it available for revision.
+- Merge authorization and trume's protected file checks still apply when task and test-lock gates are lowered. An active hard workflow block can still stop a tool before a confirmation prompt.
+- CODE tells the agent who can edit in the current execution mode. Grep checks the search location and uses its working directory when the tool omits a path.
+- Task review retries ask for the task and verdict. A follow-up verdict counts after the reviewer identifies the task, and the hook uses only the latest handback turn.
+- Plan keeps brace globs intact in task Files, and scope warnings recognize the same planned paths. Copying a task checklist keeps the next heading on its own line.
+- An approved spec that drops Screens returns to Spec before Plan. An edited original with a mapped digest can wait for the user to request a refresh.
+- Characterization reports remaining tests when a shared timeout ends and picks up where it left off. Quick-fix guidance directs the agent to run `trume done` after verification.
+- Link and vendor skill copies point to the installed sibling skills. Switching to or from the plugin refreshes unedited generated agent files.
+- Init and upgrade recognize incomplete vendor installs. When init replaces a vendored runtime, it retires obsolete managed files.
+- Docs Research points to the input digests, backlog and source map. Research and init handle workspace repos that have yet to be cloned.
+- Help for `trume init` and `trume add` works when workflow state is unreadable. Init lists an updated `.gitignore` once in dry-run output.
 
 ## 0.5.0-beta.4
 
