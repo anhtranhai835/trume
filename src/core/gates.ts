@@ -14,7 +14,7 @@ import {
 } from "./state.ts";
 import { relockTests } from "./test-lock.ts";
 
-export const gates = ["verify", "tdd", "guard", "lock", "system"] as const;
+export const gates = ["verify", "tdd", "lock", "system"] as const;
 export type Gate = (typeof gates)[number];
 type Override = NonNullable<NonNullable<RuntimeState["overrides"]>[Gate]>;
 type Duration = { ms: number } | "task";
@@ -42,7 +42,7 @@ export type GuardDecision =
 const hour = 3_600_000;
 const maxOverrideMs = 24 * hour;
 
-export function categoryGate(category: GuardCategory): Gate {
+export function categoryGate(category: GuardCategory): Gate | undefined {
 	switch (category) {
 		case "locked-test":
 			return "lock";
@@ -54,9 +54,18 @@ export function categoryGate(category: GuardCategory): Gate {
 		case "reviewer-readonly":
 		case "pr-review-gate":
 			return "tdd";
-		default:
-			return "guard";
+		case "gh-pr-merge":
+			return undefined;
 	}
+}
+
+export function guardLevel(
+	decision: Exclude<GuardDecision, { type: "allow" }>,
+	levels?: Record<Gate, GateLevel>,
+): GateLevel {
+	const gate = categoryGate(decision.category);
+	if (decision.requiresAuthorization || !gate) return "hard";
+	return levels?.[gate] ?? "hard";
 }
 
 // Lower a Guard decision by the level of the gate it belongs to: shadow lets
@@ -66,9 +75,8 @@ export function applyGateLevel(
 	decision: GuardDecision,
 	levels: Record<Gate, GateLevel>,
 ): GuardDecision {
-	if (decision.type === "allow" || decision.requiresAuthorization)
-		return decision;
-	const level = levels[categoryGate(decision.category)];
+	if (decision.type === "allow") return decision;
+	const level = guardLevel(decision, levels);
 	if (level === "shadow") return { type: "allow" };
 	if (level === "soft" && decision.type === "block") {
 		return { ...decision, type: "ask" };

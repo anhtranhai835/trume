@@ -1012,7 +1012,6 @@ test("system confirmations survive soft or shadowed workflow decisions", () => {
 	for (const level of ["soft", "shadow"] as const) {
 		const levels = {
 			verify: "hard",
-			guard: "hard",
 			system: "hard",
 			tdd: level,
 			lock: level,
@@ -1039,7 +1038,6 @@ test("system confirmations survive soft or shadowed workflow decisions", () => {
 test("a system override still requires authorization for every command in a chain", () => {
 	const levels = {
 		verify: "hard",
-		guard: "hard",
 		system: "shadow",
 		tdd: "hard",
 		lock: "hard",
@@ -1065,7 +1063,6 @@ test("a system override still requires authorization for every command in a chai
 test("a system override preserves hard test locks and phase checks on other paths", () => {
 	const levels = {
 		verify: "hard",
-		guard: "hard",
 		system: "shadow",
 		tdd: "hard",
 		lock: "hard",
@@ -1108,7 +1105,6 @@ test("an open lock preserves the hard review freeze", () => {
 			paths: defaultPaths,
 			levels: {
 				verify: "hard",
-				guard: "hard",
 				system: "hard",
 				tdd: "hard",
 				lock: "shadow",
@@ -2005,7 +2001,6 @@ test("a Git pathspec outside a nested project does not block TEST", () => {
 
 test("whole-worktree Git writes honor hard locks when task guards are shadowed", () => {
 	const gates = {
-		guard: "hard",
 		lock: "hard",
 		system: "hard",
 		tdd: "shadow",

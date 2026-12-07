@@ -23,6 +23,8 @@ The trume Stop hook checks project changes when **Claude Code** or **Codex** tri
 
 trume runs on **Node.js 22 or newer** and activates in projects with `trume/project.yaml`. Its Safety Guard protects trume's workflow files, runtime state and locked tests against recognized changes and logs hook events. Claude Code and Codex manage their own configuration and filesystem permissions. Configure role models in the corresponding host's agent files under `.claude/agents/` or `.codex/agents/`. Init and upgrade create missing trume agent files and preserve existing ones.
 
+The agent can merge a pull request only when you ask in the current turn. Trume ignores the retired `gates.guard` setting in existing projects.
+
 ## Quick start
 
 You need **Node.js 22+**, **Git**, and **Claude Code** or **Codex**.

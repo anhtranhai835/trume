@@ -192,6 +192,8 @@ Khi đọc hoặc ghi overlay cũ lần đầu, trume chuyển tệp từ `.trum
 
 Hook bảo vệ dữ liệu trạng thái, tệp quy trình của trume và các test đã khóa trước những thay đổi mà hook nhận diện được. Claude Code và Codex quản lý cấu hình riêng và quyền truy cập hệ thống tệp. Lệnh nới gate chỉ chạy được trong lượt bạn vừa nhắn, và được ghi audit kèm câu prompt của bạn. Đặt model cho từng vai trò trong tệp agent của CLI tương ứng dưới `.claude/agents/` hoặc `.codex/agents/`. Init và upgrade tạo tệp trume còn thiếu và giữ các tệp hiện có.
 
+Agent chỉ được merge pull request khi bạn yêu cầu trong lượt hiện tại. Trume bỏ qua cấu hình `gates.guard` cũ trong các dự án đã thiết lập.
+
 ---
 
 ## Phát triển

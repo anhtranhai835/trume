@@ -55,12 +55,16 @@ test("retains workflow state written before context tracking was retired", () =>
 			sessions: {
 				s: { tokens: 150_000, handoffAsked: true, workflowStep: "spec" },
 			},
-			overrides: { context: { at, by: "cli" }, guard: { at, by: "cli" } },
+			overrides: {
+				context: { at, by: "cli" },
+				guard: { at, by: "cli" },
+				lock: { at, by: "cli" },
+			},
 		}),
 	);
 	const state = readState(statePath);
 	expect(state.sessions).toEqual({ s: { workflowStep: "spec" } });
-	expect(state.overrides).toEqual({ guard: { at, by: "cli" } });
+	expect(state.overrides).toEqual({ lock: { at, by: "cli" } });
 	expect(state).not.toHaveProperty("handoffLoaded");
 });
 

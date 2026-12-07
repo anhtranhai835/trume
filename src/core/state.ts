@@ -162,12 +162,11 @@ const stateSchema = z.strictObject({
 		}),
 	).optional(),
 	// Gates the user opened (run at shadow level) until a deadline or until
-	// the named task is done. Drop the retired context override on read.
+	// the named task is done. Drop retired overrides on read.
 	overrides: z
 		.object({
 			verify: gateOverride,
 			tdd: gateOverride,
-			guard: gateOverride,
 			lock: gateOverride,
 			system: gateOverride,
 		})

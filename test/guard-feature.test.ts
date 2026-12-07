@@ -89,7 +89,6 @@ test("both providers block writes to configured repositories and their ancestors
 			applyGateLevel(decision, {
 				verify: "shadow",
 				tdd: "shadow",
-				guard: "shadow",
 				system: "hard",
 				lock: "hard",
 			}).type,
@@ -274,7 +273,6 @@ test("the user can open the gate, and quick fixes or Implement are not blocked",
 		applyGateLevel(blocked, {
 			verify: "hard",
 			tdd: "shadow",
-			guard: "hard",
 			lock: "hard",
 			system: "hard",
 		}),

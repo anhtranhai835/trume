@@ -10,11 +10,7 @@ import { featureContextLine } from "../core/feature-documents.ts";
 import { featureStop } from "../core/feature-stop.ts";
 import { featureTaskStop, startNextTask } from "../core/feature-tasks.ts";
 import { foundationProblems } from "../core/foundation.ts";
-import {
-	applyGateLevel,
-	categoryGate,
-	effectiveLevels,
-} from "../core/gates.ts";
+import { applyGateLevel, effectiveLevels, guardLevel } from "../core/gates.ts";
 import { inputChangeLine } from "../core/inputs.ts";
 import { skillDir, trumeCommand } from "../core/install-paths.ts";
 import { resolveAgentRole } from "../core/models.ts";
@@ -441,9 +437,7 @@ export async function runHook(
 					event: event.kind,
 					tool: event.tool.name,
 					decision: gated.type,
-					level: guardDecision.requiresAuthorization
-						? "hard"
-						: levels[categoryGate(guardDecision.category)],
+					level: guardLevel(guardDecision, levels),
 					category: guardDecision.category,
 					reason: guardDecision.reason,
 					...(guardedCommand !== undefined && { command: guardedCommand }),

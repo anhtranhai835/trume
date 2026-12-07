@@ -35,7 +35,6 @@ const gateLevel = z.enum(gateLevels);
 const defaultGateLevels = {
 	verify: "hard",
 	tdd: "hard",
-	guard: "hard",
 } as const;
 
 const nonBlankString = z.string().refine((value) => value.trim().length > 0);
@@ -233,7 +232,6 @@ const projectSchema = z.looseObject({
 		.object({
 			verify: gateLevel.default("hard"),
 			tdd: gateLevel.default("hard"),
-			guard: gateLevel.default("hard"),
 		})
 		.default(defaultGateLevels),
 });

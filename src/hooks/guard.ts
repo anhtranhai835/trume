@@ -4,10 +4,10 @@ import {
 	parseTestCommandArgs,
 } from "../core/foundation.ts";
 import {
-	categoryGate,
 	type Gate,
 	type GuardCategory,
 	type GuardDecision,
+	guardLevel,
 } from "../core/gates.ts";
 import { digestedFiles, initialInputsForPhase } from "../core/inputs.ts";
 import {
@@ -710,7 +710,7 @@ export function guard(
 	let softBlock: ReturnType<typeof blockDecision> | undefined;
 	let shadowBlock: ReturnType<typeof blockDecision> | undefined;
 	for (const decision of workflowBlocks()) {
-		const level = options.levels?.[categoryGate(decision.category)] ?? "hard";
+		const level = guardLevel(decision, options.levels);
 		if (level === "hard") return decision;
 		if (level === "soft") softBlock ??= decision;
 		else shadowBlock ??= decision;

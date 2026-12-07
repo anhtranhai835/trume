@@ -68,7 +68,6 @@ describe("gate levels", () => {
 		expect(levels()).toEqual({
 			verify: "hard",
 			tdd: "hard",
-			guard: "hard",
 			lock: "hard",
 			system: "hard",
 		});
@@ -96,7 +95,7 @@ describe("gate levels", () => {
 		expect(categoryGate("task-guard")).toBe("tdd");
 		expect(categoryGate("reviewer-readonly")).toBe("tdd");
 		expect(categoryGate("pr-review-gate")).toBe("tdd");
-		expect(categoryGate("gh-pr-merge")).toBe("guard");
+		expect(categoryGate("gh-pr-merge")).toBeUndefined();
 	});
 });
 
@@ -213,24 +212,23 @@ describe("applyGateLevel", () => {
 	const hard = {
 		verify: "hard",
 		tdd: "hard",
-		guard: "hard",
 		lock: "hard",
 		system: "hard",
 	} as const;
 	const block: GuardDecision = {
 		type: "block",
 		reason: "r",
-		category: "gh-pr-merge",
+		category: "task-guard",
 		targets: ["a"],
 	};
 
 	test("lets a shadow gate through, asks at soft, keeps hard", () => {
-		expect(applyGateLevel(block, { ...hard, guard: "shadow" })).toEqual({
+		expect(applyGateLevel(block, { ...hard, tdd: "shadow" })).toEqual({
 			type: "allow",
 		});
-		expect(applyGateLevel(block, { ...hard, guard: "soft" })).toMatchObject({
+		expect(applyGateLevel(block, { ...hard, tdd: "soft" })).toMatchObject({
 			type: "ask",
-			category: "gh-pr-merge",
+			category: "task-guard",
 		});
 		expect(applyGateLevel(block, hard)).toBe(block);
 		expect(applyGateLevel({ type: "allow" }, hard)).toEqual({ type: "allow" });
@@ -238,7 +236,7 @@ describe("applyGateLevel", () => {
 
 	test("uses the gate of the category", () => {
 		const locked: GuardDecision = { ...block, category: "locked-test" };
-		expect(applyGateLevel(locked, { ...hard, guard: "shadow" })).toBe(locked);
+		expect(applyGateLevel(locked, { ...hard, tdd: "shadow" })).toBe(locked);
 		expect(applyGateLevel(locked, { ...hard, lock: "shadow" })).toEqual({
 			type: "allow",
 		});

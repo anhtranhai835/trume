@@ -55,7 +55,7 @@ test("reads the project file trume init writes from the template", () => {
 		clis: ["claude", "codex"],
 		debugger: true,
 		skillSignals: { minSignals: 3, minSessions: 2 },
-		gates: { verify: "hard", tdd: "hard", guard: "hard" },
+		gates: { verify: "hard", tdd: "hard" },
 	});
 });
 
@@ -96,7 +96,7 @@ test("defaults timeout, paths, and leaves verification disabled without a test c
 		clis: ["claude", "codex"],
 		debugger: true,
 		skillSignals: { minSignals: 3, minSessions: 2 },
-		gates: { verify: "hard", tdd: "hard", guard: "hard" },
+		gates: { verify: "hard", tdd: "hard" },
 	});
 	writeFileSync(
 		config,
@@ -117,7 +117,7 @@ test("defaults timeout, paths, and leaves verification disabled without a test c
 		clis: ["claude", "codex"],
 		debugger: true,
 		skillSignals: { minSignals: 3, minSessions: 2 },
-		gates: { verify: "hard", tdd: "hard", guard: "hard" },
+		gates: { verify: "hard", tdd: "hard" },
 	});
 });
 
@@ -157,7 +157,7 @@ test("parses quotes, comments, nested maps, and inline string lists", () => {
 		clis: ["claude", "codex"],
 		debugger: true,
 		skillSignals: { minSignals: 3, minSessions: 2 },
-		gates: { verify: "hard", tdd: "hard", guard: "hard" },
+		gates: { verify: "hard", tdd: "hard" },
 	});
 	writeFileSync(
 		config,
