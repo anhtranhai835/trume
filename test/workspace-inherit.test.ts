@@ -302,6 +302,9 @@ test("a workspace migration protects the legacy sibling and closes after parity 
 		],
 	]);
 	write("web/test/legacy.test.cjs", linkedTest("web"));
+	// The web check is part of the workspace baseline, before the feature.
+	git("web", "add", "test/legacy.test.cjs");
+	git("web", "commit", "-qm", "test: record existing web behavior");
 	expect(editTarget(`../legacy/${source}`)).toMatchObject({
 		type: "block",
 		reason: expect.stringContaining("readOnly"),
@@ -447,7 +450,9 @@ test("a workspace migration protects the legacy sibling and closes after parity 
 			`| api | ${git("api", "rev-parse", "HEAD")} |`,
 		),
 	);
-	await featureTaskStop(root, "s1", config());
+	expect(await featureTaskStop(root, "s1", config())).toMatchObject({
+		reason: expect.stringContaining("F001 is closed"),
+	});
 	expect(feature()?.phase).toBe("closed");
 	expect(read(stagePath(started, "evaluation"))).toContain("Approved by user");
 }, 30_000);
