@@ -31,7 +31,7 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 function fill() {
 	let baseline = read("baseline");
 	for (const [heading, body] of [
-		["Legacy System", "Clients read invoices at /api/invoices/{id}."],
+		["Legacy System", "A scheduled job writes nightly invoices to SQLite."],
 		["Target System", "Node will write invoices with the same schema."],
 		[
 			"Migration Strategy",
@@ -80,6 +80,13 @@ test("migration seeds four editable documents and asks for review only after the
 	expect(() => requireBaseline(root, "F001")).toThrow("approve baseline");
 	expect(baselineStop(root)).toBeUndefined();
 	fill();
+	write(
+		"baseline",
+		read("baseline").replace(
+			"A scheduled job writes nightly invoices to SQLite.",
+			"Clients read invoices at /api/invoices/{id}.",
+		),
+	);
 	expect(baselineStop(root)?.type).toBe("continue");
 	expect(baselineStop(root)).toBeUndefined();
 	expect(approveBaseline(root)).toContain("Migration baseline");

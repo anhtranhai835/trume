@@ -299,7 +299,6 @@ test("baseline approval accepts exactly the backlog entries trume next can open"
 });
 
 test("a linked test reruns after a runner failure without repeating the message", async () => {
-	git("config", "core.autocrlf", "true");
 	write(testFile, originalTest);
 	let calls = 0;
 	const flaky: typeof runTest = async (...args) => {
@@ -316,11 +315,6 @@ test("a linked test reruns after a runner failure without repeating the message"
 	});
 	expect(calls).toBe(2);
 	const proofs = state().characterized;
-	git("add", "--", testFile);
-	git("commit", "-qm", "Record the verified test");
-	rmSync(join(root, testFile));
-	git("checkout", "--", testFile);
-	expect(readFileSync(join(root, testFile), "utf8")).toContain("\r\n");
 	const parent: RuntimeState = { attempts: {} };
 	carryCharacterizationProofs(root, parent, proofs);
 	expect(parent.characterized?.[source]?.[testFile]).toBeString();

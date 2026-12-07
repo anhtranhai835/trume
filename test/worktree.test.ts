@@ -22,7 +22,6 @@ import { resume, statusReport } from "../src/core/project-commands.ts";
 import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
 import * as reviewDiff from "../src/core/review-diff.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
-import { hashFile } from "../src/core/test-lock.ts";
 import * as taskLocks from "../src/core/task-locks.ts";
 import {
 	blockedWorktrees,
@@ -32,6 +31,7 @@ import {
 	readLocks,
 	updateLocks,
 } from "../src/core/task-locks.ts";
+import { hashFile } from "../src/core/test-lock.ts";
 import { suiteFingerprint } from "../src/core/test-runner.ts";
 import { verifyStop } from "../src/core/verify.ts";
 import { startTaskWorktree } from "../src/core/worktree.ts";
@@ -766,50 +766,56 @@ test("resuming a blocked worktree respects the parallel limit", () => {
 	);
 }, 30_000);
 
-test("a running worktree keeps its characterization when a sibling merges a newer test", () => {
-	const source = "src/b.js";
-	const shared = "shared.test.js";
-	const original = `// trume-characterizes: ${source}\n`;
-	git(root, "config", "core.autocrlf", "false");
-	writeFileSync(join(root, shared), original);
-	const configPath = "trume/project.yaml";
-	const config = readFileSync(join(root, configPath), "utf8");
-	writeFileSync(join(root, configPath), `mode: inherit\n${config}`);
-	git(root, "add", "--", shared, configPath);
-	git(root, "commit", "-qm", "Track the shared characterization test");
-	writeFileSync(
-		join(root, inventoryFile),
-		JSON.stringify({ [source]: hashFile(join(root, source)) }),
-	);
-	updateState(stateFilePath(root), (state) => {
-		state.characterized = {
-			[source]: { [shared]: hashFile(join(root, shared)) },
-		};
-		const first = state.feature?.tasks?.[0];
-		if (first) first.files.push(shared);
-	});
+test.each(["false", "true"])(
+	"worktrees keep checkout-specific characterization when a sibling merges (autocrlf %s)",
+	(autocrlf) => {
+		const source = "src/b.js";
+		const shared = "shared.test.js";
+		const original = `// trume-characterizes: ${source}`;
+		git(root, "config", "core.autocrlf", autocrlf);
+		writeFileSync(
+			join(root, shared),
+			`${original}${autocrlf === "true" ? "\r\n" : "\n"}`,
+		);
+		const project = "trume/project.yaml";
+		const config = readFileSync(join(root, project), "utf8");
+		writeFileSync(join(root, project), `mode: inherit\n${config}`);
+		git(root, "add", "--", shared, project);
+		git(root, "commit", "-qm", "Track the shared characterization test");
+		writeFileSync(
+			join(root, inventoryFile),
+			JSON.stringify({ [source]: hashFile(join(root, source)) }),
+		);
+		const proof = (checkout: string) => ({
+			[source]: { [shared]: hashFile(join(checkout, shared)) },
+		});
+		updateState(stateFilePath(root), (state) => {
+			state.characterized = proof(root);
+			state.feature?.tasks?.[0]?.files.push(shared);
+		});
 
-	const first = startTaskWorktree(root, "T01").path;
-	const second = startTaskWorktree(root, "T02").path;
-	const needsProof = () =>
-		characterizationGuard(
-			second,
-			readProjectConfig(second),
-			readState(stateFilePath(second)),
-		)(source);
-	expect(needsProof()).toBe(false);
-	writeFileSync(join(first, shared), `${original}// REQ-1\n`);
-	const child = readState(stateFilePath(first));
-	const planned = child.feature?.tasks?.[0];
-	if (!planned) throw new Error("Expected T01");
-	const updated = { [shared]: hashFile(join(first, shared)) };
-	child.characterized = { [source]: updated };
-	expect(mergeTaskWorktree(first, child, planned)).toBeUndefined();
-	expect(readState(stateFilePath(root)).characterized?.[source]).toEqual(
-		updated,
-	);
-	expect(needsProof()).toBe(false);
-}, 30_000);
+		const first = startTaskWorktree(root, "T01").path;
+		const second = startTaskWorktree(root, "T02").path;
+		const needsProof = () =>
+			characterizationGuard(
+				second,
+				readProjectConfig(second),
+				readState(stateFilePath(second)),
+			)(source);
+		expect(needsProof()).toBe(false);
+		writeFileSync(join(first, shared), `${original}\n// REQ-1\n`);
+		const child = updateState(stateFilePath(first), (state) => {
+			state.characterized = proof(first);
+			return state;
+		});
+		const planned = child.feature?.tasks?.[0];
+		if (!planned) throw new Error("Expected T01");
+		expect(mergeTaskWorktree(first, child, planned)).toBeUndefined();
+		expect(readState(stateFilePath(root)).characterized).toEqual(proof(root));
+		expect(needsProof()).toBe(false);
+	},
+	30_000,
+);
 
 test("a kept worktree of a closed feature does not block the next feature's T01", () => {
 	writeFileSync(join(root, ".gitignore"), ".trume/\n.env.local\n");
