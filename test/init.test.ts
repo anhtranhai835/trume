@@ -1819,7 +1819,6 @@ describe("project install with the Node bundle", () => {
 		] as const) {
 			expect(cli(command, flag)).toContain(`Usage: trume ${command}`);
 		}
-		cli("init", "--yes");
 		const invalid = node([bundle, "add", "unknown"]);
 		expect(invalid.status).toBe(2);
 		expect(invalid.stderr).toContain("Usage: trume add");

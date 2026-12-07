@@ -611,7 +611,7 @@ test("Plan still waits for source mapping after a digested input changes", () =>
 	expect(reason).not.toContain("Digest these inputs before Plan");
 });
 
-test("init refuses to attribute a command shared by multiple sessions", async () => {
+test("init handles unreadable state and refuses ambiguous prompt attribution", async () => {
 	const args = ["init", "--yes"];
 	for (const session of ["session-a", "session-b"]) {
 		recordUserPrompt(root, session, "Initialize this project.");
@@ -623,6 +623,8 @@ test("init refuses to attribute a command shared by multiple sessions", async ()
 			/^trume: Multiple sessions authorized this command\./,
 		),
 	});
+	write(".trume/state.json", "{");
+	expect(await runCli(root, args)).toMatchObject({ code: 0, stderr: "" });
 });
 
 test("pausing keeps the feature in the backlog and continue reopens it", () => {
