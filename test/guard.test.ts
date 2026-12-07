@@ -989,6 +989,57 @@ test("system confirmations survive soft or shadowed workflow decisions", () => {
 	}
 });
 
+test("a system override still requires authorization for every command in a chain", () => {
+	const levels = {
+		verify: "hard",
+		guard: "hard",
+		system: "shadow",
+		tdd: "hard",
+		lock: "hard",
+	} as const;
+	for (const command of [
+		"echo x >> trume/FEEDBACK.md && trume done",
+		"trume upgrade && trume done",
+	]) {
+		const event = mainToolEvent("claude", "Bash", { command });
+		const decision = guard(event, event.cwd, { levels });
+		expect(applyGateLevel(decision, levels)).toMatchObject({
+			type: "block",
+			category: "trume-command",
+			requiresAuthorization: true,
+			targets: ["trume done"],
+		});
+	}
+});
+
+test("a system override preserves hard test locks and phase checks on other paths", () => {
+	const levels = {
+		verify: "hard",
+		guard: "hard",
+		system: "shadow",
+		tdd: "hard",
+		lock: "hard",
+	} as const;
+	for (const [task, path, category] of [
+		[codePhaseTask, "test/calc.test.ts", "locked-test"],
+		[testPhaseTask, "src/calc.ts", "task-guard"],
+	] as const) {
+		const event = mainToolEvent("codex", "apply_patch", {
+			command: `*** Begin Patch\n*** Update File: trume/WORKFLOW.md\n*** Update File: ${path}\n*** End Patch`,
+		});
+		const decision = guard(event, event.cwd, {
+			levels,
+			task,
+			paths: defaultPaths,
+		});
+		expect(applyGateLevel(decision, levels)).toMatchObject({
+			type: "block",
+			category,
+			targets: [path],
+		});
+	}
+});
+
 test("an open lock preserves the hard review freeze", () => {
 	const decision = guard(
 		mainToolEvent("codex", "apply_patch", {

@@ -1785,6 +1785,28 @@ describe("project install with the Node bundle", () => {
 		expect(read(skill)).toContain("name: trume-tdd");
 	}, 30_000);
 
+	test("re-init retires generated files for a host removed from project settings", () => {
+		cli("init", "--yes", "--install", "vendor", "--cli", "both");
+		const retired = [
+			".codex/hooks.json",
+			".codex/agents/reviewer.toml",
+			".agents/skills/trume-tdd/SKILL.md",
+			entry,
+		];
+		for (const path of retired) expect(existsSync(join(root, path))).toBe(true);
+		write("AGENTS.md", `# My instructions\n\n${read("AGENTS.md")}`);
+		write(
+			"trume/project.yaml",
+			read("trume/project.yaml")
+				.replace(/^clis:.*$/m, "clis: [claude]")
+				.replace(/^install:.*$/m, "install: link"),
+		);
+		cli("init", "--yes");
+		for (const path of retired) expect(existsSync(join(root, path))).toBe(false);
+		expect(read("AGENTS.md").trim()).toBe("# My instructions");
+		expect(read(skill)).toContain("name: trume-tdd");
+	}, 30_000);
+
 	test("moving an incomplete vendor install to link retires its managed runtime", () => {
 		cli("init", "--yes", "--install", "vendor");
 		rmSync(join(root, "trume/vendor/package.json"));

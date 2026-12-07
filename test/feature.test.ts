@@ -41,6 +41,7 @@ import {
 } from "../src/core/user-turn.ts";
 import { verifyStop } from "../src/core/verify.ts";
 import { userCommand } from "../src/core/workflow-actions.ts";
+import { guard } from "../src/hooks/guard.ts";
 import { commitAll, headCommit } from "./fixtures/git.ts";
 
 import {
@@ -194,12 +195,16 @@ describe("UI design", () => {
 		expect(feature()?.phase).toBe("implement");
 	});
 
-	test("returns to Spec when the re-approved spec drops Screens during Design", () => {
+	test("clears a blocked Design when the re-approved spec drops Screens", () => {
 		beginDesign();
-		updateState(stateFilePath(root), (state) => {
-			if (!state.feature) throw new Error("Expected a feature");
-			state.feature.design = { rejections: 1 };
-		});
+		prepareDesign();
+		for (const round of [1, 2, 3]) {
+			writeOptions(round);
+			featureStop(root);
+			userCommand(root, "approve", ["design", "reject"])?.();
+		}
+		const escalation = join(root, ".trume/escalation.md");
+		expect(readFileSync(escalation, "utf8")).toContain("Design blocked");
 		const spec = doc("spec");
 		writeFileSync(
 			spec,
@@ -215,6 +220,7 @@ describe("UI design", () => {
 		expect(feature()?.design).toBeUndefined();
 		expect(feature()?.approvals?.design).toBeUndefined();
 		expect(feature()?.approvals?.spec).toBe(approved);
+		expect(existsSync(escalation)).toBe(false);
 		featureStop(root);
 		expect(feature()?.phase).toBe("plan");
 	});
@@ -696,6 +702,31 @@ describe("feature flow", () => {
 		rmSync(original);
 		featureStop(root);
 		expect(feature()?.phase).toBe("plan");
+		writeFileSync(original, "Login requirements.\n");
+		expect(featureStop(root, undefined, true)).toMatchObject({
+			reason: expect.stringContaining(
+				"Digest these inputs before Plan: brief.md",
+			),
+		});
+		expect(
+			guard(
+				{
+					cli: "claude",
+					kind: "tool-pre",
+					cwd: root,
+					sessionId: "plan",
+					tool: {
+						name: "Read",
+						kind: "read",
+						input: { file_path: original },
+						writes: [],
+					},
+				},
+				root,
+				{ state: readState(stateFilePath(root)) },
+			),
+		).toEqual({ type: "allow" });
+		rmSync(original);
 		fill(doc("plan"));
 		expect(featureStop(root)?.type).toBe("continue");
 		expect(feature()?.phase).toBe("implement");
