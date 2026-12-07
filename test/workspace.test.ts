@@ -795,12 +795,9 @@ test("Evaluate keeps a feature open when an unrecorded repo fails to switch bran
 	syncRepoBranches(root);
 	git("frontend", "commit", "--amend", "-qm", "feat: amended login test");
 	const amendedHead = git("frontend", "rev-parse", "HEAD");
-	write(
-		report,
-		delivery(
-			`${deliveryRow(amendedHead, "frontend")}${deliveryRow(backendHead, "backend")}`,
-		),
-	);
+	const frontendRow = deliveryRow(amendedHead, "frontend").trimEnd();
+	const backendRow = deliveryRow(backendHead, "backend");
+	write(report, delivery(`${frontendRow}${backendRow}`));
 
 	const warned = await cli(["next"]);
 	expect(warned.stdout).toContain("is no longer in feat/F001-login's history");
