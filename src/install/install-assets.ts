@@ -143,9 +143,7 @@ function skillCopies(
 			let text = nameSkills(bytes.toString("utf8"), "link").replace(
 				/\.\.\/([a-z][\w-]*)\//g,
 				(link, sibling: string) =>
-					skillIds.has(sibling)
-						? "../" + skillName(sibling, "link") + "/"
-						: link,
+					skillIds.has(sibling) ? `../${skillName(sibling, "link")}/` : link,
 			);
 			if (file === "SKILL.md") {
 				text = text.replace(

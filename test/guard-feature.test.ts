@@ -323,7 +323,7 @@ test("Grep checks its search location independently of the search pattern", () =
 	).toEqual({ type: "allow" });
 	expect(
 		guard(
-			grep(root + "/trume/00-inputs", { pattern: "requirements" }),
+			grep(`${root}/trume/00-inputs`, { pattern: "requirements" }),
 			root,
 			options,
 		),

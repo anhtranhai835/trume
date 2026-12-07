@@ -295,10 +295,7 @@ legacyFiles.push(
 	".codex/agents/simplifier.toml",
 );
 
-function agentFiles({
-	install,
-	clis,
-}: ReturnType<typeof readProjectConfig>): {
+function agentFiles({ install, clis }: ReturnType<typeof readProjectConfig>): {
 	cli: HookCli;
 	role: AgentRole;
 	path: string;

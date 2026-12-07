@@ -205,7 +205,7 @@ describe("UI design", () => {
 			spec,
 			readFileSync(spec, "utf8").replace(
 				"\n## Screens\nLogin form.\n",
-				revisionRow + "\n",
+				`${revisionRow}\n`,
 			),
 		);
 		approveDoc(root, "F001", "spec");

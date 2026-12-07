@@ -567,7 +567,7 @@ describe("trume init", () => {
 		initProject(root, options);
 		write(
 			"trume/project.yaml",
-			read("trume/project.yaml") + "\nrepos:\n  api:\n    path: api\n",
+			`${read("trume/project.yaml")}\nrepos:\n  api:\n    path: api\n`,
 		);
 		const plan = initProject(root, { ...options, dryRun: true });
 		expect(plan.write).toContain(".gitignore");
@@ -807,7 +807,7 @@ describe("trume init", () => {
 			0,
 		);
 		const editedPath = ".claude/agents/designer.md";
-		const edited = read(editedPath) + "\nProject-specific guidance.\n";
+		const edited = `${read(editedPath)}\nProject-specific guidance.\n`;
 		write(editedPath, edited);
 		expect(read(".gitignore")).toContain(".claude/skills/trume-*/");
 		expect(await runInitCli(["--yes", "--install", "plugin"], terminal())).toBe(
@@ -1754,15 +1754,15 @@ describe("project install with the Node bundle", () => {
 			"name: trume-debug",
 		);
 		for (const host of [".claude", ".agents"]) {
-			const skills = host + "/skills/";
+			const skills = `${host}/skills`;
 			for (const [source, sibling] of [
 				["review", "design/references/ui-review.md"],
 				["spec", "tdd/references/edge-cases.md"],
 			]) {
-				expect(read(skills + "trume-" + source + "/SKILL.md")).toContain(
-					"../trume-" + sibling,
+				expect(read(`${skills}/trume-${source}/SKILL.md`)).toContain(
+					`../trume-${sibling}`,
 				);
-				expect(existsSync(join(root, skills + "trume-" + sibling))).toBe(true);
+				expect(existsSync(join(root, `${skills}/trume-${sibling}`))).toBe(true);
 			}
 		}
 		const linkStart = started().stdout;
@@ -1820,7 +1820,7 @@ describe("project install with the Node bundle", () => {
 			["init", "--help"],
 			["add", "-h"],
 		] as const) {
-			expect(cli(command, flag)).toContain("Usage: trume " + command);
+			expect(cli(command, flag)).toContain(`Usage: trume ${command}`);
 		}
 		cli("init", "--yes");
 		const invalid = node([bundle, "add", "unknown"]);

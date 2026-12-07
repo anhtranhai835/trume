@@ -532,7 +532,7 @@ export async function characterizationStop(
 	const pendingAction = failures.length
 		? "Fix the failed linked tests and stop again."
 		: "Stop again to run the remaining tests.";
-	const pendingDetails = failureDetails ? "\n" + failureDetails : "";
+	const pendingDetails = failureDetails ? `\n${failureDetails}` : "";
 	if (!verified.length && pending && (progressed || !failures.length))
 		return {
 			type: "continue",
@@ -540,7 +540,7 @@ export async function characterizationStop(
 		};
 	if (!verified.length)
 		return report(
-			`trume: CHARACTERIZE — characterization tests must pass on unchanged inherited code.${warning}${pending ? " " + pending : ""}\nNext: Fix the linked tests and stop again.\n${failureDetails}${guidance}`,
+			`trume: CHARACTERIZE — characterization tests must pass on unchanged inherited code.${warning}${pending ? ` ${pending}` : ""}\nNext: Fix the linked tests and stop again.\n${failureDetails}${guidance}`,
 		);
 	const verifiedTests: Record<string, string> = Object.assign(
 		{},
@@ -566,6 +566,6 @@ export async function characterizationStop(
 	});
 	return {
 		type: "continue",
-		reason: `trume: CHARACTERIZE — characterization verified for ${verified.map(([file]) => file).join(", ")}.${warning}${pending ? " " + pending : ""}\nNext: ${pending ? pendingAction : state.task?.phase === "test" ? "Finish any remaining characterization before proceeding with the task's red tests." : "You can edit those files now."}${pending ? pendingDetails : ""}${guidance}`,
+		reason: `trume: CHARACTERIZE — characterization verified for ${verified.map(([file]) => file).join(", ")}.${warning}${pending ? ` ${pending}` : ""}\nNext: ${pending ? pendingAction : state.task?.phase === "test" ? "Finish any remaining characterization before proceeding with the task's red tests." : "You can edit those files now."}${pending ? pendingDetails : ""}${guidance}`,
 	};
 }

@@ -1036,10 +1036,7 @@ test("system confirmations survive soft or shadowed workflow decisions", () => {
 		] as const) {
 			const decision = guard(
 				mainToolEvent("codex", "apply_patch", {
-					command:
-						"*** Begin Patch\n*** Add File: AGENTS.md\n+fixture\n*** Add File: " +
-						path +
-						"\n+fixture\n*** End Patch",
+					command: `*** Begin Patch\n*** Add File: AGENTS.md\n+fixture\n*** Add File: ${path}\n+fixture\n*** End Patch`,
 				}),
 				root,
 				{ task, paths: defaultPaths, levels },
