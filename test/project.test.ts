@@ -346,6 +346,8 @@ test("matches POSIX and Windows paths against glob patterns", () => {
 	expect(
 		matchesGlob("src/app/login/page.tsx", "src/app/[user-id]/page.tsx"),
 	).toBe(false);
+	expect(matchesGlob("src/x.ts", "src/{unclosed.ts")).toBe(false);
+	expect(matchesGlob("src/x.ts", "src/[unclosed.ts")).toBe(false);
 
 	expect(matchesAnyGlob("test\\verify.test.ts", defaultTestGlobs)).toBe(true);
 	expect(matchesAnyGlob("src\\core\\guard.ts", defaultTestGlobs)).toBe(false);
