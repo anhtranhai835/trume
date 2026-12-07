@@ -5,6 +5,8 @@ import { trumeCommand } from "./install-paths.ts";
 import { inputIndex, inputsDirectory, stageDirectory } from "./layout.ts";
 import { markdownLines, sectionBodies, tableCells } from "./plan.ts";
 import { ensureRuntimeDir } from "./raw-log.ts";
+import type { Feature } from "./state.ts";
+import { featureOrder } from "./workflow.ts";
 
 export const emptyInputIndex = [
 	"# Input index",
@@ -313,6 +315,12 @@ export function digestedFiles(root: string, current = false): Set<string> {
 			file && validDigestDate(date) && !stale.has(file) ? [file] : [],
 		),
 	);
+}
+
+export function initialInputsForPhase(feature: Feature | undefined): string[] {
+	return feature && featureOrder.some((phase) => phase === feature.phase)
+		? (feature.initialInputFiles ?? [])
+		: [];
 }
 
 export function pendingInitialInputs(

@@ -32,7 +32,12 @@ import {
 import { advanceTask } from "./feature-tasks.ts";
 import { foundationProblems } from "./foundation.ts";
 import { sha256 } from "./hash.ts";
-import { pendingInitialInputs, sourceMap, unmappedHeadings } from "./inputs.ts";
+import {
+	initialInputsForPhase,
+	pendingInitialInputs,
+	sourceMap,
+	unmappedHeadings,
+} from "./inputs.ts";
 import { designOptionFile, designPath, stagePath } from "./layout.ts";
 import { legacyEvidence } from "./migration-parity.ts";
 import {
@@ -171,10 +176,7 @@ function planEntryProblem(root: string, feature: Feature): string | undefined {
 		feature.id === "F001" || feature.initialInputFiles?.length
 			? unmappedHeadings(root)
 			: [];
-	const undigested = pendingInitialInputs(
-		root,
-		feature.initialInputFiles ?? [],
-	);
+	const undigested = pendingInitialInputs(root, initialInputsForPhase(feature));
 	const digest = undigested.length
 		? "Digest these inputs before Plan: " +
 			undigested.join(", ") +

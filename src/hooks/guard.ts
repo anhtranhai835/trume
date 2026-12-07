@@ -9,7 +9,7 @@ import {
 	type GuardCategory,
 	type GuardDecision,
 } from "../core/gates.ts";
-import { digestedFiles } from "../core/inputs.ts";
+import { digestedFiles, initialInputsForPhase } from "../core/inputs.ts";
 import {
 	inputIndex,
 	inputsDirectory,
@@ -390,13 +390,7 @@ export function guard(
 				: typeof readPath === "string"
 					? [readPath]
 					: [];
-		const initialInputs =
-			state.feature &&
-			["research", "brainstorm", "grill", "spec", "design"].includes(
-				state.feature.phase,
-			)
-				? (state.feature.initialInputFiles ?? [])
-				: [];
+		const initialInputs = initialInputsForPhase(state.feature);
 		// Grep on the inputs folder reads every original in it.
 		const possibleInputs = readPaths.filter((target) =>
 			originalInput(target, tool.name === "Grep"),
