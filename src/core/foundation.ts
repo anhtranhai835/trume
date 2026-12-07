@@ -50,7 +50,27 @@ function packageName(config: ProjectConfig, path: string): string | undefined {
 	)?.[0];
 }
 
+function resolvePackageTarget(
+	root: string,
+	config: ProjectConfig,
+	path: string,
+) {
+	const relativePath = relativePackagePath(path);
+	if (!relativePath)
+		throw new Error(
+			"Package path must be a relative folder inside the project.",
+		);
+	const folder = realPackageFolder(root, relativePath);
+	const name = packageName(config, folder);
+	return {
+		folder,
+		name,
+		test: name ? config.packages?.[name]?.commands.test : undefined,
+	};
+}
+
 export function configuredTestCommand(
+	root: string,
 	config: ProjectConfig,
 	target?: TestCommandTarget,
 ): string | undefined {
@@ -60,9 +80,12 @@ export function configuredTestCommand(
 			? config.repos?.[target.name]?.commands.test
 			: undefined;
 	}
-	const path = relativePackagePath(target.name);
-	const name = path && packageName(config, path);
-	return name ? config.packages?.[name]?.commands.test : undefined;
+	try {
+		return resolvePackageTarget(root, config, target.name).test;
+	} catch {
+		// Let the CLI report invalid package targets.
+		return undefined;
+	}
 }
 
 export function foundationProblems(
@@ -126,19 +149,7 @@ export function setTestCommand(
 		const path = join(root, configFile);
 		const previous = readFileSync(path, "utf8");
 		const config = parseProjectConfig(previous, root);
-		let folder: string | undefined;
-		if (target?.kind === "package" && !config.repos) {
-			const relativePath = relativePackagePath(target.name);
-			if (!relativePath)
-				throw new Error(
-					"Package path must be a relative folder inside the project.",
-				);
-			folder = realPackageFolder(root, relativePath);
-		}
-		const oldTest = configuredTestCommand(
-			config,
-			folder ? { kind: "package", name: folder } : target,
-		);
+		let oldTest: string | undefined;
 		let keys = ["commands", "test"];
 		let auditTarget = {};
 		let updated = previous;
@@ -150,11 +161,16 @@ export function setTestCommand(
 				);
 			keys = ["repos", name, ...keys];
 			auditTarget = { repo: name };
+			oldTest = configuredTestCommand(root, config, target);
 		} else if (target?.kind === "package") {
 			if (config.repos)
 				throw new Error(`${configFile}: packages and repos cannot both be set`);
-			if (!folder) throw new Error("Package path is missing.");
-			const existing = packageName(config, folder);
+			const {
+				folder,
+				name: existing,
+				test: previousTest,
+			} = resolvePackageTarget(root, config, target.name);
+			oldTest = previousTest;
 			const base = folder.replaceAll("/", "-");
 			let name = existing ?? base;
 			// apps/web and apps-web share a base name; number the later one.
@@ -172,6 +188,8 @@ export function setTestCommand(
 				);
 			keys = ["packages", name, ...keys];
 			auditTarget = { package: name, path: folder };
+		} else {
+			oldTest = configuredTestCommand(root, config);
 		}
 		if (
 			oldTest &&

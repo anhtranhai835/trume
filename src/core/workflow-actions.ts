@@ -14,10 +14,10 @@ import { approveFeature, reviseFeature } from "./feature-approval.ts";
 import { featureContextLine } from "./feature-documents.ts";
 import { featureStop } from "./feature-stop.ts";
 import { startNextTask } from "./feature-tasks.ts";
-import { initialDigestGuide } from "./inputs.ts";
+import { initialDigestGuide, pendingInputs } from "./inputs.ts";
 import { readProjectConfig } from "./project.ts";
 import { dirtyRepos } from "./repos.ts";
-import type { UserPrompt } from "./state.ts";
+import type { Feature, UserPrompt } from "./state.ts";
 import {
 	approvalArgs,
 	type CheckDocumentReview,
@@ -34,6 +34,22 @@ function overlayTarget(args: readonly string[], command: string) {
 function commandAsset(args: readonly string[], command: string) {
 	const { kind, id } = overlayTarget(args, command);
 	return overlayAsset(kind, id);
+}
+
+export function pendingInitialDigestGuide(
+	root: string,
+	feature: Feature | undefined,
+) {
+	const initialFiles = feature?.initialInputFiles;
+	if (
+		!feature ||
+		!initialFiles?.length ||
+		!["research", "brainstorm", "grill"].includes(feature.phase)
+	)
+		return undefined;
+	return pendingInputs(root).some(({ file }) => initialFiles.includes(file))
+		? initialDigestGuide(root, feature.id)
+		: undefined;
 }
 
 // Resolve a workflow CLI command. Refusals propagate to the CLI exit status.
@@ -55,11 +71,8 @@ export function userCommand(
 				? ` Warning: ${dirty.join(", ")} already have uncommitted changes; they would move to the feature's branch with its first change there. Preserve them while working on the feature.`
 				: "";
 			const config = readProjectConfig(projectRoot);
-			const digest = feature.initialInputFiles?.length
-				? initialDigestGuide(projectRoot, feature.id)
-				: undefined;
 			return [
-				digest,
+				pendingInitialDigestGuide(projectRoot, feature),
 				featureContextLine(feature, config.install, projectRoot) + warning,
 			]
 				.filter(Boolean)
@@ -83,9 +96,7 @@ export function userCommand(
 			const feature = startBacklogFeature(projectRoot);
 			return feature
 				? [
-						feature.initialInputFiles?.length
-							? initialDigestGuide(projectRoot, feature.id)
-							: undefined,
+						pendingInitialDigestGuide(projectRoot, feature),
 						featureContextLine(
 							feature,
 							readProjectConfig(projectRoot).install,

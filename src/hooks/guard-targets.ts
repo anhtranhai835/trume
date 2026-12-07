@@ -1,3 +1,4 @@
+import { realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { posix, win32 } from "node:path";
 import { matchesAnyGlob, plannedFile } from "../core/globs.ts";
@@ -138,7 +139,24 @@ export function guardPaths(cwd: string, projectRoot: string) {
 		/^(?:[A-Z]:[\\/]|\\\\)/i.test(projectRoot)
 			? win32
 			: posix;
-	const root = slashes(path.resolve(projectRoot));
+	// Resolve existing aliases while retaining the names a write will create.
+	const canonicalize = (absolute: string) => {
+		if (path === win32 && !windows) return absolute;
+		let prefix = absolute;
+		const tail: string[] = [];
+		for (;;) {
+			try {
+				return slashes(path.join(realpathSync(prefix), ...tail.reverse()));
+			} catch (error) {
+				if ((error as NodeJS.ErrnoException).code !== "ENOENT") return absolute;
+				const parent = slashes(path.dirname(prefix));
+				if (parent === prefix) return absolute;
+				tail.push(path.basename(prefix));
+				prefix = parent;
+			}
+		}
+	};
+	const root = canonicalize(slashes(path.resolve(projectRoot)));
 	// Git Bash on Windows writes C:\proj as /c/proj and its temp folder as
 	// /tmp; resolved as Windows paths they would land in C:\c\proj.
 	const hostPath = (target: string) => {
@@ -153,7 +171,11 @@ export function guardPaths(cwd: string, projectRoot: string) {
 	// Case folding follows the filesystem the hook runs on, not the path style.
 	const compare = (value: string) => (windows ? value.toLowerCase() : value);
 	const rootKey = compare(root);
-	return { compare, hostPath, path, root, rootKey };
+	const resolve = (target: string, base = cwd) =>
+		canonicalize(slashes(path.resolve(base, hostPath(target))));
+	const relative = (absolute: string) =>
+		slashes(path.relative(root, absolute)) || ".";
+	return { compare, hostPath, path, relative, resolve, root, rootKey };
 }
 
 type TargetContext = {
@@ -200,7 +222,7 @@ export function collectGuardTargets(
 		subagent,
 		writes,
 	} = context;
-	const { compare, hostPath, path, root, rootKey } = paths;
+	const { compare, hostPath, path, relative, resolve, root, rootKey } = paths;
 	const clis = options?.clis ?? defaultClis;
 	const names = [
 		...protectedPaths,
@@ -217,9 +239,7 @@ export function collectGuardTargets(
 	const isProtectedSkill = (relative: string) =>
 		isProjectSkillPath(relative) &&
 		projectSkillDirs.some((dir) => contains(dir, relative));
-	const protectedAbsolute = names.map((name) =>
-		compare(slashes(path.resolve(root, name))),
-	);
+	const protectedAbsolute = names.map((name) => compare(resolve(name, root)));
 	const protectsPath = (rel: string, key: string, via: string) =>
 		isProtectedSkill(rel) ||
 		(via !== "git" &&
@@ -252,7 +272,7 @@ export function collectGuardTargets(
 	];
 	const lockedEntries = lockedNames.map((rel) => ({
 		rel,
-		key: compare(slashes(path.resolve(root, rel))),
+		key: compare(resolve(rel, root)),
 	}));
 	const testGlobs = options?.paths?.tests ?? defaultTestGlobs;
 	const ignoreGlobs = options?.paths?.ignore ?? defaultIgnoreGlobs;
@@ -271,15 +291,24 @@ export function collectGuardTargets(
 	const scopedTargets = new Set<string>();
 	const dynamicTarget = /\$(?:[\w{(])|%[^%]+%|\x60/;
 	const folderCommand = /^(?:mkdir|md|new-item)$/;
+	// The main thread can save an improvement draft during any task step.
+	const isOverlayDraft = (relKey: string, via = "") =>
+		!event.agentId &&
+		!readOnlyRole &&
+		(/^\.trume\/overlay-drafts\/(?:skill|template)--[a-z0-9_-]+\.md$/.test(
+			relKey,
+		) ||
+			(relKey === ".trume/overlay-drafts" && folderCommand.test(via)));
 	// A test folder itself can be created or deleted, not just the files in it.
 	const isTestPath = (rel: string, folderOp: boolean) =>
 		matchesAnyGlob(rel, testGlobs) ||
 		(folderOp && matchesAnyGlob(`${rel}/_`, testGlobs));
 	const checkScope = (target: string, via?: string) => {
 		if (ignoredTargets.has(target.toLowerCase())) return;
-		const absolute = slashes(path.resolve(cwd, hostPath(target)));
+		const absolute = resolve(target);
 		const key = compare(absolute);
-		const rel = slashes(path.relative(root, absolute)) || ".";
+		const rel = relative(absolute);
+		if (isOverlayDraft(compare(rel), via)) return;
 		const allowed =
 			contains(rootKey, key) &&
 			!dynamicTarget.test(target) &&
@@ -365,16 +394,6 @@ export function collectGuardTargets(
 		loweredCommand.includes(name.toLowerCase()),
 	);
 
-	// The main thread can save an improvement draft, including during review.
-	const isOverlayDraft = (relKey: string, via = "") =>
-		!event.agentId &&
-		!readOnlyRole &&
-		(/^\.trume\/overlay-drafts\/(?:skill|template)--[a-z0-9_-]+\.md$/.test(
-			relKey,
-		) ||
-			(relKey === ".trume/overlay-drafts" &&
-				/^(?:mkdir|md|new-item)$/.test(via)));
-
 	const pathChecks: {
 		target: string;
 		via: string;
@@ -392,9 +411,7 @@ export function collectGuardTargets(
 				names,
 				projectSkillDirs,
 			)) {
-				const display = slashes(
-					path.relative(root, path.resolve(base, hostPath(mention))),
-				);
+				const display = relative(resolve(mention, base));
 				if (
 					// Inline code mentions match case-insensitively on every OS.
 					(!names.some((name) =>
@@ -409,8 +426,7 @@ export function collectGuardTargets(
 			}
 			if (lockedNames.length && inlineWriteCall.test(target)) {
 				for (const mention of inlineTargets(target, root, lockedNames)) {
-					const absolute = slashes(path.resolve(cwd, hostPath(mention)));
-					checkLocked(compare(absolute));
+					checkLocked(compare(resolve(mention, base)));
 				}
 			}
 			const phaseRules =
@@ -419,12 +435,10 @@ export function collectGuardTargets(
 				const home =
 					literal.startsWith("~") ||
 					(homeDir && !path.isAbsolute(hostPath(literal)));
-				const absolute = home
-					? literal
-					: slashes(path.resolve(base, hostPath(literal)));
+				const absolute = home ? literal : resolve(literal, base);
 				const key = compare(absolute);
 				if (home || !contains(rootKey, key)) continue;
-				const rel = slashes(path.relative(root, absolute));
+				const rel = relative(absolute);
 				const relKey = compare(rel);
 				const overlayDraft = isOverlayDraft(relKey);
 				if (protectsPath(relKey, key, via) && !overlayDraft) {
@@ -432,15 +446,16 @@ export function collectGuardTargets(
 					trumeMethods.add(via);
 				}
 				checkLocked(key);
-				if (!overlayDraft) checkFeature(rel);
-				if (!phaseRules || !rel) continue;
+				if (overlayDraft) continue;
+				checkFeature(rel);
+				if (!phaseRules) continue;
 				if (activeTask?.phase === "test") {
 					if (
 						!matchesAnyGlob(rel, ignoreGlobs) &&
 						!matchesAnyGlob(rel, testGlobs)
 					)
 						sourceTargets.set(relKey, rel);
-				} else if (!(isReviewPhase && overlayDraft) && frozenWrite(rel)) {
+				} else if (frozenWrite(rel)) {
 					phaseWriteTargets.set(relKey, rel);
 				}
 			}
@@ -471,64 +486,52 @@ export function collectGuardTargets(
 		}
 		if (/^~(?:[/\\]|$)/.test(target)) continue;
 
-		const normalized = slashes(target);
-		const absolute = slashes(path.resolve(cwd, hostPath(normalized)));
+		const absolute = resolve(target);
 		const key = compare(absolute);
-		const relative = slashes(path.relative(root, absolute));
-		const relKey = compare(relative);
+		const rel = relative(absolute);
+		const relKey = compare(rel);
 		const overlayDraft = isOverlayDraft(relKey, via);
 		if (protectsPath(relKey, key, via) && !overlayDraft) {
-			const display = relative || ".";
-			trumeTargets.set(compare(display), display);
+			trumeTargets.set(relKey, rel);
 			trumeMethods.add(via);
 			continue;
 		}
 		if (!contains(rootKey, key)) continue;
-		const wholeGitWorktree = via === "git" && key === rootKey;
-		if (!(wholeGitWorktree && (activeTask?.phase === "test" || isReviewPhase)))
-			checkLocked(key);
-		if (contains(rootKey, key)) {
-			const rel = wholeGitWorktree ? "." : relative;
-			if (!overlayDraft)
-				checkFeature(rel, isDelete || /^(?:mv|move|move-item|git)$/.test(via));
-			if (
-				activeTask?.phase === "test" &&
-				rel &&
-				!isTestPath(rel, Boolean(isDelete) || folderCommand.test(via)) &&
-				!matchesAnyGlob(rel, ignoreGlobs)
-			) {
-				sourceTargets.set(compare(rel), rel);
-			}
-			if (rel && !(isReviewPhase && overlayDraft) && frozenWrite(rel)) {
-				phaseWriteTargets.set(compare(rel), rel);
-			}
+		checkLocked(key);
+		if (overlayDraft) continue;
+		checkFeature(rel, isDelete || /^(?:mv|move|move-item|git)$/.test(via));
+		if (
+			activeTask?.phase === "test" &&
+			!isTestPath(rel, Boolean(isDelete) || folderCommand.test(via)) &&
+			!matchesAnyGlob(rel, ignoreGlobs)
+		) {
+			sourceTargets.set(relKey, rel);
 		}
+		if (frozenWrite(rel)) phaseWriteTargets.set(relKey, rel);
 	}
 
 	// Deleting is writing too for the feature flow.
 	if (guardsFeature || owners.length || options?.needsCharacterization) {
 		for (const action of dangerousActions) {
 			for (const target of action.targets) {
-				const absolute = slashes(path.resolve(cwd, hostPath(target)));
+				const absolute = resolve(target);
 				if (contains(rootKey, compare(absolute))) {
-					checkFeature(slashes(path.relative(root, absolute)), true);
+					checkFeature(relative(absolute), true);
 				}
 			}
 		}
 		for (const target of patchDeletes) {
-			checkFeature(
-				slashes(path.relative(root, path.resolve(cwd, hostPath(target)))),
-			);
+			checkFeature(relative(resolve(target)));
 		}
 	}
 
 	if (isNonImplementerInCode || isReviewPhase) {
 		for (const action of dangerousActions) {
 			for (const target of action.targets) {
-				const absolute = slashes(path.resolve(cwd, hostPath(target)));
+				const absolute = resolve(target);
 				const key = compare(absolute);
 				if (!contains(rootKey, key)) continue;
-				const rel = slashes(path.relative(root, absolute)) || ".";
+				const rel = relative(absolute);
 				if (frozenWrite(rel)) phaseWriteTargets.set(compare(rel), rel);
 			}
 		}
@@ -541,7 +544,7 @@ export function collectGuardTargets(
 		for (const action of dangerousActions) {
 			if (action.via !== "find") continue;
 			for (const target of action.targets) {
-				const absolute = slashes(path.resolve(cwd, hostPath(target)));
+				const absolute = resolve(target);
 				const key = compare(absolute);
 				checkLocked(key);
 			}
@@ -551,12 +554,12 @@ export function collectGuardTargets(
 		for (const action of dangerousActions) {
 			if (action.via !== "find") continue;
 			for (const target of action.targets) {
-				const absolute = slashes(path.resolve(cwd, hostPath(target)));
+				const absolute = resolve(target);
 				const key = compare(absolute);
 				if (!contains(rootKey, key)) continue;
-				const rel = slashes(path.relative(root, absolute));
-				if (!rel) {
-					sourceTargets.set(compare("."), ".");
+				const rel = relative(absolute);
+				if (rel === ".") {
+					sourceTargets.set(compare(rel), rel);
 				} else if (
 					!matchesAnyGlob(rel, testGlobs) &&
 					!matchesAnyGlob(`${rel}/_`, testGlobs) &&

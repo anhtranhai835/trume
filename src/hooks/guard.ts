@@ -38,6 +38,7 @@ import {
 	shellGhPrActions,
 	shellWriteTargets,
 	trumeInvocations,
+	within,
 } from "./shell.ts";
 import type { HookCli } from "./types.ts";
 
@@ -71,6 +72,7 @@ const promptCommands = new Set([
 export function needsPrompt(
 	args: readonly string[],
 	state: Pick<RuntimeState, "task" | "feature">,
+	projectRoot: string,
 	testConfig?: ProjectConfig,
 ): boolean {
 	const [verb = "", next] = args;
@@ -86,7 +88,7 @@ export function needsPrompt(
 			return Boolean(
 				testConfig &&
 					parsed &&
-					configuredTestCommand(testConfig, parsed.target),
+					configuredTestCommand(projectRoot, testConfig, parsed.target),
 			);
 		}
 		case "inputs":
@@ -160,7 +162,7 @@ export function guard(
 		command !== undefined ? shellDeleteActions(command) : [];
 	const ghPrActions = command !== undefined ? shellGhPrActions(command) : [];
 
-	const writes =
+	const writes: ReturnType<typeof shellWriteTargets> =
 		command !== undefined
 			? shellWriteTargets(command)
 			: tool.kind === "patch"
@@ -248,7 +250,7 @@ export function guard(
 						next: "Report what should change in your final answer; the main agent runs the command.",
 					};
 				if (
-					needsPrompt(args, state, options?.testConfig) &&
+					needsPrompt(args, state, projectRoot, options?.testConfig) &&
 					(!userPrompt || subagent)
 				)
 					return {
@@ -274,7 +276,10 @@ export function guard(
 					return {
 						verb,
 						reason: "This command needs the project operator.",
-						next: "Explain the change needed and continue the current workflow step.",
+						next:
+							verb === "task" && args[1] === "reopen-test"
+								? "After the revised spec is approved, ask the user to run this command in their terminal."
+								: "Explain the change needed and continue the current workflow step.",
 					};
 				if (
 					verb === "approve" &&
@@ -319,17 +324,15 @@ export function guard(
 	}
 
 	const paths = guardPaths(cwd, projectRoot);
-	const { compare, hostPath, path, root, rootKey } = paths;
+	const { compare, path, relative, resolve, root, rootKey } = paths;
 	const originalInput = (target: string, includeFolder: boolean) => {
-		const relative = compare(
-			slashes(path.relative(root, path.resolve(cwd, hostPath(target)))),
-		);
+		const rel = compare(relative(resolve(target)));
 		const directory = compare(inputsDirectory);
 		return (
-			contains(directory, relative) &&
-			(includeFolder || relative !== directory) &&
-			relative !== compare(inputIndex) &&
-			relative !== compare(`${inputsDirectory}/README.md`)
+			contains(directory, rel) &&
+			(includeFolder || rel !== directory) &&
+			rel !== compare(inputIndex) &&
+			rel !== compare(`${inputsDirectory}/README.md`)
 		);
 	};
 	const readPaths =
@@ -361,14 +364,11 @@ export function guard(
 	const readDenied = refresh
 		? []
 		: possibleInputs.filter((target) => {
-				const relative = slashes(
-					path.relative(
-						path.resolve(root, inputsDirectory),
-						path.resolve(cwd, hostPath(target)),
-					),
+				const file = slashes(
+					path.relative(resolve(inputsDirectory, root), resolve(target)),
 				);
 				return !initialInputs.some(
-					(file) => compare(file) === compare(relative) && !indexed.has(file),
+					(input) => compare(input) === compare(file) && !indexed.has(input),
 				);
 			});
 	if (options?.state && readDenied.length) {
@@ -379,19 +379,21 @@ export function guard(
 			"Use the input digests and backlog. To refresh originals, ask the user in plain words and run trume inputs digest in the turn where they ask for it.",
 		);
 	}
-	const inputTargets = [
+	const fileTargets = [
 		...patchDeletes,
 		...shellPathChecks,
-		...writes.flatMap(({ target, via }) =>
-			isInlineInterpreter(via) ? inlineWritePaths(target) : [target],
+		...writes.flatMap(({ target, via, dir }) =>
+			isInlineInterpreter(via)
+				? inlineWritePaths(target).map((literal) => within(dir, literal))
+				: [target],
 		),
-	].filter((target) => {
-		const absolute = slashes(path.resolve(cwd, hostPath(target)));
+	];
+	const inputTargets = fileTargets.filter((target) => {
+		const absolute = resolve(target);
 		if (!contains(rootKey, compare(absolute))) return false;
-		const relative = compare(slashes(path.relative(root, absolute)));
+		const rel = compare(relative(absolute));
 		return (
-			relative !== compare(inputIndex) &&
-			contains(compare(inputsDirectory), relative)
+			rel !== compare(inputIndex) && contains(compare(inputsDirectory), rel)
 		);
 	});
 	if (inputTargets.length)
@@ -407,17 +409,17 @@ export function guard(
 				? shellPathChecks
 				: [...tool.writes, ...patchDeletes];
 		const repositories = (options?.readOnly ?? []).map((repo) =>
-			compare(slashes(path.resolve(root, slashes(repo)))),
+			compare(resolve(repo, root)),
 		);
 		const targets = new Set<string>();
 		for (const target of repositoryWrites) {
 			if (ignoredTargets.has(target.toLowerCase())) continue;
-			const absolute = slashes(path.resolve(cwd, hostPath(target)));
+			const absolute = resolve(target);
 			const key = compare(absolute);
 			if (
 				repositories.some((repo) => contains(repo, key) || contains(key, repo))
 			) {
-				targets.add(slashes(path.relative(root, absolute)) || ".");
+				targets.add(relative(absolute));
 			}
 		}
 		if (targets.size) {
@@ -429,15 +431,9 @@ export function guard(
 			);
 		}
 	}
-	const feedbackKey = compare(slashes(path.resolve(root, feedbackFile)));
-	const modifiesFeedback = [
-		...patchDeletes,
-		...shellPathChecks,
-		...writes.flatMap(({ target, via }) =>
-			isInlineInterpreter(via) ? inlineWritePaths(target) : [target],
-		),
-	].some((target) => {
-		const key = compare(slashes(path.resolve(cwd, hostPath(target))));
+	const feedbackKey = compare(resolve(feedbackFile, root));
+	const modifiesFeedback = fileTargets.some((target) => {
+		const key = compare(resolve(target));
 		return (
 			key !== rootKey && contains(rootKey, key) && contains(key, feedbackKey)
 		);
@@ -575,7 +571,7 @@ export function guard(
 			"locked-test",
 			targets,
 			`Locked test files (${targets.join(", ")}) may not be edited or deleted ${holder}.`,
-			"Fix the product code. If the test is wrong, explain why in plain words and use the reopen-test workflow after user direction.",
+			'Fix the product code. If the test is wrong, explain why in plain words. After the revised spec is approved, ask the user to run trume task reopen-test --reason "<why>" in their terminal.',
 		);
 	}
 

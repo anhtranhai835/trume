@@ -15,11 +15,7 @@ import {
 	categoryGate,
 	effectiveLevels,
 } from "../core/gates.ts";
-import {
-	digestedFiles,
-	initialDigestGuide,
-	inputChangeLine,
-} from "../core/inputs.ts";
+import { inputChangeLine } from "../core/inputs.ts";
 import { skillDir, trumeCommand } from "../core/install-paths.ts";
 import { resolveAgentRole } from "../core/models.ts";
 import { readProjectConfig } from "../core/project.ts";
@@ -56,6 +52,7 @@ import {
 	recordUserPrompt,
 } from "../core/user-turn.ts";
 import { recordSessionBaseline, verifyStop } from "../core/verify.ts";
+import { pendingInitialDigestGuide } from "../core/workflow-actions.ts";
 import { agentSkill, claudePreloadsSkill } from "../install/agents.ts";
 import { refreshLinkSkills } from "../install/project-install.ts";
 import { overlayAsset } from "../overlays/overlay-assets.ts";
@@ -324,8 +321,6 @@ export async function runHook(
 							debugger: config.debugger,
 						})
 					: undefined;
-			const indexedInputs =
-				event.kind === "session-start" ? digestedFiles(projectRoot) : undefined;
 			const lines = [
 				event.kind === "session-start" && config.install === "link"
 					? refreshLinkSkills(projectRoot, config.clis)
@@ -354,12 +349,8 @@ export async function runHook(
 					? baselineContext(projectRoot, state)
 					: undefined,
 				event.kind === "session-start"
-					? state.feature?.initialInputFiles?.some(
-							(file) => !indexedInputs?.has(file),
-						) &&
-						["research", "brainstorm", "grill"].includes(state.feature.phase)
-						? initialDigestGuide(projectRoot, state.feature.id)
-						: inputChangeLine(projectRoot)
+					? (pendingInitialDigestGuide(projectRoot, state.feature) ??
+						inputChangeLine(projectRoot))
 					: undefined,
 				(startup || changed) && active && !openTask
 					? featureContextLine(active, config.install, projectRoot)
@@ -424,7 +415,7 @@ export async function runHook(
 					recordNextInvocation(projectRoot, event.sessionId);
 				if (Object.hasOwn(state.userPrompts ?? {}, event.sessionId)) {
 					const commands = invocations.filter((args) =>
-						needsPrompt(args, state, config),
+						needsPrompt(args, state, projectRoot, config),
 					);
 					if (commands.length)
 						allowPromptCommands(projectRoot, event.sessionId, commands);

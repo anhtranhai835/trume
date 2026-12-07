@@ -281,12 +281,12 @@ After skill approval, `trume status` shows the before and after signal rates and
 
 ## Per-task test lock (L2)
 
-Ask the agent to start the task with its requirement IDs. It can report the current test lock and reopen the tests when an approved requirement changes.
+Ask the agent to start the task with its requirement IDs. It can report the current test lock and guide you through reopening the tests when an approved requirement changes.
 
 - With no task open, `trume` stays in its lightweight mode for quick fixes.
 - In the **TEST** step, the AI may only create or edit test files (per `paths.tests` in `trume/project.yaml`). New or edited test files must add mentions of the task's required `REQ-n` IDs. A feature task also blocks if it adds a mention of an ID missing from its spec. When the new tests fail as expected, `trume` takes SHA-256 fingerprints, locks the test files and pushes the AI on to the **CODE** step.
 - In **CODE**, locked test edits and deletions are blocked at `PreToolUse` and checked again by hash at `Stop`. Once the suite is green, the task moves to independent **REVIEW** and finishes when it passes.
-- If a REQ proves wrong during a task, the agent stops and asks you. After you agree, it updates the spec with a Changelog row, gets it reviewed and approved, reopens the tests and makes them red against the new REQ before it changes code.
+- If a REQ proves wrong during a task, the agent stops and asks you. After you agree, it updates the spec with a Changelog row and gets it reviewed and approved. If the tests are locked, the agent will ask you to run `trume task reopen-test --reason "REQ-n changed: <why>"` in your terminal. The agent then makes the tests red against the revised REQ before changing code.
 
 ## Parallel tasks (`execution: multi`)
 

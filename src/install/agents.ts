@@ -213,7 +213,7 @@ function renderClaude(role: AgentRole, install: InstallMode): string {
 	const spec = agents[role];
 	const tools = spec.readOnly
 		? ["Read", "Grep", "Glob", "Skill"]
-		: ["Read", "Edit", "Write", "Bash", "Grep", "Glob"];
+		: ["Read", "Edit", "Write", "Bash", "Grep", "Glob", "Skill"];
 	return [
 		"---",
 		`name: ${role}`,
