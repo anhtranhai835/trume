@@ -22,7 +22,7 @@ export const maxReviewFailures = 2;
 const userPromptSchema = z.strictObject({
 	sessionId: z.string(),
 	at: z.iso.datetime(),
-	text: z.string().max(300),
+	text: z.string().max(601),
 });
 export type UserPrompt = z.infer<typeof userPromptSchema>;
 const fingerprintSchema = z.string().regex(/^[0-9a-f]{64}$/);

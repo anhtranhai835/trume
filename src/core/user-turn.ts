@@ -75,18 +75,19 @@ export function recordQuestionAnswer(
 		.filter(Boolean)
 		.join("\n");
 	if (!text) return;
+	const answer = text.slice(0, 300);
 	ensureRuntimeDir(root);
 	updateState(stateFilePath(root), (state) => {
 		const previous = Object.hasOwn(state.userPrompts ?? {}, sessionId)
 			? state.userPrompts?.[sessionId]
 			: undefined;
-		const combined = previous?.text ? `${previous.text}\n${text}` : text;
+		const prompt = previous?.text.slice(0, 300);
 		state.userPrompts = {
 			...state.userPrompts,
 			[sessionId]: {
 				sessionId,
 				at: previous?.at ?? new Date().toISOString(),
-				text: combined.slice(0, 300),
+				text: prompt ? `${prompt}\n${answer}` : answer,
 			},
 		};
 	});
