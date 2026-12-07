@@ -21,7 +21,7 @@ research → brainstorm → grill → spec → [design] → plan → implement �
 
 The trume Stop hook checks project changes when **Claude Code** or **Codex** tries to finish. It can reuse a matching green run, and a read-only turn can skip tests when trume can confirm the project is unchanged. If a test fails, the agent gets the failing output. For a feature, the agent gets an independent spec review, writes failing tests, and lets trume lock those tests while the implementation changes.
 
-trume runs on **Node.js 22 or newer** and activates in projects with `trume/project.yaml`. Its Safety Guard protects trume's state and the other host's hook configuration against recognized changes and logs hook events. Each host protects its own hook configuration and handles general filesystem permissions. Configure role models in the corresponding host's agent files under `.claude/agents/` or `.codex/agents/`. Init and upgrade create missing trume agent files and preserve existing ones.
+trume runs on **Node.js 22 or newer** and activates in projects with `trume/project.yaml`. Its Safety Guard protects trume's workflow files, runtime state and locked tests against recognized changes and logs hook events. Claude Code and Codex manage their own configuration and filesystem permissions. Configure role models in the corresponding host's agent files under `.claude/agents/` or `.codex/agents/`. Init and upgrade create missing trume agent files and preserve existing ones.
 
 ## Quick start
 

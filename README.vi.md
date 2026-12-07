@@ -190,7 +190,7 @@ Khi đọc hoặc ghi overlay cũ lần đầu, trume chuyển tệp từ `.trum
 
 ## Bảo vệ
 
-Hook bảo vệ state của trume, tệp cấu hình hook của host còn lại, test đã khóa và các tệp hệ thống trong `trume/`. Mỗi host tự bảo vệ cấu hình hook của mình. Lệnh nới gate chỉ chạy được trong lượt bạn vừa nhắn, và được ghi audit kèm câu prompt của bạn. Claude Code và Codex quản lý quyền truy cập hệ thống tệp. Đặt model cho từng vai trò trong tệp agent của CLI tương ứng dưới `.claude/agents/` hoặc `.codex/agents/`. Init và upgrade tạo tệp trume còn thiếu và giữ các tệp hiện có.
+Hook bảo vệ dữ liệu trạng thái, tệp quy trình của trume và các test đã khóa trước những thay đổi mà hook nhận diện được. Claude Code và Codex quản lý cấu hình riêng và quyền truy cập hệ thống tệp. Lệnh nới gate chỉ chạy được trong lượt bạn vừa nhắn, và được ghi audit kèm câu prompt của bạn. Đặt model cho từng vai trò trong tệp agent của CLI tương ứng dưới `.claude/agents/` hoặc `.codex/agents/`. Init và upgrade tạo tệp trume còn thiếu và giữ các tệp hiện có.
 
 ---
 

@@ -3,19 +3,10 @@ import { tmpdir } from "node:os";
 import { posix, win32 } from "node:path";
 import { gitOutput } from "../core/git.ts";
 import { matchesAnyGlob, plannedFile } from "../core/globs.ts";
-import {
-	appliedVersionFile,
-	isProjectSkillPath,
-	skillDirs,
-	vendorDir,
-} from "../core/install-paths.ts";
+import { appliedVersionFile } from "../core/install-paths.ts";
 import { designFiles, stagePath, workspaceDirectory } from "../core/layout.ts";
 import type { AgentRole } from "../core/models.ts";
-import {
-	defaultClis,
-	defaultIgnoreGlobs,
-	defaultTestGlobs,
-} from "../core/project.ts";
+import { defaultIgnoreGlobs, defaultTestGlobs } from "../core/project.ts";
 import {
 	isClosingTask,
 	type RuntimeState,
@@ -31,7 +22,6 @@ import {
 	type shellDeleteActions,
 	type shellWriteTargets,
 } from "./shell.ts";
-import type { HookCli } from "./types.ts";
 
 const designDocFiles = new Set(designFiles);
 const featureDocSteps = new Set<string>(featureOrder);
@@ -67,22 +57,7 @@ const protectedPaths = [
 	"trume/project.yaml",
 	appliedVersionFile,
 	workflowFile,
-	vendorDir,
 ];
-const protectedCliPaths = {
-	claude: [
-		".claude/settings.json",
-		".claude/settings.local.json",
-		".claude/agents",
-		"CLAUDE.md",
-	],
-	codex: [
-		".codex/hooks.json",
-		".codex/rules/trume.rules",
-		".codex/agents",
-		"AGENTS.md",
-	],
-} satisfies Record<HookCli, string[]>;
 
 export const ignoredTargets = new Set([
 	"/dev/null",
@@ -107,13 +82,8 @@ function inlineTargets(
 	code: string,
 	root: string,
 	protectedNames: string[],
-	projectSkillDirs: readonly string[] = [],
 ): string[] {
-	const patterns = protectedNames.map(escapePattern);
-	for (const dir of projectSkillDirs) {
-		patterns.push(`${escapePattern(dir)}/trume-[\\w.-]+`);
-	}
-	const names = patterns.join("|");
+	const names = protectedNames.map(escapePattern).join("|");
 	const prefix = escapePattern(root.endsWith("/") ? root : `${root}/`);
 	const mentions = new RegExp(
 		`(?<![\\w./:-])(?:${prefix}|(?:\\.{1,2}/)*)(?:${names})(?:/[^\\s'"(),;\\x60]*)?(?![\\w./:-])`,
@@ -204,7 +174,7 @@ export function collectGuardTargets(
 	event: Extract<HookEvent, { kind: "tool-pre" }>,
 	context: TargetContext,
 ) {
-	const { cli, cwd, tool } = event;
+	const { cwd, tool } = event;
 	const {
 		activeTask,
 		agentRole,
@@ -225,37 +195,11 @@ export function collectGuardTargets(
 		writes,
 	} = context;
 	const { compare, hostPath, path, relative, resolve, root, rootKey } = paths;
-	const clis = options?.clis ?? defaultClis;
-	const names = [
-		...protectedPaths,
-		...clis.flatMap((host) =>
-			protectedCliPaths[host].filter(
-				(file) => host !== cli || !file.startsWith("."),
-			),
-		),
-		...(cli === "claude" && clis.includes("codex") ? [".codex"] : []),
-	];
-	const projectSkillDirs = skillDirs.filter((dir) =>
-		clis.includes(dir.startsWith(".claude/") ? "claude" : "codex"),
+	const protectedAbsolute = protectedPaths.map((name) =>
+		compare(resolve(name, root)),
 	);
-	const isProtectedSkill = (relative: string) =>
-		isProjectSkillPath(relative) &&
-		projectSkillDirs.some((dir) => contains(dir, relative));
-	const protectedAbsolute = names.map((name) => compare(resolve(name, root)));
-	const protectsPath = (rel: string, key: string, via: string) =>
-		isProtectedSkill(rel) ||
-		(via !== "git" &&
-			Boolean(rel) &&
-			projectSkillDirs.some((dir) => contains(rel, dir))) ||
-		protectedAbsolute.some(
-			(name) =>
-				contains(name, key) ||
-				// Whole-project operations are checked by the delete and task rules.
-				(via !== "git" &&
-					key !== rootKey &&
-					contains(rootKey, key) &&
-					contains(key, name)),
-		);
+	const protectsPath = (key: string) =>
+		protectedAbsolute.some((name) => contains(name, key));
 	const lockedNames = [
 		...new Set([
 			// A task that just passed review keeps its locks until Stop closes it.
@@ -389,9 +333,9 @@ export function collectGuardTargets(
 		featureReasons.add(reason);
 	};
 	const loweredCommand = slashes(command ?? "").toLowerCase();
-	const mentionsProtected =
-		names.some((name) => loweredCommand.includes(name.toLowerCase())) ||
-		projectSkillDirs.some((dir) => loweredCommand.includes(`${dir}/trume-`));
+	const mentionsProtected = protectedPaths.some((name) =>
+		loweredCommand.includes(name.toLowerCase()),
+	);
 	const mentionsLocked = lockedNames.some((name) =>
 		loweredCommand.includes(name.toLowerCase()),
 	);
@@ -424,19 +368,13 @@ export function collectGuardTargets(
 			// Relative literals start where a previous cd left the script.
 			const base = dir === undefined ? cwd : path.resolve(cwd, hostPath(dir));
 			const homeDir = dir !== undefined && /^~(?:[/\\]|$)/.test(dir);
-			for (const mention of inlineTargets(
-				target,
-				root,
-				names,
-				projectSkillDirs,
-			)) {
+			for (const mention of inlineTargets(target, root, protectedPaths)) {
 				const display = relative(resolve(mention, base));
 				if (
 					// Inline code mentions match case-insensitively on every OS.
-					(!names.some((name) =>
+					!protectedPaths.some((name) =>
 						contains(name.toLowerCase(), display.toLowerCase()),
-					) &&
-						!isProtectedSkill(display.toLowerCase())) ||
+					) ||
 					isOverlayDraft(compare(display))
 				)
 					continue;
@@ -460,7 +398,7 @@ export function collectGuardTargets(
 				const rel = relative(absolute);
 				const relKey = compare(rel);
 				const overlayDraft = isOverlayDraft(relKey);
-				if (protectsPath(relKey, key, via) && !overlayDraft) {
+				if (protectsPath(key) && !overlayDraft) {
 					trumeTargets.set(relKey, rel);
 					trumeMethods.add(via);
 				}
@@ -510,7 +448,7 @@ export function collectGuardTargets(
 		const rel = relative(absolute);
 		const relKey = compare(rel);
 		const overlayDraft = isOverlayDraft(relKey, via);
-		if (protectsPath(relKey, key, via) && !overlayDraft) {
+		if (protectsPath(key) && !overlayDraft) {
 			trumeTargets.set(relKey, rel);
 			trumeMethods.add(via);
 			continue;

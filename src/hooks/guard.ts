@@ -10,7 +10,6 @@ import {
 	type GuardDecision,
 } from "../core/gates.ts";
 import { digestedFiles } from "../core/inputs.ts";
-import { isInstallAsset } from "../core/install-paths.ts";
 import {
 	inputIndex,
 	inputsDirectory,
@@ -514,13 +513,7 @@ export function guard(
 	// for any other hard denial so approval cannot override that denial.
 	if (trumeTargets.size) {
 		const targets = [...trumeTargets.values()];
-		if (
-			targets.some(
-				(target) =>
-					compare(target) === compare(workflowFile) ||
-					isInstallAsset(compare(target)),
-			)
-		)
+		if (targets.some((target) => compare(target) === compare(workflowFile)))
 			return blockDecision(
 				"trume-system",
 				targets,

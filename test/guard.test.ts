@@ -244,17 +244,7 @@ const shellCases: [string, HookCli, Expected][] = [
 			: null,
 	],
 	[
-		"echo x > .codex/hooks.json",
-		"claude",
-		{ category: "trume-system", targets: [".codex/hooks.json"] },
-	],
-	[
-		"Set-Content .claude/settings.json x",
-		"codex",
-		{ category: "trume-system", targets: [".claude/settings.json"] },
-	],
-	[
-		"tee .trume/../.trume/a .trume/a .claude/settings.json",
+		"tee .trume/../.trume/a .trume/a",
 		"claude",
 		{
 			category: "trume-system",
@@ -511,11 +501,6 @@ const patches: [string, HookCli, Expected][] = [
 		"*** Add File: .trume/x.json",
 		"codex",
 		{ category: "trume-system", targets: [".trume/x.json"] },
-	],
-	[
-		"*** Delete File: .claude/settings.json",
-		"codex",
-		{ category: "trume-system", targets: [".claude/settings.json"] },
 	],
 	[
 		"*** Update File: a\n*** Move to: .trume/x",
@@ -881,24 +866,6 @@ function mainToolEvent(
 	return model !== undefined ? { ...event, model } : event;
 }
 
-test.each([
-	".agents/skills/trume-grill/SKILL.md",
-	".claude/skills/trume-grill/SKILL.md",
-	"trume/vendor/dist/trume.js",
-])("denies direct edits to installed file %s", (path) => {
-	const decision = guard(
-		mainToolEvent("codex", "apply_patch", {
-			command: `*** Begin Patch\n*** Update File: ${path}\n@@\n-old\n+new\n*** End Patch`,
-		}),
-		"C:/proj",
-	);
-	expect(decision).toMatchObject({
-		type: "block",
-		category: "trume-system",
-		targets: [path],
-	});
-});
-
 test("blocked task keeps its locked tests protected until the user resumes it", () => {
 	const opts: GuardOptions = {
 		task: { ...codePhaseTask, phase: "blocked", blockedFrom: "code" },
@@ -1036,7 +1003,7 @@ test("system confirmations survive soft or shadowed workflow decisions", () => {
 		] as const) {
 			const decision = guard(
 				mainToolEvent("codex", "apply_patch", {
-					command: `*** Begin Patch\n*** Add File: AGENTS.md\n+fixture\n*** Add File: ${path}\n+fixture\n*** End Patch`,
+					command: `*** Begin Patch\n*** Add File: .trume/state.json\n+fixture\n*** Add File: ${path}\n+fixture\n*** End Patch`,
 				}),
 				root,
 				{ task, paths: defaultPaths, levels },
@@ -1053,7 +1020,7 @@ test("an open lock preserves the hard review freeze", () => {
 	const decision = guard(
 		mainToolEvent("codex", "apply_patch", {
 			command:
-				"*** Begin Patch\n*** Add File: AGENTS.md\n+fixture\n*** Add File: test/calc.test.ts\n+fixture\n*** End Patch",
+				"*** Begin Patch\n*** Add File: .trume/state.json\n+fixture\n*** Add File: test/calc.test.ts\n+fixture\n*** End Patch",
 		}),
 		"C:/proj",
 		{
@@ -1821,7 +1788,7 @@ test("NotebookEdit writes are checked like Edit", () => {
 	);
 });
 
-test("blocks inline directory deletes covering lockedTests and protected CLI folders", () => {
+test("blocks inline directory deletes covering locked tests", () => {
 	expect(
 		guard(
 			mainToolEvent("claude", "Bash", {
@@ -1834,18 +1801,6 @@ test("blocks inline directory deletes covering lockedTests and protected CLI fol
 		type: "block",
 		category: "locked-test",
 		targets: ["test/calc.test.ts"],
-	});
-	expect(
-		guard(
-			mainToolEvent("claude", "Bash", {
-				command: `node -e "require('fs').rmSync('.claude', {recursive: true})"`,
-			}),
-			"C:/proj",
-			{ execution: "single", clis: ["claude"] },
-		),
-	).toMatchObject({
-		type: "ask",
-		category: "trume-system",
 	});
 });
 
