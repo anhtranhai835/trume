@@ -1714,7 +1714,13 @@ describe("verifyStop", () => {
 		initGit();
 		// Dirty before the task starts and left alone: not this task's change.
 		writeFileSync(join(root, "src", "draft.ts"), "export {};\n");
-		startTask(root, { id: "F001-T01", reqs: ["REQ-1"], files: ["src/a.ts"] });
+		mkdirSync(join(root, "src", "auth"));
+		startTask(root, {
+			id: "F001-T01",
+			reqs: ["REQ-1"],
+			files: ["src/a.ts", "./src/auth/"],
+		});
+		writeFileSync(join(root, "src", "auth", "login.ts"), "export {};\n");
 		writeFileSync(join(root, "src", "a.ts"), "export const a = 1;\n");
 		writeFileSync(join(root, "src", "b.ts"), "export const b = 1;\n");
 		rmSync(join(root, "src", "c.ts"));
@@ -1736,7 +1742,9 @@ describe("verifyStop", () => {
 		expect(reason).toContain(
 			"outside the Files of task F001-T01 were changed: src/b.ts, src/c.ts",
 		);
-		expect(reason).not.toMatch(/draft\.ts|notes\.md|a\.test\.ts|src\/a\.ts/);
+		expect(reason).not.toMatch(
+			/draft\.ts|notes\.md|a\.test\.ts|src\/a\.ts|auth\/login\.ts/,
+		);
 		const audit = readFileSync(join(root, ".trume", "audit.jsonl"), "utf8");
 		expect(audit).toContain('"action":"scope-warning"');
 		expect(readState(state).task?.phase).toBe("review");

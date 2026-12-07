@@ -52,6 +52,7 @@ import {
 	summarizeFilePlan,
 } from "../src/install/init-cli.ts";
 import {
+	installDigest,
 	planAssets,
 	readInstallInventory,
 	vendorManifest,
@@ -545,6 +546,32 @@ describe("trume init", () => {
 		});
 	});
 
+	test("reports configured workspace repos even before they are cloned", () => {
+		write(
+			"trume/project.yaml",
+			"repos:\n  api:\n    path: code/api\n    commands:\n      test: npm test\n",
+		);
+		for (const withRootGit of [false, true]) {
+			if (withRootGit) git(root, "init");
+			const detected = detectInit(root);
+			expect(detected.location).toContain("code/api");
+			expect(detected.tests).toEqual(["code/api (npm test)"]);
+			expect(detected.gitWarning).toBeUndefined();
+		}
+	});
+
+	test("dry-run lists an updated workspace ignore file only as a write", () => {
+		initProject(root, options);
+		write(
+			"trume/project.yaml",
+			read("trume/project.yaml") + "\nrepos:\n  api:\n    path: api\n",
+		);
+		const plan = initProject(root, { ...options, dryRun: true });
+		expect(plan.write).toContain(".gitignore");
+		expect(plan.keep).not.toContain(".gitignore");
+		expect(read(".gitignore")).not.toContain("/api/");
+	});
+
 	test("warns at the end of init when the folder has no Git repository", async () => {
 		const tty = terminal();
 		expect(await runInitCli(["--yes", "--cli", "claude"], tty)).toBe(0);
@@ -771,23 +798,36 @@ describe("trume init", () => {
 		);
 	}, 30_000);
 
-	test("switching a link project to the plugin preserves agents and drops skill ignores", async () => {
+	test("install mode switches refresh unedited agents and preserve edited agents", async () => {
 		git(root, "init");
-		expect(
-			await runInitCli(
-				["--yes", "--install", "link", "--cli", "claude"],
-				terminal(),
-			),
-		).toBe(0);
+		expect(await runInitCli(["--yes", "--install", "link"], terminal())).toBe(
+			0,
+		);
+		const editedPath = ".claude/agents/designer.md";
+		const edited = read(editedPath) + "\nProject-specific guidance.\n";
+		write(editedPath, edited);
 		expect(read(".gitignore")).toContain(".claude/skills/trume-*/");
 		expect(await runInitCli(["--yes", "--install", "plugin"], terminal())).toBe(
 			0,
 		);
 		expect(read(".gitignore")).not.toContain("skills/trume-*/");
-		expect(read(".claude/agents/reviewer.md")).toContain("trume-review");
+		for (const path of [
+			".claude/agents/reviewer.md",
+			".codex/agents/reviewer.toml",
+		])
+			expect(read(path)).toContain("trume:review");
 		expect(doctor(root).lines.join("\n")).not.toContain(
 			"Agent files are missing",
 		);
+		expect(await runInitCli(["--yes", "--install", "link"], terminal())).toBe(
+			0,
+		);
+		for (const path of [
+			".claude/agents/reviewer.md",
+			".codex/agents/reviewer.toml",
+		])
+			expect(read(path)).toContain("trume-review");
+		expect(read(editedPath)).toBe(edited);
 	}, 60_000);
 
 	test("a plugin install creates no Claude settings file of its own", () => {
@@ -1710,6 +1750,18 @@ describe("project install with the Node bundle", () => {
 		expect(read(".claude/skills/trume-debug/SKILL.md")).toContain(
 			"name: trume-debug",
 		);
+		for (const host of [".claude", ".agents"]) {
+			const skills = host + "/skills/";
+			for (const [source, sibling] of [
+				["review", "design/references/ui-review.md"],
+				["spec", "tdd/references/edge-cases.md"],
+			]) {
+				expect(read(skills + "trume-" + source + "/SKILL.md")).toContain(
+					"../trume-" + sibling,
+				);
+				expect(existsSync(join(root, skills + "trume-" + sibling))).toBe(true);
+			}
+		}
 		const linkStart = started().stdout;
 		expect(linkStart).toContain("trume: No open work.");
 		expect(linkStart).not.toContain("refreshed project skills");
@@ -1732,6 +1784,44 @@ describe("project install with the Node bundle", () => {
 		expect(cli("upgrade")).not.toContain("✓ removed .agents/skills");
 		expect(read(skill)).toContain("name: trume-tdd");
 	}, 30_000);
+
+	test("moving an incomplete vendor install to link retires its managed runtime", () => {
+		cli("init", "--yes", "--install", "vendor");
+		rmSync(join(root, "trume/vendor/package.json"));
+		cli("upgrade", "--install", "link");
+		expect(existsSync(join(root, entry))).toBe(false);
+		expect(existsSync(join(root, vendorManifest))).toBe(false);
+	}, 30_000);
+
+	test("adding a host to vendor init retires obsolete managed runtime files", () => {
+		cli("init", "--yes", "--install", "vendor", "--cli", "claude");
+		const stale = "trume/vendor/dist/obsolete.js";
+		const contents = "// Older bundle chunk\n";
+		write(stale, contents);
+		write(
+			vendorManifest,
+			JSON.stringify({
+				...JSON.parse(read(vendorManifest)),
+				[stale]: installDigest(contents),
+			}),
+		);
+		cli("init", "--yes", "--cli", "both");
+		expect(existsSync(join(root, stale))).toBe(false);
+		expect(read(vendorManifest)).not.toContain(stale);
+	}, 30_000);
+
+	test("init and add help work with unreadable workflow state", () => {
+		cli("init", "--yes", "--install", "link");
+		write(".trume/state.json", "{");
+		for (const [command, flag] of [
+			["init", "--help"],
+			["add", "-h"],
+		]) {
+			expect(cli(command ?? "", flag ?? "")).toContain(
+				"Usage: trume " + command,
+			);
+		}
+	});
 
 	test("moving to vendor drops the link skill ignore lines when no skill copies are on disk", () => {
 		cli("init", "--yes", "--install", "link");

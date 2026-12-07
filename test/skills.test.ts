@@ -28,6 +28,17 @@ test("the README hands worktree requirement changes off before reopening tests",
 	expect(revision).toMatch(/once the task has the revised spec.*reopen-test/is);
 });
 
+test("the research skill maps Docs sources through the input digest workflow", () => {
+	const research = readFileSync(
+		join(skillsDir, "research", "SKILL.md"),
+		"utf8",
+	);
+	const docs = research.split("- **Docs:**")[1]?.split("\n\n")[0];
+	expect(docs).toContain("source-map.md");
+	expect(docs).toContain("SRC-n");
+	expect(docs).toContain("references/input-digest.md");
+});
+
 test("the ship skill names valid paths for lesson evidence", () => {
 	const ship = readFileSync(join(skillsDir, "ship", "SKILL.md"), "utf8");
 	expect(ship).toMatch(

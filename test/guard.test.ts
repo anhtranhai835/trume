@@ -1020,12 +1020,54 @@ test("a scoped subagent writing trume's own files hits the system gate, not tdd"
 	expect(decision).toMatchObject({ type: "block", category: "trume-system" });
 });
 
+test("system decisions take precedence over task and lock decisions", () => {
+	const decision = guard(
+		mainToolEvent("codex", "apply_patch", {
+			command:
+				"*** Begin Patch\n*** Add File: AGENTS.md\n+fixture\n*** Add File: src/calc.ts\n+fixture\n*** End Patch",
+		}),
+		"C:/proj",
+		{ task: testPhaseTask, paths: defaultPaths },
+	);
+	expect(decision).toMatchObject({ type: "block", category: "trume-system" });
+});
+
+test("a merge authorization decision takes precedence over task review", () => {
+	const decision = guard(
+		mainToolEvent("claude", "Bash", {
+			command: "gh pr create --unknown-flag && gh pr merge --unknown-flag",
+		}),
+		"C:/proj",
+		{ task: codePhaseTask, paths: defaultPaths },
+	);
+	expect(decision).toMatchObject({
+		type: "block",
+		category: "gh-pr-merge",
+		requiresAuthorization: true,
+	});
+});
+
 test("code phase allows the implementer to edit production code and blocks other roles", () => {
 	const root = "C:/proj";
 	const opts: GuardOptions = {
 		task: codePhaseTask,
 		paths: defaultPaths,
 	};
+
+	expect(
+		guard(
+			subagentToolEvent("claude", "implementer", "Write", {
+				file_path: "C:/proj/src/calc.ts",
+				content: "fixture",
+			}),
+			root,
+			{ ...opts, execution: "single" },
+		),
+	).toMatchObject({
+		type: "block",
+		category: "task-guard",
+		reason: expect.stringContaining("only the main thread"),
+	});
 
 	// Reading locked test files stays allowed.
 	expect(

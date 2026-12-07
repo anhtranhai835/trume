@@ -194,6 +194,31 @@ describe("UI design", () => {
 		expect(feature()?.phase).toBe("implement");
 	});
 
+	test("returns to Spec when the re-approved spec drops Screens during Design", () => {
+		beginDesign();
+		updateState(stateFilePath(root), (state) => {
+			if (!state.feature) throw new Error("Expected a feature");
+			state.feature.design = { rejections: 1 };
+		});
+		const spec = doc("spec");
+		writeFileSync(
+			spec,
+			readFileSync(spec, "utf8").replace(
+				"\n## Screens\nLogin form.\n",
+				revisionRow + "\n",
+			),
+		);
+		approveDoc(root, "F001", "spec");
+		const approved = feature()?.approvals?.spec;
+		expect(featureStop(root)?.type).toBe("continue");
+		expect(feature()?.phase).toBe("spec");
+		expect(feature()?.design).toBeUndefined();
+		expect(feature()?.approvals?.design).toBeUndefined();
+		expect(feature()?.approvals?.spec).toBe(approved);
+		featureStop(root);
+		expect(feature()?.phase).toBe("plan");
+	});
+
 	test("an explicit trume next repeats unchanged design problems", () => {
 		beginDesign();
 		prepareDesign();
@@ -678,6 +703,32 @@ describe("feature flow", () => {
 		expect(featureStop(root)).toBeUndefined();
 	});
 
+	test("an edited original with a mapped digest does not block Plan", () => {
+		const original = join(root, "trume/00-inputs/brief.md");
+		const digest = "trume/00-baseline/inputs/brief.md.md";
+		mkdirSync(dirname(original), { recursive: true });
+		writeFileSync(original, "Login requirements.\n");
+		startFeature(root, "Login");
+		mkdirSync(dirname(join(root, digest)), { recursive: true });
+		writeFileSync(join(root, digest), "## Source Headings\n- Login\n");
+		writeFileSync(
+			join(root, sourceMap),
+			"| SRC-1 | brief.md | Login | out of scope | Saved for later |\n",
+		);
+		writeFileSync(
+			join(dirname(original), "INDEX.md"),
+			"| brief.md | 0123456789ab | trume/00-baseline/inputs/brief.md.md | digested: 2026-11-28 |\n",
+		);
+		writeFileSync(original, "Edited login requirements.\n");
+		for (const name of ["research", "brainstorm", "grill", "spec"] as const) {
+			fill(doc(name));
+			featureStop(root);
+		}
+		approveDoc(root, "F001", "spec");
+		featureStop(root);
+		expect(feature()?.phase).toBe("plan");
+	});
+
 	test("a Grill edit during Plan requires a fresh spec review", () => {
 		startFeature(root, "Login");
 		for (const name of ["research", "brainstorm", "grill", "spec"] as const) {
@@ -890,6 +941,17 @@ describe("feature flow", () => {
 		expect(line).not.toMatch(/^[[{]/);
 	});
 
+	test("Research tolerates an uncloned workspace repository", () => {
+		writeFileSync(
+			join(root, "trume/project.yaml"),
+			"mode: docs\nrepos:\n  web:\n    path: web\n",
+		);
+		startFeature(root, "Login");
+		expect(featureContextLine(feature(), "plugin", root)).toContain(
+			"Keep it short",
+		);
+	});
+
 	test("context line names the skill of each doc step and of a quick fix", () => {
 		startFeature(root, "Login");
 		const current = feature();
@@ -902,6 +964,9 @@ describe("feature flow", () => {
 		closeWork(root);
 		startFix(root, "fix the logout button");
 		expect(featureContextLine(feature())).toContain("trume:tdd");
+		expect(featureContextLine(feature())).toContain(
+			"When verified through Stop checks, run trume done in the user turn",
+		);
 	});
 });
 

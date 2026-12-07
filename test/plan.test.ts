@@ -122,6 +122,17 @@ describe("plan parser", () => {
 		]);
 	});
 
+	test("keeps nested brace glob alternatives together in Files", () => {
+		const content = plan.replace(
+			"src/login.ts, src/login.test.ts",
+			"src/components/*.{ts,tsx}, src/{auth/{login,logout},session}.ts",
+		);
+		expect(parsePlan(content, ["REQ-1", "REQ-2"]).tasks[0]?.files).toEqual([
+			"src/components/*.{ts,tsx}",
+			"src/{auth/{login,logout},session}.ts",
+		]);
+	});
+
 	test("reads bold and star-bullet task fields", () => {
 		const styled = plan
 			.replace("- Depends: T01", "- **Depends**: T01")
@@ -306,6 +317,10 @@ describe("task checklist", () => {
 		const merged = copyTaskBlock(parent, ticked, "T02") ?? "";
 		expect(merged).toContain("- [x] return clear errors");
 		expect(merged).toContain("- [ ] other");
+		const first = ticked.split("### T02")[0]?.trimEnd() ?? "";
+		expect(copyTaskBlock(parent, first, "T01")).toContain(
+			"not needed yet\n### T02 Errors",
+		);
 		expect(copyTaskBlock(parent, ticked, "T09")).toBeUndefined();
 	});
 });

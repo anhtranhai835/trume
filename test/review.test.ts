@@ -343,7 +343,10 @@ describe("handleSubagentStop", () => {
 				}),
 				root,
 			),
-		).toMatchObject({ type: "continue" });
+		).toMatchObject({
+			type: "continue",
+			reason: expect.stringMatching(/Next:.*Reviewed: task T01.*VERDICT:/),
+		});
 		expect(readState(statePath).task?.phase).toBe("review");
 
 		expect(
@@ -361,6 +364,19 @@ describe("handleSubagentStop", () => {
 		expect(readState(statePath).task?.reviewRejectedReason).toContain(
 			"VERDICT",
 		);
+	});
+
+	test("keeps a registered task reviewer on task review when the retry only adds a verdict", () => {
+		seedTask("review");
+		const stop = subagentStopEvent({
+			lastMessage: "Reviewed: task T01\nLooks fine.",
+		});
+		expect(handleSubagentStop(stop, root).type).toBe("continue");
+		handleSubagentStop(
+			{ ...stop, stopHookActive: true, lastMessage: "VERDICT: pass" },
+			root,
+		);
+		expect(readState(statePath).task?.phase).toBe("done");
 	});
 
 	test("ignores a verdict from a reviewer run other than the one the task waits for", () => {
@@ -502,6 +518,46 @@ describe("handleSubagentStop", () => {
 				"utf8",
 			),
 		).toContain("Clean.");
+	});
+
+	test("uses the latest reviewer turn after a handback requests a retry", () => {
+		seedTask("review");
+		const transcript = join(root, "reviewer-retry.jsonl");
+		const handback = {
+			type: "assistant",
+			message: {
+				role: "assistant",
+				content: [
+					{
+						type: "tool_use",
+						name: "SubagentHandback",
+						input: { message: "Reviewed: task T01\nLooks fine." },
+					},
+				],
+			},
+		};
+		const stop = subagentStopEvent({ agentTranscriptPath: transcript });
+		writeFileSync(transcript, JSON.stringify(handback));
+		expect(handleSubagentStop(stop, root).type).toBe("continue");
+		const lastMessage = "Reviewed: task T01\nVERDICT: pass";
+		writeFileSync(
+			transcript,
+			[
+				handback,
+				{
+					type: "user",
+					message: { role: "user", content: "The hook requested a verdict." },
+				},
+				{
+					type: "assistant",
+					message: { role: "assistant", content: lastMessage },
+				},
+			]
+				.map((entry) => JSON.stringify(entry))
+				.join("\n"),
+		);
+		handleSubagentStop({ ...stop, stopHookActive: true, lastMessage }, root);
+		expect(readState(statePath).task?.phase).toBe("done");
 	});
 
 	test("skips handback lines that are blank or not transcript entries", () => {

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import {
 	existsSync,
@@ -646,6 +646,43 @@ test("a restored CRLF checkout matches its recorded version", () => {
 	git("checkout", "--", source);
 	expect(hashFileOf(source)).toBe(clean);
 	expect(inventoryOf(root)[source]).toBe(clean);
+});
+
+test("reports progress at each Stop until all linked tests can run", async () => {
+	const files = [
+		testFile,
+		"test/legacy-more.test.cjs",
+		"test/legacy-last.test.cjs",
+	];
+	for (const file of files) write(file, originalTest);
+	const project = config();
+	const calls: string[] = [];
+	const now = Date.now;
+	let elapsed = 0;
+	const clock = spyOn(Date, "now").mockImplementation(() => now() + elapsed);
+	const slow: typeof runTest = async (command, dir, timeout, env) => {
+		calls.push(env?.TRUME_CHARACTERIZATION_TEST ?? "");
+		const result = await runTest(command, dir, timeout, env);
+		elapsed += project.commands.timeout * 1000;
+		return result;
+	};
+	try {
+		for (const remaining of [2, 1]) {
+			expect(await characterizationStop(root, project, slow)).toMatchObject({
+				type: "continue",
+				reason: expect.stringContaining(
+					String(remaining) + " linked test(s) remain",
+				),
+			});
+			expect(calls).toHaveLength(files.length - remaining);
+		}
+		expect(await characterizationStop(root, project, slow)).toMatchObject({
+			reason: expect.stringContaining("characterization verified"),
+		});
+		expect(calls.sort()).toEqual(files.sort());
+	} finally {
+		clock.mockRestore();
+	}
 });
 
 test("linked tests that passed before a timeout do not run again", async () => {

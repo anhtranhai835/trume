@@ -302,6 +302,34 @@ test("only the input index can be edited by the agent", () => {
 	).toEqual({ type: "allow" });
 });
 
+test("Grep checks its search location independently of the search pattern", () => {
+	const grep = (cwd: string, input: Record<string, string>) =>
+		claudeToEvent({
+			...fixture("claude-code", "PreToolUse-Read"),
+			cwd,
+			tool_name: "Grep",
+			tool_input: input,
+		});
+	const options = { state: { attempts: {} } };
+	expect(
+		guard(
+			grep(root, {
+				pattern: "trume/00-inputs/brief.md",
+				path: "trume/03-specs",
+			}),
+			root,
+			options,
+		),
+	).toEqual({ type: "allow" });
+	expect(
+		guard(
+			grep(root + "/trume/00-inputs", { pattern: "requirements" }),
+			root,
+			options,
+		),
+	).toMatchObject({ type: "block", category: "readonly-repository" });
+});
+
 test("keeps feedback append-only for inline scripts after changing directories", () => {
 	const event = claudeBash(
 		`cd trume && node -e "fs.writeFileSync('FEEDBACK.md', 'x')"`,
