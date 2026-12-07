@@ -1805,7 +1805,9 @@ describe("project install with the Node bundle", () => {
 		for (const path of retired)
 			expect(existsSync(join(root, path))).toBe(false);
 		expect(read("AGENTS.md").trim()).toBe("# My instructions");
-		expect(read(skill)).toContain("name: trume-tdd");
+		expect(read(".claude/skills/trume-tdd/SKILL.md")).toContain(
+			"name: trume-tdd",
+		);
 	}, 30_000);
 
 	test("moving an incomplete vendor install to link retires its managed runtime", () => {
