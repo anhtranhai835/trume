@@ -21,7 +21,7 @@ Run `git` and `gh` yourself; keep only the lines you need from their output. `<b
 9. Check the branch, base, change scope, review findings and check results. Ask the user only if a genuine product or risk decision blocks delivery. An explicit user restriction on commit or push takes precedence.
 10. **Publish and verify.** Follow [the PR and CI procedure](references/publish-and-check-ci.md). Wait for green CI on the shipped commit unless the user requests otherwise.
 
-For feature evaluation, summarize the implemented behavior under ## What Was Built and fill ## Delivery in `trume/07-evaluation/<Fxxx-slug>.md`. Add a Repository | Commit | Branch | PR | CI row for each shipped repo, using the exact commit with green CI and its PR URL. Stop for trume to close the feature, then give the user the report with its backlog line. For stand-alone shipping, give check results and PR URLs.
+For feature evaluation, summarize the implemented behavior under ## What Was Built and fill ## Delivery in `trume/07-evaluation/<Fxxx-slug>.md`. Add a Repository | Commit | Branch | PR | CI row for each shipped repo, using the exact commit with green CI and its PR URL. Stop to continue evaluation. If trume asks for migration cutover approval, get the user's decision before the feature closes. After closure, give the user the report with its backlog line. For stand-alone shipping, give check results and PR URLs.
 
 If this feature hit a workflow problem that is likely to repeat, record it with `trume feedback "skill:<skill> | cue: <what to notice> | lesson: <what to do instead> | evidence: <project-relative path to a review report, escalation file, or .trume/last-test.log>"`. The evidence path must point to an existing file.
 
