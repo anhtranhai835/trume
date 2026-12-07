@@ -457,7 +457,7 @@ describe("resume", () => {
 		const resumedT01 = readState(stateFilePath(root));
 		expect(resumedT01.task?.phase).toBe("review");
 		expect(resumedT01.task?.lockedTests).toEqual({
-			"test/a.test.ts": hash("a"),
+			"test/a.test.ts": hash("d"),
 			"test/b.test.ts": hash("b"),
 		});
 		expect(resumedT01.feature?.tasks?.[2]?.blockedTask?.id).toBe("F001-T03");
@@ -468,7 +468,7 @@ describe("resume", () => {
 		if (doneState.task) {
 			doneState.task.phase = "done";
 			doneState.task.lockedTests = {
-				"test/a.test.ts": hash("a"),
+				"test/a.test.ts": hash("d"),
 				"test/b.test.ts": hash("b"),
 				"test/c.test.ts": hash("c"),
 			};
