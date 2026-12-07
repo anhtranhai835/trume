@@ -120,10 +120,13 @@ test("a backlog pause restores reservations and leaves running worktree tasks in
 	const spec = join(root, stagePath(feature, "spec"));
 	mkdirSync(dirname(spec), { recursive: true });
 	writeFileSync(spec, "## Requirements\n\n- REQ-1: Demo\n");
-	git(root, "add", "trume");
+	writeFileSync(join(root, "red.test.cjs"), "// REQ-1\nprocess.exit(0);\n");
+	git(root, "add", "trume", "red.test.cjs");
 	git(root, "commit", "-qm", "prepare backlog feature");
 	updateState(stateFilePath(root), (state) => {
-		const third = state.feature?.tasks?.find(({ id }) => id === "T03");
+		if (!state.feature) throw new Error("Expected a feature");
+		state.feature.testReqs = { "red.test.cjs": ["REQ-1"] };
+		const third = state.feature.tasks?.find(({ id }) => id === "T03");
 		if (third) third.files = ["src/c.js"];
 	});
 	const first = startTaskWorktree(root, "T01");
@@ -133,16 +136,18 @@ test("a backlog pause restores reservations and leaves running worktree tasks in
 		join(first.path, "red.test.cjs"),
 		"// REQ-1\nprocess.exit(1);\n",
 	);
-	await verifyStop(
-		{
-			cli: "claude",
-			kind: "stop",
-			sessionId: "tester",
-			cwd: first.path,
-			stopHookActive: false,
-		},
-		first.path,
-	);
+	expect(
+		await verifyStop(
+			{
+				cli: "claude",
+				kind: "stop",
+				sessionId: "tester",
+				cwd: first.path,
+				stopHookActive: false,
+			},
+			first.path,
+		),
+	).toMatchObject({ reason: expect.stringContaining("fail as expected") });
 	const firstState = readState(stateFilePath(first.path));
 	const secondState = readState(stateFilePath(second.path));
 	expect(firstState.task?.phase).toBe("code");
