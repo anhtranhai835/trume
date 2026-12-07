@@ -112,6 +112,8 @@ const taskSchema = z.strictObject({
 });
 
 const stateSchema = z.strictObject({
+	// Only in paused feature state. These paths keep the task's original test base.
+	pausedTestChanges: z.array(z.string()).optional(),
 	userPrompts: sessionMap(userPromptSchema).optional(),
 	promptCommands: sessionMap(z.array(z.string())).optional(),
 	inputDigestSession: z.string().optional(),

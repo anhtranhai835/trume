@@ -60,6 +60,19 @@ export function findChangedTestFiles(
 	return changed;
 }
 
+// A task also locks unchanged baseline tests. They belong to its baseline
+// and may include pending edits from tasks parked in TEST.
+export function changedLockedTests({
+	lockedTests,
+	baseTestSnapshots,
+}: TaskState): Record<string, string> {
+	return Object.fromEntries(
+		Object.entries(lockedTests).filter(
+			([file, hash]) => hash !== baseTestSnapshots[file],
+		),
+	);
+}
+
 export function testReqCounts(
 	projectRoot: string,
 	files: readonly string[],

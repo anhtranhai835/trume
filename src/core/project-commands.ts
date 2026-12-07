@@ -34,7 +34,7 @@ import {
 } from "./state.ts";
 import { formatTaskStatus } from "./task.ts";
 import { blockedWorktrees, runningTaskCount } from "./task-locks.ts";
-import { testReqCounts } from "./test-lock.ts";
+import { changedLockedTests, testReqCounts } from "./test-lock.ts";
 
 // No state update takes this long, so an older lock was left by a dead hook.
 export const staleLockMs = 60_000;
@@ -121,15 +121,11 @@ function resumeHere(projectRoot: string, taskId?: string): string {
 				(task) => task.blockedTask && (!taskId || task.id === taskId),
 			);
 			if (parked?.blockedTask) {
+				const completedTests =
+					current?.phase === "done" ? changedLockedTests(current) : undefined;
 				if (parked.blockedTask.blockedFrom === "test") {
 					state.task = { ...parked.blockedTask, lockedTests: {} };
-					if (current?.phase === "done") {
-						// Unchanged locks can include the parked task's own pending tests.
-						const completedTests = Object.fromEntries(
-							Object.entries(current.lockedTests).filter(
-								([file, hash]) => hash !== current.baseTestSnapshots[file],
-							),
-						);
+					if (completedTests) {
 						const files = Object.keys(completedTests);
 						const baseTestReqs = { ...state.task.baseTestReqs };
 						for (const file of files) delete baseTestReqs[file];
@@ -150,7 +146,7 @@ function resumeHere(projectRoot: string, taskId?: string): string {
 						...parked.blockedTask,
 						lockedTests: {
 							...parked.blockedTask.lockedTests,
-							...current?.lockedTests,
+							...(completedTests ?? current?.lockedTests),
 						},
 					};
 				}

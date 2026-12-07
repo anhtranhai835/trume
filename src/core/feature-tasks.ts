@@ -34,6 +34,7 @@ import {
 import { newTask, openTask } from "./task.ts";
 import { multiTaskLine } from "./task-locks.ts";
 import {
+	changedLockedTests,
 	featureTestReqs,
 	testReqCounts,
 	verifyLockedTestHashes,
@@ -280,17 +281,11 @@ export async function featureTaskStop(
 		}
 		const remaining = tasks.find((task) => !task.done);
 		const testReqs = featureTestReqs(feature, state.task);
-		const { lockedTests: completedLocks, baseTestSnapshots } = state.task;
-		const completedTests = Object.fromEntries(
-			Object.entries(completedLocks).filter(
-				([file, hash]) => hash !== baseTestSnapshots[file],
-			),
-		);
+		const completedTests = changedLockedTests(state.task);
 		for (const task of tasks) {
 			const parked = task.blockedTask;
 			if (!parked) continue;
 			if (parked.blockedFrom === "test") {
-				// Unchanged locks can include this parked task's own pending tests.
 				const files = Object.keys(completedTests);
 				const baseTestReqs = { ...parked.baseTestReqs };
 				for (const file of files) delete baseTestReqs[file];
@@ -308,7 +303,7 @@ export async function featureTaskStop(
 			} else {
 				task.blockedTask = {
 					...parked,
-					lockedTests: { ...parked.lockedTests, ...completedLocks },
+					lockedTests: { ...parked.lockedTests, ...completedTests },
 				};
 			}
 		}

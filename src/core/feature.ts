@@ -23,6 +23,7 @@ import {
 	type RuntimeState,
 	readState,
 	stateFilePath,
+	type TaskState,
 	updateState,
 	writeAtomic,
 } from "./state.ts";
@@ -33,7 +34,7 @@ import {
 	readLocks,
 	withWorkspaceWorktrees,
 } from "./task-locks.ts";
-import { relockTests } from "./test-lock.ts";
+import { relockTests, snapshotTestFiles, testReqCounts } from "./test-lock.ts";
 import { documentOrder as docOrder, type StopDecision } from "./workflow.ts";
 
 export function slugify(name: string): string {
@@ -68,7 +69,7 @@ function usedFeatureNumbers(projectRoot: string): Set<number> {
 // A named feature takes its unused backlog number, or one the backlog does
 // not reserve. A migration feature must be a backlog row: its units follow
 // the row's ID, so another number would carry another feature's units.
-function nextFeatureId(
+function nextNamedFeature(
 	projectRoot: string,
 	used: Set<number>,
 	name: string,
@@ -78,7 +79,12 @@ function nextFeatureId(
 	const listed = items.find(
 		(item) => item.name.trim().toLowerCase() === name.trim().toLowerCase(),
 	);
-	if (listed && !used.has(Number(listed.id.slice(1)))) return listed.id;
+	if (listed) {
+		const resume =
+			!listed.done && existsSync(pausedFeaturePath(projectRoot, listed.id));
+		if (resume || !used.has(Number(listed.id.slice(1))))
+			return { id: listed.id, name, resume };
+	}
 	if (mode === "migration")
 		throw new Error(
 			listed
@@ -90,7 +96,7 @@ function nextFeatureId(
 		...used,
 		...items.map((item) => Number(item.id.slice(1))),
 	);
-	return `F${String(max + 1).padStart(3, "0")}`;
+	return { id: `F${String(max + 1).padStart(3, "0")}`, name, resume: false };
 }
 
 export function setFeature(
@@ -139,7 +145,10 @@ function assertCanOpenFeature(state: RuntimeState): void {
 }
 
 export function startFeature(projectRoot: string, name: string): Feature {
-	const feature = openNewFeature(projectRoot, name);
+	ensureRuntimeDir(projectRoot);
+	const feature = withWorkspaceWorktrees(projectRoot, () =>
+		openNewFeature(projectRoot, name),
+	);
 	if (!feature) throw new Error("Give the feature a name.");
 	return feature;
 }
@@ -200,11 +209,37 @@ function restoreWorktrees(root: string, id: string): void {
 	);
 }
 
+function refreshPausedTestBaseline(
+	projectRoot: string,
+	{ paths }: ProjectConfig,
+	task: TaskState,
+	changes: string[],
+): void {
+	const pending = new Set(changes);
+	const snapshots = snapshotTestFiles(projectRoot, paths.tests, paths.ignore);
+	for (const file of pending) delete snapshots[file];
+	task.baseTestSnapshots = {
+		...snapshots,
+		...Object.fromEntries(
+			Object.entries(task.baseTestSnapshots).filter(([file]) =>
+				pending.has(file),
+			),
+		),
+	};
+	task.baseTestReqs = {
+		...testReqCounts(projectRoot, Object.keys(snapshots)),
+		...Object.fromEntries(
+			Object.entries(task.baseTestReqs ?? {}).filter(([file]) =>
+				pending.has(file),
+			),
+		),
+	};
+}
+
 function openNewFeature(
 	projectRoot: string,
 	name?: string,
 ): Feature | undefined {
-	ensureRuntimeDir(projectRoot);
 	const feature = updateState(
 		stateFilePath(projectRoot),
 		(state): Feature | undefined => {
@@ -221,13 +256,14 @@ function openNewFeature(
 			const config = readProjectConfig(projectRoot);
 			const item = backlog
 				? nextBacklogFeature(projectRoot, state.feature?.id)
-				: { id: nextFeatureId(projectRoot, used, name, config.mode), name };
+				: nextNamedFeature(projectRoot, used, name, config.mode);
 			if (!item?.name.trim()) return undefined;
 			const { id } = item;
 			requireBaseline(projectRoot, id);
-			const paused = backlog
-				? readState(pausedFeaturePath(projectRoot, id))
-				: undefined;
+			const paused =
+				backlog || ("resume" in item && item.resume)
+					? readState(pausedFeaturePath(projectRoot, id))
+					: undefined;
 			let feature = paused?.feature;
 			if (!feature) {
 				const phase = docOrder[0];
@@ -251,6 +287,13 @@ function openNewFeature(
 				if (units) ensureParityDocuments(projectRoot, feature, units);
 				ensureDoc(projectRoot, feature, phase);
 			}
+			if (paused?.task && paused.pausedTestChanges)
+				refreshPausedTestBaseline(
+					projectRoot,
+					config,
+					paused.task,
+					paused.pausedTestChanges,
+				);
 			discardTask(projectRoot, state);
 			if (
 				feature.phase === "design" &&
@@ -355,9 +398,25 @@ function closeOpenWork(projectRoot: string, current: Feature): string {
 				// Use the runtime state format so task and feature snapshots are
 				// validated by the same reader as the active state.
 				const task = ownsTask ? state.task : undefined;
+				let pausedTestChanges: string[] | undefined;
+				if (
+					task?.phase === "test" ||
+					(task?.phase === "blocked" && task.blockedFrom === "test")
+				) {
+					const { paths } = readProjectConfig(projectRoot);
+					const base = task.baseTestSnapshots;
+					const current = snapshotTestFiles(
+						projectRoot,
+						paths.tests,
+						paths.ignore,
+					);
+					pausedTestChanges = [
+						...new Set([...Object.keys(base), ...Object.keys(current)]),
+					].filter((file) => base[file] !== current[file]);
+				}
 				writeAtomic(
 					pausedFeaturePath(projectRoot, current.id),
-					`${JSON.stringify({ feature: state.feature, task })}\n`,
+					`${JSON.stringify({ feature: state.feature, task, pausedTestChanges })}\n`,
 				);
 				pauseWorktrees(projectRoot, current.id);
 			}

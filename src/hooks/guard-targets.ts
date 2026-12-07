@@ -280,10 +280,28 @@ export function collectGuardTargets(
 			? subagent
 			: !event.agentId || agentRole !== "implementer");
 	const isReviewPhase = activeTask?.phase === "review";
-	// Review freezes every path; a non-implementer in Code skips ignored ones.
+	// A non-implementer in Code skips ignored paths.
 	const frozenWrite = (rel: string) =>
 		isReviewPhase ||
 		(isNonImplementerInCode && !matchesAnyGlob(rel, ignoreGlobs));
+	const featureSpec =
+		feature?.route === "feature" && feature.phase !== "closed"
+			? compare(stagePath(feature, "spec"))
+			: undefined;
+	const canEditSpec =
+		options.execution === "single" && !subagent && !readOnlyRole && !state.parent;
+	const checkPhaseWrite = (rel: string, folderOp = false, isDelete = false) => {
+		const key = compare(rel);
+		const ownSpec = key === featureSpec;
+		if (ownSpec && canEditSpec && !isDelete) return;
+		if (
+			activeTask?.phase === "test" &&
+			(ownSpec ||
+				(!isTestPath(rel, folderOp) && !matchesAnyGlob(rel, ignoreGlobs)))
+		)
+			sourceTargets.set(key, rel);
+		if (frozenWrite(rel)) phaseWriteTargets.set(key, rel);
+	};
 	const guardsFeature = feature?.route === "feature";
 	const featureTargets = new Map<string, string>();
 	const featureReasons = new Set<"outside" | "stray">();
@@ -348,8 +366,6 @@ export function collectGuardTargets(
 					checkLocked(compare(resolve(mention, base)));
 				}
 			}
-			const phaseRules =
-				activeTask?.phase === "test" || isNonImplementerInCode || isReviewPhase;
 			for (const literal of inlineWriteLiterals(target)) {
 				const home =
 					literal.startsWith("~") ||
@@ -367,16 +383,7 @@ export function collectGuardTargets(
 				checkLocked(key);
 				if (overlayDraft) continue;
 				checkFeature(rel);
-				if (!phaseRules) continue;
-				if (activeTask?.phase === "test") {
-					if (
-						!matchesAnyGlob(rel, ignoreGlobs) &&
-						!matchesAnyGlob(rel, testGlobs)
-					)
-						sourceTargets.set(relKey, rel);
-				} else if (frozenWrite(rel)) {
-					phaseWriteTargets.set(relKey, rel);
-				}
+				checkPhaseWrite(rel);
 			}
 			if (enforceReadOnly && inlineWriteCall.test(target)) {
 				reviewerWriteTargets.set(compare(via), via);
@@ -404,14 +411,11 @@ export function collectGuardTargets(
 		}
 		if (!inProject || overlayDraft) continue;
 		checkFeature(rel, isDelete || /^(?:mv|move|move-item|git)$/.test(via));
-		if (
-			activeTask?.phase === "test" &&
-			!isTestPath(rel, Boolean(isDelete) || folderCommand.test(via)) &&
-			!matchesAnyGlob(rel, ignoreGlobs)
-		) {
-			sourceTargets.set(relKey, rel);
-		}
-		if (frozenWrite(rel)) phaseWriteTargets.set(relKey, rel);
+		checkPhaseWrite(
+			rel,
+			Boolean(isDelete) || folderCommand.test(via),
+			isDelete || patchDeletes.includes(target),
+		);
 	}
 
 	// Deleting is writing too for the feature flow.

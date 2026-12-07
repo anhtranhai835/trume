@@ -122,7 +122,7 @@ export function nextBacklogFeature(root: string, closedId?: string) {
 		)?.[1];
 		if (id && meta && /^verdict: pass\r?$/m.test(meta)) closed.add(id);
 	}
-	const entries = backlogEntries(backlogText(root));
+	const entries = backlogItems(root);
 	const done = new Set(
 		entries.filter((entry) => entry.done).map((entry) => entry.id),
 	);
@@ -146,19 +146,24 @@ function readdirSafe(path: string): string[] {
 	}
 }
 
-// Every feature the backlog reserves an F-number for.
+// Digested inputs and the baseline can describe the same feature.
 export function backlogItems(root: string) {
-	return backlogEntries(backlogText(root));
-}
-
-// Digested inputs list features in backlog.md; every mode's baseline keeps
-// them under ## Feature Backlog.
-function backlogText(root: string): string {
 	const baseline = readOptional(join(root, baselineDocument));
-	return [
+	const sources = [
 		readOptional(join(root, inputBacklog)),
 		sectionBodies(baseline).get("Feature Backlog") ?? "",
-	].join("\n");
+	];
+	const items = new Map<string, ReturnType<typeof backlogEntries>[number]>();
+	for (const item of sources.flatMap(backlogEntries)) {
+		const first = items.get(item.id);
+		if (first) {
+			first.done ||= item.done;
+			first.depends = [...new Set([...first.depends, ...item.depends])];
+		} else {
+			items.set(item.id, item);
+		}
+	}
+	return [...items.values()];
 }
 
 function backlogTableCells(line: string, isBullet: boolean): string[] {
@@ -335,9 +340,7 @@ export function pendingInitialInputs(
 }
 
 function sourceRows(root: string) {
-	const features = new Set(
-		backlogEntries(backlogText(root)).map((entry) => entry.id),
-	);
+	const features = new Set(backlogItems(root).map((entry) => entry.id));
 	return readOptional(join(root, sourceMap))
 		.split(/\r?\n/)
 		.map(tableCells)
