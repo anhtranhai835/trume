@@ -387,8 +387,10 @@ export async function verifyStop(
 		}
 
 		const result = await runSuite(projectRoot, config);
-		const red = classifyRedRun(result, changedPaths, (path) =>
-			repoOf(projectRoot, config, path),
+		const red = classifyRedRun(
+			result,
+			changedPaths,
+			(path) => repoOf(projectRoot, config, path).repo?.key,
 		);
 		if (!red.ok) {
 			const log = failurePreview(projectRoot, result.output);

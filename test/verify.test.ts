@@ -282,6 +282,12 @@ describe("verifyStop", () => {
 		expect(readState(state).task?.phase).toBe("test");
 		writeFileSync(
 			runner,
+			'console.log("FAIL api/test/auth.test.cjs"); process.exit(1);',
+		);
+		await verifyStop(event, root);
+		expect(readState(state).task?.phase).toBe("test");
+		writeFileSync(
+			runner,
 			'console.log("FAIL test/auth.test.cjs"); process.exit(1);',
 		);
 		await verifyStop(event, root);

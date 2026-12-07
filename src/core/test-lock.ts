@@ -5,7 +5,6 @@ import { matchesAnyGlob } from "./globs.ts";
 import { sha256 } from "./hash.ts";
 import { taskEscalation } from "./layout.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
-import type { repoOf } from "./repos.ts";
 import { skillSignalContext } from "./skill-signals.ts";
 import {
 	adviceFilePath,
@@ -130,7 +129,7 @@ export function unknownTestRequirements(
 export function classifyRedRun(
 	result: SuiteResult,
 	newTests: readonly string[] = [],
-	owner?: (file: string) => ReturnType<typeof repoOf>,
+	repoForTest?: (file: string) => string | undefined,
 ): { ok: true } | { ok: false; reason: string } {
 	if (result.problem) return { ok: false, reason: result.problem };
 	if (result.passed) {
@@ -172,10 +171,9 @@ export function classifyRedRun(
 		return false;
 	};
 	const named = newTests.some((test) => {
-		const location = repoResults ? owner?.(test) : undefined;
-		const repoRun = location?.repo && repoResults?.get(location.repo.key);
+		const repoRun = repoResults?.get(repoForTest?.(test) ?? "");
 		if (repoResults && repoRun?.passed !== false) return false;
-		const path = (repoResults ? (location?.path ?? test) : test).toLowerCase();
+		const path = test.toLowerCase();
 		const output = repoRun ? stripVTControlCharacters(repoRun.output) : plain;
 		const lines = output.toLowerCase().split(/\r?\n/);
 		const file = path.split("/").pop() ?? "";
