@@ -34,13 +34,15 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 
 ### Fixed
 
+- `trume doctor` names corrupt task lock and worktree state files and continues its checks. In single execution it shows the resume command for blocked tasks even when their escalation files are missing.
+- Spec approvals that recorded only the spec hash in `v0.5.0-beta.2` remain valid while that hash matches.
 - Paused backlog features can resume by name with their original task state and worktrees.
 - When a feature resumes in TEST, trume refreshes the test baseline from disk and keeps the original baseline for files the task changed before pausing.
 - In single execution, the main agent can edit the open feature's spec during TEST and REVIEW. Edits to an approved spec require fresh review and approval.
 - Backlog entries with the same feature ID share completion status and dependencies, in the order the IDs first appear.
 - An approved spec stays out of ship review in Evaluate. Editing the spec after approval makes it eligible for review again.
 - TEST accepts in-place edits to a test file that the current feature already recorded for the requirement. The edited tests still need a red run.
-- `trume revise` keeps completed tasks with fully checked checklists. New tasks and tasks with unchecked items enter TEST.
+- `trume revise` keeps completed tasks whose checklist items are all ticked or have a `changed` or `skipped` reason. New tasks and tasks with unfinished checklist items enter TEST.
 - When code changes after a task passes review, the task returns to CODE with a fresh review attempt counter.
 - Closing a task or resuming a parked CODE or REVIEW task carries forward only the test locks for files the completed task changed.
 - Tasks parked in TEST pick up completed test changes and their requirement counts before they resume.
