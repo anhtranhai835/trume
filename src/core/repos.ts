@@ -23,6 +23,11 @@ export type Repo = {
 	commands: RepoConfig["commands"];
 };
 
+// "." for the root, otherwise a posix path without a trailing slash.
+export function repoPath(path: string): string {
+	return posix.normalize(path.replaceAll("\\", "/")).replace(/\/+$/, "");
+}
+
 export function projectRepos(root: string, config: ProjectConfig): Repo[] {
 	if (!config.repos)
 		return [
@@ -35,9 +40,7 @@ export function projectRepos(root: string, config: ProjectConfig): Repo[] {
 			},
 		];
 	return Object.entries(config.repos).map(([key, repo]) => {
-		const rel = posix
-			.normalize(repo.path.replaceAll("\\", "/"))
-			.replace(/\/+$/, "");
+		const rel = repoPath(repo.path);
 		return {
 			key,
 			dir: join(root, rel),
