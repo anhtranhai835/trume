@@ -74,12 +74,17 @@ describe("gate levels", () => {
 		});
 	});
 
-	test("read configured levels from project.yaml", () => {
+	test("reads configured levels and ignores the retired merge gate", () => {
 		writeFileSync(
 			join(root, "trume", "project.yaml"),
-			"gates:\n  verify: soft\n  guard: shadow\n",
+			"gates:\n  verify: soft\n  guard: off\n",
 		);
-		expect(levels()).toMatchObject({ verify: "soft", guard: "shadow" });
+		expect(levels()).toEqual({
+			verify: "soft",
+			tdd: "hard",
+			lock: "hard",
+			system: "hard",
+		});
 	});
 
 	test("reject an unknown level", () => {

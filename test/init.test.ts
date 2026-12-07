@@ -255,6 +255,11 @@ describe("trume init", () => {
 		write(inputIndex, "# Indexed inputs\n- a.pdf\n");
 		initProject(root, { ...options, force: true });
 		expect(read(inputIndex)).toBe("# Indexed inputs\n- a.pdf\n");
+		const mergeRow = read("trume/WORKFLOW.md")
+			.split("\n")
+			.find((line) => line.startsWith("| “merge”"));
+		expect(mergeRow).toContain("Features close through Evaluate.");
+		expect(mergeRow).not.toContain("trume done");
 	});
 
 	test("removes retired link skills on SessionStart refresh and trume upgrade while keeping user files", async () => {

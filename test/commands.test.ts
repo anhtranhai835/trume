@@ -549,7 +549,10 @@ describe("statusReport", () => {
 
 	test("shows task, gate levels, overrides and escalation", async () => {
 		seedBlocked();
-		expect((await runCli(root, ["override", "fake"])).code).toBe(2);
+		expect(await runCli(root, ["override", "guard"])).toMatchObject({
+			code: 2,
+			stderr: expect.stringContaining("Gate: verify, tdd, lock, system."),
+		});
 		expect(
 			(await runCli(root, ["override", "lock", "--for", "bad"])).code,
 		).toBe(2);
@@ -639,7 +642,7 @@ describe("doctor", () => {
 		expect((await runCli(root, ["doctor"])).code).toBe(0);
 	});
 
-	test("reports drifted agents, stale lock, escalation and a bad state file", () => {
+	test("reports drifted agents, stale lock, escalation and a bad state file", async () => {
 		installMissingAgents(root);
 		writeFileSync(join(root, ".claude", "agents", "reviewer.md"), "old\n");
 		writeFileSync(`${stateFilePath(root)}.lock`, "");
@@ -647,13 +650,12 @@ describe("doctor", () => {
 		utimesSync(`${stateFilePath(root)}.lock`, old, old);
 		writeFileSync(escalation(), "# stuck\n");
 		writeFileSync(stateFilePath(root), "{not json");
-		const result = doctor(root);
-		expect(result.ok).toBe(false);
-		const text = result.lines.join("\n");
-		expect(text).toContain("trume init");
-		expect(text).toContain("state.json.lock");
-		expect(text).toContain("trume resume");
-		expect(text).toContain("state.json");
+		const result = await runCli(root, ["doctor"]);
+		expect(result).toMatchObject({ code: 1, stderr: "" });
+		expect(result.stdout).toContain("trume init");
+		expect(result.stdout).toContain("state.json.lock");
+		expect(result.stdout).toContain("trume resume");
+		expect(result.stdout).toContain(".trume/state.json is broken");
 	});
 
 	test("reports a stale task worktree lock", () => {

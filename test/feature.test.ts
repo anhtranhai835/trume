@@ -22,6 +22,7 @@ import * as featureEvaluation from "../src/core/feature-evaluation.ts";
 import { evaluationProblems } from "../src/core/feature-evaluation.ts";
 import { featureStop } from "../src/core/feature-stop.ts";
 import { featureTaskStop, startNextTask } from "../src/core/feature-tasks.ts";
+import { setOverride } from "../src/core/gates.ts";
 import {
 	inputBacklog,
 	nextBacklogFeature,
@@ -1400,12 +1401,17 @@ describe("tasks from the plan", () => {
 	test("parks a twice-rejected task and advances independent work", async () => {
 		toImplement(planText.replace("- Depends: T01\n", ""));
 		startNextTask(root, "s2");
+		const file = "test/parked.test.ts";
+		const testFile = join(root, file);
+		mkdirSync(dirname(testFile), { recursive: true });
+		writeFileSync(testFile, "// REQ-1\n");
 		updateState(stateFilePath(root), (state) => {
 			if (!state.task) throw new Error("Expected an active task");
 			state.task.phase = "blocked";
 			state.task.reviewStatus = "failed";
 			state.task.reviewAttempts = 2;
 			state.task.lastReviewFile = "trume/T01-review-2.md";
+			state.task.lockedTests = { [file]: hashFile(testFile) };
 		});
 		const config = readProjectConfig(root);
 		expect(await featureTaskStop(root, "s2", config)).toMatchObject({
@@ -1433,23 +1439,40 @@ describe("tasks from the plan", () => {
 		updateState(stateFilePath(root), (state) => {
 			if (state.task) state.task.phase = "blocked";
 		});
+		setOverride(root, "lock", "task", "cli");
+		writeFileSync(testFile, "// REQ-1 updated while unlocked\n");
 		expect(startNextTask(root, "s3")).toContain("starting task T02");
 		const state = readState(stateFilePath(root));
 		expect(state.feature?.tasks?.[0]?.blockedTask?.id).toBe("F001-T01");
 		expect(state.task?.id).toBe("F001-T02");
 		if (!state.feature) throw new Error("Expected a feature");
-		const parked = state.feature.tasks?.[0]?.blockedTask;
-		if (!parked) throw new Error("Expected a parked task");
-		const file = "test/parked.test.ts";
-		mkdirSync(dirname(join(root, file)), { recursive: true });
-		writeFileSync(join(root, file), "// REQ-1\n");
-		parked.lockedTests = { [file]: hashFile(join(root, file)) };
-		writeFileSync(join(root, file), "// Edited\n");
-		const evaluation = await evaluationProblems(root, state.feature, {
+		const withoutRunner = {
 			...config,
 			commands: { timeout: 300 },
-		});
-		expect(evaluation.problems).toContain(`Locked tests changed: ${file}`);
+		};
+		const changed = `Locked tests changed: ${file}`;
+		const accepted = await evaluationProblems(
+			root,
+			state.feature,
+			withoutRunner,
+		);
+		expect(accepted.problems).not.toContain(changed);
+		const audit = readFileSync(join(root, ".trume/audit.jsonl"), "utf8")
+			.trimEnd()
+			.split("\n");
+		expect(audit.map((line) => JSON.parse(line))).toContainEqual(
+			expect.objectContaining({
+				action: "override-expired",
+				targets: ["lock"],
+			}),
+		);
+		writeFileSync(testFile, "// Edited after relocking\n");
+		const evaluation = await evaluationProblems(
+			root,
+			state.feature,
+			withoutRunner,
+		);
+		expect(evaluation.problems).toContain(changed);
 	});
 
 	test("a competing feature update wins when a task finishes", async () => {
