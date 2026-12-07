@@ -124,13 +124,18 @@ function resumeHere(projectRoot: string, taskId?: string): string {
 				if (parked.blockedTask.blockedFrom === "test") {
 					state.task = { ...parked.blockedTask, lockedTests: {} };
 					if (current?.phase === "done") {
-						// Keep the parked task's own test edits outside its baseline.
-						const files = Object.keys(current.lockedTests);
+						// Unchanged locks can include the parked task's own pending tests.
+						const completedTests = Object.fromEntries(
+							Object.entries(current.lockedTests).filter(
+								([file, hash]) => hash !== current.baseTestSnapshots[file],
+							),
+						);
+						const files = Object.keys(completedTests);
 						const baseTestReqs = { ...state.task.baseTestReqs };
 						for (const file of files) delete baseTestReqs[file];
 						state.task.baseTestSnapshots = {
 							...state.task.baseTestSnapshots,
-							...current.lockedTests,
+							...completedTests,
 						};
 						state.task.baseTestReqs = {
 							...baseTestReqs,
