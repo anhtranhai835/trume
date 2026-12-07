@@ -14,6 +14,7 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 
 ### Changed
 
+- The unused `guard` gate and `trume override guard` are gone. Existing `gates.guard` settings are ignored, and the agent still waits for you to ask before merging a PR.
 - Commit approved overlays under `trume/overlays/`. View history with `git log -p trume/overlays/<file>` and restore an older version with `git checkout <rev> -- trume/overlays/<file>`. `trume overlay rollback` restores the bundled version. Accessing an overlay or running `trume upgrade` migrates legacy files. The repository copy takes precedence when both exist, and `trume doctor` reports the legacy path to delete. Drafts, pending proposals, locks, skill signals and new skill lessons live in `.trume/`.
 - `trume feedback` records a skill lesson only when its evidence starts with the path to an existing review report, escalation file or `.trume/last-test.log`. After a failed code review, the main agent's next prompt asks it to record a reusable rule as a skill lesson, or to fix the glossary, component catalog or an ADR when the issue is specific to the project.
 - TEST and feature evaluation check the `REQ-n` mentions added by the feature's tasks. The evaluation report lists the locked test files that still contain those mentions. Features started before the upgrade keep their repository-wide scan.
@@ -32,6 +33,9 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 
 ### Fixed
 
+- `trume doctor` shows how to recover when the runtime state file is unreadable or invalid.
+- Starting the next task expires a task-scoped test lock override, records the expiry and locks the current versions of tests held by parked tasks.
+- The workflow guide sends open quick fixes to the ship skill for closing after a merge. Features close through Evaluate.
 - Evaluation reports stay delivery-pending until delivery checks pass and the feature closes.
 - Starting a task preserves any current task that has locked tests or advanced past TEST.
 - Reopening a workspace task reuses retained child worktrees and branches. Resuming a blocked task respects the parallel limit from either checkout.
