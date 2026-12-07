@@ -19,6 +19,7 @@ import { startNextTask } from "../src/core/feature-tasks.ts";
 import * as gitCommands from "../src/core/git.ts";
 import { stagedFeature, stagePath } from "../src/core/layout.ts";
 import { readProjectConfig } from "../src/core/project.ts";
+import { syncRepoBranches } from "../src/core/repos.ts";
 import { reviewDiffFile } from "../src/core/review-diff.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import { changedFiles } from "../src/core/task-changes.ts";
@@ -169,6 +170,30 @@ test("a reviewed spec cannot be approved in a task workspace", async () => {
 	expect(result.stderr).toMatch(/revise and approve.*main checkout/i);
 	expect(readState(stateFile).feature?.approvals?.spec).toBeUndefined();
 }, 30_000);
+
+test.each(["main", "HEAD"])(
+	"opens a task workspace after a repo watched on %s moves to a feature branch",
+	(watched) => {
+		const api = join(root, "api");
+		const base = git(api, "rev-parse", "HEAD");
+		if (watched === "HEAD") git(api, "switch", "--detach");
+		expect(syncRepoBranches(root)).toBeUndefined();
+		expect(readState(stateFilePath(root)).feature?.repos?.api?.branch).toBe(
+			watched,
+		);
+		git(api, "switch", "-c", "custom-login");
+		git(api, "commit", "--allow-empty", "-qm", "feature work");
+		const lastCommit = git(api, "rev-parse", "HEAD");
+
+		expect(startTaskWorktree(root, "T01").path).toBe(workspace);
+		expect(readState(stateFilePath(root)).feature?.repos?.api).toEqual({
+			branch: "custom-login",
+			base,
+			lastCommit,
+		});
+	},
+	30_000,
+);
 
 test("a dirty child repo stops startup before branches, worktrees or locks are created", () => {
 	writeFileSync(join(root, "code/web", "notes.txt"), "local work\n");

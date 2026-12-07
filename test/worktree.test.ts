@@ -3,7 +3,12 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { closeWork, startBacklogFeature } from "../src/core/feature.ts";
+import {
+	closeWork,
+	startBacklogFeature,
+	startFeature,
+	startFix,
+} from "../src/core/feature.ts";
 import { featureTaskStop, startNextTask } from "../src/core/feature-tasks.ts";
 import * as gitCommands from "../src/core/git.ts";
 import { inputBacklog } from "../src/core/inputs.ts";
@@ -164,8 +169,8 @@ test("a backlog pause restores reservations and leaves running worktree tasks in
 	expect(startTaskWorktree(root, "T03")).toEqual(removed);
 }, 30_000);
 
-test("prunes generated ignored folders under a nested project with a quoted Git path", () => {
-	const nested = join(root, "apps", "caf\u00e9 web");
+test("prunes generated ignored folders under a nested project with brackets in its Git path", () => {
+	const nested = join(root, "apps", "caf\u00e9 [web]");
 	mkdirSync(join(nested, "trume"), { recursive: true });
 	writeFileSync(join(nested, "trume/project.yaml"), "execution: multi\n");
 	writeFileSync(
@@ -188,6 +193,23 @@ test("prunes generated ignored folders under a nested project with a quoted Git 
 	expect(pruneMergedWorktrees(nested)).toEqual(["T01"]);
 	expect(existsSync(worktree.path)).toBe(false);
 }, 30_000);
+
+test.each(["done", "feature", "next", "fix"] as const)(
+	"%s directs a task worktree back to the main checkout",
+	(command) => {
+		const { path } = startTaskWorktree(root, "T01");
+		const before = readState(stateFilePath(path));
+		const actions = {
+			done: () => closeWork(path),
+			feature: () => startFeature(path, "Other feature"),
+			next: () => startBacklogFeature(path),
+			fix: () => startFix(path, "Other fix"),
+		};
+		expect(actions[command]).toThrow(`main checkout (${root})`);
+		expect(readState(stateFilePath(path))).toEqual(before);
+	},
+	30_000,
+);
 
 test("runs tasks in locked worktrees and keeps review approval on a merge retry", async () => {
 	const featurePlan = readState(stateFilePath(root)).feature;
