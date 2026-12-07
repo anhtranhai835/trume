@@ -245,12 +245,7 @@ async function runUserCli(
 			) {
 				const config = readProjectConfig(root);
 				workflowGateLevels(root, config);
-				const step = await featureTaskStop(
-					root,
-					sessionId ?? "",
-					config,
-					true,
-				);
+				const step = await featureTaskStop(root, sessionId ?? "", config, true);
 				if (step) {
 					console.log(
 						step.type === "continue"

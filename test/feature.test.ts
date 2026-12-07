@@ -1124,50 +1124,6 @@ describe("tasks from the plan", () => {
 		expect(readState(stateFilePath(root)).task).toBeUndefined();
 	});
 
-	test.each(["task", "timed"] as const)(
-		"pausing a feature relocks its tests under a %s override",
-		(scope) => {
-			toImplement(planText.replace("- Depends: T01\n", ""));
-			startNextTask(root, "s2");
-			const statePath = stateFilePath(root);
-			const file = "test/login.test.ts";
-			mkdirSync(join(root, "test"));
-			writeFileSync(join(root, file), "// REQ-1\n");
-			const originalLock = { [file]: hashFile(join(root, file)) };
-			updateState(statePath, (state) => {
-				if (!state.task) throw new Error("Expected an active task");
-				state.task.phase = "blocked";
-				state.task.blockedFrom = "code";
-				state.task.reviewStatus = "failed";
-				state.task.reviewAttempts = 2;
-				state.task.lockedTests = originalLock;
-			});
-			expect(startNextTask(root, "s3")).toContain("starting task T02");
-			updateState(statePath, (state) => {
-				if (!state.task) throw new Error("Expected an active task");
-				state.task.phase = "code";
-				state.task.lockedTests = originalLock;
-			});
-			const backlog = join(root, inputBacklog);
-			mkdirSync(dirname(backlog), { recursive: true });
-			writeFileSync(backlog, "- [ ] F001 Login\n");
-			const duration = scope === "task" ? "task" : { ms: 3_600_000 };
-			const override = setOverride(root, "lock", duration, "cli");
-			writeFileSync(join(root, file), "// REQ-1 edited while unlocked\n");
-
-			expect(closeWork(root)).toContain("paused feature F001");
-			const paused = readState(join(root, ".trume", "paused-F001.json"));
-			const lock = { [file]: hashFile(join(root, file)) };
-			expect(paused.task?.lockedTests).toEqual(lock);
-			expect(paused.feature?.tasks?.[0]?.blockedTask?.lockedTests).toEqual(
-				lock,
-			);
-			expect(readState(statePath).overrides?.lock).toEqual(
-				scope === "timed" ? override : undefined,
-			);
-		},
-	);
-
 	test("a spec edited or re-approved during Plan goes back to spec review", () => {
 		startFeature(root, "Login");
 		for (const name of ["research", "brainstorm", "grill"] as const) {
@@ -1351,8 +1307,12 @@ describe("tasks from the plan", () => {
 			const backlog = join(root, inputBacklog);
 			mkdirSync(dirname(backlog), { recursive: true });
 			writeFileSync(backlog, "- [ ] F001 Login\n");
+			const override = setOverride(root, "lock", { ms: 3_600_000 }, "cli");
+			writeFileSync(join(root, file), "// REQ-1 edited while unlocked\n");
 			expect(closeWork(root)).toContain("paused feature F001");
-			expect(readState(stateFilePath(root)).task).toBeUndefined();
+			const paused = readState(stateFilePath(root));
+			expect(paused.task).toBeUndefined();
+			expect(paused.overrides?.lock).toEqual(override);
 			userCommand(root, "next", [], "session-3")?.();
 			expect(feature()).toMatchObject({
 				id: "F001",
@@ -1363,7 +1323,10 @@ describe("tasks from the plan", () => {
 				],
 				testReqs: { [file]: ["REQ-1"] },
 			});
-			expect(readState(stateFilePath(root)).task).toEqual(reviewedTask);
+			expect(readState(stateFilePath(root)).task).toEqual({
+				...reviewedTask,
+				lockedTests: { [file]: hashFile(join(root, file)) },
+			});
 			expect(userCommand(root, "next", [], "session-3")?.()).toContain("T02");
 		});
 
@@ -1420,63 +1383,35 @@ describe("tasks from the plan", () => {
 		expect(await featureTaskStop(root, "session-2", config)).toEqual({
 			type: "allow",
 		});
-		// An explicit trume next repeats the unchanged problem.
-		expect(
-			await featureTaskStop(root, "session-2", config, true),
-		).toMatchObject({
-			type: "continue",
-			reason: expect.stringContaining("write login"),
+		// An explicit trume next repeats the checklist problem after relocking.
+		const duration = { ms: 3_600_000 };
+		setOverride(root, "lock", duration, "cli");
+		writeFileSync(file, "// REQ-1 edited while unlocked\n");
+		expect(await runCli(root, ["next"])).toMatchObject({
+			code: 0,
+			stdout: expect.stringContaining("write login"),
 		});
 
+		writeFileSync(file, "// REQ-1 edited again before expiry\n");
+		setOverride(root, "lock", duration, "cli", Date.now() - 7_200_000);
 		writeFileSync(
 			doc("plan"),
 			planText.replace("- [ ] write login", "- [x] write login"),
 		);
-		const handoff = await featureTaskStop(root, "session-2", config);
-		expect(handoff?.type).toBe("continue");
-		if (handoff?.type === "continue")
-			expect(handoff.reason).toContain("trume next");
-		expect(feature()?.tasks?.find((task) => task.id === "T01")?.done).toBe(
-			true,
-		);
-		expect(startNextTask(root, "session-2")).toBeUndefined();
-		expect(startNextTask(root, "session-2", true)).toContain("T02");
+		const handoff = await runCli(root, ["next"]);
+		expect(handoff).toMatchObject({
+			code: 0,
+			stdout: expect.stringContaining("task T01 is done"),
+		});
+		expect(handoff.stdout).toContain("trume next");
+		const finished = readState(stateFilePath(root));
+		expect(finished.overrides?.lock).toBeUndefined();
+		expect(finished.task?.lockedTests).toEqual({ [relative]: hashFile(file) });
+		expect(finished.feature?.tasks?.[0]?.done).toBe(true);
+		const session = finished.feature?.lastSession ?? "";
+		expect(startNextTask(root, session)).toBeUndefined();
+		expect(startNextTask(root, session, true)).toContain("T02");
 	});
-
-	test.each([
-		["open", 0],
-		["expired", 7_200_000],
-	] as const)(
-		"CLI next accepts locked-test edits under an %s override",
-		async (_, elapsed) => {
-			toImplement();
-			startNextTask(root, "s2");
-			const file = "test/login.test.ts";
-			mkdirSync(join(root, "test"));
-			writeFileSync(join(root, file), "// REQ-1\n");
-			const statePath = stateFilePath(root);
-			updateState(statePath, (state) => {
-				if (!state.task) throw new Error("Expected an active task");
-				state.task.phase = "done";
-				state.task.reviewStatus = "approved";
-				state.task.lockedTests = { [file]: hashFile(join(root, file)) };
-			});
-			writeFileSync(doc("plan"), planText.replaceAll("- [ ]", "- [x]"));
-			setOverride(root, "lock", { ms: 3_600_000 }, "cli", Date.now() - elapsed);
-			writeFileSync(join(root, file), "// REQ-1 edited while unlocked\n");
-
-			expect(await runCli(root, ["next"])).toMatchObject({
-				code: 0,
-				stdout: expect.stringContaining("task T01 is done"),
-			});
-			const state = readState(statePath);
-			expect(state.feature?.tasks?.[0]?.done).toBe(true);
-			expect(state.task?.lockedTests).toEqual({
-				[file]: hashFile(join(root, file)),
-			});
-			expect(Boolean(state.overrides?.lock)).toBe(elapsed === 0);
-		},
-	);
 
 	test("closing a task carries its tests to tasks parked in CODE and TEST", async () => {
 		const plan = planText.replace("- Depends: T01\n", "");
@@ -1626,6 +1561,16 @@ describe("tasks from the plan", () => {
 			withoutRunner,
 		);
 		expect(evaluation.problems).toContain(changed);
+		const backlog = join(root, inputBacklog);
+		mkdirSync(dirname(backlog), { recursive: true });
+		writeFileSync(backlog, "- [ ] F001 Login\n");
+		setOverride(root, "lock", "task", "cli");
+		expect(closeWork(root)).toContain("paused feature F001");
+		const paused = readState(join(root, ".trume", "paused-F001.json"));
+		expect(paused.feature?.tasks?.[0]?.blockedTask?.lockedTests).toEqual({
+			[file]: hashFile(testFile),
+		});
+		expect(readState(stateFilePath(root)).overrides?.lock).toBeUndefined();
 	});
 
 	test("a competing feature update wins when a task finishes", async () => {
