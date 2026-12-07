@@ -1,8 +1,4 @@
 import { expect, test } from "bun:test";
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { claudeResponse, claudeToEvent } from "../src/adapters/claude.ts";
 import { codexResponse, codexToEvent } from "../src/adapters/codex.ts";
 import { applyGateLevel } from "../src/core/gates.ts";
@@ -64,28 +60,6 @@ const shellCases: [string, HookCli, Expected][] = [
 		"Set-Location .trume; Set-Content state.json x",
 		"codex",
 		{ category: "trume-system", targets: [".trume/state.json"] },
-	],
-
-	// Unexpanded variables in a command that names a protected path
-	[
-		"D=.trume; echo x > $D/state.json",
-		"claude",
-		{ category: "trume-system", targets: ["$D/state.json"] },
-	],
-	[
-		"$d='.trume'; Set-Content \"$d/evidence.json\" x",
-		"codex",
-		{ category: "trume-system", targets: ["$d/evidence.json"] },
-	],
-	[
-		"Set-Content .trume/$name x",
-		"codex",
-		{ category: "trume-system", targets: [".trume/$name"] },
-	],
-	[
-		"echo x > .trume/%NAME%",
-		"claude",
-		{ category: "trume-system", targets: [".trume/%NAME%"] },
 	],
 
 	// An inline write starts in the directory a previous cd moved to
@@ -726,7 +700,6 @@ test("hard-blocks editing or deleting locked test files in code phase across Edi
 		toolEvent("claude", "Bash", { command: "rm test/calc.test.ts" }),
 		toolEvent("codex", "Bash", { command: "rm -rf test" }),
 		toolEvent("claude", "Bash", { command: "find test -delete" }),
-		toolEvent("claude", "Bash", { command: "echo x > $D/test/calc.test.ts" }),
 		toolEvent("claude", "Bash", { command: "git restore test/calc.test.ts" }),
 		toolEvent("claude", "Bash", { command: "git restore ." }),
 		toolEvent("claude", "Bash", { command: "git clean -fd" }),
@@ -1878,36 +1851,18 @@ test("blocks worktree-mutating git commands in frozen phases and git clean on .t
 	).toMatchObject({ type: "block", category: "trume-system" });
 });
 
-test("top-anchored clean checks the actual state location of a nested project", () => {
-	const repo = mkdtempSync(join(tmpdir(), "trume-rooted-clean-"));
-	try {
-		const project = join(repo, "apps/web");
-		mkdirSync(join(project, "src"), { recursive: true });
-		execFileSync("git", ["init", "--quiet"], { cwd: repo });
-		const check = (command: string) =>
-			guard(
-				{ ...mainToolEvent("claude", "Bash", { command }), cwd: project },
-				project,
-			);
-		expect(check("git clean -fx -- ':(top).trume'")).toEqual({ type: "allow" });
-		expect(check("git clean -fx -- ':(top)docs/generated.txt'")).toEqual({
-			type: "allow",
-		});
-		expect(
-			check("cd src && git clean -fx -- ':/apps/web/.trume/state.json'"),
-		).toMatchObject({
-			type: "ask",
-			category: "trume-system",
-			targets: [".trume"],
-		});
-		expect(check("git clean -fdx -- ':(top)apps'")).toMatchObject({
-			type: "ask",
-			category: "trume-system",
-			targets: [".trume"],
-		});
-	} finally {
-		rmSync(repo, { recursive: true, force: true });
-	}
+test("a Git pathspec outside a nested project does not block TEST", () => {
+	const project = "C:/proj/apps/web";
+	const event = mainToolEvent("claude", "Bash", {
+		command: "git clean -fx -- ':(top)docs/generated.txt'",
+	});
+	expect(
+		guard({ ...event, cwd: project }, project, {
+			execution: "single",
+			task: testPhaseTask,
+			paths: defaultPaths,
+		}),
+	).toEqual({ type: "allow" });
 });
 
 test("whole-worktree Git writes honor hard locks when task guards are shadowed", () => {

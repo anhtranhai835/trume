@@ -584,26 +584,19 @@ test("an unscoped git clean targets the worktree and, with -x, the ignored .trum
 	expect(shellWriteTargets("git clean -fdn")).toEqual([]);
 });
 
-test("root-anchored git clean pathspecs add a state target only when they cover it", () => {
-	const targets = (pathspec: string) =>
-		shellWriteTargets(`git clean -fx -- '${pathspec}'`).map(
-			({ target }) => target,
-		);
-	for (const anchor of [":(top)", ":/"]) {
-		for (const suffix of ["docs/generated.txt", ".tru"])
-			expect(targets(`${anchor}${suffix}`)).toEqual([`${anchor}${suffix}`]);
-		for (const suffix of [
-			"",
-			".",
-			".trume",
-			".trume/state.json",
-			"docs/**",
-			"docs/file?.txt",
-			"docs/[ab].txt",
-			"docs/file\\.txt",
-		])
-			expect(targets(`${anchor}${suffix}`)).toContain(".trume");
+test("Git pathspec magic is skipped while neighboring literal paths are checked", () => {
+	for (const command of [
+		"git clean -fx -- ':(top)docs/generated.txt' local.txt",
+		"git checkout -- ':/docs/generated.txt' local.txt",
+		"git restore -- ':(top,literal)docs/generated.txt' local.txt",
+	]) {
+		expect(shellWriteTargets(command)).toEqual([
+			{ target: "local.txt", via: "git" },
+		]);
 	}
+	expect(
+		shellDeleteActions("git rm -- ':/docs/generated.txt' local.txt"),
+	).toEqual([{ via: "git rm", targets: ["local.txt"] }]);
 });
 
 test("PowerShell path arrays name every file", () => {

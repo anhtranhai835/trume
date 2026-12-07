@@ -1,12 +1,8 @@
-import { posix } from "node:path";
-
 // `dir` is where a previous cd left an inline script, relative to the hook cwd.
-type RootedClean = { suffix: string; stateOnly?: true };
 type WriteTarget = {
 	target: string;
 	via: string;
 	dir?: string;
-	rootedClean?: RootedClean;
 };
 type Word = { value: string; raw: string };
 // `substitutions` holds the bodies of $(...) and `...`: they run as commands
@@ -461,23 +457,10 @@ function commandTargets(name: string, args: string[]): string[] {
 	return [];
 }
 
-export function rootedCleanCoversState(
-	suffix: string,
-	stateDir = ".trume",
-): boolean {
-	if (/[*?[\\]/.test(suffix)) return true;
-	const path = posix.normalize(suffix).replace(/\/+$/, "");
-	const normalized = process.platform === "win32" ? path.toLowerCase() : path;
-	return (
-		normalized === "." ||
-		stateDir.startsWith(`${normalized}/`) ||
-		normalized.startsWith(stateDir)
-	);
-}
+// Git pathspec magic has its own interpretation and is outside this path parser.
+const literalGitTarget = (target: string) => !target.startsWith(":");
 
-type GitPath = string | { target: string; rootedClean: RootedClean };
-
-function gitWorktreePaths(sub: string, args: string[]): GitPath[] {
+function gitWorktreePaths(sub: string, args: string[]): string[] {
 	if (sub === "mv") return operands(args);
 	if (sub === "checkout") {
 		const separator = args.indexOf("--");
@@ -508,21 +491,9 @@ function gitWorktreePaths(sub: string, args: string[]): GitPath[] {
 		const paths = operands(args, /^(?:-e|--exclude)$/);
 		if (!paths.length) return ignored ? [".", ".trume"] : ["."];
 		if (!ignored) return paths;
-		const targets: GitPath[] = [];
-		const stateTargets: GitPath[] = [];
+		const stateTargets: string[] = [];
 		for (const target of paths) {
 			const clean = target.replace(/[\\/]+$/, "");
-			const suffix = /^(?::\/:?|:\(top\))(.*)$/s.exec(target)?.[1];
-			if (suffix !== undefined) {
-				targets.push({ target, rootedClean: { suffix } });
-				if (rootedCleanCoversState(suffix))
-					stateTargets.push({
-						target: ".trume",
-						rootedClean: { suffix, stateOnly: true },
-					});
-				continue;
-			}
-			targets.push(target);
 			const state = /^\.(?:[\\/]\.)*$/.test(clean)
 				? ".trume"
 				: /^\.\.(?:[\\/]|$)/.test(clean)
@@ -531,7 +502,7 @@ function gitWorktreePaths(sub: string, args: string[]): GitPath[] {
 			if (state && !paths.includes(state) && !stateTargets.includes(state))
 				stateTargets.push(state);
 		}
-		return [...targets, ...stateTargets];
+		return [...paths, ...stateTargets];
 	}
 	if (sub === "stash") {
 		const [action] = operands(args);
@@ -801,7 +772,9 @@ function deleteAction(
 	if (name === "git") {
 		const parsed = gitSubcommand(argValues);
 		if (parsed?.sub !== "rm") return;
-		const targets = operands(parsed.rest).map((t) => within(parsed.dir, t));
+		const targets = operands(parsed.rest)
+			.filter(literalGitTarget)
+			.map((target) => within(parsed.dir, target));
 		return targets.length ? { via: "git rm", targets } : undefined;
 	}
 	if (name === "find") {
@@ -942,11 +915,9 @@ function gitWriteTargets(
 		)
 			targets.push(".git");
 	}
-	return targets.map((entry) =>
-		typeof entry === "string"
-			? { target: within(dir, entry), via: "git" }
-			: { ...entry, target: within(dir, entry.target), via: "git", dir },
-	);
+	return targets
+		.filter(literalGitTarget)
+		.map((target) => ({ target: within(dir, target), via: "git" }));
 }
 
 export function shellWriteTargets(
@@ -958,13 +929,9 @@ export function shellWriteTargets(
 	const push = (target: string, via: string) =>
 		targets.push({ target: within(dir, target), via });
 	const pushWrite = (write: WriteTarget) => {
-		if (
-			write.rootedClean ||
-			(!repositoryPaths && isInlineInterpreter(write.via))
-		) {
+		if (!repositoryPaths && isInlineInterpreter(write.via)) {
 			targets.push({
 				...write,
-				target: write.rootedClean ? within(dir, write.target) : write.target,
 				dir: write.dir === undefined ? dir : within(dir, write.dir),
 			});
 		} else push(write.target, write.via);

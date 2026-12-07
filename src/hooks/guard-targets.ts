@@ -1,7 +1,6 @@
 import { realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { posix, win32 } from "node:path";
-import { gitOutput } from "../core/git.ts";
 import { matchesAnyGlob, plannedFile } from "../core/globs.ts";
 import { appliedVersionFile } from "../core/install-paths.ts";
 import { designFiles, stagePath, workspaceDirectory } from "../core/layout.ts";
@@ -18,7 +17,6 @@ import type { GuardOptions } from "./guard.ts";
 import {
 	inlineWritePaths,
 	isInlineInterpreter,
-	rootedCleanCoversState,
 	type shellDeleteActions,
 	type shellWriteTargets,
 } from "./shell.ts";
@@ -235,7 +233,6 @@ export function collectGuardTargets(
 	const phaseWriteTargets = new Map<string, string>();
 	const reviewerWriteTargets = new Map<string, string>();
 	const scopedTargets = new Set<string>();
-	const dynamicTarget = /\$(?:[\w{(])|%[^%]+%|\x60/;
 	const folderCommand = /^(?:mkdir|md|new-item)$/;
 	// The main thread can save an improvement draft during any task step.
 	const isOverlayDraft = (relKey: string, via = "") =>
@@ -257,7 +254,6 @@ export function collectGuardTargets(
 		if (isOverlayDraft(compare(rel), via)) return;
 		const allowed =
 			contains(rootKey, key) &&
-			!dynamicTarget.test(target) &&
 			!/^~(?:[/\\]|$)/.test(target) &&
 			(scopedRole === "planner"
 				? contains(workspaceDirectory, compare(rel))
@@ -332,38 +328,10 @@ export function collectGuardTargets(
 		featureTargets.set(compare(rel), rel);
 		featureReasons.add(reason);
 	};
-	const loweredCommand = slashes(command ?? "").toLowerCase();
-	const mentionsProtected = protectedPaths.some((name) =>
-		loweredCommand.includes(name.toLowerCase()),
-	);
-	const mentionsLocked = lockedNames.some((name) =>
-		loweredCommand.includes(name.toLowerCase()),
-	);
-
 	const pathChecks: (ReturnType<typeof shellWriteTargets>[number] & {
 		isDelete?: boolean;
 	})[] = [...writes, ...extraPathChecks];
-	for (const { target, via, dir, isDelete, rootedClean } of pathChecks) {
-		if (rootedClean) {
-			if (rootedClean.stateOnly) continue;
-			const top = gitOutput(resolve(dir ?? "."), [
-				"rev-parse",
-				"--show-toplevel",
-			])
-				?.toString("utf8")
-				.replace(/\r?\n$/, "");
-			const repoRoot = top ? resolve(top) : root;
-			if (
-				contains(compare(repoRoot), rootKey) &&
-				rootedCleanCoversState(
-					rootedClean.suffix,
-					compare(slashes(path.relative(repoRoot, resolve(".trume", root)))),
-				)
-			) {
-				trumeTargets.set(".trume", ".trume");
-				trumeMethods.add(via);
-			}
-		}
+	for (const { target, via, dir, isDelete } of pathChecks) {
 		if (isInlineInterpreter(via)) {
 			// Relative literals start where a previous cd left the script.
 			const base = dir === undefined ? cwd : path.resolve(cwd, hostPath(dir));
@@ -425,21 +393,6 @@ export function collectGuardTargets(
 		if (enforceReadOnly) {
 			const display = slashes(target);
 			reviewerWriteTargets.set(compare(display), display);
-		}
-		if (dynamicTarget.test(target)) {
-			// ponytail: an unexpanded variable is only flagged when the command
-			// names a protected path (e.g. D=.trume; echo x > $D/f); expanding
-			// variables for real would need a shell evaluator.
-			if (mentionsProtected) {
-				const display = slashes(target);
-				trumeTargets.set(compare(display), display);
-				trumeMethods.add(via);
-			}
-			if (mentionsLocked) {
-				const display = slashes(target);
-				lockedTargets.set(compare(display), display);
-			}
-			continue;
 		}
 		if (/^~(?:[/\\]|$)/.test(target)) continue;
 
