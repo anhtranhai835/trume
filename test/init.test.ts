@@ -20,6 +20,7 @@ import {
 	readdirSync,
 	readFileSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -1807,6 +1808,19 @@ describe("project install with the Node bundle", () => {
 		expect(read("AGENTS.md").trim()).toBe("# My instructions");
 		expect(read(".claude/skills/trume-tdd/SKILL.md")).toContain(
 			"name: trume-tdd",
+		);
+	}, 30_000);
+
+	test("re-init leaves a disabled host's linked configuration and skills alone", () => {
+		cli("init", "--yes", "--install", "link", "--cli", "claude");
+		write("shared-codex/hooks.json", '{"hooks": {}}\n');
+		write("shared-agents/skills/trume-tdd/SKILL.md", "My shared skills\n");
+		symlinkSync(join(root, "shared-codex"), join(root, ".codex"), "junction");
+		symlinkSync(join(root, "shared-agents"), join(root, ".agents"), "junction");
+		cli("init", "--yes");
+		expect(read(".codex/hooks.json")).toBe('{"hooks": {}}\n');
+		expect(read(".agents/skills/trume-tdd/SKILL.md")).toBe(
+			"My shared skills\n",
 		);
 	}, 30_000);
 
