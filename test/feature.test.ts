@@ -1399,6 +1399,8 @@ describe("tasks from the plan", () => {
 			state.feature.phase = "evaluate";
 			for (const task of state.feature.tasks ?? []) task.done = true;
 		});
+		writeFileSync(doc("spec"), `${spec}${revisionRow}\n## Sources\n- SRC-1\n`);
+		approveDoc(root, "F001", "spec");
 		commitAll(root);
 		const config = readProjectConfig(root);
 		expect(await featureTaskStop(root, "s2", config)).toMatchObject({
@@ -1535,7 +1537,7 @@ describe("tasks from the plan", () => {
 		]);
 	});
 
-	test("refuses approving a spec in Evaluate that adds uncovered requirements", () => {
+	test("approves spec revisions in Evaluate only when scoped requirements still match", () => {
 		toImplement();
 		mkdirSync(join(root, "test"));
 		writeFileSync(join(root, "test/login.test.ts"), "// REQ-1\n");
@@ -1552,12 +1554,23 @@ describe("tasks from the plan", () => {
 		writeFileSync(doc("spec"), withNewReq);
 		expect(() => approveDoc(root, "F001", "spec")).toThrow(/trume revise/);
 
-		const coveredOnly = `${original
-			.replace("- REQ-2: Show an error.\n", "")
-			.replace(
-				"- REQ-1: Create a session.",
-				"- REQ-1: Create a user session.",
-			)}| 2026-12-07 | Clarify REQ-1 | Wording |\n`;
+		writeFileSync(join(root, "test/login.test.ts"), "// REQ-1 REQ-2 REQ-99\n");
+		updateState(stateFilePath(root), (state) => {
+			if (!state.feature) throw new Error("Expected an active feature");
+			state.feature.testReqs = { "test/login.test.ts": ["REQ-1", "REQ-2"] };
+		});
+		const withoutReq = `${original.replace("- REQ-2: Show an error.\n", "")}| 2026-12-07 | Remove REQ-2 | Scope change |\n`;
+		writeFileSync(doc("spec"), withoutReq);
+		const approval = feature()?.approvals;
+		expect(() => approveDoc(root, "F001", "spec")).toThrow(
+			/REQ-2.*test\/login\.test\.ts.*Revert the edit, close F001, then run trume revise/,
+		);
+		expect(feature()?.approvals).toEqual(approval);
+
+		const coveredOnly = `${original.replace(
+			"- REQ-1: Create a session.",
+			"- REQ-1: Create a user session.",
+		)}| 2026-12-07 | Clarify REQ-1 | Wording |\n`;
 		writeFileSync(doc("spec"), coveredOnly);
 		expect(approveDoc(root, "F001", "spec")).toContain("approved");
 	});
@@ -1637,6 +1650,14 @@ describe("tasks from the plan", () => {
 			expect(report).toContain("verdict: delivery pending");
 		}
 		writeFileSync(join(root, "test", "errors.test.ts"), "// REQ-2\n");
+		const grill = readFileSync(doc("grill"), "utf8");
+		writeFileSync(doc("grill"), `${grill}\nCorrected answer.\n`);
+		expect(await featureTaskStop(root, "s3", config)).toMatchObject({
+			type: "continue",
+			reason: expect.stringContaining("supporting documents"),
+		});
+		expect(feature()?.phase).toBe("evaluate");
+		writeFileSync(doc("grill"), grill);
 		const evaluated = Promise.withResolvers<void>();
 		const release = Promise.withResolvers<void>();
 		const runEvaluation = evaluationProblems;

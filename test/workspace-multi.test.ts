@@ -17,6 +17,7 @@ import {
 } from "../src/core/feature-evaluation.ts";
 import { startNextTask } from "../src/core/feature-tasks.ts";
 import * as gitCommands from "../src/core/git.ts";
+import { stagedFeature, stagePath } from "../src/core/layout.ts";
 import { readProjectConfig } from "../src/core/project.ts";
 import { reviewDiffFile } from "../src/core/review-diff.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
@@ -24,11 +25,14 @@ import { changedFiles } from "../src/core/task-changes.ts";
 import * as locks from "../src/core/task-locks.ts";
 import { hashFile } from "../src/core/test-lock.ts";
 import { runSuite, suiteFingerprint } from "../src/core/test-runner.ts";
+import { documentReviewVersions } from "../src/core/user-turn.ts";
 import { verifyStop } from "../src/core/verify.ts";
 import { startTaskWorktree } from "../src/core/worktree.ts";
 import { mergeTaskWorktree } from "../src/core/worktree-merge.ts";
 import { checkWorkspaceRepoPaths } from "../src/core/worktree-paths.ts";
 import { pruneMergedWorktrees } from "../src/core/worktree-prune.ts";
+import { runCli } from "./fixtures/cli.ts";
+import { specSections } from "./fixtures/spec.ts";
 
 const { readLocks } = locks;
 let temp: string;
@@ -144,6 +148,25 @@ test("starts a workspace with every child repo and records the feature branches"
 	expect(readLocks(root)).toEqual({
 		T01: { files: task.files, worktree: workspace, branch: taskBranch },
 	});
+}, 30_000);
+
+test("a reviewed spec cannot be approved in a task workspace", async () => {
+	startTaskWorktree(root, "T01");
+	const path = stagePath(stagedFeature("F001", "F001-login"), "spec");
+	mkdirSync(dirname(join(workspace, path)), { recursive: true });
+	writeFileSync(
+		join(workspace, path),
+		"## Goal\nLogin.\n\n## Requirements\n- REQ-1: Create a session.\n\n## Out of Scope\nOAuth.\n\n## Open Questions\nNone.\n\n" +
+			specSections,
+	);
+	const stateFile = stateFilePath(workspace);
+	updateState(stateFile, (state) => {
+		state.documentReviews = documentReviewVersions(workspace, state);
+	});
+	const result = await runCli(workspace, ["approve", "spec"]);
+	expect(result.code).toBe(2);
+	expect(result.stderr).toMatch(/revise and approve.*main checkout/i);
+	expect(readState(stateFile).feature?.approvals?.spec).toBeUndefined();
 }, 30_000);
 
 test("a dirty child repo stops startup before branches, worktrees or locks are created", () => {

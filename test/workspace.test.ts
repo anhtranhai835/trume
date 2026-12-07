@@ -11,8 +11,10 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { startFeature } from "../src/core/feature.ts";
+import { approveDoc } from "../src/core/feature-approval.ts";
 import { shippedRepos } from "../src/core/feature-evaluation.ts";
 import { foundationProblems } from "../src/core/foundation.ts";
+import { stagePath } from "../src/core/layout.ts";
 import {
 	defaultTestGlobs,
 	parseProjectConfig,
@@ -29,7 +31,11 @@ import { recordSessionBaseline, verifyStop } from "../src/core/verify.ts";
 import { userCommand } from "../src/core/workflow-actions.ts";
 import { initProject } from "../src/install/init.ts";
 import { runCli } from "./fixtures/cli.ts";
-import { completedArchitecture } from "./fixtures/spec.ts";
+import {
+	completedArchitecture,
+	deliveryRow,
+	specSections,
+} from "./fixtures/spec.ts";
 
 let root: string;
 const write = (path: string, content: string) => {
@@ -328,6 +334,82 @@ test("tracks feature-branch commits between Stops, detached HEAD, and pre-existi
 			shippedRepos(root, readProjectConfig(root), featureAfterRevert),
 	).toEqual(["backend"]);
 });
+
+test("keeps the watched base when local edits move onto an existing feature branch", () => {
+	startFeature(root, "Login");
+	const base = git("frontend", "rev-parse", "HEAD");
+	syncRepoBranches(root);
+	git("frontend", "switch", "-qc", "feat/F001-login");
+	write("frontend/src/app.js", "export const login = 1;\n");
+	git("frontend", "commit", "-qam", "feat: login");
+	const tip = git("frontend", "rev-parse", "HEAD");
+	git("frontend", "switch", "-q", "main");
+	write("frontend/local.txt", "Local edits.\n");
+	syncRepoBranches(root);
+	rmSync(join(root, "frontend/local.txt"));
+
+	const feature = readState(stateFilePath(root)).feature;
+	if (!feature) throw new Error("Expected a feature");
+	expect(feature.repos?.frontend).toEqual({
+		branch: "feat/F001-login",
+		lastCommit: tip,
+		base,
+	});
+	expect(shippedRepos(root, readProjectConfig(root), feature)).toEqual([
+		"frontend",
+	]);
+});
+
+test.each(["Stop", "trume next"])(
+	"%s requires delivery for work committed on a new branch between Stops",
+	async (entry) => {
+		const feature = startFeature(root, "Login");
+		syncRepoBranches(root);
+		write(
+			stagePath(feature, "spec"),
+			"## Goal\nLogin.\n\n## Requirements\n- REQ-1: Create a session.\n\n## Out of Scope\nOAuth.\n\n## Open Questions\nNone.\n\n" +
+				specSections,
+		);
+		approveDoc(root, "F001", "spec");
+		write("frontend/test/login.test.js", "// REQ-1\n");
+		syncRepoBranches(root);
+		git("frontend", "add", "test/login.test.js");
+		git("frontend", "commit", "-qm", "feat: login test");
+		syncRepoBranches(root);
+		updateState(stateFilePath(root), (state) => {
+			if (!state.feature) throw new Error("Expected a feature");
+			state.feature.phase = "evaluate";
+			state.feature.testReqs = { "frontend/test/login.test.js": ["REQ-1"] };
+		});
+		git("backend", "switch", "-qc", "feat/F001-login");
+		write("backend/src/app.js", "export const login = 1;\n");
+		git("backend", "commit", "-qam", "feat: login implementation");
+		const report = stagePath(feature, "evaluation");
+		const delivery =
+			"## Delivery\n\n| Repository | Commit | Branch | PR | CI |\n| --- | --- | --- | --- | --- |" +
+			deliveryRow(git("frontend", "rev-parse", "HEAD"), "frontend");
+		write(report, delivery);
+		const advance = () =>
+			entry === "Stop"
+				? cli(["hook", "claude"], {
+						hook_event_name: "Stop",
+						stop_hook_active: false,
+					})
+				: cli(["next"]);
+		const incomplete = await advance();
+		expect(incomplete.stdout).toContain("Delivery has no row for backend");
+		const current = readState(stateFilePath(root)).feature;
+		expect(current?.phase).toBe("evaluate");
+		const head = git("backend", "rev-parse", "HEAD");
+		expect(current?.repos?.backend).toMatchObject({
+			branch: "feat/F001-login",
+			lastCommit: head,
+		});
+		write(report, delivery + deliveryRow(head, "backend"));
+		expect((await advance()).stdout).toContain("F001 is closed");
+	},
+	30_000,
+);
 
 test.each([false, true])(
 	"reports rewritten history at Stop with verification skipped=%s",
