@@ -875,6 +875,56 @@ describe("verifyStop", () => {
 		expect(readFileSync(state, "utf8")).toBe(data);
 	});
 
+	test.each(["simplify", "blocked"])(
+		"a beta.2 task saved at %s runs CODE verification again",
+		async (phase) => {
+			writeFileSync(config, "commands:\n  test: node calc.test.cjs\n");
+			const file = join(root, "calc.test.cjs");
+			writeFileSync(file, "// REQ-1\nprocess.exit(1);\n");
+			const snapshot = { "calc.test.cjs": hashFile(file) };
+			mkdirSync(join(root, ".trume"));
+			const task = {
+				id: "T01",
+				reqs: ["REQ-1"],
+				baseTestSnapshots: snapshot,
+				lockedTests: snapshot,
+			};
+			writeFileSync(
+				state,
+				JSON.stringify({
+					task: {
+						...task,
+						phase,
+						...(phase === "blocked" && { blockedFrom: "simplify" }),
+						simplifySnapshot: ["calc.cjs"],
+						simplifyBackup: "aee6f43e-f0d8-4c9f-a91d-c4b881c18caa",
+						...(phase === "simplify"
+							? {
+									activeSubagent: {
+										agentId: "simplifier-1",
+										agentType: "simplifier",
+										role: "simplifier",
+										startedAt: "2026-12-07T00:00:00.000Z",
+										waited: false,
+									},
+								}
+							: { simplifierFinished: true }),
+					},
+				}),
+			);
+			expect(readState(state).task).toEqual({
+				...task,
+				phase: phase === "simplify" ? "code" : "blocked",
+				...(phase === "blocked" && { blockedFrom: "code" }),
+			});
+			expect(await verifyStop(event, root)).toMatchObject({
+				type: "continue",
+				reason: expect.stringContaining("CODE"),
+			});
+			expect(readState(state).task).toMatchObject({ ...task, phase: "code" });
+		},
+	);
+
 	test("a done task's locks end when Stop closes its plan task", async () => {
 		mkdirSync(join(root, "test"), { recursive: true });
 		mkdirSync(join(root, ".trume"), { recursive: true });
@@ -961,6 +1011,45 @@ describe("verifyStop", () => {
 			reason: expect.stringContaining("CODE step"),
 		});
 		expect(readState(state).task?.phase).toBe("code");
+	});
+
+	test("legacy TEST checks required REQs by presence in changed tests", async () => {
+		writeFileSync(config, "commands:\n  test: node calc.test.cjs\n");
+		const feature = {
+			id: "F001",
+			name: "Calc",
+			route: "feature",
+			phase: "implement",
+		} as const;
+		mkdirSync(join(root, "trume/03-specs"));
+		writeFileSync(
+			join(root, stagePath(feature, "spec")),
+			"## Requirements\n- REQ-2: Show an error.\n",
+		);
+		const file = join(root, "calc.test.cjs");
+		writeFileSync(file, "// REQ-1\n");
+		startTask(root, { id: "F001-T01", reqs: ["REQ-2"] });
+		updateState(state, (latest) => {
+			latest.feature = { ...feature };
+			if (latest.task) delete latest.task.baseTestReqs;
+		});
+		writeFileSync(file, "// REQ-1\nprocess.exit(1);\n");
+		expect(await verifyStop(event, root)).toMatchObject({
+			type: "continue",
+			reason: expect.stringContaining(
+				"the new tests do not mention these requirement ids: REQ-2",
+			),
+		});
+
+		writeFileSync(file, "// REQ-1 REQ-2\nprocess.exit(1);\n");
+		expect(await verifyStop(event, root)).toMatchObject({
+			type: "continue",
+			reason: expect.stringContaining("CODE step"),
+		});
+		expect(readState(state).task).toMatchObject({
+			phase: "code",
+			testReqs: { "calc.test.cjs": ["REQ-2"] },
+		});
 	});
 
 	test("the CODE step also locks tests written before the task", async () => {

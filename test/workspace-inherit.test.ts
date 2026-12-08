@@ -511,4 +511,12 @@ test("a workspace inherit baseline accepts a non-empty DESIGN.md in a child repo
 	write("web/DESIGN.md", "# Web UI\n\nSpacious controls.\n");
 	expect(baselineEvidence(root, "inherit").version).not.toBe(proof.version);
 	expect(() => startFeature(root, "Refresh UI")).toThrow("approve baseline");
+
+	write("DESIGN.md", "# Existing UI\n\nCompact controls.\n");
+	updateState(stateFilePath(root), (latest) => {
+		latest.baselineApproval = hash(
+			JSON.stringify([read(baselineFile), read("DESIGN.md")]),
+		);
+	});
+	expect(() => startFeature(root, "Refresh UI")).toThrow("approve baseline");
 });

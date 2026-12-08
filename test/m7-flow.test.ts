@@ -122,6 +122,13 @@ test("reviews and approves a scored skill draft, rebases it and compares activit
 		"the active overlay changed after the draft was scored",
 	);
 	rollbackOverlay(root, asset);
+	const legacyProposal = JSON.parse(scored);
+	delete legacyProposal.baseHash;
+	writeFileSync(pending, JSON.stringify(legacyProposal));
+	expect(approve).toThrow(
+		"propose the overlay again against the current asset",
+	);
+	expect(effectiveOverlay(root, asset)).toBe(asset.base);
 	writeFileSync(pending, scored);
 
 	for (const cli of ["claude", "codex"] as const) {

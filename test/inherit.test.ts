@@ -22,6 +22,7 @@ import {
 	characterizationStop,
 } from "../src/core/characterize.ts";
 import { closeWork, startFeature, startFix } from "../src/core/feature.ts";
+import { sha256 } from "../src/core/hash.ts";
 import { readProjectConfig } from "../src/core/project.ts";
 import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
 import {
@@ -192,6 +193,23 @@ test("Inherit initializes the baseline and binds approval to the existing UI inv
 	initProject(root, settings);
 	expect(readFileSync(join(root, baselineFile), "utf8")).toBe(edited);
 });
+
+test.each(["none", "present"] as const)(
+	"Inherit honors beta.2 approval with UI marked %s",
+	(ui) => {
+		fillBaseline(ui);
+		const design = ui === "present" ? "# Existing UI\n\nA login form.\n" : "";
+		if (design) write("DESIGN.md", design);
+		const content = readFileSync(join(root, baselineFile), "utf8");
+		const version = sha256(JSON.stringify([content, design]));
+		updateState(stateFilePath(root), (latest) => {
+			latest.baselineApproval = version;
+		});
+		expect(baselineContext(root, state())).toBeUndefined();
+		expect(startFeature(root, "Support tabs").phase).toBe("research");
+		expect(state().baselineApproval).toBe(version);
+	},
+);
 
 test("Quick Fix permits new files and requires genuinely passing linked tests for legacy files", async () => {
 	startFix(root, "Normalize input");

@@ -980,7 +980,12 @@ describe("feature flow", () => {
 
 	test("pausing a revised backlog feature keeps it resumable as the next backlog feature", () => {
 		const backlog = join(root, inputBacklog);
+		const baseline = join(dirname(backlog), "baseline.md");
 		mkdirSync(dirname(backlog), { recursive: true });
+		writeFileSync(
+			baseline,
+			"## Feature Backlog\r\n- [x] F001: Login\r\n\r\n## Examples\r\n- [x] F001: Login\r\n",
+		);
 		writeFileSync(
 			backlog,
 			[
@@ -1014,7 +1019,13 @@ describe("feature flow", () => {
 		expect(readFileSync(backlog, "utf8")).toContain(
 			"| F001 | Login | open | brief.md |",
 		);
-		expect(closeWork(root)).toContain("Next in the backlog: F001 Login");
+		expect(readFileSync(baseline, "utf8")).toBe(
+			"## Feature Backlog\r\n- [ ] F001: Login\r\n\r\n## Examples\r\n- [x] F001: Login\r\n",
+		);
+		expect(userCommand(root, "done", [])?.()).toContain("paused feature F001");
+		expect(
+			readState(join(root, ".trume", "paused-F001.json")).feature?.id,
+		).toBe("F001");
 		expect(nextBacklogFeature(root)).toEqual({ id: "F001", name: "Login" });
 		expect(nextBacklogFeature(root, "F001")).toEqual({
 			id: "F002",
@@ -1026,6 +1037,19 @@ describe("feature flow", () => {
 			phase: "spec",
 			revisionRequired: true,
 		});
+	});
+
+	test("a backlog alias resumes the paused feature under its original name", () => {
+		const backlog = join(root, inputBacklog);
+		mkdirSync(dirname(backlog), { recursive: true });
+		writeFileSync(backlog, "- F001 Login\n- F002 Signup\n");
+		writeFileSync(
+			join(dirname(backlog), "baseline.md"),
+			"## Feature Backlog\n- F001: Authentication\n",
+		);
+		const first = startFeature(root, "Login");
+		expect(closeWork(root)).toContain("Next in the backlog: F001 Login");
+		expect(startFeature(root, " authentication ")).toEqual(first);
 	});
 
 	test("context line names the phase, the doc and how to approve", () => {
@@ -1183,7 +1207,7 @@ describe("tasks from the plan", () => {
 		toImplement();
 		startNextTask(root, "s2");
 		expect(readState(stateFilePath(root)).task?.id).toBe("F001-T01");
-		closeWork(root);
+		expect(closeWork(root)).toContain("closed feature F001");
 		expect(readState(stateFilePath(root)).task).toBeUndefined();
 	});
 

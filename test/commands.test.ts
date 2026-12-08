@@ -625,6 +625,31 @@ describe("statusReport", () => {
 });
 
 describe("doctor", () => {
+	test("reports missing state for an unmerged reservation without editing locks", async () => {
+		writeFileSync(join(root, "trume", "project.yaml"), "execution: multi\n");
+		installMissingAgents(root);
+		const locks = join(root, ".trume", "locks.json");
+		const worktree = join(root, "missing-worktree");
+		writeFileSync(
+			locks,
+			JSON.stringify({
+				T01: { worktree, files: [], branch: "feat/x-T01" },
+				T02: { worktree, files: [], branch: "feat/x-T02", merged: true },
+			}),
+		);
+		const before = readFileSync(locks, "utf8");
+		const result = await runCli(root, ["doctor"]);
+		expect(result.code).toBe(1);
+		expect(result.stdout).toContain(
+			`Task T01 is missing ${stateFilePath(worktree)}`,
+		);
+		expect(result.stdout).toContain(
+			"remove the T01 entry from .trume/locks.json",
+		);
+		expect(result.stdout).not.toContain("Task T02");
+		expect(readFileSync(locks, "utf8")).toBe(before);
+	});
+
 	test("reports blocked worktrees and corrupt worktree metadata", async () => {
 		writeFileSync(
 			join(root, "trume", "project.yaml"),
