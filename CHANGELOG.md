@@ -35,7 +35,7 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 ### Fixed
 
 - Upgrades from v0.5.0-beta.2 resume SIMPLIFY at CODE, keep the legacy TEST requirement check and honor matching Inherit baseline approvals. Overlay drafts without a base hash need a fresh proposal.
-- Revised backlog features reopen in both backlog documents and can resume by either name. `trume done` confirms a pause after saving it, and `trume doctor` identifies stale task reservations.
+- Revising a feature clears its completion markers in both backlog documents, and the feature can resume by any listed name. `trume done` confirms a pause after saving it. `trume doctor` identifies stale task reservations without changing project files.
 - `trume doctor` names corrupt task lock and worktree state files and continues its checks. In single execution it shows the resume command for blocked tasks even when their escalation files are missing.
 - Spec approvals that recorded only the spec hash in `v0.5.0-beta.2` remain valid while that hash matches.
 - Paused backlog features can resume by name with their original task state and worktrees.
