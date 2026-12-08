@@ -984,7 +984,7 @@ describe("feature flow", () => {
 		mkdirSync(dirname(backlog), { recursive: true });
 		writeFileSync(
 			baseline,
-			"## Feature Backlog\r\n- [x] F001: Login\r\n\r\n## Examples\r\n- [x] F001: Login\r\n",
+			"## Feature Backlog\r\n- [x] F001: Login\r\n- F001: Sign-in\r\n\r\n## Examples\r\n- [x] F001: Login\r\n",
 		);
 		writeFileSync(
 			backlog,
@@ -1020,7 +1020,7 @@ describe("feature flow", () => {
 			"| F001 | Login | open | brief.md |",
 		);
 		expect(readFileSync(baseline, "utf8")).toBe(
-			"## Feature Backlog\r\n- [ ] F001: Login\r\n\r\n## Examples\r\n- [x] F001: Login\r\n",
+			"## Feature Backlog\r\n- [ ] F001: Login\r\n- F001: Sign-in\r\n\r\n## Examples\r\n- [x] F001: Login\r\n",
 		);
 		expect(userCommand(root, "done", [])?.()).toContain("paused feature F001");
 		expect(

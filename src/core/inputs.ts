@@ -82,6 +82,8 @@ export const inputBacklog = `${stageDirectory("baseline")}/backlog.md`;
 export const sourceMap = `${stageDirectory("baseline")}/source-map.md`;
 export const baselineDocument = `${stageDirectory("baseline")}/baseline.md`;
 const backlogSection = "Feature Backlog";
+const doneStatus =
+	/^(?:closed|done|complete|completed|shipped|cancelled|canceled)$/i;
 
 function readOptional(path: string): string {
 	try {
@@ -169,7 +171,7 @@ export function backlogItems(root: string) {
 			first.done ||= item.done;
 			first.depends = [...new Set([...first.depends, ...item.depends])];
 			if (item.name !== first.name && !first.aliases?.includes(item.name))
-				(first.aliases ??= []).push(item.name);
+				first.aliases = [...(first.aliases ?? []), item.name];
 		} else {
 			items.set(item.id, item);
 		}
@@ -224,11 +226,7 @@ export function backlogEntries(content: string) {
 						/\bF\d+\b/gi,
 					) ?? []
 				).map((dep) => dep.toUpperCase()),
-				done:
-					/^[xX]$/.test(bullet?.[1] ?? "") ||
-					/^(?:closed|done|complete|completed|shipped|cancelled|canceled)$/i.test(
-						status,
-					),
+				done: /^[xX]$/.test(bullet?.[1] ?? "") || doneStatus.test(status),
 			});
 	}
 	return entries;
@@ -242,11 +240,14 @@ function setBacklogStatus(
 ): string {
 	let statusColumn = -1;
 	const mark = (line: string) => {
-		const bullet = /^(\s*[-*]\s+)(?:\[[ xX]\]\s+)?(F\d+)\b(.*)$/i.exec(line);
+		const bullet = /^(\s*[-*]\s+)(?:\[([ xX])\]\s+)?(F\d+)\b(.*)$/i.exec(line);
 		if (bullet) {
-			return bullet[2]?.toUpperCase() === id
-				? `${bullet[1]}[${status === "done" ? "x" : " "}] ${bullet[2]}${bullet[3]}`
-				: line;
+			if (
+				bullet[3]?.toUpperCase() !== id ||
+				(status === "open" && !/^[xX]$/.test(bullet[2] ?? ""))
+			)
+				return line;
+			return `${bullet[1]}[${status === "done" ? "x" : " "}] ${bullet[3]}${bullet[4]}`;
 		}
 		const cells = backlogTableCells(line, false);
 		if (/^id$/i.test(cells[0] ?? "")) {
@@ -255,6 +256,8 @@ function setBacklogStatus(
 		}
 		if (cells[0]?.toUpperCase() === id) {
 			if (statusColumn < 1 || statusColumn >= cells.length) return line;
+			if (status === "open" && !doneStatus.test(cells[statusColumn] ?? ""))
+				return line;
 			cells[statusColumn] = status;
 			const formatted = cells
 				.map((cell) => cell.replaceAll("|", "\\|"))
