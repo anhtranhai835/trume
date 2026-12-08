@@ -5,10 +5,12 @@ import { readDoc, specStillApproved } from "./feature-documents.ts";
 import { gitOutput } from "./git.ts";
 import { sha256 } from "./hash.ts";
 import {
+	baselineDocument,
 	inputBacklog,
 	inputSources,
 	markBacklogClosed,
 	markBacklogOpen,
+	markBaselineBacklogOpen,
 } from "./inputs.ts";
 import { installPathspecs } from "./install-paths.ts";
 import { stagePath } from "./layout.ts";
@@ -39,11 +41,15 @@ export function markBacklog(
 	featureId: string,
 	open = false,
 ): void {
-	const backlog = join(root, inputBacklog);
-	if (!existsSync(backlog)) return;
-	const before = readFileSync(backlog, "utf8");
-	const after = (open ? markBacklogOpen : markBacklogClosed)(before, featureId);
-	if (after !== before) writeAtomic(backlog, after);
+	const mark = (path: string, update: typeof markBacklogOpen) => {
+		const file = join(root, path);
+		if (!existsSync(file)) return;
+		const before = readFileSync(file, "utf8");
+		const after = update(before, featureId);
+		if (after !== before) writeAtomic(file, after);
+	};
+	mark(inputBacklog, open ? markBacklogOpen : markBacklogClosed);
+	if (open) mark(baselineDocument, markBaselineBacklogOpen);
 }
 
 export function cutoverEvidence(root: string, feature: Feature) {

@@ -111,6 +111,27 @@ const taskSchema = z.strictObject({
 		.optional(),
 });
 
+const savedTaskSchema = z.preprocess((value) => {
+	if (value && typeof value === "object") {
+		// Beta.2 saved an intermediate SIMPLIFY phase. Verify CODE again.
+		const task = value as Record<string, unknown>;
+		if (task.phase === "simplify") task.phase = "code";
+		if (task.blockedFrom === "simplify") task.blockedFrom = "code";
+		delete task.simplifySnapshot;
+		delete task.simplifyBackup;
+		delete task.simplifierFinished;
+		const agent = task.activeSubagent;
+		if (
+			agent &&
+			typeof agent === "object" &&
+			"role" in agent &&
+			agent.role === "simplifier"
+		)
+			delete task.activeSubagent;
+	}
+	return value;
+}, taskSchema);
+
 const stateSchema = z.strictObject({
 	// Only in paused feature state. These paths keep the task's original test base.
 	pausedTestChanges: z.array(z.string()).optional(),
@@ -246,7 +267,7 @@ const stateSchema = z.strictObject({
 						depends: z.array(z.string().min(1)),
 						checkItems: z.array(z.string()).optional(),
 						done: z.boolean(),
-						blockedTask: taskSchema.optional(),
+						blockedTask: savedTaskSchema.optional(),
 					}),
 				)
 				.optional(),
@@ -264,7 +285,7 @@ const stateSchema = z.strictObject({
 			task: z.string().min(1),
 		})
 		.optional(),
-	task: taskSchema.optional(),
+	task: savedTaskSchema.optional(),
 });
 
 export type TaskState = z.infer<typeof taskSchema>;

@@ -47,23 +47,28 @@ export const runningTaskCount = (root: string) =>
 
 export function blockedWorktrees(
 	root: string,
-	onBrokenFile?: (file: string) => void,
+	onIssue?: (file: string, missingTaskId?: string) => void,
 ) {
 	let locks: Locks;
 	try {
 		locks = readLocks(root);
 	} catch (error) {
-		if (!onBrokenFile) throw error;
-		onBrokenFile(locksFile);
+		if (!onIssue) throw error;
+		onIssue(locksFile);
 		return [];
 	}
 	return Object.entries(locks).flatMap(([taskId, lock]) => {
+		const file = stateFilePath(lock.worktree);
+		if (onIssue && !lock.merged && !existsSync(file)) {
+			onIssue(file, taskId);
+			return [];
+		}
 		try {
 			const task = blockedReview(lock, taskId);
 			return task ? [{ taskId, worktree: lock.worktree, reqs: task.reqs }] : [];
 		} catch (error) {
-			if (!onBrokenFile) throw error;
-			onBrokenFile(stateFilePath(lock.worktree));
+			if (!onIssue) throw error;
+			onIssue(file);
 			return [];
 		}
 	});

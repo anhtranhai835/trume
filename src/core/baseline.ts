@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { sha256 } from "./hash.ts";
 import { backlogEntries } from "./inputs.ts";
 import {
@@ -43,24 +45,25 @@ export function renderInheritBaseline(
 		.replace("{YYYY-MM-DD}", date);
 }
 
-function designDocs(
+function designPaths(
 	root: string,
 	config: ReturnType<typeof readProjectConfig>,
-): [string, string][] {
-	const paths = config.repos
-		? [
-				designFile,
-				...projectRepos(root, config).map(
-					(repo) => `${repo.prefix}${designFile}`,
-				),
-			]
-		: [designFile];
-	return [...new Set(paths)]
-		.map((path): [string, string] => [path, readBaselineDocument(root, path)])
-		.filter(([, text]) => text.replace(/<!--[\s\S]*?-->/g, "").trim());
+) {
+	return [
+		...new Set([
+			designFile,
+			...projectRepos(root, config).map(
+				(repo) => `${repo.prefix}${designFile}`,
+			),
+		]),
+	];
 }
 
-export function baselineEvidence(root: string, mode: string) {
+type BaselineEvidence = ReturnType<typeof migrationEvidence> & {
+	legacyVersion?: string;
+};
+
+export function baselineEvidence(root: string, mode: string): BaselineEvidence {
 	if (mode === "migration") return migrationEvidence(root);
 	const content = readBaselineDocument(root, baselineFile);
 	const sections = sectionBodies(content);
@@ -72,7 +75,13 @@ export function baselineEvidence(root: string, mode: string) {
 		?.match(/^\s*-\s*UI:\s*(present|none)\s*$/im)?.[1]
 		?.toLowerCase();
 	const config = readProjectConfig(root);
-	const designs = ui === "present" ? designDocs(root, config) : [];
+	const paths = designPaths(root, config);
+	const designs =
+		ui === "present"
+			? paths
+					.map((path) => [path, readBaselineDocument(root, path)] as const)
+					.filter(([, text]) => text.replace(/<!--[\s\S]*?-->/g, "").trim())
+			: [];
 	if (inventory && !ui)
 		problems.push("mark UI as present or none in UI Inventory");
 	if (ui === "present" && !designs.length)
@@ -98,7 +107,25 @@ export function baselineEvidence(root: string, mode: string) {
 		problems,
 		targets: [baselineFile, ...designs.map(([path]) => path)],
 		version: sha256(JSON.stringify([content, designs])),
+		legacyVersion: paths.some(
+			(path) => path !== designFile && existsSync(join(root, path)),
+		)
+			? undefined
+			: sha256(
+					JSON.stringify([
+						content,
+						designs.find(([path]) => path === designFile)?.[1] ?? "",
+					]),
+				),
 	};
+}
+
+function baselineApproved(proof: BaselineEvidence, approval?: string): boolean {
+	return (
+		!proof.problems.length &&
+		approval !== undefined &&
+		(approval === proof.version || approval === proof.legacyVersion)
+	);
 }
 
 export function approveBaseline(
@@ -138,7 +165,7 @@ export function requireBaseline(root: string, featureId?: string): void {
 	if (mode !== "inherit" && mode !== "migration") return;
 	const state = readState(stateFilePath(root));
 	const proof = baselineEvidence(root, mode);
-	if (state.baselineApproval !== proof.version || proof.problems.length) {
+	if (!baselineApproved(proof, state.baselineApproval)) {
 		throw new Error(
 			`Complete ${baselineFile}, run the independent reviewer, then run trume approve baseline on a pass before opening a feature.`,
 		);
@@ -158,7 +185,7 @@ function pendingBaseline(root: string, state: RuntimeState) {
 	const { mode, install } = readProjectConfig(root);
 	if (mode !== "inherit" && mode !== "migration") return undefined;
 	const proof = baselineEvidence(root, mode);
-	return proof.version === state.baselineApproval && !proof.problems.length
+	return baselineApproved(proof, state.baselineApproval)
 		? undefined
 		: { ...proof, mode, install };
 }

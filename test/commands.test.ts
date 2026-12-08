@@ -638,6 +638,16 @@ describe("doctor", () => {
 			}),
 		);
 		const before = readFileSync(locks, "utf8");
+		const legacyOverlay = join(root, ".trume", "overlays", "skill--tdd.json");
+		const overlay = JSON.stringify({ base: "# Bundled", content: "# Local" });
+		mkdirSync(join(root, ".trume", "overlays"));
+		writeFileSync(legacyOverlay, overlay);
+		appendLog(root, "audit.jsonl", {
+			action: "verify-retry",
+			skill: "tdd",
+			sessionId: "a",
+		});
+
 		const result = await runCli(root, ["doctor"]);
 		expect(result.code).toBe(1);
 		expect(result.stdout).toContain(
@@ -648,6 +658,8 @@ describe("doctor", () => {
 		);
 		expect(result.stdout).not.toContain("Task T02");
 		expect(readFileSync(locks, "utf8")).toBe(before);
+		expect(readFileSync(legacyOverlay, "utf8")).toBe(overlay);
+		expect(existsSync(join(root, "trume", "overlays"))).toBe(false);
 	});
 
 	test("reports blocked worktrees and corrupt worktree metadata", async () => {

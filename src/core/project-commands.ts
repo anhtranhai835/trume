@@ -34,7 +34,7 @@ import {
 } from "./state.ts";
 import { formatTaskStatus } from "./task.ts";
 import { blockedWorktrees, runningTaskCount } from "./task-locks.ts";
-import { changedLockedTests, testReqCounts } from "./test-lock.ts";
+import { carryTestBaseline, changedLockedTests } from "./test-lock.ts";
 
 // No state update takes this long, so an older lock was left by a dead hook.
 export const staleLockMs = 60_000;
@@ -126,17 +126,11 @@ function resumeHere(projectRoot: string, taskId?: string): string {
 				if (parked.blockedTask.blockedFrom === "test") {
 					state.task = { ...parked.blockedTask, lockedTests: {} };
 					if (completedTests) {
-						const files = Object.keys(completedTests);
-						const baseTestReqs = { ...state.task.baseTestReqs };
-						for (const file of files) delete baseTestReqs[file];
-						state.task.baseTestSnapshots = {
-							...state.task.baseTestSnapshots,
-							...completedTests,
-						};
-						state.task.baseTestReqs = {
-							...baseTestReqs,
-							...testReqCounts(projectRoot, files),
-						};
+						state.task = carryTestBaseline(
+							projectRoot,
+							state.task,
+							completedTests,
+						);
 					}
 				} else {
 					// Tests that tasks edited or added while this one waited stay locked
@@ -213,10 +207,13 @@ function stuckFiles(
 function skillReviewLines(
 	projectRoot: string,
 	skillSignals: ProjectConfig["skillSignals"],
+	readOnly = false,
 ): string[] {
 	const appliedAt = (skill: string): string | undefined => {
 		try {
-			return savedOverlay(projectRoot, overlayAsset("skill", skill))?.appliedAt;
+			return savedOverlay(projectRoot, overlayAsset("skill", skill), {
+				readOnly,
+			})?.appliedAt;
 		} catch {
 			// Keep signals and lessons available to doctor when runtime state is broken.
 			return undefined;
@@ -394,8 +391,12 @@ export function doctor(projectRoot: string): { ok: boolean; lines: string[] } {
 			`${stuck.join(", ")} exists; fix what it says, then run trume resume.`,
 		);
 	if (config?.execution === "multi" && !state?.parent) {
-		const blocked = blockedWorktrees(projectRoot, (file) => {
-			stuckLines.push(`${file} is broken; fix the file.`);
+		const blocked = blockedWorktrees(projectRoot, (file, missingTaskId) => {
+			stuckLines.push(
+				missingTaskId
+					? `Task ${missingTaskId} is missing ${file}. If the task is no longer running, remove the ${missingTaskId} entry from .trume/locks.json.`
+					: `${file} is broken; fix the file.`,
+			);
 		});
 		for (const task of blocked)
 			stuckLines.push(
@@ -414,6 +415,7 @@ export function doctor(projectRoot: string): { ok: boolean; lines: string[] } {
 		for (const line of stuckLines) lines.push(`✗ ${line}`);
 		ok = false;
 	} else lines.push("✓ No stuck task");
-	if (config) lines.push(...skillReviewLines(projectRoot, config.skillSignals));
+	if (config)
+		lines.push(...skillReviewLines(projectRoot, config.skillSignals, true));
 	return { ok, lines };
 }

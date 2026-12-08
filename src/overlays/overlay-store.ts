@@ -145,8 +145,12 @@ function readOverlay(path: string): SavedOverlay | undefined {
 export function savedOverlay(
 	root: string,
 	asset: OverlayAsset,
+	{ readOnly = false }: { readOnly?: boolean } = {},
 ): SavedOverlay | undefined {
-	return readStoredOverlay(assetPaths(root, asset));
+	const paths = assetPaths(root, asset);
+	return readOnly
+		? (readOverlay(paths.path) ?? readOverlay(paths.legacy))
+		: readStoredOverlay(paths);
 }
 
 function readStoredOverlay(paths: OverlayPaths): SavedOverlay | undefined {

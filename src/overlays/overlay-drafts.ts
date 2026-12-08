@@ -297,10 +297,11 @@ export function approveOverlay(
 				`The pending overlay proposal for ${asset.kind} ${asset.id} is damaged. Ask the agent to propose the draft again.`,
 			);
 		const { draftHash, baseHash, score } = proposal.data;
-		if (
-			baseHash &&
-			hashDraft(Buffer.from(overlay.effectiveOverlay())) !== baseHash
-		)
+		if (!baseHash)
+			throw new Error(
+				"The pending proposal is missing its base hash. Ask the agent to propose the overlay again against the current asset.",
+			);
+		if (hashDraft(Buffer.from(overlay.effectiveOverlay())) !== baseHash)
 			throw new Error(
 				"Cannot approve the overlay because the active overlay changed after the draft was scored; ask the agent to propose again.",
 			);

@@ -34,9 +34,9 @@ import {
 import { newTask, openTask } from "./task.ts";
 import { multiTaskLine } from "./task-locks.ts";
 import {
+	carryTestBaseline,
 	changedLockedTests,
 	featureTestReqs,
-	testReqCounts,
 	verifyLockedTestHashes,
 } from "./test-lock.ts";
 import { suiteFingerprint } from "./test-runner.ts";
@@ -286,20 +286,11 @@ export async function featureTaskStop(
 			const parked = task.blockedTask;
 			if (!parked) continue;
 			if (parked.blockedFrom === "test") {
-				const files = Object.keys(completedTests);
-				const baseTestReqs = { ...parked.baseTestReqs };
-				for (const file of files) delete baseTestReqs[file];
-				task.blockedTask = {
-					...parked,
-					baseTestSnapshots: {
-						...parked.baseTestSnapshots,
-						...completedTests,
-					},
-					baseTestReqs: {
-						...baseTestReqs,
-						...testReqCounts(projectRoot, files),
-					},
-				};
+				task.blockedTask = carryTestBaseline(
+					projectRoot,
+					parked,
+					completedTests,
+				);
 			} else {
 				task.blockedTask = {
 					...parked,

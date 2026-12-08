@@ -347,13 +347,17 @@ export async function verifyStop(
 				: undefined;
 		const added: [string, string[]][] = [];
 		const reused = new Set<string>();
+		const baseline = activeTask.baseTestReqs;
 		for (const [path, counts] of Object.entries(
 			testReqCounts(projectRoot, changedPaths),
 		)) {
-			const base = activeTask.baseTestReqs?.[path];
-			const ids = Object.keys(counts).filter(
-				(id) => (counts[id] ?? 0) > (base?.[id] ?? 0),
-			);
+			// Beta.2 saved file hashes without REQ counts. Its TEST check
+			// required the task's REQs to appear in the changed tests.
+			const ids = baseline
+				? Object.keys(counts).filter(
+						(id) => (counts[id] ?? 0) > (baseline[path]?.[id] ?? 0),
+					)
+				: activeTask.reqs.filter((id) => Object.hasOwn(counts, id));
 			if (ids.length) added.push([path, ids]);
 			for (const id of recorded?.[path] ?? []) {
 				if (Object.hasOwn(counts, id)) reused.add(id);
@@ -363,12 +367,13 @@ export async function verifyStop(
 		const missingReqs = activeTask.reqs.filter(
 			(id) => !references.has(id) && !reused.has(id),
 		);
-		const unknownReqs = featureTask
-			? unknownTestRequirements(
-					references,
-					specReqs(readDoc(projectRoot, feature, "spec")),
-				)
-			: [];
+		const unknownReqs =
+			baseline && featureTask
+				? unknownTestRequirements(
+						references,
+						specReqs(readDoc(projectRoot, feature, "spec")),
+					)
+				: [];
 		if (missingReqs.length || unknownReqs.length) {
 			const details = [
 				...(missingReqs.length

@@ -3,7 +3,12 @@ import { join } from "node:path";
 import { sha256 } from "./hash.ts";
 import { trumeCommand } from "./install-paths.ts";
 import { inputIndex, inputsDirectory, stageDirectory } from "./layout.ts";
-import { markdownLines, sectionBodies, tableCells } from "./plan.ts";
+import {
+	markdownLines,
+	sectionBodies,
+	stripComments,
+	tableCells,
+} from "./plan.ts";
 import { ensureRuntimeDir } from "./raw-log.ts";
 import type { Feature } from "./state.ts";
 import { featureOrder } from "./workflow.ts";
@@ -75,7 +80,8 @@ export function runInputs(root: string, args: readonly string[]) {
 const digestDirectory = `${stageDirectory("baseline")}/inputs`;
 export const inputBacklog = `${stageDirectory("baseline")}/backlog.md`;
 export const sourceMap = `${stageDirectory("baseline")}/source-map.md`;
-const baselineDocument = `${stageDirectory("baseline")}/baseline.md`;
+export const baselineDocument = `${stageDirectory("baseline")}/baseline.md`;
+const backlogSection = "Feature Backlog";
 
 function readOptional(path: string): string {
 	try {
@@ -151,14 +157,19 @@ export function backlogItems(root: string) {
 	const baseline = readOptional(join(root, baselineDocument));
 	const sources = [
 		readOptional(join(root, inputBacklog)),
-		sectionBodies(baseline).get("Feature Backlog") ?? "",
+		sectionBodies(baseline).get(backlogSection) ?? "",
 	];
-	const items = new Map<string, ReturnType<typeof backlogEntries>[number]>();
+	const items = new Map<
+		string,
+		ReturnType<typeof backlogEntries>[number] & { aliases?: string[] }
+	>();
 	for (const item of sources.flatMap(backlogEntries)) {
 		const first = items.get(item.id);
 		if (first) {
 			first.done ||= item.done;
 			first.depends = [...new Set([...first.depends, ...item.depends])];
+			if (item.name !== first.name && !first.aliases?.includes(item.name))
+				(first.aliases ??= []).push(item.name);
 		} else {
 			items.set(item.id, item);
 		}
@@ -227,6 +238,7 @@ function setBacklogStatus(
 	content: string,
 	id: string,
 	status: "done" | "open",
+	visible = content,
 ): string {
 	let statusColumn = -1;
 	const mark = (line: string) => {
@@ -254,14 +266,12 @@ function setBacklogStatus(
 	};
 	// Keep Windows line endings: mark the line without its \r. A fenced
 	// example is not an entry.
-	return markdownLines(content)
-		.map(({ line, fenced }) =>
-			fenced
-				? line
-				: line.endsWith("\r")
-					? `${mark(line.slice(0, -1))}\r`
-					: mark(line),
-		)
+	return markdownLines(visible)
+		.map(({ line, start, fenced }) => {
+			const raw = content.slice(start, start + line.length);
+			if (fenced || !line.trim()) return raw;
+			return raw.endsWith("\r") ? `${mark(raw.slice(0, -1))}\r` : mark(raw);
+		})
 		.join("\n");
 }
 
@@ -273,6 +283,27 @@ export function markBacklogClosed(content: string, id: string): string {
 
 export function markBacklogOpen(content: string, id: string): string {
 	return setBacklogStatus(content, id, "open");
+}
+
+export function markBaselineBacklogOpen(content: string, id: string): string {
+	const visible = stripComments(content, true);
+	const headings = markdownLines(visible).filter(
+		({ line, fenced }) => !fenced && line.startsWith("## "),
+	);
+	const section = headings.findLastIndex(
+		({ line }) => line.slice(3).trim() === backlogSection,
+	);
+	const heading = headings[section];
+	if (!heading) return content;
+	const start = heading.start + heading.line.length + 1;
+	const end = headings[section + 1]?.start ?? content.length;
+	const body = setBacklogStatus(
+		content.slice(start, end),
+		id,
+		"open",
+		visible.slice(start, end),
+	);
+	return content.slice(0, start) + body + content.slice(end);
 }
 
 export function pendingInputs(root: string): InputFingerprint[] {

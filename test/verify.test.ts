@@ -3,7 +3,12 @@ import * as childProcess from "node:child_process";
 import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { startFix } from "../src/core/feature.ts";
+import {
+	closeWork,
+	startBacklogFeature,
+	startFix,
+} from "../src/core/feature.ts";
+import { inputBacklog } from "../src/core/inputs.ts";
 import { stagePath } from "../src/core/layout.ts";
 import { defaultTestGlobs, readProjectConfig } from "../src/core/project.ts";
 import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
@@ -1040,6 +1045,12 @@ describe("verifyStop", () => {
 				"the new tests do not mention these requirement ids: REQ-2",
 			),
 		});
+
+		mkdirSync(join(root, "trume/00-baseline"));
+		writeFileSync(join(root, inputBacklog), "- F001 Calc\n");
+		expect(closeWork(root)).toContain("paused feature F001");
+		expect(startBacklogFeature(root)?.id).toBe("F001");
+		expect(readState(state).task?.baseTestReqs).toBeUndefined();
 
 		writeFileSync(file, "// REQ-1 REQ-2\nprocess.exit(1);\n");
 		expect(await verifyStop(event, root)).toMatchObject({

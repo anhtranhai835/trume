@@ -76,14 +76,17 @@ function nextNamedFeature(
 	mode: ProjectConfig["mode"],
 ) {
 	const items = backlogItems(projectRoot);
-	const listed = items.find(
-		(item) => item.name.trim().toLowerCase() === name.trim().toLowerCase(),
-	);
+	const normalizedName = name.trim().toLowerCase();
+	const matches = (candidate: string) =>
+		candidate.trim().toLowerCase() === normalizedName;
+	const listed =
+		items.find((item) => matches(item.name)) ??
+		items.find((item) => item.aliases?.some(matches));
 	if (listed) {
 		const resume =
 			!listed.done && existsSync(pausedFeaturePath(projectRoot, listed.id));
 		if (resume || !used.has(Number(listed.id.slice(1))))
-			return { id: listed.id, name, resume };
+			return { id: listed.id, name: listed.name, resume };
 	}
 	if (mode === "migration")
 		throw new Error(
@@ -226,12 +229,11 @@ function refreshPausedTestBaseline(
 			),
 		),
 	};
+	if (!task.baseTestReqs) return;
 	task.baseTestReqs = {
 		...testReqCounts(projectRoot, Object.keys(snapshots)),
 		...Object.fromEntries(
-			Object.entries(task.baseTestReqs ?? {}).filter(([file]) =>
-				pending.has(file),
-			),
+			Object.entries(task.baseTestReqs).filter(([file]) => pending.has(file)),
 		),
 	};
 }
@@ -384,15 +386,16 @@ export function clearDesignEscalation(projectRoot: string, feature: Feature) {
 }
 
 function closeOpenWork(projectRoot: string, current: Feature): string {
+	let paused = false;
 	if (
 		!setFeature(projectRoot, undefined, current, (state) => {
 			const ownsTask = state.task?.id.startsWith(`${current.id}-`);
-			const pause =
+			if (
 				current.route === "feature" &&
 				backlogItems(projectRoot).some(
 					({ id, done }) => id === current.id && !done,
-				);
-			if (pause) {
+				)
+			) {
 				expireTaskOverrides(projectRoot, state);
 				if (state.overrides?.lock) relockTests(projectRoot, state);
 				// Use the runtime state format so task and feature snapshots are
@@ -418,13 +421,14 @@ function closeOpenWork(projectRoot: string, current: Feature): string {
 					pausedFeaturePath(projectRoot, current.id),
 					`${JSON.stringify({ feature: state.feature, task, pausedTestChanges })}\n`,
 				);
+				paused = true;
 				pauseWorktrees(projectRoot, current.id);
 			}
 			// The feature's open plan task closes with it, or the next feature
 			// (or a quick fix) would inherit its phase, test lock and file scope.
 			// A fix's tasks (trume task start <id>) carry no FIX- prefix.
 			if (current.route === "fix" || ownsTask)
-				discardTask(projectRoot, state, pause);
+				discardTask(projectRoot, state, paused);
 			clearDesignEscalation(projectRoot, current);
 		})
 	)
@@ -433,7 +437,7 @@ function closeOpenWork(projectRoot: string, current: Feature): string {
 		);
 	if (current.route === "feature") dropFeatureLocks(projectRoot, current.id);
 	appendTaskAudit(projectRoot, {
-		action: current.route === "feature" ? "feature-pause" : "feature-close",
+		action: paused ? "feature-pause" : "feature-close",
 		taskId: current.id,
 		reason: `the user closed ${current.route} ${current.id}`,
 		targets:
@@ -441,7 +445,7 @@ function closeOpenWork(projectRoot: string, current: Feature): string {
 	});
 	return current.route === "fix"
 		? `trume: closed fix "${current.name}".`
-		: `trume: paused feature ${current.id} (${current.name}).\n${backlogCloseLine(projectRoot)}`;
+		: `trume: ${paused ? "paused" : "closed"} feature ${current.id} (${current.name}).\n${backlogCloseLine(projectRoot)}`;
 }
 
 // Remind once per state of what is wrong: the same problem on unchanged

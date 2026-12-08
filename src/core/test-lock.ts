@@ -91,6 +91,24 @@ export function testReqCounts(
 	return Object.fromEntries(byFile);
 }
 
+export function carryTestBaseline(
+	root: string,
+	task: TaskState,
+	completedTests: Record<string, string>,
+): TaskState {
+	const baseTestReqs = task.baseTestReqs && { ...task.baseTestReqs };
+	if (baseTestReqs) {
+		const files = Object.keys(completedTests);
+		for (const file of files) delete baseTestReqs[file];
+		Object.assign(baseTestReqs, testReqCounts(root, files));
+	}
+	return {
+		...task,
+		baseTestSnapshots: { ...task.baseTestSnapshots, ...completedTests },
+		baseTestReqs,
+	};
+}
+
 export function featureTestReqs(
 	feature: Feature,
 	...tasks: (TaskState | undefined)[]
