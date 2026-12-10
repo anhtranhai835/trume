@@ -276,7 +276,7 @@ test("revision does not approve a concurrent edit to baseline design evidence", 
 	fillBaseline("present");
 	write("DESIGN.md", "# Existing UI\n\nA login form.\n");
 	approveBaseline(root);
-	const feature = startFeature(root, "Support tabs");
+	const feature = startFeature(root, "Support tabs in the input.");
 	const path = join(root, baselineFile);
 	write(
 		baselineFile,
