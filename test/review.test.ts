@@ -130,7 +130,10 @@ describe("handleSubagentStop", () => {
 					lockedTests: { "test/mul.test.ts": lockedHash },
 					reviewStatus: "pending",
 					reviewAttempts,
-					...(phase === "review" && { reviewerRuns: { "agent-1": true } }),
+					...(phase === "review" && {
+						reviewFingerprint: null,
+						reviewerRuns: { "agent-1": true },
+					}),
 				},
 			})}\n`,
 		);

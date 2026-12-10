@@ -1,6 +1,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { approveBaseline } from "./baseline.ts";
+import {
+	approveBaseline,
+	baselineApproved,
+	baselineEvidence,
+} from "./baseline.ts";
 import { type DesignOption, designChoice } from "./design.ts";
 import { openFeature, setFeature, writeDesignEscalation } from "./feature.ts";
 import {
@@ -72,7 +76,17 @@ export function reviseFeature(projectRoot: string): string {
 			if (state.task && state.task.phase !== "done")
 				throw unfinishedTaskError(state.task);
 			discardTask(projectRoot, state);
-			markBacklog(projectRoot, feature.id, true);
+			const { mode } = readProjectConfig(projectRoot);
+			const keepApproval =
+				state.baselineApproval &&
+				(mode === "inherit" || mode === "migration") &&
+				baselineApproved(
+					baselineEvidence(projectRoot, mode),
+					state.baselineApproval,
+				);
+			const baselineChanged = markBacklog(projectRoot, feature.id, true);
+			if (keepApproval && baselineChanged)
+				state.baselineApproval = baselineEvidence(projectRoot, mode).version;
 			if (!existsSync(file)) return;
 			writeAtomic(
 				file,

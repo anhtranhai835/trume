@@ -19,6 +19,7 @@ const unitColumns = [
 	"Status",
 ];
 const backlogColumns = ["ID", "Feature", "Units", "Has screens?", "Depends on"];
+const backlogStatusColumns = [...backlogColumns, "Status"];
 const ruleColumns = [
 	"ID",
 	"What the legacy system does",
@@ -116,7 +117,9 @@ export function migrationUnits(root: string, featureId: string): string[] {
 
 function inventoryProblems(backlog: string, map: string): string[] {
 	const problems: string[] = [];
-	const features = migrationTable(backlog, backlogColumns);
+	const features =
+		migrationTable(backlog, backlogColumns) ??
+		migrationTable(backlog, backlogStatusColumns);
 	const units = readUnits(map);
 	if (!features?.length)
 		problems.push("fill the Feature Backlog table in baseline.md");

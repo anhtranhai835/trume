@@ -120,7 +120,10 @@ export function baselineEvidence(root: string, mode: string): BaselineEvidence {
 	};
 }
 
-function baselineApproved(proof: BaselineEvidence, approval?: string): boolean {
+export function baselineApproved(
+	proof: BaselineEvidence,
+	approval?: string,
+): boolean {
 	return (
 		!proof.problems.length &&
 		approval !== undefined &&

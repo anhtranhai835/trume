@@ -930,6 +930,62 @@ describe("verifyStop", () => {
 		},
 	);
 
+	test.each(["review", "blocked"])(
+		"a beta.2 task saved in %s without a review fingerprint gets a fresh review diff",
+		async (phase) => {
+			writeFileSync(
+				config,
+				"execution: single\ncommands:\n  test: node calc.test.cjs\n",
+			);
+			const product = join(root, "calc.cjs");
+			const file = join(root, "calc.test.cjs");
+			writeFileSync(product, "module.exports = 1;\n");
+			writeFileSync(
+				file,
+				'// REQ-1\nrequire("node:assert/strict").equal(require("./calc.cjs"), 2);\n',
+			);
+			initGit();
+			writeFileSync(product, "module.exports = 2;\n");
+			mkdirSync(join(root, ".trume"));
+			const diff = join(root, reviewDiff.reviewDiffFile);
+			writeFileSync(diff, "stale review diff\n");
+			const snapshot = { "calc.test.cjs": hashFile(file) };
+			const task = {
+				id: "T01",
+				reqs: ["REQ-1"],
+				baseTestSnapshots: snapshot,
+				lockedTests: snapshot,
+			};
+			writeFileSync(
+				state,
+				JSON.stringify({
+					task: {
+						...task,
+						phase,
+						...(phase === "blocked" && { blockedFrom: "review" }),
+						reviewStatus: "pending",
+					},
+				}),
+			);
+
+			expect(readState(state).task).toMatchObject({
+				...task,
+				phase: phase === "review" ? "code" : "blocked",
+				...(phase === "blocked" && { blockedFrom: "code" }),
+			});
+			expect(await verifyStop(event, root)).toMatchObject({
+				type: "continue",
+				reason: expect.stringContaining("every test passes"),
+			});
+			expect(readState(state).task).toMatchObject({
+				...task,
+				phase: "review",
+				reviewFingerprint: expect.stringMatching(/^[a-f0-9]{64}$/),
+			});
+			expect(readFileSync(diff, "utf8")).toContain("+module.exports = 2;");
+		},
+	);
+
 	test("a done task's locks end when Stop closes its plan task", async () => {
 		mkdirSync(join(root, "test"), { recursive: true });
 		mkdirSync(join(root, ".trume"), { recursive: true });
@@ -1063,6 +1119,56 @@ describe("verifyStop", () => {
 		});
 	});
 
+	test.each(["legacy", "modern"])(
+		"TEST checks existing requirement markers for a new task in a %s feature",
+		async (kind) => {
+			writeFileSync(config, "commands:\n  test: node calc.test.cjs\n");
+			const feature = {
+				id: "F001",
+				name: "Calc",
+				route: "feature",
+				phase: "implement",
+				...(kind === "modern" && { testReqs: {} }),
+			} as const;
+			mkdirSync(join(root, "trume/03-specs"));
+			writeFileSync(
+				join(root, stagePath(feature, "spec")),
+				"## Requirements\n- REQ-1: Calculate.\n",
+			);
+			const file = join(root, "calc.test.cjs");
+			const assertion = (expected: number) =>
+				`// REQ-1\nrequire("node:assert/strict").equal(1 + 1, ${expected});\n`;
+			writeFileSync(file, assertion(2));
+			const task = startTask(root, { id: "F001-T01", reqs: ["REQ-1"] });
+			updateState(state, (latest) => {
+				latest.feature = { ...feature };
+			});
+			expect(task.baseTestReqs).toEqual({ "calc.test.cjs": { "REQ-1": 1 } });
+			writeFileSync(file, assertion(3));
+
+			const decision = await verifyStop(event, root);
+			if (kind === "modern") {
+				expect(decision).toMatchObject({
+					type: "continue",
+					reason: expect.stringContaining(
+						"the new tests do not mention these requirement ids: REQ-1",
+					),
+				});
+				expect(readState(state).task?.phase).toBe("test");
+				return;
+			}
+			expect(decision).toMatchObject({
+				type: "continue",
+				reason: expect.stringContaining("CODE step"),
+			});
+			expect(readState(state).task).toMatchObject({
+				phase: "code",
+				lockedTests: { "calc.test.cjs": hashFile(file) },
+			});
+			expect(readState(state).task?.testReqs).toEqual({});
+		},
+	);
+
 	test("the CODE step also locks tests written before the task", async () => {
 		mkdirSync(join(root, "test"), { recursive: true });
 		writeFileSync(
@@ -1165,6 +1271,7 @@ describe("verifyStop", () => {
 			if (!current.task) throw new Error("Expected an active task");
 			current.task = withTask(current.task, {
 				phase: "review",
+				reviewFingerprint: null,
 				lockedTests: { "calc.test.cjs": hashFile(file) },
 				reviewStatus: "pending",
 			});
@@ -1673,6 +1780,7 @@ describe("verifyStop", () => {
 				task: {
 					...current.task,
 					phase: "review",
+					reviewFingerprint: null,
 					lockedTests: { "test/calc.test.cjs": hashFile(testFile) },
 					reviewStatus: "pending",
 					reviewRejectedReason: "Subagent runs model haiku, not sonnet",
@@ -1717,6 +1825,7 @@ describe("verifyStop", () => {
 					task: {
 						...current.task,
 						phase,
+						...(phase === "review" && { reviewFingerprint: null }),
 						lockedTests: { "test/calc.test.cjs": hashFile(testFile) },
 						reviewStatus: "pending",
 						activeSubagent: {

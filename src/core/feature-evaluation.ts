@@ -40,16 +40,18 @@ export function markBacklog(
 	root: string,
 	featureId: string,
 	open = false,
-): void {
+): boolean {
 	const mark = (path: string, update: typeof markBacklogOpen) => {
 		const file = join(root, path);
-		if (!existsSync(file)) return;
+		if (!existsSync(file)) return false;
 		const before = readFileSync(file, "utf8");
 		const after = update(before, featureId);
-		if (after !== before) writeAtomic(file, after);
+		if (after === before) return false;
+		writeAtomic(file, after);
+		return true;
 	};
 	mark(inputBacklog, open ? markBacklogOpen : markBacklogClosed);
-	if (open) mark(baselineDocument, markBaselineBacklogOpen);
+	return open && mark(baselineDocument, markBaselineBacklogOpen);
 }
 
 export function cutoverEvidence(root: string, feature: Feature) {

@@ -403,7 +403,7 @@ export function doctor(projectRoot: string): { ok: boolean; lines: string[] } {
 				`Task ${task.taskId} is blocked in ${task.worktree}; read its escalation there, then run trume resume ${task.taskId}.`,
 			);
 	}
-	if (config?.execution === "single" && state) {
+	if (state) {
 		const blockedIds = new Set<string>();
 		if (state.task?.phase === "blocked") blockedIds.add(state.task.id);
 		for (const task of state.feature?.tasks ?? [])

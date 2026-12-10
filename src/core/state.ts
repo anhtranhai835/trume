@@ -73,7 +73,8 @@ const taskSchema = z.strictObject({
 	lockedTests: z.record(z.string(), fingerprintSchema),
 	reviewStatus: z.enum(["pending", "approved", "failed"]).optional(),
 	// The checkout the reviewer was given: a pass covers only this version.
-	reviewFingerprint: fingerprintSchema.optional(),
+	// Null means CODE prepared the review outside Git.
+	reviewFingerprint: fingerprintSchema.nullable().optional(),
 	// The product code a pass approved: finishing the task needs it unchanged.
 	reviewedProduct: fingerprintSchema.optional(),
 	// A task-specific retry can finish without repeating the review subject.
@@ -113,10 +114,19 @@ const taskSchema = z.strictObject({
 
 const savedTaskSchema = z.preprocess((value) => {
 	if (value && typeof value === "object") {
-		// Beta.2 saved an intermediate SIMPLIFY phase. Verify CODE again.
 		const task = value as Record<string, unknown>;
 		if (task.phase === "simplify") task.phase = "code";
 		if (task.blockedFrom === "simplify") task.blockedFrom = "code";
+		// Beta.2 entered REVIEW without preparing a fingerprint and review diff.
+		if (
+			task.reviewFingerprint === undefined &&
+			(task.phase === "review" || task.blockedFrom === "review")
+		) {
+			if (task.phase === "review") task.phase = "code";
+			if (task.blockedFrom === "review") task.blockedFrom = "code";
+			delete task.activeSubagent;
+			delete task.reviewerRuns;
+		}
 		delete task.simplifySnapshot;
 		delete task.simplifyBackup;
 		delete task.simplifierFinished;

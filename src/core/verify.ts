@@ -341,10 +341,9 @@ export async function verifyStop(
 			featureTask && current.parent
 				? readState(stateFilePath(current.parent.root)).feature
 				: feature;
-		const recorded =
-			featureTask && owner?.route === "feature" && owner.id === feature.id
-				? owner.testReqs
-				: undefined;
+		const ownsTask =
+			featureTask && owner?.route === "feature" && owner.id === feature.id;
+		const recorded = ownsTask ? owner.testReqs : undefined;
 		const added: [string, string[]][] = [];
 		const reused = new Set<string>();
 		const baseline = activeTask.baseTestReqs;
@@ -359,7 +358,10 @@ export async function verifyStop(
 					)
 				: activeTask.reqs.filter((id) => Object.hasOwn(counts, id));
 			if (ids.length) added.push([path, ids]);
-			for (const id of recorded?.[path] ?? []) {
+			// Legacy features did not record which task introduced a marker.
+			const reusable =
+				ownsTask && recorded === undefined ? activeTask.reqs : recorded?.[path];
+			for (const id of reusable ?? []) {
 				if (Object.hasOwn(counts, id)) reused.add(id);
 			}
 		}
@@ -671,7 +673,7 @@ export async function verifyStop(
 					phase: "review",
 					reviewStatus: "pending",
 					reviewRejectedReason: undefined,
-					reviewFingerprint,
+					reviewFingerprint: reviewFingerprint ?? null,
 				});
 				return {
 					type: "continue",
