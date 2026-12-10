@@ -2,7 +2,11 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pendingOverlayReviews } from "../overlays/overlay-drafts.ts";
-import { baselineEvidence, baselineFile } from "./baseline.ts";
+import {
+	baselineApproved,
+	baselineEvidence,
+	baselineFile,
+} from "./baseline.ts";
 import { sha256 } from "./hash.ts";
 import { stagePath } from "./layout.ts";
 import { readProjectConfig } from "./project.ts";
@@ -200,7 +204,7 @@ export function documentReviewVersions(
 			!proof.problems.length &&
 			(!feature ||
 				feature.phase === "closed" ||
-				proof.version !== state.baselineApproval)
+				!baselineApproved(proof, state.baselineApproval))
 		)
 			versions[baselineFile] = proof.version;
 	}

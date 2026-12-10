@@ -458,6 +458,7 @@ describe("resume", () => {
 								id: "F001-T01",
 								phase: "blocked",
 								blockedFrom: "review",
+								reviewFingerprint: null,
 								reqs: [],
 								baseTestSnapshots: {},
 								lockedTests: { "test/a.test.ts": hash("a") },
@@ -625,6 +626,26 @@ describe("statusReport", () => {
 });
 
 describe("doctor", () => {
+	test.each(["main checkout", "task worktree"])(
+		"reports a local blocked task without an escalation in a multi %s",
+		async (checkout) => {
+			writeFileSync(join(root, "trume", "project.yaml"), "execution: multi\n");
+			installMissingAgents(root);
+			seedBlocked();
+			rmSync(escalation());
+			if (checkout === "task worktree")
+				runtimeState.updateState(stateFilePath(root), (state) => {
+					state.parent = { root: tmpdir(), branch: "feat/x", task: "T01" };
+				});
+			const result = await runCli(root, ["doctor"]);
+			expect(result.code).toBe(1);
+			expect(result.stdout).toContain(
+				"Task T01 is blocked; run trume resume T01.",
+			);
+			expect(result.stdout).not.toContain("No stuck task");
+		},
+	);
+
 	test("reports missing state for an unmerged reservation without editing locks", async () => {
 		writeFileSync(join(root, "trume", "project.yaml"), "execution: multi\n");
 		installMissingAgents(root);

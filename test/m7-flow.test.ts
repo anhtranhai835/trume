@@ -388,6 +388,7 @@ test("rejects drafts and approves reviewed template proposals", async () => {
 		state.task = {
 			id: "T01",
 			phase: "review",
+			reviewFingerprint: null,
 			reqs: [],
 			baseTestSnapshots: {},
 			lockedTests: {},
@@ -563,6 +564,7 @@ test("an overlay draft reviewed while a task waits in REVIEW does not review the
 		state.task = {
 			id: "F001-T01",
 			phase: "review",
+			reviewFingerprint: null,
 			reqs: [],
 			baseTestSnapshots: {},
 			lockedTests: {},

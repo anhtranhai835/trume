@@ -1,6 +1,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { approveBaseline } from "./baseline.ts";
+import {
+	approveBaseline,
+	baselineApproved,
+	baselineEvidence,
+} from "./baseline.ts";
 import { type DesignOption, designChoice } from "./design.ts";
 import { openFeature, setFeature, writeDesignEscalation } from "./feature.ts";
 import {
@@ -17,6 +21,7 @@ import {
 	markBacklog,
 } from "./feature-evaluation.ts";
 import { sha256 } from "./hash.ts";
+import { markBaselineBacklogOpen } from "./inputs.ts";
 import {
 	designDoc,
 	designGrill,
@@ -72,7 +77,22 @@ export function reviseFeature(projectRoot: string): string {
 			if (state.task && state.task.phase !== "done")
 				throw unfinishedTaskError(state.task);
 			discardTask(projectRoot, state);
-			markBacklog(projectRoot, feature.id, true);
+			const { mode } = readProjectConfig(projectRoot);
+			const baseline =
+				state.baselineApproval && (mode === "inherit" || mode === "migration")
+					? baselineEvidence(projectRoot, mode)
+					: undefined;
+			const baselineChanged = markBacklog(projectRoot, feature.id, true);
+			if (
+				baselineChanged &&
+				baseline &&
+				baselineApproved(baseline, state.baselineApproval)
+			) {
+				// Carry forward only the reviewed evidence and our backlog edit.
+				const reopened = markBaselineBacklogOpen(baseline.content, feature.id);
+				if (reopened !== baseline.content)
+					state.baselineApproval = baseline.versionFor(reopened);
+			}
 			if (!existsSync(file)) return;
 			writeAtomic(
 				file,

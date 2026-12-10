@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import * as fs from "node:fs";
 import {
 	existsSync,
 	mkdirSync,
@@ -21,8 +22,15 @@ import {
 	characterizationGuard,
 	characterizationStop,
 } from "../src/core/characterize.ts";
-import { closeWork, startFeature, startFix } from "../src/core/feature.ts";
+import {
+	closeWork,
+	startBacklogFeature,
+	startFeature,
+	startFix,
+} from "../src/core/feature.ts";
+import { reviseFeature } from "../src/core/feature-approval.ts";
 import { sha256 } from "../src/core/hash.ts";
+import { stagePath } from "../src/core/layout.ts";
 import { readProjectConfig } from "../src/core/project.ts";
 import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
 import {
@@ -206,10 +214,92 @@ test.each(["none", "present"] as const)(
 			latest.baselineApproval = version;
 		});
 		expect(baselineContext(root, state())).toBeUndefined();
-		expect(startFeature(root, "Support tabs").phase).toBe("research");
+		const feature = startFeature(root, "Support tabs");
+		expect(feature.phase).toBe("research");
 		expect(state().baselineApproval).toBe(version);
+		const spec = stagePath(feature, "spec");
+		write(spec, "# Support tabs\n");
+		updateState(stateFilePath(root), (latest) => {
+			latest.feature = { ...feature, phase: "spec" };
+		});
+		handleSubagentStart(
+			{
+				kind: "subagent-start",
+				cli: "codex",
+				sessionId: "main",
+				agentId: "spec-review",
+				agentType: "reviewer",
+				cwd: root,
+				model: "gpt-6.2-sol",
+			},
+			root,
+		);
+		const review = state().documentReviewRuns?.["spec-review"];
+		expect(Object.keys(review ?? {})).toEqual([spec]);
 	},
 );
+
+test.each(["current", "stale"] as const)(
+	"Inherit revision and resume with %s baseline approval",
+	(approval) => {
+		fillBaseline("none");
+		approveBaseline(root);
+		const feature = startFeature(root, "Support tabs in the input.");
+		const baseline = readFileSync(join(root, baselineFile), "utf8");
+		const completed = baseline.replace("- F001:", "- [x] F001:");
+		write(baselineFile, completed);
+		updateState(stateFilePath(root), (latest) => {
+			latest.feature = { ...feature, phase: "closed" };
+		});
+		approveBaseline(root);
+		if (approval === "stale")
+			write(baselineFile, completed.replace("node --test", "npm test"));
+
+		expect(reviseFeature(root)).toContain("reopened F001");
+		expect(readFileSync(join(root, baselineFile), "utf8")).toContain(
+			"- [ ] F001: Support tabs in the input.",
+		);
+		expect(closeWork(root)).toContain("paused feature F001");
+		if (approval === "stale") {
+			expect(() => startBacklogFeature(root)).toThrow("approve baseline");
+			approveBaseline(root);
+		}
+		expect(startBacklogFeature(root)).toMatchObject({
+			id: "F001",
+			phase: "spec",
+			revisionRequired: true,
+		});
+	},
+);
+
+test("revision does not approve a concurrent edit to baseline design evidence", () => {
+	fillBaseline("present");
+	write("DESIGN.md", "# Existing UI\n\nA login form.\n");
+	approveBaseline(root);
+	const feature = startFeature(root, "Support tabs in the input.");
+	const path = join(root, baselineFile);
+	write(
+		baselineFile,
+		readFileSync(path, "utf8").replace("- F001:", "- [x] F001:"),
+	);
+	updateState(stateFilePath(root), (latest) => {
+		latest.feature = { ...feature, phase: "closed" };
+	});
+	approveBaseline(root);
+
+	const rename = fs.renameSync;
+	const replaceFile = spyOn(fs, "renameSync").mockImplementation((from, to) => {
+		rename(from, to);
+		if (to === path) write("DESIGN.md", "# Existing UI\n\nA two-step form.\n");
+	});
+	try {
+		expect(reviseFeature(root)).toContain("reopened F001");
+	} finally {
+		replaceFile.mockRestore();
+	}
+	expect(closeWork(root)).toContain("paused feature F001");
+	expect(() => startBacklogFeature(root)).toThrow("approve baseline");
+});
 
 test("Quick Fix permits new files and requires genuinely passing linked tests for legacy files", async () => {
 	startFix(root, "Normalize input");

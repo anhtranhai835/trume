@@ -130,7 +130,10 @@ describe("handleSubagentStop", () => {
 					lockedTests: { "test/mul.test.ts": lockedHash },
 					reviewStatus: "pending",
 					reviewAttempts,
-					...(phase === "review" && { reviewerRuns: { "agent-1": true } }),
+					...(phase === "review" && {
+						reviewFingerprint: null,
+						reviewerRuns: { "agent-1": true },
+					}),
 				},
 			})}\n`,
 		);
@@ -423,7 +426,10 @@ describe("handleSubagentStop", () => {
 		seedTask("code");
 		startAgent("reviewer");
 		updateState(statePath, (state) => {
-			if (state.task) state.task.phase = "review";
+			if (state.task) {
+				state.task.phase = "review";
+				state.task.reviewFingerprint = null;
+			}
 		});
 		for (const lastMessage of [
 			"Good.\n\nVERDICT: pass",

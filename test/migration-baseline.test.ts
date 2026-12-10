@@ -8,8 +8,14 @@ import {
 	baselineStop,
 	requireBaseline,
 } from "../src/core/baseline.ts";
+import {
+	closeWork,
+	startBacklogFeature,
+	startFeature,
+} from "../src/core/feature.ts";
+import { reviseFeature } from "../src/core/feature-approval.ts";
 import { migrationUnits } from "../src/core/migration-baseline.ts";
-import { readState, stateFilePath } from "../src/core/state.ts";
+import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import { initProject } from "../src/install/init.ts";
 
 let root: string;
@@ -116,6 +122,36 @@ test("approval binds the baseline, mapping, and semantics and survives a new dev
 	}
 	write("deviation-log", "");
 	expect(() => requireBaseline(root)).toThrow("approve baseline");
+});
+
+test("revising a completed Migration backlog row keeps the baseline approved", () => {
+	fill();
+	const row = "| F001 | Migrate billing | bill, settle | no | — |";
+	const baseline = read("baseline")
+		.replace("| Depends on |", "| Depends on | Status |")
+		.replace(
+			"| --- | --- | --- | --- | --- |",
+			"| --- | --- | --- | --- | --- | --- |",
+		)
+		.replace(row, `${row} open |`);
+	write("baseline", baseline);
+	approveBaseline(root);
+	const feature = startFeature(root, "Migrate billing");
+	write("baseline", baseline.replace("| open |", "| done |"));
+	updateState(stateFilePath(root), (state) => {
+		state.feature = { ...feature, phase: "closed" };
+	});
+	approveBaseline(root);
+
+	expect(reviseFeature(root)).toContain("reopened F001");
+	expect(read("baseline")).toBe(baseline);
+	expect(closeWork(root)).toContain("paused feature F001");
+	expect(startBacklogFeature(root)).toMatchObject({
+		id: "F001",
+		phase: "spec",
+		revisionRequired: true,
+		migrationUnits: ["bill", "settle"],
+	});
 });
 
 test("each unit must belong to exactly one matching backlog feature", () => {
