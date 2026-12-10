@@ -2,7 +2,11 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pendingOverlayReviews } from "../overlays/overlay-drafts.ts";
-import { baselineApproved, baselineEvidence, baselineFile } from "./baseline.ts";
+import {
+	baselineApproved,
+	baselineEvidence,
+	baselineFile,
+} from "./baseline.ts";
 import { sha256 } from "./hash.ts";
 import { stagePath } from "./layout.ts";
 import { readProjectConfig } from "./project.ts";

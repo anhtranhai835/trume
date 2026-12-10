@@ -639,7 +639,9 @@ describe("doctor", () => {
 				});
 			const result = await runCli(root, ["doctor"]);
 			expect(result.code).toBe(1);
-			expect(result.stdout).toContain("Task T01 is blocked; run trume resume T01.");
+			expect(result.stdout).toContain(
+				"Task T01 is blocked; run trume resume T01.",
+			);
 			expect(result.stdout).not.toContain("No stuck task");
 		},
 	);
