@@ -426,7 +426,10 @@ describe("handleSubagentStop", () => {
 		seedTask("code");
 		startAgent("reviewer");
 		updateState(statePath, (state) => {
-			if (state.task) state.task.phase = "review";
+			if (state.task) {
+				state.task.phase = "review";
+				state.task.reviewFingerprint = null;
+			}
 		});
 		for (const lastMessage of [
 			"Good.\n\nVERDICT: pass",

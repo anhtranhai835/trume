@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import * as fs from "node:fs";
 import {
 	existsSync,
 	mkdirSync,
@@ -270,6 +271,35 @@ test.each(["current", "stale"] as const)(
 		});
 	},
 );
+
+test("revision does not approve a concurrent edit to baseline design evidence", () => {
+	fillBaseline("present");
+	write("DESIGN.md", "# Existing UI\n\nA login form.\n");
+	approveBaseline(root);
+	const feature = startFeature(root, "Support tabs");
+	const path = join(root, baselineFile);
+	write(
+		baselineFile,
+		readFileSync(path, "utf8").replace("- F001:", "- [x] F001:"),
+	);
+	updateState(stateFilePath(root), (latest) => {
+		latest.feature = { ...feature, phase: "closed" };
+	});
+	approveBaseline(root);
+
+	const rename = fs.renameSync;
+	const replaceFile = spyOn(fs, "renameSync").mockImplementation((from, to) => {
+		rename(from, to);
+		if (to === path) write("DESIGN.md", "# Existing UI\n\nA two-step form.\n");
+	});
+	try {
+		expect(reviseFeature(root)).toContain("reopened F001");
+	} finally {
+		replaceFile.mockRestore();
+	}
+	expect(closeWork(root)).toContain("paused feature F001");
+	expect(() => startBacklogFeature(root)).toThrow("approve baseline");
+});
 
 test("Quick Fix permits new files and requires genuinely passing linked tests for legacy files", async () => {
 	startFix(root, "Normalize input");

@@ -206,10 +206,13 @@ export function migrationEvidence(root: string) {
 		)
 	)
 		problems.push("restore the Deviations table in deviation-log.md");
+	// Approved deviations are recorded during implementation. They have a separate cutover review.
+	const versionFor = (text: string) => sha256(JSON.stringify([text, map, rules]));
 	return {
 		problems,
 		targets: [baselineFile, unitMap, semantics, deviationLog],
-		// Approved deviations are recorded during implementation. They have a separate cutover review.
-		version: sha256(JSON.stringify([content, map, rules])),
+		content,
+		version: versionFor(content),
+		versionFor,
 	};
 }

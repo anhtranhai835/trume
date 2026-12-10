@@ -103,10 +103,13 @@ export function baselineEvidence(root: string, mode: string): BaselineEvidence {
 	) {
 		problems.push("resolve all Open Questions");
 	}
+	const versionFor = (text: string) => sha256(JSON.stringify([text, designs]));
 	return {
 		problems,
 		targets: [baselineFile, ...designs.map(([path]) => path)],
-		version: sha256(JSON.stringify([content, designs])),
+		content,
+		version: versionFor(content),
+		versionFor,
 		legacyVersion: paths.some(
 			(path) => path !== designFile && existsSync(join(root, path)),
 		)
