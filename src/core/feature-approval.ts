@@ -79,8 +79,7 @@ export function reviseFeature(projectRoot: string): string {
 			discardTask(projectRoot, state);
 			const { mode } = readProjectConfig(projectRoot);
 			const baseline =
-				state.baselineApproval &&
-				(mode === "inherit" || mode === "migration")
+				state.baselineApproval && (mode === "inherit" || mode === "migration")
 					? baselineEvidence(projectRoot, mode)
 					: undefined;
 			const baselineChanged = markBacklog(projectRoot, feature.id, true);
