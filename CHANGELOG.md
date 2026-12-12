@@ -34,6 +34,9 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 
 ### Fixed
 
+- Plan checks source mappings for Docs and refreshed inputs in every feature. Convert PDFs and Word files to Markdown or list their headings in a digest. Map each page or heading in `source-map.md` using the original filename or its Markdown copy. Use `Whole document` for unheaded Markdown. Fenced examples and HTML comments do not count. Existing converted copies refresh from source bytes on the next `trume docs read --markdown`.
+- Workspace task worktrees copy regular root test files for a root `commands.test` and keep edited copies during cleanup. Retargeting a shared test fixture symlink invalidates cached Stop results.
+- Inherit records staged source additions. The backlog reads evaluation reports without opening artifact directories, and moving a directory respects file globs owned by other tasks.
 - TEST ties failures to the current tests and configuration. Sync the revised spec and plan to a task worktree before reopening TEST, then make a fresh test edit. Files newly included by `paths.tests` need a baseline before edits can count as RED evidence. CODE runs every configured workspace suite before review. A changed spec or test configuration invalidates an earlier review.
 - Resumed tasks respect parallel limits. Approve the updated baseline before revising a migration so it uses the current unit map. Feature revisions reopen tasks whose plan scope changed. Reopened worktrees preserve files left behind after a merge.
 - Evaluate verifies the current test configuration and migration parity runs. Migration parity tests must print `TRUME_PARITY_PASS <project-relative test path>` after their assertions pass.
