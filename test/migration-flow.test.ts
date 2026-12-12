@@ -134,10 +134,12 @@ test.each(["resume", "revision"] as const)(
 		}
 		edit(baselineFile, [["| bill | no |", "| bill, tax | no |"]]);
 		const map = "trume/00-baseline/unit-map.md";
-		write(
-			map,
-			`${read(map)}\n| tax | job | Tax rows | tax.php | F001 | planned |\n`,
-		);
+		edit(map, [
+			[
+				"| bill | job | Invoice rows | billing.php | F001 | planned |",
+				"| bill | job | Invoice rows | billing.php | F001 | planned |\n| tax | job | Tax rows | tax.php | F001 | planned |",
+			],
+		]);
 		approveFeature(root, ["baseline"]);
 		if (action === "resume") startFeature(root, "Migrate billing");
 		else reviseFeature(root);

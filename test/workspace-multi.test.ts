@@ -753,8 +753,10 @@ test("prune keeps the task's trume/ files that the merge did not carry back", ()
 		expect(existsSync(join(workspace, repo))).toBe(false);
 	expect(existsSync(join(workspace, ".trume"))).toBe(false);
 	updateState(stateFilePath(root), (state) => {
-		const reopened = state.feature?.tasks?.[0];
-		if (!reopened) throw new Error("missing task");
+		const feature = state.feature;
+		const reopened = feature?.tasks?.[0];
+		if (!feature || !reopened) throw new Error("missing task");
+		feature.phase = "implement";
 		reopened.done = false;
 	});
 	const reopened = startTaskWorktree(root, "T01");

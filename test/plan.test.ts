@@ -246,7 +246,9 @@ describe("plan parser", () => {
 		expect(parsePlan("## Tasks\n<!-- empty -->\n", []).problems).toEqual([
 			"The plan has no tasks (### T01 …)",
 		]);
-		const malformed = broken.replace("T09", "T-02").replace("T01 B", "T02 B");
+		const malformed = broken
+			.replace("T09", "T-02")
+			.replace("T01 B", "T02 B\n- REQ: REQ-1\n- [ ] y");
 		expect(parsePlan(malformed, ["REQ-1"]).problems.join("\n")).toContain(
 			"T-02",
 		);

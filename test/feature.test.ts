@@ -1287,7 +1287,8 @@ describe("tasks from the plan", () => {
 		});
 		writeFileSync(
 			doc("spec"),
-			readFileSync(doc("spec"), "utf8").replace("REQ-1", "REQ-3") + revisionRow,
+			readFileSync(doc("spec"), "utf8").replaceAll("REQ-1", "REQ-3") +
+				revisionRow,
 		);
 		approveDoc(root, "F001", "spec");
 		writeFileSync(doc("plan"), planText.replace("REQ-1", "REQ-3"));

@@ -848,10 +848,17 @@ test("resuming a blocked worktree respects the parallel limit", async () => {
 		current.task.phase = "blocked";
 		current.task.blockedFrom = "code";
 	});
-	const afterReopen = () => reopenTest(t01.path, "adjust tests");
-	expect(afterReopen).toThrow("maximum of 1 parallel tasks");
-	expect(afterStop.type).toBe("allow");
-	expect(phaseAfterStop).toBe("blocked");
+	let reopenError: string | undefined;
+	try {
+		reopenTest(t01.path, "adjust tests");
+	} catch (error) {
+		reopenError = String(error);
+	}
+	expect([afterStop.type, phaseAfterStop, reopenError]).toEqual([
+		"allow",
+		"blocked",
+		expect.stringContaining("maximum of 1 parallel tasks"),
+	]);
 	expect(readState(path).task?.phase).toBe("blocked");
 	updateState(stateFilePath(t02.path), (state) => {
 		if (!state.task) throw new Error("Expected a task");

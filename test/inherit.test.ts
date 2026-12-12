@@ -462,14 +462,18 @@ test("linked tests cannot combine passes from different characterization command
 	write(testFile, originalTest);
 	write(alternate, originalTest);
 	const project = "trume/project.yaml";
-	const runner: typeof runTest = async (command, _dir, _timeout, env) => ({
-		passed:
-			command.includes("--second") ===
-			(env?.TRUME_CHARACTERIZATION_TEST === alternate),
-		output: "characterization runner result",
-	});
-	await characterizationStop(root, config(), runner);
+	const calls: string[] = [];
+	const run: typeof runTest = async (command, _dir, _timeout, env) => {
+		const path = env?.TRUME_CHARACTERIZATION_TEST ?? "";
+		calls.push(path);
+		return {
+			passed: command.includes("--second") === (path === alternate),
+			output: "characterization runner result",
+		};
+	};
+	await characterizationStop(root, config(), run);
 	expect(Object.keys(state().characterizationPasses ?? {})).toEqual([testFile]);
+	calls.length = 0;
 	write(
 		project,
 		readFileSync(join(root, project), "utf8").replace(
@@ -477,7 +481,9 @@ test("linked tests cannot combine passes from different characterization command
 			"node --test --second {test}",
 		),
 	);
-	await characterizationStop(root, config(), runner);
+	expect(config().commands.characterize).toContain("--second");
+	await characterizationStop(root, config(), run);
+	expect(calls.sort()).toEqual([alternate, testFile]);
 	expect(state().characterized?.[source]).toBeUndefined();
 });
 
