@@ -171,6 +171,22 @@ test("a task workspace runs a suite declared at the workspace root", async () =>
 	expect(
 		(await runSuite(workspace, readProjectConfig(workspace), false)).passed,
 	).toBe(true);
+	const parentScript = join(root, "scripts", "check.cjs");
+	const originalScript = readFileSync(parentScript);
+	writeFileSync(parentScript, "console.log('updated');\n", { flag: "a" });
+	expect(
+		mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), task),
+	).toContain("workspace root test inputs differ from the parent");
+	writeFileSync(parentScript, originalScript);
+	expect(
+		mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), task),
+	).toBeUndefined();
+	writeFileSync(join(workspace, "package.json"), "task-local edit\n");
+	expect(pruneMergedWorktrees(root)).toEqual(["T01"]);
+	expect(existsSync(join(workspace, "scripts"))).toBe(false);
+	expect(readFileSync(join(workspace, "package.json"), "utf8")).toBe(
+		"task-local edit\n",
+	);
 }, 30_000);
 
 test("a reviewed spec cannot be approved in a task workspace", async () => {

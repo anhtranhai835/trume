@@ -141,6 +141,8 @@ function rootInputs(
 			outsideRepos(path) &&
 			!matchesAnyGlob(path, ignore) &&
 			(config.commands.test !== undefined || matchesAnyGlob(path, tests)),
+		false,
+		true,
 	);
 	const inputs = testInputs(config);
 	const ignored = listIgnoredTestInputs(
@@ -154,8 +156,10 @@ function rootInputs(
 		for (const file of ignoredTestPaths(inputs, ignored.toString("utf8"))) {
 			if (!outsideRepos(file)) continue;
 			const absolute = join(projectRoot, file);
-			if (lstatSync(absolute, { throwIfNoEntry: false })?.isFile())
-				files[file] = sha256(readFileSync(absolute));
+			const entry = lstatSync(absolute, { throwIfNoEntry: false });
+			if (entry?.isSymbolicLink())
+				files[file] = `link:${readlinkSync(absolute)}`;
+			else if (entry?.isFile()) files[file] = sha256(readFileSync(absolute));
 		}
 	}
 	const sorted: Record<string, string | undefined> = {};

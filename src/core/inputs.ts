@@ -1,8 +1,14 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { convertedSourceName } from "./doc-source.ts";
 import { sha256 } from "./hash.ts";
 import { trumeCommand } from "./install-paths.ts";
-import { inputIndex, inputsDirectory, stageDirectory } from "./layout.ts";
+import {
+	baselineSources,
+	inputIndex,
+	inputsDirectory,
+	stageDirectory,
+} from "./layout.ts";
 import {
 	markdownLines,
 	sectionBodies,
@@ -122,13 +128,15 @@ export function nextBacklogFeature(root: string, closedId?: string) {
 	if (closedId) closed.add(closedId.toUpperCase());
 	// A committed passing evaluation closes the feature on a fresh clone too.
 	const evaluations = join(root, stageDirectory("evaluation"));
-	for (const name of readdirSafe(evaluations)) {
+	for (const entry of readdirSafe(evaluations)) {
+		const { name } = entry;
 		const id = /^(F\d+)\b/i.exec(name)?.[1]?.toUpperCase();
+		if (!id || !/\.md$/i.test(name) || !entry.isFile()) continue;
 		// Only the front matter verdict counts, not an example in the body.
 		const meta = /^---\r?\n([\s\S]*?)\r?\n---/.exec(
 			readOptional(join(evaluations, name)),
 		)?.[1];
-		if (id && meta && /^verdict: pass\r?$/m.test(meta)) closed.add(id);
+		if (meta && /^verdict: pass\r?$/m.test(meta)) closed.add(id);
 	}
 	const entries = backlogItems(root);
 	const done = new Set(
@@ -146,9 +154,9 @@ export function nextBacklogFeature(root: string, closedId?: string) {
 	return next && { id: next.id, name: next.name };
 }
 
-function readdirSafe(path: string): string[] {
+function readdirSafe(path: string) {
 	try {
-		return readdirSync(path);
+		return readdirSync(path, { withFileTypes: true });
 	} catch {
 		return [];
 	}
@@ -375,9 +383,8 @@ export function pendingInitialInputs(
 
 function sourceRows(root: string) {
 	const features = new Set(backlogItems(root).map((entry) => entry.id));
-	return readOptional(join(root, sourceMap))
-		.split(/\r?\n/)
-		.map(tableCells)
+	return markdownLines(stripComments(readOptional(join(root, sourceMap)), true))
+		.flatMap(({ line, fenced }) => (fenced ? [] : [tableCells(line)]))
 		.filter(([id, file, heading, target, reason]) =>
 			Boolean(
 				id &&
@@ -416,8 +423,18 @@ export function duplicateSourceIds(root: string): string[] {
 	);
 }
 
-export function unmappedHeadings(root: string): string[] {
+export function unmappedHeadings(root: string, docs = false): string[] {
 	const rows = sourceRows(root);
+	const missing = (file: string, headings: string[], copy = file) =>
+		headings
+			.filter(
+				(heading) =>
+					!rows.some(
+						([, source, label]) =>
+							(source === file || source === copy) && label === heading,
+					),
+			)
+			.map((heading) => `${file} ${heading}`);
 	const unmapped = indexedInputs(root).flatMap(([file, , path, date]) => {
 		if (!file || !validDigestDate(date)) return [];
 		if (
@@ -427,18 +444,65 @@ export function unmappedHeadings(root: string): string[] {
 		)
 			return [`${file} (invalid digest path)`];
 		const digest = readOptional(join(root, path));
-		const headings = (sectionBodies(digest).get("Source Headings") ?? "")
-			.split(/\r?\n/)
-			.flatMap((line) => /^-\s+(.+)$/.exec(line)?.[1]?.trim() ?? []);
+		const headings = digestHeadings(digest);
 		if (!headings.length)
 			return [`${file} (missing Source Headings in digest)`];
-		return headings
-			.filter(
-				(heading) => !rows.some((row) => row[1] === file && row[2] === heading),
-			)
-			.map((heading) => `${file} ${heading}`);
+		return missing(file, headings);
 	});
-	return [...duplicateSourceIds(root), ...unmapped];
+	return [
+		...duplicateSourceIds(root),
+		...unmapped,
+		...(docs
+			? docsSourceHeadings(root).flatMap(({ file, headings, copy }) =>
+					headings.length
+						? missing(file, headings, copy)
+						: [
+								`${file} (convert to Markdown or add Source Headings in its digest)`,
+							],
+				)
+			: []),
+	];
+}
+
+function digestHeadings(content: string): string[] {
+	return markdownLines(
+		sectionBodies(content).get("Source Headings") ?? "",
+	).flatMap(({ line, fenced }) =>
+		fenced ? [] : (/^-\s+(.+)$/.exec(line)?.[1]?.trim() ?? []),
+	);
+}
+
+function docsSourceHeadings(root: string) {
+	const folder = join(root, baselineSources);
+	const files = readdirSafe(folder).filter((entry) => entry.isFile());
+	const markdown = files
+		.filter(({ name }) => /\.md$/i.test(name))
+		.map(({ name }) => {
+			const content = readOptional(join(folder, name));
+			const file = convertedSourceName(content) ?? name;
+			const headingPattern = /\.pdf$/i.test(file)
+				? /^## (Page \d+)\s*$/
+				: /^ {0,3}#{1,6}[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*\r?$/;
+			const headings = markdownLines(stripComments(content)).flatMap(
+				({ line, fenced }) =>
+					fenced ? [] : (headingPattern.exec(line)?.[1]?.trim() ?? []),
+			);
+			return {
+				file,
+				copy: name,
+				headings: headings.length ? headings : ["Whole document"],
+			};
+		});
+	for (const { name } of files) {
+		if (
+			!/\.(?:pdf|docx)$/i.test(name) ||
+			markdown.some(({ file }) => file === name)
+		)
+			continue;
+		const digest = readOptional(join(root, digestDirectory, `${name}.md`));
+		markdown.push({ file: name, copy: name, headings: digestHeadings(digest) });
+	}
+	return markdown;
 }
 
 export function inputResearchGuide(): string {

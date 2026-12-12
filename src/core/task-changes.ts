@@ -25,8 +25,15 @@ export function snapshotFiles(
 	projectRoot: string,
 	include: (path: string) => boolean,
 	skipHidden = false,
+	includeLinks = false,
 ): Record<string, string> {
 	const results: [string, string][] = [];
+	const record = (relative: string, absolute: string) => {
+		const entry = lstatSync(absolute, { throwIfNoEntry: false });
+		if (entry?.isFile()) results.push([relative, hashFile(absolute)]);
+		else if (includeLinks && entry?.isSymbolicLink())
+			results.push([relative, `link:${readlinkSync(absolute)}`]);
+	};
 	const join2 = (prefix: string, name: string) =>
 		prefix ? `${prefix}/${name}` : name;
 	const walked = new Set<string>();
@@ -66,9 +73,7 @@ export function snapshotFiles(
 					!include(relativePath)
 				)
 					continue;
-				const absolute = join(absoluteDir, file);
-				if (!lstatSync(absolute, { throwIfNoEntry: false })?.isFile()) continue;
-				results.push([relativePath, hashFile(absolute)]);
+				record(relativePath, join(absoluteDir, file));
 			}
 			// A workspace root that is its own repo ignores its child repos;
 			// the repos project.yaml declares are still the project's.
@@ -80,8 +85,7 @@ export function snapshotFiles(
 		}
 		const entries = readdirSync(absoluteDir, { withFileTypes: true });
 		for (const entry of entries) {
-			if (entry.isSymbolicLink() || (skipHidden && entry.name.startsWith(".")))
-				continue;
+			if (skipHidden && entry.name.startsWith(".")) continue;
 			const relativePath = relativePrefix
 				? `${relativePrefix}/${entry.name}`
 				: entry.name;
@@ -91,9 +95,8 @@ export function snapshotFiles(
 				walk(join(absoluteDir, entry.name), relativePath);
 				continue;
 			}
-			if (!entry.isFile()) continue;
 			if (!include(relativePath)) continue;
-			results.push([relativePath, hashFile(join(absoluteDir, entry.name))]);
+			record(relativePath, join(absoluteDir, entry.name));
 		}
 	};
 	walk(projectRoot, "");

@@ -34,6 +34,11 @@ import {
 	workspaceDirectory,
 } from "./worktree-paths.ts";
 import { removeWorkspaceCopies } from "./worktree-prune.ts";
+import {
+	copyWorkspaceRootFiles,
+	removeWorkspaceRootFiles,
+	workspaceRootFiles,
+} from "./worktree-root.ts";
 
 // `trume task worktree <Txx>` in the main checkout.
 export function startTaskWorktree(
@@ -251,6 +256,7 @@ function seedTaskWorktree(
 	task: PlanTask,
 	root: string,
 	parentBranch: string,
+	workspaceRootCopies?: RuntimeState["workspaceRootCopies"],
 ): void {
 	// The worktree has the committed trume/ files but no runtime state yet.
 	mkdirSync(join(path, ".trume"), { recursive: true });
@@ -276,6 +282,7 @@ function seedTaskWorktree(
 			tasks: feature.tasks,
 		},
 		parent: { root, branch: parentBranch, task: task.id },
+		...(workspaceRootCopies && { workspaceRootCopies }),
 	};
 	carryCharacterizationProofs(
 		path,
@@ -314,6 +321,7 @@ function addWorkspaceWorktrees(
 	}
 	const added: { repo: Repo; hadBranch: boolean }[] = [];
 	const config = readProjectConfig(root);
+	const copied: Record<string, string> = {};
 	try {
 		for (const repo of repos) {
 			const child = join(path, repo.prefix);
@@ -344,6 +352,19 @@ function addWorkspaceWorktrees(
 			if (!result.ok)
 				throw new Error(`${repo.key}: git worktree add failed: ${result.out}`);
 		}
+		if (config.commands.test) {
+			if (reopening)
+				removeWorkspaceRootFiles(
+					workspace,
+					readState(stateFilePath(path)).workspaceRootCopies ?? {},
+				);
+			copyWorkspaceRootFiles(
+				root,
+				workspace,
+				workspaceRootFiles(root, config, repos),
+				copied,
+			);
+		}
 		cpSync(join(root, "trume"), join(path, "trume"), {
 			recursive: true,
 			filter: (source) =>
@@ -354,8 +375,16 @@ function addWorkspaceWorktrees(
 		const catalogFile = join(root, catalog);
 		if (existsSync(catalogFile)) cpSync(catalogFile, join(path, catalogBase));
 		if (!reopening) setupTaskWorkspaceInstall(path, config);
-		seedTaskWorktree(path, feature, task, root, "workspace");
+		seedTaskWorktree(
+			path,
+			feature,
+			task,
+			root,
+			"workspace",
+			config.commands.test ? copied : undefined,
+		);
 	} catch (error) {
+		removeWorkspaceRootFiles(workspace, copied);
 		for (const { repo, hadBranch } of added.reverse()) {
 			const child = join(path, repo.prefix);
 			const removed = git(repo.dir, ["worktree", "remove", "--force", child]);

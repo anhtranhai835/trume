@@ -628,9 +628,9 @@ test("Stop reruns a root suite after its root script changes", async () => {
 	});
 });
 
-test.each(process.platform === "win32" ? [] : [false, true])(
-	"Stop reruns tests after a shared fixture link changes (root Git: %s)",
-	async (gitRoot) => {
+test.each(process.platform === "win32" ? [] : ["no Git", "tracked", "ignored"])(
+	"Stop reruns tests after a shared fixture link changes (%s)",
+	async (rootKind) => {
 		write("fixtures/pass.json", '{"ok":true}\n');
 		write("fixtures/fail.json", '{"ok":false}\n');
 		const link = join(root, "fixtures", "local.json");
@@ -644,10 +644,14 @@ test.each(process.platform === "win32" ? [] : [false, true])(
 			config,
 			`${readFileSync(join(root, config), "utf8")}paths:\n  tests: ["fixtures/local.json"]\n`,
 		);
-		if (gitRoot) {
-			write(".gitignore", "/frontend/\n/backend/\n");
+		if (rootKind !== "no Git") {
+			write(
+				".gitignore",
+				`/frontend/\n/backend/\n${rootKind === "ignored" ? "fixtures/\n" : ""}`,
+			);
 			git(".", "init", "-q", "-b", "main");
-			git(".", "add", ".gitignore", config, "fixtures");
+			git(".", "add", ".gitignore", config);
+			if (rootKind === "tracked") git(".", "add", "fixtures");
 			git(".", "commit", "-qm", "seed workspace");
 		}
 		const event = { ...stop, cwd: root };

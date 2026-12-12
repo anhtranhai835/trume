@@ -52,16 +52,20 @@ function withLf(bytes: Buffer): string {
 	return bytes.toString("latin1").replaceAll("\r\n", "\n");
 }
 
-// The committed file as a checkout writes it: `./` resolves the path from
+// The Git blob as a checkout writes it: `./` resolves the path from
 // `dir` (not the repo top), and --filters applies the same end-of-line and
 // smudge conversion, so a restored CRLF checkout hashes the same.
 // ponytail: an LF file on disk (written, never checked out, under autocrlf)
 // keeps LF, judged by the edited file's own line endings; a file that mixes
 // endings may still hash differently.
-function committedFingerprint(dir: string, file: string): string | undefined {
-	let blob = gitOutput(dir, ["cat-file", "--filters", `HEAD:./${file}`]);
-	const path = join(dir, file);
-	if (blob && existsSync(path) && !readFileSync(path).includes("\r\n"))
+function gitFileFingerprint(
+	dir: string,
+	file: string,
+	version: "HEAD" | "",
+): string | undefined {
+	let blob = gitOutput(dir, ["cat-file", "--filters", `${version}:./${file}`]);
+	const current = blob && fileContents(dir, file);
+	if (blob && current && !current.includes("\r\n"))
 		blob = Buffer.from(withLf(blob), "latin1");
 	return blob && sha256(blob);
 }
@@ -118,12 +122,13 @@ export function renderInheritInventory(
 		return {
 			repo,
 			tracked,
+			unborn: !diff,
 			dirty: new Set(diff?.toString("utf8").split("\0")),
 		};
 	});
 	const previous = readInventory(root);
 	const entries = new Map<string, string>();
-	for (const { repo, tracked, dirty } of checkouts) {
+	for (const { repo, tracked, dirty, unborn } of checkouts) {
 		// A deletion that is only staged still leaves the file in HEAD: it stays
 		// inherited until the deletion is committed.
 		const listed = new Set(tracked.toString("utf8").split("\0"));
@@ -131,11 +136,18 @@ export function renderInheritInventory(
 			if (!relative) continue;
 			const file = `${repo.prefix}${relative}`;
 			if (!isInheritedSource(file, config)) continue;
-			// An edited file keeps its committed version: the first init has no
-			// earlier inventory to take it from.
-			const hash = dirty.has(relative)
-				? (previous?.get(file) ?? committedFingerprint(repo.dir, relative))
-				: fingerprint(root, file);
+			// An edited file keeps its earlier baseline. A new staged file has
+			// no version in HEAD, but the index still has its original bytes.
+			const hash =
+				unborn || dirty.has(relative)
+					? (previous?.get(file) ??
+						(unborn
+							? undefined
+							: gitFileFingerprint(repo.dir, relative, "HEAD")) ??
+						(listed.has(relative)
+							? gitFileFingerprint(repo.dir, relative, "")
+							: undefined))
+					: fingerprint(root, file);
 			if (hash) entries.set(file, hash);
 		}
 	}

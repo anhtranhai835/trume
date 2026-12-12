@@ -16,6 +16,8 @@ import mammoth from "mammoth";
 import TurndownService from "turndown";
 import { gfm } from "turndown-plugin-gfm";
 import { extractText, getDocumentProxy } from "unpdf";
+import { convertedMarker } from "./doc-source.ts";
+import { sha256 } from "./hash.ts";
 import { baselineSources, inputsDirectory } from "./layout.ts";
 import { writeAtomic } from "./state.ts";
 
@@ -42,9 +44,9 @@ function withTableHeaders(element: DocxElement): DocxElement {
 	return element;
 }
 
-async function convertDocx(path: string): Promise<Conversion> {
+async function convertDocx(buffer: Buffer): Promise<Conversion> {
 	const { value, messages } = await mammoth.convertToHtml(
-		{ path },
+		{ buffer },
 		{
 			convertImage: mammoth.images.imgElement(async () => ({ src: "" })),
 			transformDocument: withTableHeaders,
@@ -88,8 +90,8 @@ async function convertDocx(path: string): Promise<Conversion> {
 	};
 }
 
-async function convertPdf(path: string): Promise<Conversion> {
-	const pdf = await getDocumentProxy(new Uint8Array(readFileSync(path)), {
+async function convertPdf(bytes: Buffer): Promise<Conversion> {
+	const pdf = await getDocumentProxy(new Uint8Array(bytes), {
 		verbosity: 0,
 	});
 	try {
@@ -150,8 +152,6 @@ export const plainHeading = (text = "") =>
 		.trim()
 		.toLowerCase();
 
-const convertedMarker = "<!-- Converted from ";
-
 function within(directory: string, file: string) {
 	const rel = relative(directory, file);
 	return (
@@ -181,8 +181,9 @@ async function readDocument(cwd: string, args: readonly string[]) {
 			],
 		};
 	try {
+		const bytes = readFileSync(path);
 		const converted =
-			type === ".docx" ? await convertDocx(path) : await convertPdf(path);
+			type === ".docx" ? await convertDocx(bytes) : await convertPdf(bytes);
 		if (!selection)
 			return { code: 0, lines: [converted.markdown, ...converted.warnings] };
 		const target = flag === "--page" ? `Page ${selection}` : selection;
@@ -299,17 +300,6 @@ export async function runDocs(
 			}
 			const copy = statSync(output, { throwIfNoEntry: false });
 			const existing = copy ? readFileSync(output, "utf8") : "";
-			// Up to date only when this very source made the copy: a .pdf that
-			// replaced the .docx of the same name still needs converting.
-			if (
-				!force &&
-				copy &&
-				existing.startsWith(`${convertedMarker}${basename(path)} by `) &&
-				copy.mtimeMs > statSync(path).mtimeMs
-			) {
-				lines.push(`– skipped ${display(path)} (up to date)`);
-				continue;
-			}
 			// A Markdown file without the converter header was written by hand.
 			if (!force && copy && !existing.startsWith(convertedMarker)) {
 				lines.push(
@@ -317,11 +307,16 @@ export async function runDocs(
 				);
 				continue;
 			}
+			const bytes = readFileSync(path);
+			const header = `${convertedMarker}${basename(path)} by trume docs read --markdown. Do not edit; rerun the command after changing the source. -->\n<!-- Source SHA-256: ${sha256(bytes)} -->`;
+			if (!force && existing.startsWith(`${header}\n`)) {
+				lines.push(`– skipped ${display(path)} (up to date)`);
+				continue;
+			}
 			const converted =
 				format(path) === ".docx"
-					? await convertDocx(path)
-					: await convertPdf(path);
-			const header = `${convertedMarker}${basename(path)} by trume docs read --markdown. Do not edit; rerun the command after changing the source. -->`;
+					? await convertDocx(bytes)
+					: await convertPdf(bytes);
 			writeAtomic(output, `${header}\n\n${converted.markdown}\n`);
 			lines.push(
 				`✓ ${display(path)} → ${display(output)} (${converted.summary})`,

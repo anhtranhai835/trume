@@ -679,6 +679,17 @@ test("Plan checks the pages of converted Docs sources", () => {
 			/Map these input headings in .*brief\.pdf Page 2/,
 		),
 	});
+	write("trume/00-baseline/sources/notes.md", "An unheaded baseline note.\n");
+	write(
+		"trume/00-baseline/source-map.md",
+		"| SRC-1 | brief.pdf | Page 1 | F001 | Scope |\n| SRC-2 | brief.md | Page 2 | out of scope | Later |\n",
+	);
+	expect(featureStop(root, sessionId, true)).toMatchObject({
+		type: "continue",
+		reason: expect.stringMatching(
+			/Map these input headings in .*notes\.md Whole document\./,
+		),
+	});
 });
 
 test("init handles unreadable state and refuses ambiguous prompt attribution", async () => {

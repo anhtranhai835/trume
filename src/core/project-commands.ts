@@ -261,7 +261,7 @@ export function statusReport(projectRoot: string): string {
 			);
 	const input = inputChangeLine(projectRoot);
 	if (input) lines.push(input);
-	const unmapped = unmappedHeadings(projectRoot);
+	const unmapped = unmappedHeadings(projectRoot, config.mode === "docs");
 	if (unmapped.length)
 		lines.push(`Unmapped input headings: ${unmapped.join(", ")}.`);
 	lines.push("", "Gate levels:");

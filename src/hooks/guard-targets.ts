@@ -1,7 +1,11 @@
-import { realpathSync } from "node:fs";
+import { lstatSync, readdirSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { posix, win32 } from "node:path";
-import { matchesAnyGlob, plannedFile } from "../core/globs.ts";
+import {
+	matchesAnyGlob,
+	plannedFile,
+	plannedFilesOverlap,
+} from "../core/globs.ts";
 import { appliedVersionFile } from "../core/install-paths.ts";
 import { designFiles, stagePath, workspaceDirectory } from "../core/layout.ts";
 import type { AgentRole } from "../core/models.ts";
@@ -315,16 +319,45 @@ export function collectGuardTargets(
 			compare(rel),
 			(file.split(/[*?[{]/)[0] ?? "").replace(/^(?:\.\/)+/, ""),
 		);
+	const ownedDescendant = (
+		rel: string,
+		candidates: typeof owners,
+	): string | undefined => {
+		const folder = resolve(rel, root);
+		if (!lstatSync(folder, { throwIfNoEntry: false })?.isDirectory())
+			return undefined;
+		for (const entry of readdirSync(folder, { withFileTypes: true })) {
+			const child = relative(path.join(folder, entry.name));
+			const key = compare(child);
+			const owner = candidates.find(([file]) => plannedFile(key, [file]))?.[1];
+			if (owner) return owner;
+			if (!entry.isDirectory()) continue;
+			const nested = candidates.filter(([file]) =>
+				plannedFilesOverlap(`${key}/`, file),
+			);
+			const descendant = nested.length && ownedDescendant(child, nested);
+			if (descendant) return descendant;
+		}
+		return undefined;
+	};
 	const checkFeature = (rel: string, wholeFolder = false) => {
 		if (rel && options.needsCharacterization?.(rel))
 			legacyTargets.set(compare(rel), rel);
-		const owner =
+		const directOwner =
 			rel &&
 			owners.find(
 				([file]) =>
 					plannedFile(compare(rel), [file]) ||
 					(wholeFolder && ownsInside(rel, file)),
 			)?.[1];
+		const candidates =
+			wholeFolder && !directOwner
+				? owners.filter(([file]) =>
+						plannedFilesOverlap(rel === "." ? "**" : `${compare(rel)}/`, file),
+					)
+				: [];
+		const owner =
+			directOwner || (candidates.length && ownedDescendant(rel, candidates));
 		if (owner) otherTaskTargets.set(compare(rel), `${rel} (${owner})`);
 		const foundationFile =
 			options.foundationPending &&

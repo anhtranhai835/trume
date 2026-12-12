@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import JSZip from "jszip";
 import { plainHeading, runDocs } from "../src/core/docs.ts";
+import { unmappedHeadings } from "../src/core/inputs.ts";
 import { runCli } from "./fixtures/cli.ts";
 
 const sourcesPath = "trume/00-baseline/sources";
@@ -133,6 +134,17 @@ test("docs read --markdown writes citable Markdown, skips fresh copies and honor
 	const pdf = pdfFixture(["First page text", "Second page text"]);
 	writeFileSync(source("requirements.docx"), docx);
 	writeFileSync(source("specification.pdf"), pdf);
+	const digests = join(root, "trume/00-baseline/inputs");
+	mkdirSync(digests);
+	writeFileSync(
+		join(digests, "specification.pdf.md"),
+		"## Source Headings\n- Page 1\n- Page 2\n",
+	);
+	expect(unmappedHeadings(root, true)).toEqual([
+		"requirements.docx (convert to Markdown or add Source Headings in its digest)",
+		"specification.pdf Page 1",
+		"specification.pdf Page 2",
+	]);
 	const mtime = new Date(Date.now() - 10_000);
 	for (const path of ["requirements.docx", "specification.pdf"]) {
 		utimesSync(source(path), mtime, mtime);

@@ -169,11 +169,9 @@ function stopDesign(
 }
 
 function planEntryProblem(root: string, feature: Feature): string | undefined {
-	const missing = foundationProblems(root, readProjectConfig(root));
-	const unmapped =
-		feature.id === "F001" || feature.initialInputFiles?.length
-			? unmappedHeadings(root)
-			: [];
+	const config = readProjectConfig(root);
+	const missing = foundationProblems(root, config);
+	const unmapped = unmappedHeadings(root, config.mode === "docs");
 	const undigested = pendingInitialInputs(root, initialInputsForPhase(feature));
 	const digest = undigested.length
 		? "Digest these inputs before Plan: " +

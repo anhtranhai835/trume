@@ -35,6 +35,7 @@ import { featureTestReqs } from "./test-lock.ts";
 import { testConfiguration } from "./test-runner.ts";
 import { specReviewVersion } from "./user-turn.ts";
 import { agentPaths, catalog, catalogBase } from "./worktree-paths.ts";
+import { workspaceRootFiles } from "./worktree-root.ts";
 
 // A workspace task edits a copy of the catalog that cleanup deletes. Merge its
 // entries into the parent's catalog, keeping entries other tasks added since.
@@ -238,10 +239,27 @@ function taskEvidenceProblem(
 			specReviewVersion(parent, feature)
 	)
 		return "the parent spec or its supporting documents changed; refresh the task and repeat verification and review";
-	if (
-		testConfiguration(config) !== testConfiguration(readProjectConfig(parent))
-	)
+	const parentConfig = readProjectConfig(parent);
+	if (testConfiguration(config) !== testConfiguration(parentConfig))
 		return "the parent test command or test scope changed; refresh the task and repeat verification and review";
+	if (config.repos && state.workspaceRootCopies) {
+		const mainInputs = workspaceRootFiles(
+			parent,
+			parentConfig,
+			projectRepos(parent, parentConfig),
+		);
+		const taskInputs = workspaceRootFiles(
+			root,
+			config,
+			projectRepos(root, config),
+		);
+		const copies = new Set([
+			...Object.keys(state.workspaceRootCopies),
+			...Object.keys(mainInputs),
+		]);
+		if ([...copies].some((file) => taskInputs[file] !== mainInputs[file]))
+			return "the workspace root test inputs differ from the parent; refresh the task and repeat verification and review";
+	}
 	const task = state.task;
 	if (task && reviewContractChanged(root, state.feature, task, config))
 		return "the spec or test command changed after verification; repeat verification and review";

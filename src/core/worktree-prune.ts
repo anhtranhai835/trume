@@ -28,6 +28,7 @@ import {
 	generatedExcludes,
 	workspaceDirectory,
 } from "./worktree-paths.ts";
+import { removeWorkspaceRootFiles } from "./worktree-root.ts";
 
 function removeEmptyDirectory(path: string): boolean {
 	const entry = lstatSync(path, { throwIfNoEntry: false });
@@ -89,8 +90,16 @@ export function removeWorkspaceCopies(
 ): boolean {
 	const entry = lstatSync(path, { throwIfNoEntry: false });
 	if (!entry?.isDirectory()) return !entry;
-	if (workspaceDirectory(path, join(path, ".trume")))
+	if (workspaceDirectory(path, join(path, ".trume"))) {
+		let copies: Record<string, string> | undefined;
+		try {
+			copies = readState(stateFilePath(path)).workspaceRootCopies;
+		} catch {
+			// Unreadable state cannot establish which root files were copied.
+		}
+		if (copies) removeWorkspaceRootFiles(path, copies);
 		removeTaskWorkspaceInstall(path);
+	}
 	for (const dir of copiedDirs) {
 		const folder = join(path, dir);
 		if (
