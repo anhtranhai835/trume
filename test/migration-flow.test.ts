@@ -295,7 +295,7 @@ test("a migration feature needs legacy runs before Implement and the user's cuto
 	featureStop(root);
 	write(
 		stagePath(started, "plan"),
-		"## Tasks\n\n### T01 Invoices\n- REQ: REQ-1\n- Files: src/bill.ts\n- [x] write invoices\n",
+		"## Tasks\n\n### T01 Invoices\n- REQ: REQ-1\n- Files: src/bill.ts\n- [x] Edge REQ-1 [Scale] zero invoices => empty list\n",
 	);
 	expect(featureStop(root)).toMatchObject({
 		type: "continue",

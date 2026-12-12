@@ -24,7 +24,7 @@ const descriptions: Record<Stage, string> = {
 		"UI grill notes, design decisions and HTML options live here.\nThe agent prepares three previews, asks the user to choose in plain words, then records their choice.",
 	plan: "Tasks, dependencies and checklists live here.\nThe agent plans after the foundation is ready and input headings are mapped. Independent tasks get separate workspaces in multi mode.",
 	implement:
-		"Task reviews, escalations and migration parity evidence live here.\nThe agent follows Test, Code and independent Review. Trume records the results. The agent records parity runs where applicable.",
+		"Task reviews, escalations and migration parity evidence live here.\nThe agent follows Test, Code, Refactor and independent Review. Trume records the results. The agent records parity runs where applicable.",
 	evaluation:
 		"Requirement coverage and feature evaluation results live here.\nTrume assembles the report. The agent records the shipped commit, branch, PR and green CI, then gives the user the same report.",
 };

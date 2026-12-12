@@ -83,7 +83,7 @@ function runTaskCli(args: readonly string[]): void {
 			}
 			const { path, branch } = startTaskWorktree(root, taskId);
 			console.log(
-				`✓ ${taskId} runs in worktree ${path} (branch ${branch}). Open a new session in that folder; the task runs Test → Code → Review and merges back.`,
+				`✓ ${taskId} runs in worktree ${path} (branch ${branch}). Open a new session in that folder; the task runs Test → Code → Refactor → Review and merges back.`,
 			);
 			return;
 		}

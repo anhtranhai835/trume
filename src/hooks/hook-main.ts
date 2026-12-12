@@ -17,7 +17,7 @@ import {
 } from "../core/gates.ts";
 import { inputChangeLine } from "../core/inputs.ts";
 import { skillDir, trumeCommand } from "../core/install-paths.ts";
-import { resolveAgentRole } from "../core/models.ts";
+import { isReadOnlyRole, resolveAgentRole } from "../core/models.ts";
 import { readProjectConfig } from "../core/project.ts";
 import {
 	appendGuardAudit,
@@ -256,7 +256,7 @@ export async function runHook(
 				const name = skillName(skill, config.install);
 				const preloaded =
 					source === "claude" && claudePreloadsSkill(projectRoot, role, name);
-				const readOnly = role === "reviewer" || role === "debugger";
+				const readOnly = isReadOnlyRole(role);
 				const hint = projectSkillHint(
 					projectRoot,
 					skill,

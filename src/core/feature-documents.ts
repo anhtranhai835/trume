@@ -20,6 +20,7 @@ import { parityDirectory, runtimeEscalation, stagePath } from "./layout.ts";
 import {
 	approvedSpecRevision,
 	decisionRows,
+	edgeCaseProblems,
 	parsePlan,
 	sectionBodies,
 	specProblems,
@@ -88,7 +89,7 @@ const phaseGuide: Record<FeatureDoc, string> = {
 	grill:
 		"Start with Questions for GRILL in Brainstorm, or in Research for an older feature. Resolve decisions from docs, code and reversible defaults. Ask only genuinely hard product, UX, data or risk decisions in short plain-word rounds, with a recommendation and reason. Record agent decisions and sources in the Decisions table.",
 	spec: "write the goal, user stories, REQ-n requirements, interface contracts, scope, Definition of Done and Changelog. Include Screens for UI features and settle all open questions",
-	plan: "split the spec into tasks (### T01 …) with REQ, Files, Depends and a checklist",
+	plan: "split the spec into tasks (### T01 …) with REQ, Files, Depends and an Edge test checklist for every REQ",
 };
 
 // Required sections that have no text outside guidance comments.
@@ -145,8 +146,9 @@ export function docProblems(
 		return problems;
 	}
 	if (doc === "plan") {
-		return parsePlan(content, specReqs(readDoc(projectRoot, feature, "spec")))
-			.problems;
+		const ids = specReqs(readDoc(projectRoot, feature, "spec"));
+		const { tasks, problems } = parsePlan(content, ids);
+		return [...problems, ...edgeCaseProblems(tasks, feature.tasks)];
 	}
 	return [];
 }

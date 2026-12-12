@@ -21,7 +21,8 @@ export function skillSignalContext(
 ): SignalContext {
 	const taskStep = task?.phase === "blocked" ? task.blockedFrom : task?.phase;
 	let skill: Skill | undefined;
-	if (taskStep === "test" || taskStep === "code") skill = "tdd";
+	if (taskStep === "test" || taskStep === "code" || taskStep === "refactor")
+		skill = "tdd";
 	else if (taskStep === "review") skill = "review";
 	else if (feature && feature.phase !== "closed") {
 		if (feature.route === "fix") skill = "tdd";

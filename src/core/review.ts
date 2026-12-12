@@ -29,10 +29,14 @@ type SubagentStopDecision = Extract<
 	{ type: "allow" | "continue" }
 >;
 
-type PhaseRole = Extract<AgentRole, "implementer" | "reviewer">;
+type PhaseRole = Extract<
+	AgentRole,
+	"implementer" | "code-simplifier" | "reviewer"
+>;
 
 const phaseForRole: Record<PhaseRole, TaskPhase> = {
 	implementer: "code",
+	"code-simplifier": "refactor",
 	reviewer: "review",
 };
 
@@ -98,7 +102,9 @@ function rejectRun(
 		phaseForRole[role],
 		role === "implementer"
 			? { implementerRejectedReason: reason, codeVerifiedBy: undefined }
-			: { reviewRejectedReason: reason },
+			: role === "code-simplifier"
+				? { refactorRejectedReason: reason, refactorFinished: undefined }
+				: { reviewRejectedReason: reason },
 		taskId,
 	);
 }
@@ -146,7 +152,7 @@ export function handleSubagentStart(
 		});
 		return { type: "allow" };
 	}
-	if (role !== "implementer" && role !== "reviewer") return { type: "allow" };
+	if (!isPhaseRole(role)) return { type: "allow" };
 	const phase = phaseForRole[role];
 	ensureRuntimeDir(projectRoot);
 	updateState(stateFilePath(projectRoot), (state) => {
@@ -163,6 +169,7 @@ export function handleSubagentStart(
 		if (role === "reviewer")
 			state.task.reviewerRuns = { ...state.task.reviewerRuns, [agentId]: true };
 		state.task = withTask(state.task, {
+			...(role === "code-simplifier" && { refactorFinished: undefined }),
 			activeSubagent: (role === "reviewer" && state.task.activeSubagent) || {
 				agentId,
 				agentType: event.agentType,
@@ -173,6 +180,10 @@ export function handleSubagentStart(
 		});
 	});
 	return { type: "allow" };
+}
+
+function isPhaseRole(role: AgentRole | undefined): role is PhaseRole {
+	return !!role && Object.hasOwn(phaseForRole, role);
 }
 
 export function handleSubagentToolFailure(
@@ -191,7 +202,7 @@ export function handleSubagentToolFailure(
 		.subagent_type;
 	if (typeof subagentType !== "string") return;
 	const role = resolveAgentRole(subagentType, projectRoot, event.cli);
-	if (role !== "implementer" && role !== "reviewer") return;
+	if (!isPhaseRole(role)) return;
 	if (
 		readState(stateFilePath(projectRoot)).task?.phase !== phaseForRole[role]
 	) {
@@ -394,7 +405,7 @@ export function handleSubagentStop(
 		saveDiagnosis(event, projectRoot);
 		return { type: "allow" };
 	}
-	if (role !== "implementer" && role !== "reviewer") return { type: "allow" };
+	if (!isPhaseRole(role)) return { type: "allow" };
 
 	const current = readState(stateFilePath(projectRoot));
 	const agent = event.agentId ?? event.sessionId;
@@ -438,14 +449,22 @@ export function handleSubagentStop(
 
 	ensureRuntimeDir(projectRoot);
 
-	if (role === "implementer") {
+	if (role !== "reviewer") {
 		updateState(stateFilePath(projectRoot), (state) => {
 			if (
-				state.task?.phase !== "code" ||
+				state.task?.phase !== phaseForRole[role] ||
 				state.task.id !== taskId ||
-				state.task.activeSubagent?.agentId !== agent
+				state.task.activeSubagent?.agentId !== agent ||
+				state.task.activeSubagent.role !== role
 			)
 				return;
+			if (role === "code-simplifier") {
+				state.task = withTask(state.task, {
+					refactorFinished: true,
+					refactorRejectedReason: undefined,
+				});
+				return;
+			}
 			state.task = withTask(state.task, {
 				codeVerifiedBy: {
 					agentId: agent,

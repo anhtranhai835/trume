@@ -6,8 +6,7 @@ import { skillName } from "./skill-names.ts";
 import type { FeatureDoc } from "./templates.ts";
 
 export type StopDecision =
-	| { type: "allow" }
-	| { type: "continue"; reason: string };
+	{ type: "allow" } | { type: "continue"; reason: string };
 
 export const workflowFile = "trume/WORKFLOW.md";
 export const documentOrder = [
@@ -28,7 +27,7 @@ const skillRows = [
 	["Spec", "spec"],
 	["Design", "design"],
 	["Plan", "plan"],
-	["Test / Code", "tdd"],
+	["Test / Code / Refactor", "tdd"],
 	["Review", "review", "security"],
 	["Debug", "debug"],
 	["Catalog", "catalog"],
@@ -70,7 +69,7 @@ export function renderWorkflow(config: ProjectConfig, cli: string): string {
 		next: string,
 		role: AgentRole | "main",
 	) =>
-		`| ${step} | ${execution === "multi" || role === "reviewer" || role === "debugger" ? `\`${role}\`` : "Main agent"} | ${task} | ${skill ? `\`${skillName(skill, install)}\`` : "Karpathy rules"} | ${file} | ${check} | ${advance} | ${next} |`;
+		`| ${step} | ${execution === "multi" || role === "reviewer" || role === "debugger" || role === "code-simplifier" ? `\`${role}\`` : "Main agent"} | ${task} | ${skill ? `\`${skillName(skill, install)}\`` : "Karpathy rules"} | ${file} | ${check} | ${advance} | ${next} |`;
 	const path = (stage: Parameters<typeof stagePath>[1]) =>
 		`\`${stagePath(at, stage)}\``;
 	const next = "Agent runs `trume next`.";
@@ -127,7 +126,7 @@ export function renderWorkflow(config: ProjectConfig, cli: string): string {
 		),
 		plan: row(
 			"PLAN",
-			"Split REQs into tasks with files, dependencies and checks.",
+			"Split REQs into tasks with files, dependencies and edge cases for each REQ.",
 			"plan",
 			path("plan"),
 			`Foundation and inputs pass the entry gate. Tasks cover every REQ with valid dependencies${mode === "migration" ? " and legacy behavior evidence is recorded" : ""}.`,
@@ -140,7 +139,7 @@ export function renderWorkflow(config: ProjectConfig, cli: string): string {
 		...featureOrder.map((phase) => steps[phase]),
 		row(
 			"IMPLEMENT · TEST",
-			"Write requirement tests and run them red.",
+			"Turn the planned edge cases into REQ tests and verify red.",
 			"tdd",
 			"Test files listed in the plan",
 			"New tests cite the REQs and fail for the intended behavior.",
@@ -154,9 +153,19 @@ export function renderWorkflow(config: ProjectConfig, cli: string): string {
 			"tdd",
 			"Product files listed in the plan",
 			"The suite passes and locked tests match their hashes.",
-			"Stop advances after the agent runs the check.",
-			"REVIEW",
+			"Stop prepares the task diff.",
+			"REFACTOR",
 			"implementer",
+		),
+		row(
+			"IMPLEMENT · REFACTOR",
+			"Simplify changed code without changing behavior, or explain why no edit helps.",
+			"tdd",
+			"Changed product files in the task",
+			"The simplifier finishes, locked tests match and the full suite passes again.",
+			"Stop refreshes the review diff.",
+			"REVIEW",
+			"code-simplifier",
 		),
 		row(
 			"IMPLEMENT · REVIEW",
@@ -217,7 +226,7 @@ export function renderWorkflow(config: ProjectConfig, cli: string): string {
 				: "If there is no source code, keep Research short. Use input digests, the backlog and outside references. Record stack candidates and constraints when the foundation is open.",
 		"execution-rules":
 			execution === "single"
-				? "The main agent owns the steps in the table. Call a separate `reviewer` for independent reviews and a separate `debugger` when diagnosis is needed. Carry Grill answers straight into Spec."
+				? "The main agent owns the steps in the table. Call `code-simplifier` after green CODE, a separate `reviewer` for independent reviews and a separate `debugger` when diagnosis is needed. Carry Grill answers straight into Spec."
 				: `Delegate each step to its role agent in a fresh context. Keep only the plan and verdicts in the orchestrator context. Run independent plan tasks in separate workspaces, with at most ${maxParallel} active at once (\`maxParallel\`).`,
 	};
 	return manual.replace(/\{([\w:-]+)\}/g, (match, key: string) =>

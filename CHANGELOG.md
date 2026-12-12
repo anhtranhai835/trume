@@ -2,6 +2,14 @@
 
 Each section lists what changed in one release, newest first. `trume upgrade` prints the sections between the project's old version and the new one.
 
+## Unreleased
+
+### New
+
+- Plan requires an edge test case for each REQ. TEST and REVIEW use the same checklist.
+- Green CODE opens REFACTOR for `code-simplifier`. Stop verifies the full suite and locked tests again before REVIEW.
+- Ship and Release use `docs-manager` to identify documentation gaps after a feature merge.
+
 ## 0.5.0-beta.5
 
 ### New

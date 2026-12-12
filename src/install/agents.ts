@@ -118,6 +118,32 @@ const agents: Record<AgentRole, AgentSpec> = {
 			"Return the product changes and suite result when green.",
 		].join("\n"),
 	},
+	"code-simplifier": {
+		description:
+			"Simplifies the current task's green product changes before independent review.",
+		readOnly: false,
+		skill: "tdd",
+		codexEffort: "medium",
+		instructions: [
+			"Take only the REFACTOR step of `trume:tdd` after CODE passes.",
+			"Read the task, REQs, locked tests and product diff. Limit edits to code changed for this task.",
+			"Remove duplication or unnecessary nesting only where it improves clarity. Preserve public APIs, results, errors and side effects.",
+			"Never change tests, configuration or unrelated code. If nothing is clearer, leave the code alone.",
+			"Report what changed or why no edit helped. Return the suite result and flag any regression for correction before REVIEW.",
+		].join("\n"),
+	},
+	"docs-manager": {
+		description:
+			"Audits documentation against a confirmed feature merge in a fresh read-only context.",
+		readOnly: true,
+		codexEffort: "medium",
+		instructions: [
+			"Read the supplied repository, merged PR diff, merge SHA and feature requirements. Never edit files or publish changes.",
+			"Compare observable behavior, commands, examples and upgrade steps with docs/, README variants and CHANGELOG or CHANGES.",
+			"Respect the project's release conventions and existing entries. Avoid duplicate changelog notes.",
+			"Report each gap with path, section, evidence and proposed wording. If current, name the files checked and why no update is needed. Flag unavailable evidence.",
+		].join("\n"),
+	},
 	reviewer: {
 		description:
 			"Independent reviewer subagent (strong model, read-only, fresh context) that reviews the diff and returns VERDICT pass/fail.",

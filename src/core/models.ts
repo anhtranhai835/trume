@@ -11,6 +11,8 @@ export const agentRoles = [
 	"researcher",
 	"planner",
 	"tester",
+	"code-simplifier",
+	"docs-manager",
 ] as const;
 
 export type AgentRole = (typeof agentRoles)[number];
@@ -52,8 +54,8 @@ export function resolveAgentRole(
 	}
 }
 
-function isReadOnlyRole(role: AgentRole | undefined): boolean {
-	return role === "reviewer" || role === "debugger";
+export function isReadOnlyRole(role: AgentRole | undefined): boolean {
+	return role === "reviewer" || role === "debugger" || role === "docs-manager";
 }
 
 // How hook messages name the subagent the main thread must call.

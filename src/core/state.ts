@@ -53,9 +53,9 @@ const sessionMap = <T extends z.ZodType>(value: T) =>
 
 const taskSchema = z.strictObject({
 	id: z.string().min(1),
-	phase: z.enum(["test", "code", "review", "done", "blocked"]),
+	phase: z.enum(["test", "code", "refactor", "review", "done", "blocked"]),
 	// Phase a blocked task returns to once the user deletes escalation.md.
-	blockedFrom: z.enum(["test", "code", "review"]).optional(),
+	blockedFrom: z.enum(["test", "code", "refactor", "review"]).optional(),
 	reqs: z.array(z.string().min(1)),
 	// Files the plan gives this task, and the files already changed (path ->
 	// hash, or "deleted") when it started: writes outside them get a warning.
@@ -97,12 +97,14 @@ const taskSchema = z.strictObject({
 		})
 		.optional(),
 	implementerRejectedReason: z.string().min(1).optional(),
+	refactorFinished: z.boolean().optional(),
+	refactorRejectedReason: z.string().min(1).optional(),
 	reviewRejectedReason: z.string().min(1).optional(),
 	activeSubagent: z
 		.strictObject({
 			agentId: z.string().min(1),
 			agentType: z.string().min(1),
-			role: z.enum(["implementer", "reviewer"]),
+			role: z.enum(["implementer", "code-simplifier", "reviewer"]),
 			startedAt: z.iso.datetime(),
 			waited: z.boolean(),
 		})

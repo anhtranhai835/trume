@@ -111,13 +111,16 @@ test.each(initModes)(
 					["PLAN", "planner"],
 					["IMPLEMENT · TEST", "tester"],
 					["IMPLEMENT · CODE", "implementer"],
+					["IMPLEMENT · REFACTOR", "code-simplifier"],
 					["IMPLEMENT · REVIEW", "reviewer"],
 					["DEBUG", "debugger"],
 				]) {
 					expect(manual).toContain(`| ${step} | \`${role}\` |`);
 				}
 			} else {
-				expect(manual).not.toContain("SIMPLIFY");
+				expect(manual).toContain(
+					"| IMPLEMENT · REFACTOR | `code-simplifier` |",
+				);
 				expect(manual).toContain("| DEBUG | `debugger` |");
 			}
 		}

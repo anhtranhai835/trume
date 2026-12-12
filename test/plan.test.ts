@@ -4,6 +4,7 @@ import {
 	approvedSpecRevision,
 	checklistProblems,
 	copyTaskBlock,
+	edgeCaseProblems,
 	markdownLines,
 	parallelOverlaps,
 	parsePlan,
@@ -99,6 +100,28 @@ const plan = `## Tasks
 `;
 
 describe("plan parser", () => {
+	test("Edge checks belong to the task and need both trigger and outcome", () => {
+		const tasks = (item: string) =>
+			parsePlan(
+				plan
+					.replace("write the login function", item)
+					.replace("return clear errors", "Edge REQ-2 [Input] blank => error"),
+				["REQ-1", "REQ-2"],
+			).tasks;
+		const valid = "Edge REQ-1 [Timing] retry => one session";
+		expect(edgeCaseProblems(tasks(valid))).toEqual([]);
+		for (const item of [
+			"Edge REQ-2 [Timing] retry => one session",
+			"Edge REQ-1 [Timing] retry => ",
+			"Edge REQ-1 [] retry => one session",
+			"<!-- Edge REQ-1 [Timing] retry => one session -->",
+		]) {
+			expect(edgeCaseProblems(tasks(item)).join(" ")).toContain("Edge REQ-1");
+		}
+		const old = tasks("write the login function");
+		expect(edgeCaseProblems(old, old)).toEqual([]);
+	});
+
 	test("reads tasks with REQ, files, dependencies and checklist", () => {
 		const parsed = parsePlan(plan, ["REQ-1", "REQ-2"]);
 		expect(parsed.problems).toEqual([]);
