@@ -446,6 +446,21 @@ test("idea advances through Brainstorm and Plan reports missing foundation and i
 		"Unmapped input headings: requirements.md Screens",
 	);
 	expect(unmappedHeadings(root)).toEqual(["requirements.md Screens"]);
+	const sample =
+		"| SRC-2 | requirements.md | Screens | out of scope | Example |";
+	const examples = [
+		["```md", "```"],
+		["<!--", "-->"],
+	];
+	expect(
+		examples.map(([open, close]) => {
+			write(
+				"trume/00-baseline/source-map.md",
+				`| SRC-1 | requirements.md | Scope | F001 | Intake |\n${open}\n${sample}\n${close}\n`,
+			);
+			return unmappedHeadings(root);
+		}),
+	).toEqual([["requirements.md Screens"], ["requirements.md Screens"]]);
 	// F002 named only inside F001's note is no backlog feature to map to.
 	write("trume/00-baseline/backlog.md", "- F001 Intake (F002 later)\n");
 	write(
@@ -605,6 +620,65 @@ test("Plan still waits for source mapping after a digested input changes", () =>
 		/Map these input headings in .*requirements\.md Scope/,
 	);
 	expect(reason).not.toContain("Digest these inputs before Plan");
+});
+
+test("Plan checks the new headings of a refreshed digest in a later feature", () => {
+	write(input, "# Scope\n");
+	write(digest, "## Source Headings\n- Scope\n");
+	write(
+		"trume/00-inputs/INDEX.md",
+		`| requirements.md | ${pendingInputs(root)[0]?.sha256.slice(0, 12)} | ${digest} | digested: 2026-11-28 |\n`,
+	);
+	write(
+		"trume/00-baseline/backlog.md",
+		"- [x] F001 Intake\n- F002 Follow-up\n",
+	);
+	write(
+		"trume/00-baseline/source-map.md",
+		"| SRC-1 | requirements.md | Scope | F001 | Intake |\n",
+	);
+	const feature = startFeature(root, "Follow-up");
+	expect(feature.id).toBe("F002");
+	expect(feature.initialInputFiles).toBeUndefined();
+	write(input, "# Scope\n# Follow-up\n");
+	write(digest, "## Source Headings\n- Scope\n- Follow-up\n");
+	write(
+		"trume/00-inputs/INDEX.md",
+		`| requirements.md | ${pendingInputs(root)[0]?.sha256.slice(0, 12)} | ${digest} | digested: 2026-11-29 |\n`,
+	);
+	updateState(stateFilePath(root), (state) => {
+		if (state.feature) state.feature.phase = "plan";
+	});
+	expect(featureStop(root, sessionId, true)).toMatchObject({
+		type: "continue",
+		reason: expect.stringMatching(
+			/Map these input headings in .*requirements\.md Follow-up/,
+		),
+	});
+});
+
+test("Plan checks the pages of converted Docs sources", () => {
+	write(projectFile, "mode: docs\ncommands:\n  test: bun test\n");
+	write("trume/architecture.md", completedArchitecture);
+	write("trume/00-baseline/backlog.md", "- F001 Intake\n");
+	write(
+		"trume/00-baseline/sources/brief.md",
+		"<!-- Converted from brief.pdf by trume docs read --markdown. Do not edit; rerun the command after changing the source. -->\n\n## Page 1\n\nScope.\n\n## Page 2\n\nScreens.\n",
+	);
+	write(
+		"trume/00-baseline/source-map.md",
+		"| SRC-1 | brief.pdf | Page 1 | F001 | Scope |\n",
+	);
+	startFeature(root, "Intake");
+	updateState(stateFilePath(root), (state) => {
+		if (state.feature) state.feature.phase = "plan";
+	});
+	expect(featureStop(root, sessionId, true)).toMatchObject({
+		type: "continue",
+		reason: expect.stringMatching(
+			/Map these input headings in .*brief\.pdf Page 2/,
+		),
+	});
 });
 
 test("init handles unreadable state and refuses ambiguous prompt attribution", async () => {

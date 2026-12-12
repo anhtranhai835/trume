@@ -137,6 +137,9 @@ test("picks the next feature from the baseline backlog, skipping passed evaluati
 			"trume/07-evaluation/F002-signup.md",
 			"---\nfeature: F002\nverdict: fail\n---\n",
 		);
+		mkdirSync(join(root, "trume/07-evaluation/artifacts"));
+		mkdirSync(join(root, "trume/07-evaluation/F002-artifacts.md"));
+		write("trume/07-evaluation/F002-notes.txt", "---\nverdict: pass\n---\n");
 		expect(nextBacklogFeature(root)?.id).toBe("F002");
 	} finally {
 		rmSync(root, { recursive: true, force: true });

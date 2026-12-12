@@ -177,6 +177,11 @@ test("docs read --markdown writes citable Markdown, skips fresh copies and honor
 	expect(read("specification.md")).toBe(pdfMarkdown);
 	expect(readFileSync(source("requirements.docx")).equals(docx)).toBe(true);
 	expect(readFileSync(source("specification.pdf")).equals(pdf)).toBe(true);
+
+	writeFileSync(source("specification.pdf"), pdfFixture(["Replacement text"]));
+	utimesSync(source("specification.pdf"), mtime, mtime);
+	expect((await convert()).code).toBe(0);
+	expect(read("specification.md")).toContain("Replacement text");
 });
 
 test("reads selected input pages and headings without writing Markdown copies", async () => {

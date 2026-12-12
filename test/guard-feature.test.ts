@@ -1,5 +1,12 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { claudeToEvent } from "../src/adapters/claude.ts";
@@ -32,10 +39,10 @@ const claudeWrite = (file: string) =>
 		cwd: root,
 		tool_input: { file_path: `${root}/${file}`, content: "x" },
 	});
-const claudeBash = (command: string) =>
+const claudeBash = (command: string, cwd = root) =>
 	claudeToEvent({
 		...fixture("claude-code", "PreToolUse-Write"),
-		cwd: root,
+		cwd,
 		tool_name: "Bash",
 		tool_input: { command },
 	});
@@ -167,6 +174,30 @@ test("execution: multi blocks moving or deleting a folder that holds another tas
 	}
 	for (const command of ["mkdir -p src", "rm -r srcx"]) {
 		expect(guard(claudeBash(command), root, others).type).toBe("allow");
+	}
+});
+
+test("a task owns glob matches inside a moved folder", () => {
+	const project = mkdtempSync(join(tmpdir(), "trume-owner-"));
+	try {
+		mkdirSync(join(project, "src/admin"), { recursive: true });
+		writeFileSync(join(project, "src/admin/route.ts"), "export {};\n");
+		const options: GuardOptions = {
+			state: { attempts: {}, feature: feature("implement") },
+			otherTaskFiles: { "src/*/route.ts": "T02" },
+		};
+		const decision = guard(
+			claudeBash("mv src/admin admin", project),
+			project,
+			options,
+		);
+		expect(decision).toMatchObject({
+			type: "block",
+			category: "task-guard",
+			targets: ["src/admin (T02)"],
+		});
+	} finally {
+		rmSync(project, { recursive: true, force: true });
 	}
 });
 

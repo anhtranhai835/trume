@@ -149,6 +149,30 @@ test("starts a workspace with every child repo and records the feature branches"
 	});
 }, 30_000);
 
+test("a task workspace runs a suite declared at the workspace root", async () => {
+	const project = join(root, "trume", "project.yaml");
+	writeFileSync(
+		project,
+		`${readFileSync(project, "utf8")}commands:\n  test: npm test\n`,
+	);
+	writeFileSync(
+		join(root, "package.json"),
+		JSON.stringify({ scripts: { test: "node scripts/check.cjs" } }),
+	);
+	mkdirSync(join(root, "scripts"));
+	writeFileSync(
+		join(root, "scripts", "check.cjs"),
+		"for (const file of ['api/app.js', 'code/web/app.js']) require('node:fs').accessSync(file);",
+	);
+	expect((await runSuite(root, readProjectConfig(root), false)).passed).toBe(
+		true,
+	);
+	startTaskWorktree(root, "T01");
+	expect(
+		(await runSuite(workspace, readProjectConfig(workspace), false)).passed,
+	).toBe(true);
+}, 30_000);
+
 test("a reviewed spec cannot be approved in a task workspace", async () => {
 	startTaskWorktree(root, "T01");
 	const path = stagePath(stagedFeature("F001", "F001-login"), "spec");

@@ -5,6 +5,7 @@ import {
 	mkdtempSync,
 	readFileSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -626,6 +627,36 @@ test("Stop reruns a root suite after its root script changes", async () => {
 		type: "continue",
 	});
 });
+
+test.each(process.platform === "win32" ? [] : [false, true])(
+	"Stop reruns tests after a shared fixture link changes (root Git: %s)",
+	async (gitRoot) => {
+		write("fixtures/pass.json", '{"ok":true}\n');
+		write("fixtures/fail.json", '{"ok":false}\n');
+		const link = join(root, "fixtures", "local.json");
+		symlinkSync("pass.json", link);
+		write(
+			"frontend/record.cjs",
+			`${recorder("frontend")} if (!require('../fixtures/local.json').ok) process.exit(1);`,
+		);
+		const config = "trume/project.yaml";
+		write(
+			config,
+			`${readFileSync(join(root, config), "utf8")}paths:\n  tests: ["fixtures/local.json"]\n`,
+		);
+		if (gitRoot) {
+			write(".gitignore", "/frontend/\n/backend/\n");
+			git(".", "init", "-q", "-b", "main");
+			git(".", "add", ".gitignore", config, "fixtures");
+			git(".", "commit", "-qm", "seed workspace");
+		}
+		const event = { ...stop, cwd: root };
+		expect(await verifyStop(event, root)).toEqual({ type: "allow" });
+		rmSync(link);
+		symlinkSync("fail.json", link);
+		expect(await verifyStop(event, root)).toMatchObject({ type: "continue" });
+	},
+);
 
 test("a read-only session in a workspace runs no repo tests at Stop", async () => {
 	mkdirSync(join(root, ".trume"), { recursive: true });

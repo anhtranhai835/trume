@@ -384,15 +384,19 @@ test("rerunning init takes a pulled file as the new baseline but keeps an uncomm
 	expect(inventory()["lib/other.cjs"]).not.toBe(before["lib/other.cjs"]);
 });
 
-test("the first init keeps an edited tracked file at its committed version", () => {
+test("the first init records index additions and keeps committed versions of edited files", () => {
 	const inventory = () =>
 		JSON.parse(readFileSync(join(root, ".trume/inherited-files.json"), "utf8"));
 	const committed = inventory()[source];
 	git("commit", "-qm", "seed");
 	write(source, "module.exports = 3;\n");
+	write("lib/staged.cjs", legacy);
+	git("add", "--", "lib/staged.cjs");
+	write("lib/staged.cjs", "module.exports = 4;\n");
 	rmSync(join(root, ".trume/inherited-files.json"));
 	initProject(root, settings);
 	expect(inventory()[source]).toBe(committed);
+	expect(inventory()["lib/staged.cjs"]).toBe(committed);
 });
 
 test("an inventory path with a colon stays readable", () => {
