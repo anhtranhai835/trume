@@ -476,10 +476,7 @@ test("linked tests cannot combine passes from different characterization command
 	calls.length = 0;
 	write(
 		project,
-		readFileSync(join(root, project), "utf8").replace(
-			"node --test {test}",
-			"node --test --second {test}",
-		),
+		"mode: inherit\ncommands:\n  characterize: node --test --second {test}\n",
 	);
 	expect(config().commands.characterize).toContain("--second");
 	await characterizationStop(root, config(), run);
