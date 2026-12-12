@@ -196,6 +196,11 @@ test("a task owns glob matches inside a moved folder", () => {
 			category: "task-guard",
 			targets: ["src/admin (T02)"],
 		});
+		mkdirSync(join(project, "src/public/pages"), { recursive: true });
+		writeFileSync(join(project, "src/public/pages/index.ts"), "export {};\n");
+		expect(
+			guard(claudeBash("mv src/public public", project), project, options).type,
+		).toBe("allow");
 	} finally {
 		rmSync(project, { recursive: true, force: true });
 	}

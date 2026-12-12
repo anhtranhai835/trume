@@ -182,7 +182,11 @@ test("a task workspace runs a suite declared at the workspace root", async () =>
 		mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), task),
 	).toBeUndefined();
 	updateState(stateFilePath(root), (state) => {
-		if (state.feature?.tasks?.[0]) state.feature.tasks[0].done = false;
+		const feature = state.feature;
+		const reopened = feature?.tasks?.[0];
+		if (!feature || !reopened) throw new Error("missing task");
+		feature.phase = "implement";
+		reopened.done = false;
 	});
 	writeFileSync(parentScript, "console.log('updated');\n", { flag: "a" });
 	expect(startTaskWorktree(root, "T01").path).toBe(workspace);
