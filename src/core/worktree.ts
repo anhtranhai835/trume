@@ -230,9 +230,7 @@ function reattachTaskWorktree(
 	}
 	const caughtUp = git(path, ["merge", "--ff-only", parentBranch]);
 	if (!caughtUp.ok)
-		throw new Error(
-			`${branch} has commits that are not in ${parentBranch}. Merge or delete it, then run this again.`,
-		);
+		throw new Error(`Could not fast-forward ${branch}: ${caughtUp.out}`);
 }
 
 function seedTaskWorktree(

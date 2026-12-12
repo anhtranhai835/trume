@@ -16,7 +16,7 @@ import { copyTaskBlock, type PlanTask } from "./plan.ts";
 import { type ProjectConfig, readProjectConfig } from "./project.ts";
 import { appendTaskAudit } from "./raw-log.ts";
 import { projectRepos, type Repo } from "./repos.ts";
-import { productSnapshot } from "./review-diff.ts";
+import { productSnapshot, reviewContract } from "./review-diff.ts";
 import {
 	type Feature,
 	type RuntimeState,
@@ -243,6 +243,11 @@ function taskEvidenceProblem(
 	)
 		return "the parent test command or test scope changed; refresh the task and repeat verification and review";
 	const task = state.task;
+	if (
+		task?.reviewContract &&
+		task.reviewContract !== reviewContract(root, state.feature, config)
+	)
+		return "the spec or test command changed after verification; repeat verification and review";
 	if (
 		task?.reviewedProduct &&
 		productSnapshot(root, task) !== task.reviewedProduct

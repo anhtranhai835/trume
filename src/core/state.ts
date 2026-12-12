@@ -75,6 +75,7 @@ const taskSchema = z.strictObject({
 	// The checkout the reviewer was given: a pass covers only this version.
 	// Null means CODE prepared the review outside Git.
 	reviewFingerprint: fingerprintSchema.nullable().optional(),
+	reviewContract: fingerprintSchema.optional(),
 	// The product code a pass approved: finishing the task needs it unchanged.
 	reviewedProduct: fingerprintSchema.optional(),
 	// A task-specific retry can finish without repeating the review subject.

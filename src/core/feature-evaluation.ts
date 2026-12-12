@@ -145,7 +145,10 @@ export async function evaluationProblems(
 	if (test === undefined) {
 		problems.push("trume/project.yaml has no commands.test");
 	} else {
-		const result = await stableFullRun(projectRoot);
+		const result = await stableFullRun(
+			projectRoot,
+			stagePath(feature, "evaluation"),
+		);
 		test = result.label;
 		exitCode = result.exitCode;
 		fingerprint = result.fingerprint;

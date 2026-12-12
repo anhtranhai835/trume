@@ -732,6 +732,13 @@ test("a reopened task reattaches its kept worktree and branch", () => {
 	);
 	expect(readLocks(root).T01?.merged).toBe(true);
 	git(t01.path, "reset", "--hard", mergedTip);
+	const local = join(t01.path, "src", "b.js");
+	writeFileSync(local, "export const b = 'local';\n");
+	expect(() => startTaskWorktree(root, "T01")).toThrow(
+		"Could not fast-forward",
+	);
+	expect(readFileSync(local, "utf8")).toBe("export const b = 'local';\n");
+	git(t01.path, "restore", "--", "src/b.js");
 	expect(startTaskWorktree(root, "T01").path).toBe(t01.path);
 	expect(existsSync(join(t01.path, ".env.local"))).toBe(true);
 	expect(git(t01.path, "rev-parse", "HEAD")).toBe(

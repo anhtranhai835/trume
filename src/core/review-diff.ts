@@ -3,11 +3,22 @@ import { existsSync, lstatSync, readlinkSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { gitOutput } from "./git.ts";
 import { installPathspecs } from "./install-paths.ts";
-import { readProjectConfig } from "./project.ts";
+import { type ProjectConfig, readProjectConfig } from "./project.ts";
 import { projectRepos, type Repo } from "./repos.ts";
-import { type TaskState, writeAtomic } from "./state.ts";
+import {
+	type Feature,
+	readState,
+	stateFilePath,
+	type TaskState,
+	writeAtomic,
+} from "./state.ts";
 import { emptyTree } from "./task-changes.ts";
-import { inGitCheckout, suiteFingerprint } from "./test-runner.ts";
+import {
+	inGitCheckout,
+	suiteFingerprint,
+	testConfiguration,
+} from "./test-runner.ts";
+import { specReviewVersion } from "./user-turn.ts";
 
 export const reviewDiffFile = ".trume/review-diff.patch";
 
@@ -169,6 +180,28 @@ export function reviewedCodeChanged(
 	task: TaskState,
 ): boolean {
 	const config = readProjectConfig(projectRoot);
+	if (
+		task.reviewContract &&
+		task.reviewContract !==
+			reviewContract(
+				projectRoot,
+				readState(stateFilePath(projectRoot)).feature,
+				config,
+			)
+	)
+		return true;
 	if (!task.reviewFingerprint) return inGitCheckout(projectRoot, config);
 	return suiteFingerprint(projectRoot, config, true) !== task.reviewFingerprint;
+}
+
+export function reviewContract(
+	root: string,
+	feature: Feature | undefined,
+	config: ProjectConfig,
+): string {
+	const spec =
+		feature?.route === "feature" ? specReviewVersion(root, feature) : "";
+	return createHash("sha256")
+		.update(JSON.stringify([spec, testConfiguration(config)]))
+		.digest("hex");
 }

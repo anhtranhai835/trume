@@ -11,7 +11,7 @@ import { specReqs } from "./plan.ts";
 import { type ProjectConfig, readProjectConfig } from "./project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
 import { repoOf } from "./repos.ts";
-import { writeReviewDiff } from "./review-diff.ts";
+import { reviewContract, writeReviewDiff } from "./review-diff.ts";
 import { skillName } from "./skill-names.ts";
 import { skillSignalContext } from "./skill-signals.ts";
 import {
@@ -674,6 +674,7 @@ export async function verifyStop(
 					reviewStatus: "pending",
 					reviewRejectedReason: undefined,
 					reviewFingerprint: reviewFingerprint ?? null,
+					reviewContract: reviewContract(projectRoot, state.feature, config),
 				});
 				return {
 					type: "continue",

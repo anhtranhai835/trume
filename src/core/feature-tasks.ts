@@ -281,7 +281,7 @@ export async function featureTaskStop(
 					projectRoot,
 					feature,
 					`merge:${planTask.id}:${failure}`,
-					`trume: IMPLEMENT — task ${planTask.id} passed review but could not be merged into ${target}: ${failure}.\nNext: Resolve the conflict in ${state.parent.root} and stop to retry. Ask in plain words if the resolution needs a product decision.`,
+					`trume: IMPLEMENT — task ${planTask.id} passed review but could not be merged into ${target}: ${failure}.\nNext: Fix the reported issue and stop to retry. Resolve any code conflicts in the task worktree and repeat verification and review before merging.`,
 					explicit,
 				);
 			}
@@ -389,9 +389,14 @@ function evaluateFeature(
 	const cleanup = left.length ? `\n${left.join("\n")}` : "";
 
 	const { problems } = evaluated;
+	const evaluation = stagePath(feature, "evaluation");
 	const stillCurrent = () =>
 		evaluated.fingerprint ===
-		evaluationFingerprint(projectRoot, readProjectConfig(projectRoot));
+		evaluationFingerprint(
+			projectRoot,
+			readProjectConfig(projectRoot),
+			evaluation,
+		);
 	if (!problems.length && !stillCurrent())
 		problems.push(
 			"the test inputs changed after verification; rerun evaluation",
@@ -429,12 +434,17 @@ function evaluateFeature(
 	const report = updateState(stateFilePath(projectRoot), (latest) => {
 		if (JSON.stringify(latest.feature) !== JSON.stringify(evaluatedFeature))
 			return undefined;
-		return writeEvaluation(
+		const report = writeEvaluation(
 			projectRoot,
 			evaluatedFeature,
 			evaluated,
 			cutoverStatus,
 		);
+		if (problems.length && cutover && latest.feature?.approvalAsked) {
+			delete latest.feature.approvalAsked;
+			feature = latest.feature;
+		}
+		return report;
 	});
 	if (report === undefined) return { type: "allow" };
 	const clearCutoverRequest = () => {
@@ -445,7 +455,6 @@ function evaluateFeature(
 		return true;
 	};
 	if (problems.length) {
-		if (!clearCutoverRequest()) return { type: "allow" };
 		const decision = remindOnce(
 			projectRoot,
 			feature,
@@ -477,6 +486,12 @@ function evaluateFeature(
 			explicit,
 		);
 	}
+	if (!stillCurrent())
+		return {
+			type: "continue",
+			reason:
+				"trume: the test inputs changed after verification. Rerun evaluation.",
+		};
 	if (cutover && needsCutoverApproval) {
 		const requested = cutoverApprovalVersion(cutover.version, report);
 		if (feature.approvalAsked === requested && !explicit)
@@ -500,7 +515,6 @@ function evaluateFeature(
 			reason: `trume: EVALUATE — workspace branch reconciliation reported a warning, so ${feature.id} cannot close on this Stop.\nNext: Resolve or verify the warning below, then stop again to close ${feature.id}.${cleanup}`,
 		};
 	}
-	const evaluation = stagePath(feature, "evaluation");
 	const passed = report.replace(
 		/^verdict: delivery pending$/m,
 		"verdict: pass",
@@ -508,7 +522,6 @@ function evaluateFeature(
 	const closeReport = `${passed.trimEnd()}\n\n${backlogCloseLine(projectRoot, feature.id)}\n`;
 	// The tests ran for a while: close only the feature that was evaluated.
 	if (
-		!stillCurrent() ||
 		!setFeature(projectRoot, { ...feature, phase: "closed" }, feature, () => {
 			writeAtomic(join(projectRoot, evaluation), closeReport);
 			markBacklog(projectRoot, feature.id);

@@ -19,7 +19,7 @@ import * as gitCommands from "../src/core/git.ts";
 import { stagedFeature, stagePath } from "../src/core/layout.ts";
 import { readProjectConfig } from "../src/core/project.ts";
 import { syncRepoBranches } from "../src/core/repos.ts";
-import { reviewDiffFile } from "../src/core/review-diff.ts";
+import { reviewContract, reviewDiffFile } from "../src/core/review-diff.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import { changedFiles } from "../src/core/task-changes.ts";
 import * as locks from "../src/core/task-locks.ts";
@@ -689,7 +689,7 @@ test("prune keeps the task's trume/ files that the merge did not carry back", ()
 	expect(existsSync(join(workspace, ".trume"))).toBe(false);
 }, 30_000);
 
-test.each(["spec", "test command"] as const)(
+test.each(["spec", "test command", "test command after review"] as const)(
 	"a workspace task must match the parent's current %s before merge",
 	(change) => {
 		const feature = readState(stateFilePath(root)).feature;
@@ -698,6 +698,14 @@ test.each(["spec", "test command"] as const)(
 		mkdirSync(dirname(spec), { recursive: true });
 		writeFileSync(spec, "## Requirements\n\n- REQ-1: Allow login.\n");
 		startTaskWorktree(root, "T01");
+		updateState(stateFilePath(workspace), (state) => {
+			if (state.task)
+				state.task.reviewContract = reviewContract(
+					workspace,
+					state.feature,
+					readProjectConfig(workspace),
+				);
+		});
 		if (change === "spec") {
 			writeFileSync(spec, "## Requirements\n\n- REQ-1: Require MFA.\n");
 		} else {
@@ -706,13 +714,18 @@ test.each(["spec", "test command"] as const)(
 				path,
 				readFileSync(path, "utf8").replace("node test.cjs", "node mfa.cjs"),
 			);
+			if (change === "test command after review")
+				writeFileSync(
+					join(workspace, "trume/project.yaml"),
+					readFileSync(path),
+				);
 		}
 		const api = join(root, "api");
 		const head = git(api, "rev-parse", "HEAD");
 		writeFileSync(join(workspace, "api/app.js"), "export const login = 1;\n");
 		expect(
 			mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), task),
-		).toContain(change);
+		).toContain(change === "spec" ? "spec" : "test command");
 		expect(git(api, "rev-parse", "HEAD")).toBe(head);
 	},
 );

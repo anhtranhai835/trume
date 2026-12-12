@@ -89,10 +89,16 @@ export function suiteFingerprint(
 	projectRoot: string,
 	config: ProjectConfig,
 	allRepos = false,
+	excludedFile?: string,
 ): string | undefined {
 	const rootTest = config.commands.test;
 	if (!config.repos)
-		return fingerprint(projectRoot, rootTest ?? "", testInputs(config));
+		return fingerprint(
+			projectRoot,
+			rootTest ?? "",
+			testInputs(config),
+			excludedFile,
+		);
 	// The workspace root is no git checkout: a root command covers every repo
 	// and the root's own files (its scripts, configs).
 	const repos = projectRepos(projectRoot, config);
@@ -104,9 +110,12 @@ export function suiteFingerprint(
 				repo.dir,
 				rootTest ?? repo.commands.test ?? "",
 				testInputs(config, repo.prefix),
+				excludedFile?.startsWith(repo.prefix)
+					? excludedFile.slice(repo.prefix.length)
+					: undefined,
 			),
 		]);
-	parts.push(["(root)", rootInputs(projectRoot, config, repos)]);
+	parts.push(["(root)", rootInputs(projectRoot, config, repos, excludedFile)]);
 	if (parts.some(([, part]) => part === undefined)) return undefined;
 	return sha256(JSON.stringify(parts));
 }
@@ -120,9 +129,11 @@ function rootInputs(
 	projectRoot: string,
 	config: ProjectConfig,
 	repos: Repo[],
+	excludedFile?: string,
 ): string {
 	const { tests, ignore } = config.paths;
 	const outsideRepos = (path: string) =>
+		path !== excludedFile &&
 		!repos.some((repo) => path.startsWith(repo.prefix));
 	const files = snapshotFiles(
 		projectRoot,
@@ -153,12 +164,12 @@ function rootInputs(
 }
 
 // Every repo, changed or not; stable: false when files moved during the run.
-export async function stableFullRun(root: string) {
+export async function stableFullRun(root: string, reportPath?: string) {
 	const { result, stable, after, label } = await testedRun(() => {
 		const config = readProjectConfig(root);
 		return {
-			...fullSuiteCheck(root, config, false),
-			fingerprint: evaluationFingerprint(root, config),
+			run: () => runSuite(root, config, false),
+			fingerprint: evaluationFingerprint(root, config, reportPath),
 			label: testLabel(root, config),
 		};
 	});
@@ -182,13 +193,15 @@ export function testConfiguration(config: ProjectConfig): string {
 	]);
 }
 
-export function evaluationFingerprint(root: string, config: ProjectConfig) {
-	const code = suiteFingerprint(root, config);
-	return (
-		(code !== undefined &&
-			sha256(JSON.stringify([code, testConfiguration(config)]))) ||
-		undefined
-	);
+export function evaluationFingerprint(
+	root: string,
+	config: ProjectConfig,
+	reportPath?: string,
+) {
+	const code = suiteFingerprint(root, config, false, reportPath);
+	return code === undefined
+		? undefined
+		: sha256(JSON.stringify([code, testConfiguration(config)]));
 }
 
 export function fullSuiteCheck(
@@ -463,8 +476,15 @@ function fingerprint(
 	cwd: string,
 	command: string,
 	inputs?: TestInputs,
+	excludedFile?: string,
 ): string | undefined {
-	const paths = ["--", ".", ":(exclude).trume", ...installPathspecs];
+	const paths = [
+		"--",
+		".",
+		":(exclude).trume",
+		...installPathspecs,
+		...(excludedFile ? [`:(exclude,literal)${excludedFile}`] : []),
+	];
 	try {
 		const status = gitOutput(cwd, [
 			"status",
@@ -518,7 +538,9 @@ function fingerprint(
 				(name) => [name, join(cwd, name)] as const,
 			),
 		];
-		for (const [filename, path] of files) {
+		for (const [filename, path] of files.filter(
+			([name]) => name !== excludedFile,
+		)) {
 			add(Buffer.from(filename));
 			const entry = lstatSync(path, { throwIfNoEntry: false });
 			if (!entry) {
