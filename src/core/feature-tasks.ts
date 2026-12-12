@@ -486,12 +486,14 @@ function evaluateFeature(
 			explicit,
 		);
 	}
-	if (!stillCurrent())
+	if (!stillCurrent() || readEvaluation(projectRoot, feature) !== report) {
+		if (!clearCutoverRequest()) return { type: "allow" };
 		return {
 			type: "continue",
 			reason:
-				"trume: the test inputs changed after verification. Rerun evaluation.",
+				"trume: the test inputs or delivery report changed after verification. Rerun evaluation.",
 		};
+	}
 	if (cutover && needsCutoverApproval) {
 		const requested = cutoverApprovalVersion(cutover.version, report);
 		if (feature.approvalAsked === requested && !explicit)

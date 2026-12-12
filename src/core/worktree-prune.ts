@@ -42,9 +42,13 @@ function removeEmptyDirectory(path: string): boolean {
 	}
 }
 
-function sameContent(a: string, b: string): boolean {
+function sameContent(a: string, b: string, merged?: string): boolean {
 	try {
-		return readFileSync(a).equals(readFileSync(b));
+		const contents = readFileSync(a);
+		return (
+			(merged && sha256(contents) === merged) ||
+			contents.equals(readFileSync(b))
+		);
 	} catch {
 		return false;
 	}
@@ -66,9 +70,7 @@ function removeTaskDocs(path: string, root: string): void {
 			if (entry.isDirectory()) walk(file);
 			else if (
 				isInstallAsset(file) ||
-				(merged?.[file] &&
-					sha256(readFileSync(join(path, file))) === merged[file]) ||
-				sameContent(join(path, file), join(root, file))
+				sameContent(join(path, file), join(root, file), merged?.[file])
 			)
 				rmSync(join(path, file), { force: true });
 		}

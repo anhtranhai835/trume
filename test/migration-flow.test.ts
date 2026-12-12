@@ -305,7 +305,8 @@ test("a migration feature needs legacy runs before Implement and the user's cuto
 	write("CHANGELOG.md", "# 1.1.0\n\nAdd invoice parity.\n");
 	commitAll(root);
 	setDeliveryRemote(root);
-	delivery = mockPassingDelivery();
+	const checks = mockPassingDelivery();
+	delivery = checks;
 	const report = stagePath(started, "evaluation");
 	write(
 		report,
@@ -323,6 +324,28 @@ test("a migration feature needs legacy runs before Implement and the user's cuto
 		stdout: expect.stringContaining("approve F001 cutover"),
 	});
 	expect(await featureTaskStop(root, "s1", config)).toEqual({ type: "allow" });
+	const shipped = read(report);
+	write(report, shipped.replace("| green |", "| pending |"));
+	expect(await featureTaskStop(root, "s1", config)).toMatchObject({
+		reason: expect.stringContaining("delivery record is incomplete"),
+	});
+	expect(feature()?.approvalAsked).toBeUndefined();
+	write(report, shipped);
+	await featureTaskStop(root, "s1", config);
+	const configPath = "trume/project.yaml";
+	const testConfig = read(configPath);
+	checks.mockImplementationOnce((dir) => {
+		write(
+			configPath,
+			testConfig.replace("node --test test/bill.test.js", "node --version"),
+		);
+		return `${headCommit(dir)}\tfeat/login\ttrue`;
+	});
+	expect(await featureTaskStop(root, "s1", config)).toMatchObject({
+		reason: expect.stringContaining("changed after verification"),
+	});
+	write(configPath, testConfig);
+	await featureTaskStop(root, "s1", config);
 	write(".trume/red", "");
 	expect(await featureTaskStop(root, "s1", config)).toMatchObject({
 		reason: expect.stringContaining("test command fails"),

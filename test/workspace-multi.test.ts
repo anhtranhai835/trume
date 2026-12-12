@@ -750,33 +750,52 @@ test("a task merge can retry after a parent review report write fails", () => {
 	expect(readFileSync(destination, "utf8")).toBe("VERDICT: pass\n");
 });
 
-test("a workspace merge stops if a later checkout switches after preflight", () => {
-	startTaskWorktree(root, "T01");
-	for (const repo of repos)
-		writeFileSync(join(workspace, repo, "app.js"), "export const login = 1;\n");
-	const api = join(root, "api");
-	const web = join(root, "code/web");
-	const heads = [git(api, "rev-parse", "HEAD"), git(web, "rev-parse", "main")];
-	const original = gitCommands.git;
-	const switchBranch = spyOn(gitCommands, "git").mockImplementation(
-		(dir, args) => {
-			if (dir === api && args[0] === "merge") git(web, "switch", "-q", "main");
-			return original(dir, args);
-		},
-	);
-	try {
-		expect(
-			mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), task),
-		).toContain("web:");
-	} finally {
-		switchBranch.mockRestore();
-	}
-	expect([
-		git(api, "rev-parse", "HEAD"),
-		git(web, "rev-parse", "HEAD"),
-	]).toEqual(heads);
-	expect(git(web, "branch", "--show-current")).toBe("main");
-});
+test.each(["merge", "commit"] as const)(
+	"a workspace merge stops if a later checkout switches during the first %s",
+	(during) => {
+		startTaskWorktree(root, "T01");
+		for (const repo of repos)
+			writeFileSync(
+				join(workspace, repo, "app.js"),
+				"export const login = 1;\n",
+			);
+		const api = join(root, "api");
+		const web = join(root, "code/web");
+		const heads = [
+			git(api, "rev-parse", "HEAD"),
+			git(web, "rev-parse", "main"),
+		];
+		const original = gitCommands.git;
+		const switchBranch = spyOn(gitCommands, "git").mockImplementation(
+			(dir, args) => {
+				if (dir === api && args[0] === during) {
+					if (during === "commit") git(web, "merge", "--abort");
+					git(web, "switch", "-q", "main");
+				}
+				return original(dir, args);
+			},
+		);
+		try {
+			const failure = mergeTaskWorktree(
+				workspace,
+				readState(stateFilePath(workspace)),
+				task,
+			);
+			expect(failure).toContain("web: the parent branch or HEAD changed");
+			if (during === "commit")
+				expect(failure).toContain(
+					"could not undo the merge because the branch or HEAD changed",
+				);
+		} finally {
+			switchBranch.mockRestore();
+		}
+		expect([
+			git(api, "rev-parse", "HEAD"),
+			git(web, "rev-parse", "HEAD"),
+		]).toEqual(heads);
+		expect(git(web, "branch", "--show-current")).toBe("main");
+	},
+);
 
 test("a merged lock of another feature does not finish the task", () => {
 	startTaskWorktree(root, "T01");
