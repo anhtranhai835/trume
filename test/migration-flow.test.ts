@@ -177,11 +177,21 @@ test("a delivery pull request must have passing checks for the recorded head", (
 	const original = childProcess.spawnSync;
 	let proof = `${old}\tfeat/login\ttrue\n`;
 	let status = 0;
-	const gh = spyOn(childProcess, "spawnSync").mockImplementation((...args) =>
-		args[0] === "gh"
-			? { status, stdout: proof, stderr: "", pid: 1, signal: null, output: [] }
-			: original(...args),
-	);
+	const gh = spyOn(childProcess, "spawnSync").mockImplementation(((
+		command: string,
+		args: readonly string[],
+		options: childProcess.SpawnSyncOptions,
+	) =>
+		command === "gh"
+			? {
+					status,
+					stdout: Buffer.from(proof),
+					stderr: Buffer.alloc(0),
+					pid: 1,
+					signal: null,
+					output: [],
+				}
+			: original(command, args, options)) as typeof original);
 	try {
 		const problems = () =>
 			staleDeliveryRows(root, readProjectConfig(root), report);

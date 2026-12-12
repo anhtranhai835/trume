@@ -24,7 +24,7 @@ export function pullRequestProof(
 			env: { ...process.env, GH_PROMPT_DISABLED: "1" },
 		},
 	);
-	return result.status === 0 ? result.stdout.trimEnd() : undefined;
+	return result.status === 0 ? result.stdout.toString().trimEnd() : undefined;
 }
 
 export function deliveryRepository(root: string, configured?: string): string {
