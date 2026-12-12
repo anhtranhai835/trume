@@ -16,7 +16,7 @@ hook-enforced spec + TDD for Claude Code and Codex
 
 ```text
 research → brainstorm → grill → spec → [design] → plan → implement → evaluate → close
-                                                         test → code → review
+                                                         test → code → refactor → review
 ```
 
 The trume Stop hook checks project changes when **Claude Code** or **Codex** tries to finish. It can reuse a matching green run, and a read-only turn can skip tests when trume can confirm the project is unchanged. If a test fails, the agent gets the failing output. For a feature, the agent gets an independent spec review, writes failing tests, and lets trume lock those tests while the implementation changes.

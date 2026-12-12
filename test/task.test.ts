@@ -484,6 +484,7 @@ describe("task lifecycle and test locking", () => {
 		expect(testLine).toContain("REQ-1");
 		expect(testLine).toContain("TEST");
 		expect(testLine).toContain("trume:tdd");
+		expect(testLine).toContain("planned Edge case");
 		expect(testLine).not.toMatch(/^\s*[[{]/);
 
 		const codeTask = {
@@ -497,6 +498,14 @@ describe("task lifecycle and test locking", () => {
 		expect(codeLine).toContain("test/a.test.ts");
 		expect(codeLine).not.toMatch(/^\s*[[{]/);
 		expect(formatTaskStatus(codeTask)).toContain("test/a.test.ts");
+
+		const refactor = { ...codeTask, phase: "refactor" as const };
+		expect(taskContextLine(refactor)).toContain(
+			"Call subagent code-simplifier",
+		);
+		expect(taskContextLine({ ...refactor, refactorFinished: true })).toContain(
+			"Stop to verify",
+		);
 
 		const failedTask = {
 			...codeTask,

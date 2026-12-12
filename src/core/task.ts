@@ -154,7 +154,7 @@ export function taskContextLine(
 			options?.execution === "multi"
 				? `call ${subagentCall("tester")} to `
 				: "";
-		return `trume: task ${task.id}${reqPart} is at step TEST (skill ${skillName("tdd", options?.install)}) — ${owner}write or edit only new test files until they run red as expected (no product code yet).`;
+		return `trume: task ${task.id}${reqPart} is at step TEST (skill ${skillName("tdd", options?.install)}) — ${owner}write or edit only test files. Cover each planned Edge case with a REQ assertion and verify red before product code.`;
 	}
 	if (task.phase === "code") {
 		const locked = Object.keys(task.lockedTests);
@@ -169,6 +169,8 @@ export function taskContextLine(
 		return `trume: task ${task.id} is at step CODE — tests are locked${lockedPart}.${reviewHint} ${work}.`;
 	}
 	if (task.phase === "refactor") {
+		if (task.refactorFinished)
+			return `trume: task ${task.id} is at step REFACTOR — code-simplifier finished. Stop to verify the full suite and locked tests before REVIEW.`;
 		return `trume: task ${task.id} is at step REFACTOR — tests stay locked. Call ${subagentCall("code-simplifier")} to simplify only this task's product changes without changing behavior. Read .trume/review-diff.patch. A no-op is fine. Stop will recheck the full suite before REVIEW.`;
 	}
 	if (task.phase === "review") {
