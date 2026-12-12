@@ -711,7 +711,8 @@ test("a change in a repo without its own test command voids the review", async (
 	write("frontend/src/app.js", "export const f = 1;\n");
 	updateState(stateFilePath(root), (state) => {
 		if (state.task) {
-			state.task.phase = "code";
+			state.task.phase = "refactor";
+			state.task.refactorFinished = true;
 			state.task.codeVerifiedBy = {
 				agentId: "impl-1",
 				agentType: "implementer",

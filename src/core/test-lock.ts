@@ -5,7 +5,12 @@ import { readDoc, specStillApproved } from "./feature-documents.ts";
 import { matchesAnyGlob } from "./globs.ts";
 import { sha256 } from "./hash.ts";
 import { taskEscalation } from "./layout.ts";
-import { parsePlan, sameTaskScope, specReqs } from "./plan.ts";
+import {
+	edgeCaseProblems,
+	parsePlan,
+	sameTaskScope,
+	specReqs,
+} from "./plan.ts";
 import { readProjectConfig } from "./project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
 import { skillSignalContext } from "./skill-signals.ts";
@@ -355,6 +360,7 @@ function reopenedReqs(
 		!local ||
 		!sameTaskScope(revised, local) ||
 		plan.problems.length ||
+		edgeCaseProblems(plan.tasks, owner.tasks).length ||
 		(parent &&
 			specReviewVersion(root, feature) !==
 				specReviewVersion(ownerRoot, owner)) ||

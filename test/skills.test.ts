@@ -19,6 +19,16 @@ test("the ship skill runs done only for a quick fix and closes features through 
 	expect(merge).toMatch(/features close through Evaluate/i);
 });
 
+test("Ship and Release both cover documentation after a confirmed merge", () => {
+	for (const name of ["ship", "release"]) {
+		const text = readFileSync(join(skillsDir, name, "SKILL.md"), "utf8");
+		expect(text).toMatch(
+			/confirmed merge.*docs-manager|confirmed feature merge.*docs-manager/,
+		);
+		expect(text).toContain("CHANGELOG");
+	}
+});
+
 test("the README hands worktree requirement changes off before reopening tests", () => {
 	const readme = readFileSync(join(repo, "README.md"), "utf8");
 	const revision = readme

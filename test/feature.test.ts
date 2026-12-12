@@ -493,7 +493,7 @@ function fill(path: string) {
 	if (path === doc("plan")) {
 		writeFileSync(
 			path,
-			"## Tasks\n\n### T01 Login\n- REQ: REQ-1\n- Files: src/login.ts\n- [ ] write login\n",
+			"## Tasks\n\n### T01 Login\n- REQ: REQ-1\n- Files: src/login.ts\n- [ ] Edge REQ-1 [State] first login => create session\n- [ ] write login\n",
 		);
 		return;
 	}
@@ -1168,12 +1168,14 @@ describe("tasks from the plan", () => {
 		"### T01 Login",
 		"- REQ: REQ-1",
 		"- Files: src/login.ts",
+		"- [x] Edge REQ-1 [State] first login => create session",
 		"- [ ] write login",
 		"",
 		"### T02 Errors",
 		"- REQ: REQ-2",
 		"- Files: src/errors.ts",
 		"- Depends: T01",
+		"- [x] Edge REQ-2 [Input] invalid login => show error",
 		"- [ ] show errors",
 		"",
 	].join("\n");
@@ -1197,6 +1199,14 @@ describe("tasks from the plan", () => {
 		writeFileSync(doc("plan"), plan);
 		return featureStop(root, "plan-session");
 	}
+
+	test("Plan cannot advance with an edge case missing for one REQ", () => {
+		const result = toImplement(planText.replace("Edge REQ-2", "Check REQ-2"));
+		expect(result).toMatchObject({
+			reason: expect.stringContaining("Edge REQ-2"),
+		});
+		expect(feature()?.phase).toBe("plan");
+	});
 
 	test("the CLI exits non-zero when trume refuses a second feature", async () => {
 		const { spawnSync } = await import("node:child_process");
@@ -1307,6 +1317,10 @@ describe("tasks from the plan", () => {
 			"Update the plan for T01 to match the approved spec",
 		);
 		writeFileSync(doc("plan"), planText.replace("REQ-1", "REQ-3"));
+		expect(() => reopenTest(root, "stale edge case")).toThrow(
+			"Update the plan for T01",
+		);
+		writeFileSync(doc("plan"), planText.replaceAll("REQ-1", "REQ-3"));
 		expect(reopenTest(root, "use the replacement requirement").reqs).toEqual([
 			"REQ-3",
 		]);
@@ -1543,7 +1557,8 @@ describe("tasks from the plan", () => {
 			} as const;
 			updateState(stateFilePath(root), (state) => {
 				if (!state.task) throw new Error("Expected an active task");
-				state.task.phase = "code";
+				state.task.phase = "refactor";
+				state.task.refactorFinished = true;
 			});
 			await verifyStop(stop, root);
 			expect(readState(stateFilePath(root)).task?.phase).toBe("review");
@@ -1705,7 +1720,7 @@ describe("tasks from the plan", () => {
 	test("closing a task carries its tests to tasks parked in CODE and TEST", async () => {
 		const plan = planText.replace("- Depends: T01\n", "");
 		toImplement(
-			`${plan}\n### T03 Retry\n- REQ: REQ-3\n- Files: src/retry.ts\n- [x] retry\n`,
+			`${plan}\n### T03 Retry\n- REQ: REQ-3\n- Files: src/retry.ts\n- [x] Edge REQ-3 [Timing] retry => reuse session\n- [x] retry\n`,
 			"- REQ-3: Retry a session.\n",
 		);
 		const statePath = stateFilePath(root);
@@ -2019,7 +2034,10 @@ describe("tasks from the plan", () => {
 	test("shared test files count new references and in-place edits to this feature's tests", async () => {
 		toImplement(
 			planText
-				.replace("- REQ: REQ-2", "- REQ: REQ-2, REQ-3")
+				.replace(
+					"- REQ: REQ-2",
+					"- REQ: REQ-2, REQ-3\n- [x] Edge REQ-3 [Timing] retry => log once",
+				)
 				.replace("- REQ: REQ-1", "- REQ: REQ-1, REQ-2"),
 			"- REQ-3: Log an event.\n",
 		);

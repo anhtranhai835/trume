@@ -272,16 +272,16 @@ export function collectGuardTargets(
 			}
 		}
 	}
-	const isNonImplementerInCode =
-		activeTask?.phase === "code" &&
-		(options.execution === "single"
-			? subagent
-			: !event.agentId || agentRole !== "implementer");
+	const wrongEditor =
+		activeTask?.phase === "refactor"
+			? !subagent || agentRole !== "code-simplifier"
+			: activeTask?.phase === "code" &&
+				(options.execution === "single"
+					? subagent
+					: !event.agentId || agentRole !== "implementer");
 	const isReviewPhase = activeTask?.phase === "review";
-	// A non-implementer in Code skips ignored paths.
 	const frozenWrite = (rel: string) =>
-		isReviewPhase ||
-		(isNonImplementerInCode && !matchesAnyGlob(rel, ignoreGlobs));
+		isReviewPhase || (wrongEditor && !matchesAnyGlob(rel, ignoreGlobs));
 	const featureSpec =
 		feature?.route === "feature" && feature.phase !== "closed"
 			? compare(stagePath(feature, "spec"))
@@ -466,7 +466,7 @@ export function collectGuardTargets(
 		}
 	}
 
-	if (isNonImplementerInCode || isReviewPhase) {
+	if (wrongEditor || isReviewPhase) {
 		for (const action of dangerousActions) {
 			for (const target of action.targets) {
 				const absolute = resolve(target);

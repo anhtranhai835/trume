@@ -168,6 +168,9 @@ export function taskContextLine(
 			: `hand it to ${subagentCall("implementer")} to change product code until every test passes`;
 		return `trume: task ${task.id} is at step CODE — tests are locked${lockedPart}.${reviewHint} ${work}.`;
 	}
+	if (task.phase === "refactor") {
+		return `trume: task ${task.id} is at step REFACTOR — tests stay locked. Call ${subagentCall("code-simplifier")} to simplify only this task's product changes without changing behavior. Read .trume/review-diff.patch. A no-op is fine. Stop will recheck the full suite before REVIEW.`;
+	}
 	if (task.phase === "review") {
 		return `trume: task ${task.id} is at step REVIEW — files are frozen. Call ${subagentCall("reviewer")} to review the code and return Reviewed: task ${task.id} and a VERDICT.`;
 	}

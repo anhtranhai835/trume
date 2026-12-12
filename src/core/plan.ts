@@ -443,6 +443,44 @@ export function parsePlan(
 	};
 }
 
+// Validate new plan entries before approval. Previously approved task blocks
+// stay usable on upgrade and keep their original checklist for completion.
+export function edgeCaseProblems(
+	tasks: readonly PlanTask[],
+	previous: readonly PlanTask[] = [],
+): string[] {
+	const covered = new Set<string>();
+	const problems: string[] = [];
+	for (const task of tasks) {
+		const prior = previous.find(({ id }) => id === task.id);
+		if (prior && sameTaskScope(prior, task)) {
+			for (const req of task.reqs) covered.add(req);
+			continue;
+		}
+		for (const item of task.checkItems ?? []) {
+			if (!/^Edge\s+REQ-/i.test(item)) continue;
+			const match = /^Edge (REQ-\d+) \[([^\]]+)\] (.+?) => (.+)$/.exec(item);
+			const req = match?.[1];
+			if (
+				!req ||
+				!task.reqs.includes(req) ||
+				!match?.slice(2).every((part) => part.trim())
+			)
+				problems.push(
+					`${task.id} needs an assigned REQ, dimension, trigger and outcome in each Edge item`,
+				);
+			else covered.add(req);
+		}
+	}
+	for (const id of new Set(tasks.flatMap((task) => task.reqs))) {
+		if (!covered.has(id))
+			problems.push(
+				`Add an edge case to a task covering ${id}: - [ ] Edge ${id} [dimension] trigger => expected result`,
+			);
+	}
+	return problems;
+}
+
 // Each dependency loop once, as "T01 -> T02 -> T01" (a self-dependency too):
 // no task in a loop could ever start.
 function dependencyCycles(tasks: readonly PlanTask[]): string[] {

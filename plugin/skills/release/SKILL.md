@@ -9,6 +9,7 @@ The agent coordinates release execution. Get the user’s plain-word go-ahead be
 
 1. **Select.** Run `trume status`. Use the requested scope and the Delivery rows under `trume/07-evaluation/`.
 2. **Check** that PRs are merged into each repo's default branch and feature dependencies are released or included. Use `trume:ship` for pending PRs. Continue any release preparation that the failed check leaves open.
+   For each confirmed merge without a documentation audit for that SHA, including PRs merged outside Ship, run the read-only `docs-manager` audit from `trume:ship`. Record any docs, README or CHANGELOG gaps in the release notes for that repo. Skip duplicate findings for the same merge.
 3. **Order.** Dependencies first; inside that, by kind of step: database migration → shared packages → backend → mobile → web → feature flags or config. A backend change that breaks old clients gets a note: old app versions stay in use.
 4. **Fill** each step: feature, repo, branch or tag, preconditions, deploy command, verify command, rollback, owner. Take the commands from the repo (package scripts, CI files, README); write `ask the user` when none is found. A step with no safe rollback (destructive migration) is marked and needs the user's approval.
 5. **Agree.** Check the order from the dependencies and ask about genuine rollout risks in plain words. Then add the release at the top of `trume/release-plan.md` in the format of `references/release-plan.md`; keep older releases below.

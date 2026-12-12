@@ -43,6 +43,8 @@ describe("installMissingAgents", () => {
 			".claude/agents/researcher.md",
 			".claude/agents/planner.md",
 			".claude/agents/tester.md",
+			".claude/agents/code-simplifier.md",
+			".claude/agents/docs-manager.md",
 			".codex/agents/implementer.toml",
 			".codex/agents/reviewer.toml",
 			".codex/agents/debugger.toml",
@@ -50,6 +52,8 @@ describe("installMissingAgents", () => {
 			".codex/agents/researcher.toml",
 			".codex/agents/planner.toml",
 			".codex/agents/tester.toml",
+			".codex/agents/code-simplifier.toml",
+			".codex/agents/docs-manager.toml",
 		]);
 
 		const claudeImpl = readFileSync(
@@ -142,6 +146,7 @@ describe("installMissingAgents", () => {
 		for (const [role, skill] of [
 			["planner", "plan"],
 			["tester", "tdd"],
+			["code-simplifier", "tdd"],
 			["researcher", "research"],
 		] as const) {
 			const claude = readFileSync(
@@ -154,6 +159,19 @@ describe("installMissingAgents", () => {
 			);
 			expect(claude).not.toContain("skills:");
 			expect(codex).toContain(`trume:${skill}`);
+		}
+		const docs = readFileSync(
+			join(root, ".claude/agents/docs-manager.md"),
+			"utf8",
+		);
+		expect(docs).toContain("disallowedTools:");
+		for (const agent of [
+			docs,
+			readFileSync(join(root, ".codex/agents/docs-manager.toml"), "utf8"),
+		]) {
+			expect(agent).toContain("README");
+			expect(agent).toContain("CHANGELOG");
+			expect(agent).toContain("Never edit files");
 		}
 		expect(agentSkill("researcher", "grill")).toBe("grill");
 		expect(agentSkill("researcher", "spec")).toBe("spec");

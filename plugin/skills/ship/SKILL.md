@@ -31,6 +31,7 @@ Leave the PR open with green CI after shipping. When the user explicitly says to
 
 1. Confirm the PR and its green CI. Run `gh pr merge <PR> --delete-branch` using the repository's default merge method. If gh requires a strategy flag, use the repository's configured method. Wait for the PR to be merged if it enters a merge queue.
 2. Verify the PR branch is deleted. Switch to the default branch and pull it. In a workspace complete these steps in each shipped repo.
-3. From the project root, run `trume done` only for an open quick fix. Features close through Evaluate. Report the merge commit from `gh pr view <PR> --json mergeCommit -q .mergeCommit.oid` in one line.
+3. From the project root, run `trume done` only for an open quick fix. Features close through Evaluate. Get the merge SHA with `gh pr view <PR> --json mergeCommit -q .mergeCommit.oid`.
+4. **Audit merged documentation.** For each confirmed feature merge, give a fresh read-only `docs-manager` the repo, merge SHA, merged changes (including the PR diff), feature spec and delivery record. Compare docs, README variants and CHANGELOG against the merged behavior. Check for existing release entries before proposing changes. Report the SHA and gaps with paths, evidence and suggested text, or the checked files and why no updates are needed. Leave the default branch untouched. Use a separate PR for authorized fixes.
 
 Never approve PRs, enable auto-merge, force-push, close PRs, edit tests to make CI green, or directly edit `trume/project.yaml` or `.trume/`.

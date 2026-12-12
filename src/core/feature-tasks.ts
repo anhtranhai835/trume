@@ -114,7 +114,9 @@ export function startNextTask(
 	const clashes = agentClashes(projectRoot).filter(
 		(path) =>
 			path !== agentFilePath("claude", "designer") &&
-			path !== agentFilePath("codex", "designer"),
+			path !== agentFilePath("codex", "designer") &&
+			path !== agentFilePath("claude", "docs-manager") &&
+			path !== agentFilePath("codex", "docs-manager"),
 	);
 	if (clashes.length) {
 		return `trume: cannot start task ${next.id}: ${clashMessage(clashes)} Tell the user, then stop.`;

@@ -69,7 +69,7 @@ type VerifyDecision = Extract<HookDecision, { type: "allow" | "continue" }>;
 
 // A Stop that fires while the expected subagent is still running (Claude can
 // move an Agent call to the background) is let through once within the grace
-// period. A CODE run stays registered so its completion still counts after
+// period. A CODE or REFACTOR run stays registered so its completion still counts after
 // the grace turn. Reviewers have a separate registration for their verdicts.
 function waitOnceForSubagent(state: RuntimeState, role: AgentRole): boolean {
 	const sub = state.task?.activeSubagent;
@@ -85,7 +85,7 @@ function waitOnceForSubagent(state: RuntimeState, role: AgentRole): boolean {
 		});
 		return true;
 	}
-	if (sub.role !== "implementer" || role !== "implementer")
+	if (sub.role !== role || role === "reviewer")
 		state.task = withTask(state.task, {});
 	return false;
 }
@@ -206,6 +206,7 @@ function recordVerifyFailure(
 			state.task &&
 			(state.task.phase === "test" ||
 				state.task.phase === "code" ||
+				state.task.phase === "refactor" ||
 				state.task.phase === "review")
 		) {
 			state.task = withTask(state.task, {
@@ -530,11 +531,14 @@ export async function verifyStop(
 		});
 	}
 
-	if (activeTask?.phase === "code") {
+	if (activeTask?.phase === "code" || activeTask?.phase === "refactor") {
+		const refactoring = activeTask.phase === "refactor";
+		const step = activeTask.phase.toUpperCase();
+		const heading = `# trume — Task ${activeTask.id} stuck in ${step} after 3 attempts`;
 		const currentCodeTask = (state: RuntimeState) => {
 			const task = state.task;
 			if (
-				task?.phase === "code" &&
+				task?.phase === activeTask.phase &&
 				task.id === activeTask.id &&
 				task.reopenLog?.length === activeTask.reopenLog?.length
 			)
@@ -556,41 +560,43 @@ export async function verifyStop(
 					state,
 					escalationPath,
 					event.sessionId,
-					`# trume — Task ${activeTask.id} stuck in CODE after 3 attempts`,
+					heading,
 					test ?? "(not set)",
 					details,
 					(count) =>
-						`trume: CODE — found ${details} (attempt ${count}/${maxAttempts}).\nNext: Restore the locked version before going on.`,
+						`trume: ${step} — found ${details} (attempt ${count}/${maxAttempts}).\nNext: Restore the locked version before going on.`,
 				);
 			});
 		}
-		const implementer = subagentCall("implementer");
-		const implValid = activeTask.codeVerifiedBy !== undefined;
-		if (!single && !implValid) {
+		const role = refactoring ? "code-simplifier" : "implementer";
+		const editor = subagentCall(role);
+		const finished = (task: typeof activeTask) =>
+			refactoring ? task.refactorFinished : single || task.codeVerifiedBy;
+		if (!finished(activeTask)) {
 			ensureRuntimeDir(projectRoot);
+			const rejected = refactoring
+				? activeTask.refactorRejectedReason
+				: activeTask.implementerRejectedReason;
 			const reasonDetail =
-				activeTask.implementerRejectedReason ??
-				(activeTask.reviewStatus === "failed" && activeTask.lastReviewFile
-					? `${implementer} has not yet fixed what review ${activeTask.lastReviewFile} found`
-					: `the CODE step must be done by ${implementer}`);
+				rejected ?? `the ${step} step must be done by ${editor}`;
 			return updateState(statePath, (state) => {
 				const task = currentCodeTask(state);
 				if (
 					!task ||
 					existsSync(escalationPath) ||
-					task.codeVerifiedBy ||
-					waitOnceForSubagent(state, "implementer")
+					finished(task) ||
+					waitOnceForSubagent(state, role)
 				)
 					return allow;
 				return recordFailure(
 					state,
 					escalationPath,
 					event.sessionId,
-					`# trume — Task ${activeTask.id} stuck in CODE after 3 attempts`,
+					heading,
 					test ?? "(not set)",
 					reasonDetail,
 					(count) =>
-						`trume: CODE step does not pass (attempt ${count}/${maxAttempts}): ${reasonDetail}.\nNext: ${activeTask.reviewStatus === "failed" ? taskContextLine(activeTask, { debugger: config.debugger }) : `Call ${implementer}.`}`,
+						`trume: ${step} step does not pass (attempt ${count}/${maxAttempts}): ${reasonDetail}.\nNext: ${taskContextLine(activeTask, { debugger: config.debugger })}`,
 				);
 			});
 		}
@@ -603,11 +609,11 @@ export async function verifyStop(
 					state,
 					escalationPath,
 					event.sessionId,
-					`# trume — Task ${activeTask.id} stuck in CODE after 3 attempts`,
+					heading,
 					"(not set)",
 					details,
 					(count) =>
-						`trume: CODE step could not be verified (attempt ${count}/${maxAttempts}): ${details}.\nNext: Set the test command with trume config test and run the suite.`,
+						`trume: ${step} step could not be verified (attempt ${count}/${maxAttempts}): ${details}.\nNext: Set the test command with trume config test and run the suite.`,
 				);
 			});
 		}
@@ -623,7 +629,7 @@ export async function verifyStop(
 			inGitCheckout(projectRoot, config);
 		return updateState(statePath, (state): VerifyDecision => {
 			const task = currentCodeTask(state);
-			if (!task || existsSync(escalationPath)) return allow;
+			if (!task || existsSync(escalationPath) || !finished(task)) return allow;
 			if (
 				contract !==
 				reviewContract(
@@ -643,7 +649,7 @@ export async function verifyStop(
 					state,
 					escalationPath,
 					event.sessionId,
-					`# trume — Task ${activeTask.id} stuck in CODE after 3 attempts`,
+					heading,
 					test,
 					details,
 					(count) =>
@@ -658,14 +664,16 @@ export async function verifyStop(
 					state,
 					escalationPath,
 					event.sessionId,
-					`# trume — Task ${activeTask.id} stuck in CODE after 3 attempts`,
+					heading,
 					test,
 					reason,
 					(count) => `${reason} (attempt ${count}/${maxAttempts})`,
 				);
 			}
 			if (result.passed) {
-				const outside = filesOutsideScope(projectRoot, task, config.paths);
+				const outside = refactoring
+					? filesOutsideScope(projectRoot, task, config.paths)
+					: [];
 				const scopeWarning = outside.length
 					? ` Warning: files outside the Files of task ${activeTask.id} were changed: ${outside.join(", ")}. Give this list to the reviewer; add any required file to the task's Files in ${state.feature?.route === "feature" ? stagePath(state.feature, "plan") : "the plan"}.`
 					: "";
@@ -685,7 +693,7 @@ export async function verifyStop(
 						state,
 						escalationPath,
 						event.sessionId,
-						`# trume — Task ${activeTask.id} stuck in CODE after 3 attempts`,
+						heading,
 						test,
 						changedWhileTesting.reason,
 						(count) =>
@@ -703,7 +711,7 @@ export async function verifyStop(
 						state,
 						escalationPath,
 						event.sessionId,
-						`# trume — Task ${activeTask.id} stuck in CODE after 3 attempts`,
+						heading,
 						test,
 						reason,
 						(count) => `${reason} (attempt ${count}/${maxAttempts})`,
@@ -714,12 +722,24 @@ export async function verifyStop(
 					suiteFingerprint(projectRoot, config, true) !== reviewFingerprint
 				)
 					return moved();
-				if (after === undefined) delete state.lastPassFingerprint;
-				else state.lastPassFingerprint = after;
 				delete state.attempts[event.sessionId];
 				rmSync(adviceFilePath(projectRoot), { force: true });
+				if (!refactoring) {
+					state.task = withTask(task, {
+						phase: "refactor",
+						refactorFinished: undefined,
+						refactorRejectedReason: undefined,
+					});
+					return {
+						type: "continue",
+						reason: `trume: every test passes. ${taskContextLine(state.task)}`,
+					};
+				}
+				if (after === undefined) delete state.lastPassFingerprint;
+				else state.lastPassFingerprint = after;
 				state.task = withTask(task, {
 					phase: "review",
+					refactorFinished: undefined,
 					reviewStatus: "pending",
 					reviewRejectedReason: undefined,
 					reviewFingerprint: reviewFingerprint ?? null,
@@ -730,19 +750,27 @@ export async function verifyStop(
 					reason: `trume: every test passes. Next: call ${subagentCall("reviewer")} to review the code and return Reviewed: task ${activeTask.id} followed by VERDICT: pass or VERDICT: fail.${uiReference}${scopeWarning}`,
 				};
 			}
-			state.task = withTask(task, { codeVerifiedBy: undefined });
+			state.task = withTask(
+				task,
+				refactoring
+					? { refactorFinished: undefined }
+					: { codeVerifiedBy: undefined },
+			);
+			const retry = refactoring
+				? "Call code-simplifier to undo or correct its change and rerun the suite. Keep tests locked."
+				: "Fix the cause in product code and rerun the suite.";
 			const log = failurePreview(projectRoot, result.output);
 			const details = result.problem ? `${result.problem}\n${log}` : log;
 			return recordFailure(
 				state,
 				escalationPath,
 				event.sessionId,
-				`# trume — Task ${activeTask.id} stuck in CODE after 3 attempts`,
+				heading,
 				test,
 				details,
 				(count) =>
-					`trume: CODE — tests do not pass yet (attempt ${count}/${maxAttempts}): ${test}\nNext: Fix the cause in product code and rerun the suite.\n${details}`,
-				debuggerHint(config, !single),
+					`trume: ${step} — tests do not pass yet (attempt ${count}/${maxAttempts}): ${test}\nNext: ${retry}\n${details}`,
+				debuggerHint(config, !single && !refactoring),
 			);
 		});
 	}

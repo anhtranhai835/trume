@@ -407,6 +407,11 @@ test("changed files, the review diff and Stop use the child repos in the task wo
 		type: "continue",
 		reason: expect.stringContaining("every test passes"),
 	});
+	updateState(stateFilePath(workspace), (state) => {
+		if (state.task?.phase !== "refactor") throw new Error("missing refactor");
+		state.task.refactorFinished = true;
+	});
+	await verifyStop(stop, workspace);
 	expect(
 		Object.keys(readState(stateFilePath(workspace)).repoPasses ?? {}),
 	).toEqual(["api", "web"]);

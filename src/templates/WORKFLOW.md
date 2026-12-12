@@ -27,7 +27,7 @@ During the stack Grill, configure the test runner. Init only discovers test comm
 
 ## What trume blocks
 
-- Locked tests stay fixed during Code and Review so the implementation has to satisfy the original checks.
+- Locked tests stay fixed during Code, Refactor and Review so the implementation has to satisfy the original checks.
 - Use the matching workflow command to change `.trume/` state, project settings, overlays, the applied version or this workflow guide.
 - Product code waits for Implement so the spec and plan are settled first.
 - Loosening commands require the main agent to act in the user's turn. Record a requested decision in the turn where they answer.
@@ -42,7 +42,7 @@ During the stack Grill, configure the test runner. Init only discovers test comm
 | “status”, “trạng thái” | Read `trume status` and the backlog. Report each feature's step and next action. Change nothing. |
 | A bug report | Run `trume fix <goal>`, reproduce it with a failing test, then fix it. |
 | “change X” after a close | Run `trume revise`. Update the spec and its Changelog first, then tests and code. |
-| “merge”, “merge đi” | In that user turn, merge the green PR with `gh pr merge` using the repo default. Delete its branch, then switch to and pull the default branch. Follow `{skill:ship}` to close an open quick fix. Features close through Evaluate. Report the merge commit in one line. |
+| “merge”, “merge đi” | In that user turn, merge the green PR with `gh pr merge` using the repo default. Delete its branch, then switch to and pull the default branch. Follow `{skill:ship}` to close an open quick fix. Features close through Evaluate. Give the merged diff and SHA to the read-only `docs-manager` for a docs, README and CHANGELOG audit. Report the commit and any gaps. |
 
 ## Reply and housekeeping
 

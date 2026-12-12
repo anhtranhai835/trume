@@ -101,16 +101,19 @@ Muốn làm tiếp ở phiên mới, chỉ cần nói "tiếp tục" hoặc "wha
 | Grill | agent chính hỏi bạn | `trume/02-grill/`: câu hỏi, câu trả lời, bảng Decisions có nguồn (user, doc, code, assumed) |
 | Spec | agent viết, `reviewer` duyệt | `trume/03-specs/`: REQ-n, user stories, interface contracts, screens, DoD, changelog |
 | Design (khi có `## Screens`) | `designer` | `trume/04-design/`: các bản HTML A/B/C, bạn chọn một |
-| Plan | `planner` | `trume/05-plans/`: task nhỏ, mỗi task có REQ, file, phụ thuộc và cách kiểm tra |
-| Test | `tester` | Test đỏ nêu rõ REQ của task. Trume chặn file test mới hoặc đã sửa nếu có ID ngoài spec của feature |
+| Plan | `planner` | `trume/05-plans/`: task nhỏ, mỗi task có REQ, file và phụ thuộc. Xét 12 chiều như đầu vào, trạng thái, quyền và thời gian. Mỗi REQ cần ít nhất một dòng `- [ ] Edge REQ-1 [Input] gửi tên trống => báo thiếu tên` trong task phụ trách |
+| Test | `tester` | Chuyển từng dòng Edge thành ca kiểm thử và ghi mã REQ trong test. Trume chặn file test mới hoặc đã sửa nếu có ID ngoài spec của feature |
 | Code | `implementer` | Code cho test xanh, không được sửa test đã khóa |
+| Refactor | `code-simplifier` | Chỉ rút gọn phần code vừa viết, giữ nguyên hành vi. Có thể giữ nguyên code nếu không có gì cần sửa. Trume kiểm tra khóa test và chạy lại toàn bộ suite trước Review |
 | Review | `reviewer` | `trume/06-implementation/`: `VERDICT: pass` hoặc `fail` |
 | Debug | `debugger` | Tìm nguyên nhân khi Stop fail lần hai hoặc review fail |
 | Evaluate | agent | `trume/07-evaluation/` có bảng REQ và các file test tương ứng |
 
+Sau khi xác nhận merge, `docs-manager` rà docs, các bản README và CHANGELOG, rồi báo vị trí và nội dung cần cập nhật. Agent chỉ đọc, không sửa nhánh mặc định. Bước Release rà cả PR được merge ngoài Ship.
+
 Evaluate chỉ xét các file test do task của feature này thêm hoặc sửa rồi khóa. Bảng ghi — nếu REQ chưa có test. Thiếu test hoặc có ID không được định nghĩa trong spec đều chặn Evaluate.
 
-Ở chế độ One agent, agent chính tự làm các bước này. Riêng `reviewer` và `debugger` vẫn là agent con độc lập. Agent đọc hướng dẫn đầy đủ ở `trume/WORKFLOW.md`.
+Ở chế độ One agent, agent chính tự làm các bước này. Riêng `code-simplifier`, `reviewer`, `docs-manager` và `debugger` vẫn là agent con độc lập. Agent đọc hướng dẫn đầy đủ ở `trume/WORKFLOW.md`.
 
 Brainstorm dùng cùng ID và slug với các bước khác. Bạn có thể tùy chỉnh mẫu qua overlay `feature/brainstorm`. Sau khi nâng cấp, feature đã tới Grill hoặc bước sau có thể tiếp tục với tài liệu hiện có.
 

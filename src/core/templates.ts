@@ -88,6 +88,8 @@ export const featureDocs = {
 			"- REQ: REQ-1, REQ-2",
 			"- Files: src/a.ts, src/a.test.ts",
 			"- Depends: (leave empty if none)",
+			"- [ ] Edge REQ-1 [Input] <trigger> => <observable result>",
+			"- [ ] Edge REQ-2 [State] <trigger> => <observable result>",
 			"- [ ] <step to do>",
 			"Every REQ in the spec must belong to at least 1 task. -->",
 		],

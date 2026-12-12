@@ -32,7 +32,7 @@ paths:
   ignore: ["trume/**", ".trume/**", "**/*.md"]
 
 # Level of each gate: shadow (log only) | soft (ask/remind) | hard (block)
-#   verify: run tests on Stop        tdd: TEST/CODE/REVIEW rules, subagents, PR gate
+#   verify: run tests on Stop        tdd: TEST/CODE/REFACTOR/REVIEW rules, subagents, PR gate
 # The test lock (lock) and trume file protection (system) are always hard.
 # Discuss temporary gate overrides with the user and record their answer with trume override.
 # Pull request merges always require the user to ask in the current turn.

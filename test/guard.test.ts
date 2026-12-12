@@ -1477,6 +1477,34 @@ test("hard-blocks source and whole-project deletions in test phase but allows de
 	expect(testDelete).toEqual({ type: "allow" });
 });
 
+test("only code-simplifier edits product code in REFACTOR and tests stay locked", () => {
+	for (const execution of ["single", "multi"] as const) {
+		const opts: GuardOptions = {
+			execution,
+			state: { attempts: {}, task: { ...codePhaseTask, phase: "refactor" } },
+			paths: defaultPaths,
+		};
+		const edit = (file: string, agentType?: string) =>
+			guard(
+				{
+					...toolEvent("codex", "Bash", { command: `echo a > ${file}` }),
+					...(agentType && { agentType, agentId: "child" }),
+				},
+				"C:/proj",
+				opts,
+			);
+		expect(edit("src/calc.ts").type).toBe("block");
+		expect(edit("src/calc.ts", "implementer").type).toBe("block");
+		expect(edit("src/calc.ts", "code-simplifier").type).toBe("allow");
+		expect(edit("test/calc.test.ts", "code-simplifier")).toMatchObject({
+			category: "locked-test",
+		});
+		expect(edit("src/calc.ts", "docs-manager")).toMatchObject({
+			category: "reviewer-readonly",
+		});
+	}
+});
+
 test("review phase freezes workspace writes and enforces read-only reviewer", () => {
 	const root = "C:/proj";
 	const reviewTask: TaskState = {

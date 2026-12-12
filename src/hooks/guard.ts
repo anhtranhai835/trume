@@ -16,7 +16,11 @@ import {
 	stagePath,
 	workspaceDirectory,
 } from "../core/layout.ts";
-import { resolveAgentRole, subagentCall } from "../core/models.ts";
+import {
+	isReadOnlyRole,
+	resolveAgentRole,
+	subagentCall,
+} from "../core/models.ts";
 import type { GateLevel, ProjectConfig } from "../core/project.ts";
 import { isClosingTask, type RuntimeState } from "../core/state.ts";
 import { approvalArgs, needsUserAnswer } from "../core/user-turn.ts";
@@ -178,7 +182,7 @@ export function guard(
 		cli,
 		options.clis ? { clis: options.clis } : undefined,
 	);
-	const readOnlyRole = agentRole === "reviewer" || agentRole === "debugger";
+	const readOnlyRole = isReadOnlyRole(agentRole);
 	// Codex custom agents inherit the parent sandbox. Claude role files restrict tools natively.
 	const enforceReadOnly = cli === "codex" && readOnlyRole;
 	const command = tool.kind === "shell" ? tool.input.command : undefined;
@@ -590,7 +594,7 @@ export function guard(
 				"reviewer-readonly",
 				targets,
 				`The subagent ${agentRole} (${event.agentType}) is read-only and may not write or delete files (${targets.join(", ")}).`,
-				`${agentRole === "reviewer" ? "Give your result with VERDICT: pass or VERDICT: fail" : "Report the cause, evidence and smallest fix"} in your final answer.`,
+				`${agentRole === "reviewer" ? "Give your result with VERDICT: pass or VERDICT: fail" : agentRole === "docs-manager" ? "Report documentation gaps and proposed wording" : "Report the cause, evidence and smallest fix"} in your final answer.`,
 			);
 		}
 
@@ -676,13 +680,15 @@ export function guard(
 				);
 			} else {
 				const editor =
-					options.execution === "single"
-						? "the main thread"
-						: subagentCall("implementer");
+					activeTask.phase === "refactor"
+						? subagentCall("code-simplifier")
+						: options.execution === "single"
+							? "the main thread"
+							: subagentCall("implementer");
 				yield blockDecision(
 					"task-guard",
 					targets,
-					`Task ${activeTask.id} is at step CODE — only ${editor} may edit code (${targets.join(", ")}).`,
+					`Task ${activeTask.id} is at step ${activeTask.phase.toUpperCase()} — only ${editor} may edit code (${targets.join(", ")}).`,
 					`Ask ${editor} to make the changes.`,
 				);
 			}

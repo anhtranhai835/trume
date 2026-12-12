@@ -31,7 +31,7 @@ function blockedReview(lock: Locks[string], taskId: string) {
 	if (lock.merged) return undefined;
 	const state = readState(stateFilePath(lock.worktree));
 	if (state.parent?.task !== taskId) return undefined;
-	// Stuck in TEST, CODE or REVIEW: every blocked worktree waits for resume.
+	// Stuck in TEST, CODE, REFACTOR or REVIEW: every blocked worktree waits for resume.
 	return state.task?.phase === "blocked" ? state.task : undefined;
 }
 
@@ -229,5 +229,5 @@ export function multiTaskLine(
 			: undefined;
 	const command = `${trumeCommand()} task worktree`;
 	const target = workspace ? "the workspace feature branches" : "this branch";
-	return `trume (execution: multi): tasks ready now: ${ready.map((task) => task.id).join(", ")}. Commit the current changes, then for each task run \`${command} <Txx>\`. Use the task workspace for TEST with the tester → CODE with the implementer → REVIEW with the independent reviewer. Only tasks with satisfied dependencies can start, up to maxParallel. Each passed task merges into ${target}. The orchestrator coordinates and handles blockers in plain words.${runningPart} ${blockedPart}`;
+	return `trume (execution: multi): tasks ready now: ${ready.map((task) => task.id).join(", ")}. Commit the current changes, then for each task run \`${command} <Txx>\`. Use the task workspace for TEST with the tester → CODE with the implementer → REFACTOR with code-simplifier → REVIEW with the independent reviewer. Only tasks with satisfied dependencies can start, up to maxParallel. Each passed task merges into ${target}. The orchestrator coordinates and handles blockers in plain words.${runningPart} ${blockedPart}`;
 }

@@ -179,6 +179,13 @@ describe("verifyStop", () => {
 		);
 	}
 
+	function finishRefactor(stop = event) {
+		const agent = { ...stop, agentType: "code-simplifier", agentId: "clean" };
+		handleSubagentStart({ ...agent, kind: "subagent-start" }, root);
+		handleSubagentStop({ ...agent, kind: "subagent-stop" }, root);
+		return verifyStop(stop, root);
+	}
+
 	function removeTempDir(dir: string) {
 		if (!existsSync(dir)) return;
 		const stack = [dir];
@@ -1022,12 +1029,16 @@ describe("verifyStop", () => {
 				type: "continue",
 				reason: expect.stringContaining("every test passes"),
 			});
+			writeFileSync(product, "module.exports = 2; // simplified\n");
+			await finishRefactor();
 			expect(readState(state).task).toMatchObject({
 				...task,
 				phase: "review",
 				reviewFingerprint: expect.stringMatching(/^[a-f0-9]{64}$/),
 			});
-			expect(readFileSync(diff, "utf8")).toContain("+module.exports = 2;");
+			expect(readFileSync(diff, "utf8")).toContain(
+				"+module.exports = 2; // simplified",
+			);
 		},
 	);
 
@@ -1500,6 +1511,9 @@ describe("verifyStop", () => {
 		);
 		writeFileSync(advice, "old advice\n");
 		expect(await verifyStop(event, root)).toMatchObject({
+			reason: expect.stringContaining("code-simplifier"),
+		});
+		expect(await finishRefactor()).toMatchObject({
 			type: "continue",
 			reason: expect.stringContaining("reviewer"),
 		});
@@ -1550,6 +1564,9 @@ describe("verifyStop", () => {
 			root,
 		);
 		expect(await verifyStop(event, root)).toMatchObject({
+			reason: expect.stringContaining("code-simplifier"),
+		});
+		expect(await finishRefactor()).toMatchObject({
 			type: "continue",
 			reason: expect.stringContaining("reviewer"),
 		});
@@ -1574,7 +1591,7 @@ describe("verifyStop", () => {
 	});
 
 	test.each(["single", "multi"] as const)(
-		"a green CODE goes straight to REVIEW with execution=%s",
+		"REFACTOR waits for its agent and rechecks the suite with execution=%s",
 		async (execution) => {
 			writeFileSync(
 				config,
@@ -1614,7 +1631,28 @@ describe("verifyStop", () => {
 					root,
 				);
 			}
+			const stale = {
+				...codexStop,
+				agentId: "early",
+				agentType: "code-simplifier",
+			};
+			handleSubagentStart({ ...stale, kind: "subagent-start" }, root);
 			expect(await verifyStop(codexStop, root)).toMatchObject({
+				reason: expect.stringContaining("code-simplifier"),
+			});
+			handleSubagentStop({ ...stale, kind: "subagent-stop" }, root);
+			expect(await verifyStop(codexStop, root)).toMatchObject({
+				reason: expect.stringContaining("REFACTOR"),
+			});
+			expect(readState(state).task?.phase).toBe("refactor");
+			writeFileSync(source, "module.exports = () => 0;\n");
+			expect(await finishRefactor(codexStop)).toMatchObject({
+				reason: expect.stringContaining("tests do not pass"),
+			});
+			expect(readState(state).task?.refactorFinished).toBeUndefined();
+			expect(readState(state).task?.phase).toBe("refactor");
+			writeFileSync(source, green);
+			expect(await finishRefactor(codexStop)).toMatchObject({
 				type: "continue",
 				reason: expect.stringContaining("reviewer"),
 			});
@@ -1933,7 +1971,7 @@ describe("verifyStop", () => {
 		expect(nextState.attempts[event.sessionId]).toHaveLength(1);
 	});
 
-	test("warns once Code is green about files changed outside the task's Files", async () => {
+	test("warns once Refactor is green about files changed outside the task's Files", async () => {
 		writeFileSync(config, 'commands:\n  test: node -e "process.exit(0)"\n');
 		mkdirSync(join(root, "src"));
 		for (const name of ["a.ts", "b.ts", "c.ts"]) {
@@ -1964,7 +2002,8 @@ describe("verifyStop", () => {
 		};
 		writeFileSync(state, JSON.stringify(raw));
 
-		const decision = await verifyStop(event, root);
+		await verifyStop(event, root);
+		const decision = await finishRefactor();
 		const reason = decision.type === "continue" ? decision.reason : "";
 		expect(reason).toContain("reviewer");
 		expect(reason).toContain(
@@ -1999,7 +2038,8 @@ describe("verifyStop", () => {
 			at: new Date().toISOString(),
 		};
 		writeFileSync(state, JSON.stringify(raw));
-		const decision = await verifyStop(event, root);
+		await verifyStop(event, root);
+		const decision = await finishRefactor();
 		const reason = decision.type === "continue" ? decision.reason : "";
 		expect(reason).toContain(
 			"outside the Files of task F001-T01 were changed: src/b.ts",
