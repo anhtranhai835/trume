@@ -1229,6 +1229,15 @@ describe("verifyStop", () => {
 			"// REQ-1\nprocess.exit(1);\n",
 		);
 		const extraTest = join(root, "test", "extra.test.cjs");
+		const originalConfig = readFileSync(config, "utf8");
+		const pendingConfig = verifyStop(event, root);
+		writeFileSync(config, originalConfig.replace("node test/", "node ./test/"));
+		expect(await pendingConfig).toMatchObject({
+			type: "continue",
+			reason: expect.stringContaining("test configuration changed"),
+		});
+		expect(readState(state).task?.phase).toBe("test");
+		writeFileSync(config, originalConfig);
 		for (const change of [
 			() => writeFileSync(oldTest, "// changed during the run\n"),
 			() => rmSync(oldTest),

@@ -347,24 +347,15 @@ function reopenedReqs(
 		owner.id !== feature.id ||
 		!specStillApproved(ownerRoot, owner, spec) ||
 		!revised ||
-		plan.problems.length
-	)
-		throw new Error(
-			`Update the plan for ${entry.id} to match the approved spec in ${ownerRoot}, then reopen TEST.`,
-		);
-	if (
-		parent &&
-		specReviewVersion(root, feature) !== specReviewVersion(ownerRoot, owner)
-	)
-		throw new Error(
-			`Refresh this worktree from the approved spec in ${ownerRoot}, then reopen TEST.`,
-		);
-	if (
+		plan.problems.length ||
+		(parent &&
+			specReviewVersion(root, feature) !==
+				specReviewVersion(ownerRoot, owner)) ||
 		JSON.stringify([entry.files, entry.depends]) !==
-		JSON.stringify([revised.files, revised.depends])
+			JSON.stringify([revised.files, revised.depends])
 	)
 		throw new Error(
-			`The files or dependencies of ${entry.id} changed. Replan the task before reopening TEST.`,
+			`Update the plan for ${entry.id} to match the approved spec in ${ownerRoot} and refresh the task checkout before reopening TEST. If its files or dependencies changed, replan the task.`,
 		);
 	Object.assign(entry, { reqs: revised.reqs, checkItems: revised.checkItems });
 	return revised.reqs;

@@ -1291,6 +1291,9 @@ describe("tasks from the plan", () => {
 				revisionRow,
 		);
 		approveDoc(root, "F001", "spec");
+		expect(() => reopenTest(root, "use the replacement requirement")).toThrow(
+			"Update the plan for T01 to match the approved spec",
+		);
 		writeFileSync(doc("plan"), planText.replace("REQ-1", "REQ-3"));
 		expect(reopenTest(root, "use the replacement requirement").reqs).toEqual([
 			"REQ-3",

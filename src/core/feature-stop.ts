@@ -142,7 +142,6 @@ function stopDesign(
 				}
 			}
 			ensureDoc(projectRoot, next, "plan");
-			next.planSpecVersion = specReviewVersion(projectRoot, next);
 			state.feature = next;
 			return true;
 		});
@@ -248,7 +247,8 @@ export function featureStop(
 	if (
 		doc === "plan" &&
 		(!specStillApproved(projectRoot, feature) ||
-			(feature.planSpecVersion !== undefined &&
+			(!screens &&
+				feature.planSpecVersion !== undefined &&
 				feature.planSpecVersion !== specReviewVersion(projectRoot, feature)) ||
 			screens !== Boolean(feature.design?.selected))
 	) {
