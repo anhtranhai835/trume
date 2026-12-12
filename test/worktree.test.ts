@@ -269,9 +269,28 @@ test("runs tasks in locked worktrees and keeps review approval on a merge retry"
 
 	// T01 passes: committed in its worktree and merged into the feature branch.
 	writeFileSync(join(t01.path, "src", "a.js"), "export const a = 1;\n");
-	expect(await finish(t01.path)).toMatchObject({
-		reason: expect.stringContaining("committed and merged into branch feat"),
-	});
+	const saveLocks = taskLocks.updateLocks;
+	const observed: boolean[] = [];
+	const observe = spyOn(taskLocks, "updateLocks").mockImplementation(
+		(dir, change) =>
+			saveLocks(dir, (locks) => {
+				const result = change(locks);
+				if (dir === root && locks.T01?.merged)
+					observed.push(
+						readState(stateFilePath(t01.path)).feature?.tasks?.[0]?.done ===
+							true,
+					);
+				return result;
+			}),
+	);
+	try {
+		expect(await finish(t01.path)).toMatchObject({
+			reason: expect.stringContaining("committed and merged into branch feat"),
+		});
+	} finally {
+		observe.mockRestore();
+	}
+	expect(observed).toEqual([true]);
 	expect(git(root, "log", "--format=%s", "-2")).toContain(
 		"Merge T01 (F001) into feat",
 	);
@@ -351,37 +370,6 @@ test("a manual conflict resolution cannot inherit the task worktree verdict", as
 	git(root, "commit", "-qm", "resolve task conflict manually");
 	expect(mergeTaskWorktree(started.path, child, plan)).toContain("review");
 	expect(readState(stateFilePath(root)).feature?.tasks?.[0]?.done).toBe(false);
-});
-
-test("a merged task publishes its worktree state before cleanup can start", async () => {
-	const started = startTaskWorktree(root, "T01");
-	updateState(stateFilePath(started.path), (state) => {
-		if (state.task) state.task.phase = "done";
-	});
-	const save = taskLocks.updateLocks;
-	const observed: boolean[] = [];
-	const observe = spyOn(taskLocks, "updateLocks").mockImplementation(
-		(dir, change) =>
-			save(dir, (locks) => {
-				const result = change(locks);
-				if (dir === root && locks.T01?.merged)
-					observed.push(
-						readState(stateFilePath(started.path)).feature?.tasks?.[0]?.done ===
-							true,
-					);
-				return result;
-			}),
-	);
-	try {
-		await featureTaskStop(
-			started.path,
-			"review",
-			readProjectConfig(started.path),
-		);
-	} finally {
-		observe.mockRestore();
-	}
-	expect(observed).toEqual([true]);
 });
 
 test("a stale worktree lock does not reserve a slot after the parent records completion", () => {
