@@ -1,3 +1,7 @@
+import { spyOn } from "bun:test";
+import * as delivery from "../../src/core/delivery.ts";
+import { git, headCommit } from "./git.ts";
+
 export const decisions = [
 	"| ID | Decision | Choice | Alternatives | Why | Source |",
 	"| --- | --- | --- | --- | --- | --- |",
@@ -47,9 +51,6 @@ export const specSections = [
 	"| --- | --- | --- |",
 	"",
 ].join("\n");
-import { spyOn } from "bun:test";
-import * as delivery from "../../src/core/delivery.ts";
-import { git, headCommit } from "./git.ts";
 
 export function mockPassingDelivery() {
 	return spyOn(delivery, "pullRequestProof").mockImplementation(

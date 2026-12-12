@@ -9,9 +9,9 @@ import { sha256 } from "./hash.ts";
 import { installPathspecs } from "./install-paths.ts";
 import {
 	defaultTestGlobs,
-	readProjectConfig,
 	type ProjectConfig,
 	packagePathKey,
+	readProjectConfig,
 	realPackageFolder,
 } from "./project.ts";
 import { ensureRuntimeDir } from "./raw-log.ts";

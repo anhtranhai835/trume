@@ -554,5 +554,4 @@ function publishMerged(
 		reason: `merged ${branch} into ${target}`,
 		targets: [branch],
 	});
-	return undefined;
 }
