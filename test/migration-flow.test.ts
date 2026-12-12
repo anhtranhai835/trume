@@ -326,7 +326,7 @@ test("a migration feature needs legacy runs before Implement and the user's cuto
 	expect(await featureTaskStop(root, "s1", config)).toEqual({ type: "allow" });
 	const shipped = read(report);
 	write(report, shipped.replace("| green |", "| pending |"));
-	expect(await featureTaskStop(root, "s1", config)).toMatchObject({
+	expect(await featureTaskStop(root, "s1", config, true)).toMatchObject({
 		reason: expect.stringContaining("delivery record is incomplete"),
 	});
 	expect(feature()?.approvalAsked).toBeUndefined();
