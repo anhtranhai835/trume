@@ -441,7 +441,7 @@ export function staleDeliveryRows(
 		if (!prRepo) return [];
 		if (
 			prRepo.toLowerCase() !==
-				deliveryRepository(repo.dir, config.repos?.[key]?.remote)
+			deliveryRepository(repo.dir, config.repos?.[key]?.remote)
 		)
 			return [
 				`Delivery pull request for ${key} must belong to its GitHub repository`,
