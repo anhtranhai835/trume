@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import * as fs from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { recordSpecDesign } from "../src/core/design.ts";
 import * as featureState from "../src/core/feature.ts";
 import {
@@ -60,6 +60,7 @@ import {
 } from "./fixtures/spec.ts";
 
 const {
+	cpSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -1285,6 +1286,17 @@ describe("tasks from the plan", () => {
 			if (!state.task) throw new Error("Expected an active task");
 			state.task.phase = "code";
 		});
+		const worktree = join(root, "task-worktree");
+		cpSync(join(root, "trume"), join(worktree, "trume"), { recursive: true });
+		const worktreeState = stateFilePath(worktree);
+		mkdirSync(dirname(worktreeState), { recursive: true });
+		writeFileSync(
+			worktreeState,
+			JSON.stringify({
+				...readState(stateFilePath(root)),
+				parent: { root, task: "T01", branch: "feature" },
+			}),
+		);
 		writeFileSync(
 			doc("spec"),
 			readFileSync(doc("spec"), "utf8").replaceAll("REQ-1", "REQ-3") +
@@ -1298,6 +1310,16 @@ describe("tasks from the plan", () => {
 		expect(reopenTest(root, "use the replacement requirement").reqs).toEqual([
 			"REQ-3",
 		]);
+		const copyToWorktree = (file: string) =>
+			cpSync(file, join(worktree, relative(root, file)));
+		copyToWorktree(doc("spec"));
+		expect(() =>
+			reopenTest(worktree, "use the replacement requirement"),
+		).toThrow("refresh the task checkout before reopening TEST");
+		copyToWorktree(doc("plan"));
+		expect(
+			reopenTest(worktree, "use the replacement requirement").reqs,
+		).toEqual(["REQ-3"]);
 	});
 
 	test("in multi mode a valid plan warns about tasks that may run in parallel on one file", () => {

@@ -5,7 +5,7 @@ import { readDoc, specStillApproved } from "./feature-documents.ts";
 import { matchesAnyGlob } from "./globs.ts";
 import { sha256 } from "./hash.ts";
 import { taskEscalation } from "./layout.ts";
-import { parsePlan, specReqs } from "./plan.ts";
+import { parsePlan, sameTaskScope, specReqs } from "./plan.ts";
 import { readProjectConfig } from "./project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
 import { skillSignalContext } from "./skill-signals.ts";
@@ -342,11 +342,18 @@ function reopenedReqs(
 		(!revised || JSON.stringify(revised.reqs) === JSON.stringify(task.reqs))
 	)
 		return task.reqs;
+	const local = parent
+		? parsePlan(readDoc(root, feature, "plan"), ids).tasks.find(
+				({ id }) => id === entry.id,
+			)
+		: revised;
 	if (
 		!owner ||
 		owner.id !== feature.id ||
 		!specStillApproved(ownerRoot, owner, spec) ||
 		!revised ||
+		!local ||
+		!sameTaskScope(revised, local) ||
 		plan.problems.length ||
 		(parent &&
 			specReviewVersion(root, feature) !==
