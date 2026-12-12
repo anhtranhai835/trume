@@ -180,11 +180,11 @@ test("execution: multi blocks moving or deleting a folder that holds another tas
 test("a task owns glob matches inside a moved folder", () => {
 	const project = mkdtempSync(join(tmpdir(), "trume-owner-"));
 	try {
-		mkdirSync(join(project, "src/admin"), { recursive: true });
-		writeFileSync(join(project, "src/admin/route.ts"), "export {};\n");
+		mkdirSync(join(project, "src/admin/pages"), { recursive: true });
+		writeFileSync(join(project, "src/admin/pages/route.ts"), "export {};\n");
 		const options: GuardOptions = {
 			state: { attempts: {}, feature: feature("implement") },
-			otherTaskFiles: { "src/*/route.ts": "T02" },
+			otherTaskFiles: { "src/*/pages/route.ts": "T02" },
 		};
 		const decision = guard(
 			claudeBash("mv src/admin admin", project),

@@ -157,11 +157,12 @@ test("a task workspace runs a suite declared at the workspace root", async () =>
 	);
 	writeFileSync(
 		join(root, "package.json"),
-		JSON.stringify({ scripts: { test: "node scripts/check.cjs" } }),
+		JSON.stringify({ scripts: { test: "node scripts/checks/suite.cjs" } }),
 	);
-	mkdirSync(join(root, "scripts"));
+	const parentScript = join(root, "scripts/checks/suite.cjs");
+	mkdirSync(dirname(parentScript), { recursive: true });
 	writeFileSync(
-		join(root, "scripts", "check.cjs"),
+		parentScript,
 		"for (const file of ['api/app.js', 'code/web/app.js']) require('node:fs').accessSync(file);",
 	);
 	expect((await runSuite(root, readProjectConfig(root), false)).passed).toBe(
@@ -171,13 +172,23 @@ test("a task workspace runs a suite declared at the workspace root", async () =>
 	expect(
 		(await runSuite(workspace, readProjectConfig(workspace), false)).passed,
 	).toBe(true);
-	const parentScript = join(root, "scripts", "check.cjs");
 	const originalScript = readFileSync(parentScript);
 	writeFileSync(parentScript, "console.log('updated');\n", { flag: "a" });
 	expect(
 		mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), task),
 	).toContain("workspace root test inputs differ from the parent");
 	writeFileSync(parentScript, originalScript);
+	expect(
+		mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), task),
+	).toBeUndefined();
+	updateState(stateFilePath(root), (state) => {
+		if (state.feature?.tasks?.[0]) state.feature.tasks[0].done = false;
+	});
+	writeFileSync(parentScript, "console.log('updated');\n", { flag: "a" });
+	expect(startTaskWorktree(root, "T01").path).toBe(workspace);
+	expect(
+		readFileSync(join(workspace, "scripts/checks/suite.cjs"), "utf8"),
+	).toBe(readFileSync(parentScript, "utf8"));
 	expect(
 		mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), task),
 	).toBeUndefined();
