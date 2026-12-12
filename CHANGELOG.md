@@ -34,6 +34,8 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 
 ### Fixed
 
+- TEST ties failures to the current tests and configuration. Sync the revised spec and plan to a task worktree before reopening TEST, then make a fresh test edit. Files newly included by `paths.tests` need a baseline before edits can count as RED evidence. CODE runs every configured workspace suite before review. A changed spec or test configuration invalidates an earlier review.
+- Resumed tasks respect parallel limits. Approve the updated baseline before revising a migration so it uses the current unit map. Feature revisions reopen tasks whose plan scope changed. Reopened worktrees preserve files left behind after a merge.
 - Evaluate verifies the current test configuration and migration parity runs. Migration parity tests must print `TRUME_PARITY_PASS <project-relative test path>` after their assertions pass.
 - Evaluate verifies Delivery rows with a GitHub PR using the `gh` CLI. Other PR links still require a commit that matches the current code.
 - Task worktrees check the current spec and test configuration before merging and preserve edits made after a merge.
