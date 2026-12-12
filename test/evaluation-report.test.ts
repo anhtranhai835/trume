@@ -42,4 +42,13 @@ test("workspace Delivery needs a real row for each changed repo only", () => {
 			shipped: ["api", "web"],
 		}),
 	).toEqual(["Delivery has no row for web"]);
+	expect(
+		evaluationReportProblems(
+			report([row("api")]).replace(
+				"https://github.com/example/api/pull/1",
+				"https://gitlab.com/example/api/-/merge_requests/1",
+			),
+			workspace,
+		),
+	).toEqual([]);
 });

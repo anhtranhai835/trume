@@ -162,8 +162,18 @@ test("delivery evidence rejects a pull request from another repository", () => {
 		"https://github.com/example/billing.git",
 	);
 	const report = `## Delivery\n\n| Repository | Commit | Branch | PR | CI |\n| --- | --- | --- | --- | --- |\n| billing | ${headCommit(root)} | feature | https://github.com/example/payroll/pull/1 | green |`;
-	expect(staleDeliveryRows(root, readProjectConfig(root), report)).toEqual([
+	const config = readProjectConfig(root);
+	expect(staleDeliveryRows(root, config, report)).toEqual([
 		expect.stringContaining("pull request"),
+	]);
+	const gitlabReport = report.replace(
+		"https://github.com/example/payroll/pull/1",
+		"https://gitlab.com/example/billing/-/merge_requests/1",
+	);
+	expect(staleDeliveryRows(root, config, gitlabReport)).toEqual([]);
+	write("src/legacy.ts", "export const changed = true;\n");
+	expect(staleDeliveryRows(root, config, gitlabReport)).toEqual([
+		expect.stringContaining("does not hold the current code"),
 	]);
 });
 
@@ -201,7 +211,10 @@ test("a delivery pull request must have passing checks for the recorded head", (
 		proof = `${head}\tfeat/login\ttrue\n`;
 		expect(problems()).toEqual([]);
 		status = 1;
-		expect(problems()).toEqual([expect.stringContaining("verified green CI")]);
+		expect(problems()).toEqual([
+			expect.stringContaining("gh could not verify the pull request"),
+		]);
+		expect(problems()[0]).toContain("gh auth login");
 	} finally {
 		gh.mockRestore();
 	}
