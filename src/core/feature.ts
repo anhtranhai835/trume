@@ -419,12 +419,15 @@ function closeOpenWork(projectRoot: string, current: Feature): string {
 				const task = ownsTask ? state.task : undefined;
 				let snapshots: Record<string, string> | undefined;
 				const snapshot = () => {
-					const { paths } = readProjectConfig(projectRoot);
-					return (snapshots ??= snapshotTestFiles(
-						projectRoot,
-						paths.tests,
-						paths.ignore,
-					));
+					if (!snapshots) {
+						const { paths } = readProjectConfig(projectRoot);
+						snapshots = snapshotTestFiles(
+							projectRoot,
+							paths.tests,
+							paths.ignore,
+						);
+					}
+					return snapshots;
 				};
 				const pausedTestChanges = pausedTestFiles(task, snapshot);
 				const pausedBlockedTestChanges = Object.fromEntries(
