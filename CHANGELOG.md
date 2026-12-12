@@ -2,7 +2,7 @@
 
 Each section lists what changed in one release, newest first. `trume upgrade` prints the sections between the project's old version and the new one.
 
-## Unreleased
+## 0.5.0-beta.5
 
 ### New
 
