@@ -34,6 +34,7 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 
 ### Fixed
 
+- Evaluate verifies the current test configuration, migration parity runs and CI for the delivered commit. Task worktrees check the current spec and test configuration before merging and preserve edits made after a merge.
 - Upgrades from v0.5.0-beta.2 resume SIMPLIFY and REVIEW without a saved fingerprint at CODE to prepare a fresh review diff. Matching Inherit baseline approvals stay valid and keep the baseline out of active feature reviews. Overlay drafts without a base hash need a fresh proposal.
 - Revising a feature clears its completion markers in both backlog documents and preserves a valid Inherit or Migration baseline approval. The feature can resume by any listed name, and `trume done` confirms a pause after saving it. Migration baseline backlogs accept an optional final Status column.
 - `trume doctor` names corrupt task lock and worktree state files and identifies stale task reservations without changing project files. It shows the resume command for blocked tasks in either execution mode, even when their escalation files are missing.
