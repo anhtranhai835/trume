@@ -243,6 +243,7 @@ export async function runSuite(
 	const repoResults = new Map<string, TestResult>();
 	const statePath = stateFilePath(projectRoot);
 	let failed: TestResult | undefined;
+	const problems: string[] = [];
 	for (const repo of repos) {
 		const test = repo.commands.test;
 		if (!test) continue;
@@ -265,11 +266,10 @@ export async function runSuite(
 					state.repoPasses = { ...state.repoPasses, [repo.key]: before };
 				});
 			}
-		} else
-			failed ??= {
-				...result,
-				problem: result.problem && `${repo.key}: ${result.problem}`,
-			};
+		} else {
+			failed ??= result;
+			if (result.problem) problems.push(`${repo.key}: ${result.problem}`);
+		}
 	}
 	ensureRuntimeDir(projectRoot);
 	updateState(statePath, (state) => {
@@ -277,6 +277,8 @@ export async function runSuite(
 		state.repoPasses = passes;
 	});
 	const output = outputs.join("\n\n");
+	if (problems.length)
+		return { problem: problems.join("\n"), output, repoResults };
 	return failed
 		? { ...failed, output, repoResults }
 		: { passed: true, output, exitCode: 0, repoResults };

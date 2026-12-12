@@ -41,6 +41,7 @@ import {
 	approvedSpecRevision,
 	parallelOverlaps,
 	parsePlan,
+	sameTaskScope,
 	sectionBodies,
 	specReqs,
 } from "./plan.ts";
@@ -141,6 +142,7 @@ function stopDesign(
 				}
 			}
 			ensureDoc(projectRoot, next, "plan");
+			next.planSpecVersion = specReviewVersion(projectRoot, next);
 			state.feature = next;
 			return true;
 		});
@@ -246,6 +248,8 @@ export function featureStop(
 	if (
 		doc === "plan" &&
 		(!specStillApproved(projectRoot, feature) ||
+			(feature.planSpecVersion !== undefined &&
+				feature.planSpecVersion !== specReviewVersion(projectRoot, feature)) ||
 			screens !== Boolean(feature.design?.selected))
 	) {
 		const { design: previousDesign, ...approvals } = feature.approvals ?? {};
@@ -373,6 +377,9 @@ export function featureStop(
 			...feature,
 			phase: nextDoc,
 			approvalAsked: undefined,
+			...(nextDoc === "plan" && {
+				planSpecVersion: specReviewVersion(projectRoot, feature),
+			}),
 		};
 		ensureDoc(projectRoot, next, nextDoc);
 		if (!setFeature(projectRoot, next, feature)) return { type: "allow" };
@@ -401,13 +408,15 @@ export function featureStop(
 		content,
 		specReqs(readDoc(projectRoot, feature, "spec")),
 	);
-	const completed = new Set(
-		feature.tasks?.filter((task) => task.done).map((task) => task.id),
-	);
-	const planned = tasks.map((task) => ({
-		...task,
-		done: completed.has(task.id) && checkedTaskIds.has(task.id),
-	}));
+	const planned = tasks.map((task) => {
+		const previous = feature.tasks?.find(({ id }) => id === task.id);
+		const sameScope = previous && sameTaskScope(previous, task);
+		return {
+			...task,
+			done: Boolean(sameScope && previous.done && checkedTaskIds.has(task.id)),
+			...(sameScope && { blockedTask: previous.blockedTask }),
+		};
+	});
 	const phase = planned.every((task) => task.done) ? "evaluate" : "implement";
 	if (
 		!setFeature(
@@ -418,6 +427,7 @@ export function featureStop(
 				approvalAsked: undefined,
 				...(observed && { legacyVersion: observed.version }),
 				planToRevise: undefined,
+				planSpecVersion: undefined,
 				tasks: planned,
 				...(sessionId && { lastSession: sessionId }),
 			},

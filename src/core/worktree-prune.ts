@@ -15,7 +15,7 @@ import { isInstallAsset, skillDir } from "./install-paths.ts";
 import { agentFilePath, agentMarker, agentRoles } from "./models.ts";
 import { type ProjectConfig, readProjectConfig } from "./project.ts";
 import { projectRepos, type Repo } from "./repos.ts";
-import { readState, stateFilePath } from "./state.ts";
+import { readState, stateFilePath, updateState } from "./state.ts";
 import {
 	type Locks,
 	readLocks,
@@ -337,8 +337,14 @@ function pruneWorkspace(
 		}
 	}
 	if (!removed) return false;
-	if (!removeWorkspaceCopies(workspace, repos, repoConfig, root))
+	if (!removeWorkspaceCopies(workspace, repos, repoConfig, root)) {
 		left.push(retained);
+		updateState(stateFilePath(root), (state) => {
+			state.retainedWorkspaces = [
+				...new Set([...(state.retainedWorkspaces ?? []), workspace]),
+			];
+		});
+	}
 	return true;
 }
 

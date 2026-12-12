@@ -4,7 +4,7 @@ import type { HookDecision, HookEvent } from "../hooks/event.ts";
 import { baselineEvidence, baselineFile } from "./baseline.ts";
 import { taskEscalation, taskReview } from "./layout.ts";
 import { type AgentRole, resolveAgentRole } from "./models.ts";
-import { markdownLines } from "./plan.ts";
+import { markdownLines, stripComments } from "./plan.ts";
 import { readProjectConfig } from "./project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
 import { productSnapshot, reviewedCodeChanged } from "./review-diff.ts";
@@ -45,7 +45,7 @@ const adviceFile = ".trume/advice.md";
 const verdictLine = /^verdict\s*:\s*(pass|fail)\.?$/i;
 
 function reviewLines(text: string): { line: string; quoted: boolean }[] {
-	return markdownLines(text)
+	return markdownLines(stripComments(text, true))
 		.filter(({ fenced }) => !fenced)
 		.map(({ line }) => ({
 			quoted: /^\s*>/.test(line),
@@ -503,11 +503,12 @@ export function handleSubagentStop(
 
 	const reviewedProduct =
 		verdict === "pass" ? productSnapshot(projectRoot, current.task) : undefined;
-	// A pass covers only the code the reviewer was given.
+	// A verdict covers only the code the reviewer was given.
 	if (
-		verdict === "pass" &&
-		(reviewedCodeChanged(projectRoot, current.task) ||
-			(reviewedProduct === undefined && inGitCheckout(projectRoot, config)))
+		reviewedCodeChanged(projectRoot, current.task) ||
+		(verdict === "pass" &&
+			reviewedProduct === undefined &&
+			inGitCheckout(projectRoot, config))
 	) {
 		patchTask(
 			projectRoot,
@@ -524,7 +525,7 @@ export function handleSubagentStop(
 		return {
 			type: "continue",
 			reason:
-				"trume: REVIEW — the code changed after the reviewer got its diff, so this pass does not cover it.\nNext: Stop again to rerun the tests, then have the reviewer review the new diff.",
+				"trume: REVIEW — the code changed after the reviewer got its diff, so this verdict does not cover it.\nNext: Stop again to rerun the tests, then have the reviewer review the new diff.",
 		};
 	}
 

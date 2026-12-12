@@ -6,9 +6,11 @@ import {
 	deviationColumns,
 	deviationLog,
 	migrationTable,
+	migrationUnits,
 } from "./migration-baseline.ts";
 import { sectionBodies } from "./plan.ts";
 import { readProjectConfig } from "./project.ts";
+import type { Feature } from "./state.ts";
 import { projectTemplate } from "./template-assets.ts";
 import { snapshotTestFiles } from "./test-lock.ts";
 
@@ -41,6 +43,21 @@ export function ensureParityDocuments(
 			if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
 		}
 	}
+}
+
+export function refreshMigrationUnits(root: string, feature: Feature): Feature {
+	const units = migrationUnits(root, feature.id);
+	if (
+		JSON.stringify([...units].sort()) ===
+		JSON.stringify([...(feature.migrationUnits ?? [])].sort())
+	)
+		return feature;
+	ensureParityDocuments(root, feature, units);
+	const phase =
+		feature.phase === "implement" || feature.phase === "evaluate"
+			? "plan"
+			: feature.phase;
+	return { ...feature, migrationUnits: units, legacyVersion: undefined, phase };
 }
 
 function document(root: string, path: string): string {

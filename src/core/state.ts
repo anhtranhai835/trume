@@ -65,6 +65,10 @@ const taskSchema = z.strictObject({
 	// commits made during CODE stay in the reviewed diff.
 	baseCommits: z.record(z.string(), z.string()).optional(),
 	baseTestSnapshots: z.record(z.string(), fingerprintSchema),
+	testScope: z
+		.strictObject({ tests: z.array(z.string()), ignore: z.array(z.string()) })
+		.optional(),
+	reopenedTestSnapshots: z.record(z.string(), fingerprintSchema).optional(),
 	baseTestReqs: z
 		.record(z.string(), z.record(z.string(), z.number().int().positive()))
 		.optional(),
@@ -147,6 +151,10 @@ const stateSchema = z.strictObject({
 	mergedWorktreeDocs: z.record(z.string(), fingerprintSchema).optional(),
 	// Only in paused feature state. These paths keep the task's original test base.
 	pausedTestChanges: z.array(z.string()).optional(),
+	pausedBlockedTestChanges: z
+		.record(z.string(), z.array(z.string()))
+		.optional(),
+	retainedWorkspaces: z.array(z.string()).optional(),
 	userPrompts: sessionMap(userPromptSchema).optional(),
 	promptCommands: sessionMap(z.array(z.string())).optional(),
 	inputDigestSession: z.string().optional(),
@@ -158,6 +166,7 @@ const stateSchema = z.strictObject({
 	// not filed under the next task.
 	debuggerRuns: sessionMap(z.string().min(1)).optional(),
 	lastPassFingerprint: fingerprintSchema.optional(),
+	retryVerification: z.literal(true).optional(),
 	// Workspace: the last green fingerprint of each repo, so Stop reruns only
 	// the repos that changed.
 	repoPasses: z.record(z.string(), fingerprintSchema).optional(),
@@ -259,6 +268,7 @@ const stateSchema = z.strictObject({
 			approvalAsked: fingerprintSchema.optional(),
 			// The plan version that predates a change to the approved design.
 			planToRevise: fingerprintSchema.optional(),
+			planSpecVersion: fingerprintSchema.optional(),
 			design: z
 				.strictObject({
 					rejections: z.number().int().min(0).max(maxAttempts),

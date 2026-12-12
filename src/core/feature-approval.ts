@@ -4,6 +4,7 @@ import {
 	approveBaseline,
 	baselineApproved,
 	baselineEvidence,
+	requireBaseline,
 } from "./baseline.ts";
 import { type DesignOption, designChoice } from "./design.ts";
 import { openFeature, setFeature, writeDesignEscalation } from "./feature.ts";
@@ -32,6 +33,7 @@ import {
 	runtimeEscalation,
 	stagePath,
 } from "./layout.ts";
+import { refreshMigrationUnits } from "./migration-parity.ts";
 import { approvedSpecRevision, specReqs } from "./plan.ts";
 import { readProjectConfig } from "./project.ts";
 import { appendTaskAudit } from "./raw-log.ts";
@@ -56,8 +58,10 @@ export function reviseFeature(projectRoot: string): string {
 	const feature = openFeature(projectRoot);
 	if (feature?.route !== "feature" || feature.phase !== "closed")
 		throw new Error("Revision requires a closed feature.");
+	const migration = readProjectConfig(projectRoot).mode === "migration";
+	if (migration) requireBaseline(projectRoot, feature.id);
 	const next: Feature = {
-		...feature,
+		...(migration ? refreshMigrationUnits(projectRoot, feature) : feature),
 		phase: "spec",
 		specRevision:
 			feature.specRevision ??

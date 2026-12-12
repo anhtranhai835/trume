@@ -494,24 +494,25 @@ export async function characterizationStop(
 			: '"$TRUME_CHARACTERIZATION_TEST"';
 	const passed = new Set<string>();
 	const failures: string[] = [];
-	// A pass holds for this test version on these covered-source versions.
-	const passKey = (test: string) =>
-		sha256(
+	// A partial pass belongs to one invocation and its covered source versions.
+	const earlier = state.characterizationPasses ?? {};
+	let remaining = 0;
+	let progressed = false;
+	const deadline = Date.now() + config.commands.timeout * 1000;
+	for (const entry of runs) {
+		const { test, command, dir, path } = entry;
+		if (command === undefined) continue;
+		const key = sha256(
 			JSON.stringify([
+				entry,
 				tests[test],
 				[...candidates]
 					.filter(([, linked]) => Object.hasOwn(linked, test))
 					.map(([file]) => [file, current.get(file)]),
 			]),
 		);
-	const earlier = state.characterizationPasses ?? {};
-	let remaining = 0;
-	let progressed = false;
-	const deadline = Date.now() + config.commands.timeout * 1000;
-	for (const { test, command, dir, path } of runs) {
-		if (command === undefined) continue;
 		// Passed on an earlier stop: the shared timeout moves on to the rest.
-		if (earlier[test] === passKey(test)) {
+		if (earlier[test] === key) {
 			passed.add(test);
 			continue;
 		}
@@ -531,7 +532,6 @@ export async function characterizationStop(
 		if (result.passed) {
 			progressed = true;
 			passed.add(test);
-			const key = passKey(test);
 			updateState(stateFilePath(root), (latest) => {
 				latest.characterizationPasses = {
 					...latest.characterizationPasses,

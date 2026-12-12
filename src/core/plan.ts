@@ -298,7 +298,23 @@ type TaskBlock = PlanTask & {
 	hasReq: boolean;
 	hasFiles: boolean;
 	checklist: string[];
+	invalidDependencies: string[];
 };
+
+export function sameTaskScope(previous: PlanTask, current: PlanTask): boolean {
+	const scope = (task: PlanTask) => [
+		task.title,
+		task.reqs,
+		task.files,
+		task.depends,
+	];
+	return (
+		JSON.stringify(scope(previous)) === JSON.stringify(scope(current)) &&
+		(previous.checkItems === undefined ||
+			JSON.stringify(previous.checkItems) ===
+				JSON.stringify(current.checkItems))
+	);
+}
 
 const field = (lines: string[], name: string) =>
 	lines
@@ -336,7 +352,10 @@ function taskBlocks(content: string): TaskBlock[] {
 		const match = /^(T\d+)\s*(.*)$/.exec(header.trim());
 		if (!match?.[1]) return [];
 		const req = field(lines, "REQ");
-		const depends = field(lines, "Depends") ?? "";
+		const depends = (field(lines, "Depends") ?? "")
+			.replaceAll("`", "")
+			.split(/[\s,]+/)
+			.filter(Boolean);
 		const files = planFiles(field(lines, "Files") ?? "");
 		return [
 			{
@@ -345,9 +364,10 @@ function taskBlocks(content: string): TaskBlock[] {
 				reqs: req?.match(reqPattern) ?? [],
 				files,
 				// "t01" still names T01: a lowercase id must not drop the dependency.
-				depends: (depends.match(/\bT\d+\b/gi) ?? []).map((id) =>
-					id.toUpperCase(),
-				),
+				depends: depends
+					.filter((id) => /^T\d+$/i.test(id))
+					.map((id) => id.toUpperCase()),
+				invalidDependencies: depends.filter((id) => !/^T\d+$/i.test(id)),
 				hasReq: Boolean(req?.match(reqPattern)),
 				hasFiles: files.length > 0,
 				checklist: lines.filter((line) => /^\s*-\s*\[[ xX]\]/.test(line)),
@@ -374,6 +394,8 @@ export function parsePlan(
 		if (ids.indexOf(id) !== index) problems.push(`${id} is duplicated`);
 	}
 	for (const block of blocks) {
+		for (const dep of block.invalidDependencies)
+			problems.push(`${block.id} has an invalid dependency ID: ${dep}`);
 		if (!block.hasReq) problems.push(`${block.id} has no REQ line`);
 		if (!block.hasFiles) problems.push(`${block.id} has no Files line`);
 		if (!block.checklist.length) problems.push(`${block.id} has no checklist`);

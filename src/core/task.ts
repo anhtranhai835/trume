@@ -65,6 +65,7 @@ export function newTask(
 		...(Object.keys(baseCommits).length && { baseCommits }),
 		baseTestSnapshots,
 		baseTestReqs,
+		testScope: { tests: config.paths.tests, ignore: config.paths.ignore },
 		lockedTests: {},
 		reviewStatus: "pending",
 		reviewAttempts: 0,

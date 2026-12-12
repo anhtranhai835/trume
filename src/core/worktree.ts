@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { installMissingAgents } from "../install/agents.ts";
 import { setupTaskWorkspaceInstall } from "../install/project-install.ts";
@@ -83,10 +83,23 @@ function startWorktree(
 	const repoRoot = prefix
 		? resolve(root, ...prefix.split("/").map(() => ".."))
 		: root;
-	const checkout = join(
+	let checkout = join(
 		dirname(repoRoot),
 		`${basename(repoRoot)}.${feature.id}-${taskId}`,
 	);
+	const kept = readLocks(root)[taskId];
+	if (repos) {
+		if (kept?.merged && kept.branch === branch) checkout = kept.worktree;
+		if (state.retainedWorkspaces?.includes(checkout) && existsSync(checkout)) {
+			const original = checkout;
+			for (
+				let index = 2;
+				lstatSync(checkout, { throwIfNoEntry: false });
+				index++
+			)
+				checkout = `${original}.${index}`;
+		}
+	}
 	const path = prefix ? join(checkout, prefix) : checkout;
 	if (repos) {
 		checkWorkspaceRepoPaths(root, repos, config);
@@ -94,7 +107,6 @@ function startWorktree(
 	}
 	// Reserve the task's files before the slow git work, so a second session
 	// sees them taken.
-	const kept = readLocks(root)[taskId];
 	updateLocks(root, (locks) => {
 		const running = locks[taskId];
 		if (running && !running.merged) {

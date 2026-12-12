@@ -30,10 +30,12 @@ import {
 } from "./state.ts";
 import { taskContextLine } from "./task.ts";
 import { filesOutsideScope } from "./task-changes.ts";
+import { parallelResumeProblem, withTaskParentLock } from "./task-locks.ts";
 import {
 	classifyRedRun,
 	findChangedTestFiles,
 	inTestScope,
+	refreshTestScope,
 	snapshotTestFiles,
 	testReqCounts,
 	testRequirements,
@@ -259,10 +261,28 @@ export async function verifyStop(
 		// existed stay blocked until `trume task start` or `reopen-test`.
 		if (!current.task.blockedFrom || isReviewBlocked(current.task))
 			return allow;
-		current = updateState(statePath, (state) => {
-			resumeBlocked(state);
-			return state;
-		});
+		current = withTaskParentLock(projectRoot, () =>
+			updateState(statePath, (state) => {
+				if (!parallelResumeProblem(state)) resumeBlocked(state);
+				return state;
+			}),
+		);
+		if (current.task?.phase === "blocked") return allow;
+	}
+	if (current.task?.phase === "test" && test !== undefined) {
+		const { tests, ignore } = config.paths;
+		const scope = { tests, ignore };
+		if (JSON.stringify(current.task.testScope) !== JSON.stringify(scope)) {
+			const taskId = current.task.id;
+			ensureRuntimeDir(projectRoot);
+			const refreshed = updateState(statePath, (state) => {
+				if (state.task?.phase !== "test" || state.task.id !== taskId) return;
+				state.task = refreshTestScope(projectRoot, state.task, scope);
+				return state;
+			});
+			if (!refreshed) return allow;
+			current = refreshed;
+		}
 	}
 	const activeTask = current.task;
 	const uiReference = designReference(current.feature);
@@ -292,6 +312,10 @@ export async function verifyStop(
 			config.paths.tests,
 			config.paths.ignore,
 		);
+		const reopened = activeTask.reopenedTestSnapshots;
+		const redPaths = changed
+			.filter(({ path, hash }) => reopened?.[path] !== hash)
+			.map(({ path }) => path);
 		// An existing test is edited or added to here, never removed: a deleted
 		// file would drop out of every lock below.
 		const baselinePaths = Object.keys(activeTask.baseTestSnapshots);
@@ -314,7 +338,7 @@ export async function verifyStop(
 				);
 			});
 		}
-		if (changed.length === 0) {
+		if (redPaths.length === 0) {
 			const details = `no new or edited test file matches paths.tests (${config.paths.tests.join(", ")})`;
 			return updateState(statePath, (state) => {
 				if (existsSync(escalationPath)) return allow;
@@ -403,10 +427,11 @@ export async function verifyStop(
 			});
 		}
 
+		const contract = reviewContract(projectRoot, current.feature, config);
 		const result = await runSuite(projectRoot, config);
 		const red = classifyRedRun(
 			result,
-			changedPaths,
+			redPaths,
 			(path) => repoOf(projectRoot, config, path).repo?.key,
 		);
 		if (!red.ok) {
@@ -448,6 +473,19 @@ export async function verifyStop(
 			if (existsSync(escalationPath)) return allow;
 			if (state.task?.phase !== "test" || state.task.id !== activeTask.id)
 				return allow;
+			if (
+				contract !==
+				reviewContract(
+					projectRoot,
+					state.feature,
+					readProjectConfig(projectRoot),
+				)
+			)
+				return {
+					type: "continue",
+					reason:
+						"trume: TEST — the spec or test configuration changed while the tests ran. Rerun the current tests red before locking them.",
+				};
 			const latestTests = snapshotTestFiles(
 				projectRoot,
 				config.paths.tests,
@@ -475,6 +513,7 @@ export async function verifyStop(
 			state.task = withTask(state.task, {
 				phase: "code",
 				lockedTests,
+				reopenedTestSnapshots: undefined,
 				testReqs: Object.fromEntries(added),
 				reviewStatus: "pending",
 				reviewAttempts: 0,
@@ -572,8 +611,9 @@ export async function verifyStop(
 				);
 			});
 		}
+		const contract = reviewContract(projectRoot, current.feature, config);
 		const { result, after, stable } = await testedRun(() =>
-			fullSuiteCheck(projectRoot, config),
+			fullSuiteCheck(projectRoot, config, false),
 		);
 		ensureRuntimeDir(projectRoot);
 		// A green run without a fingerprint ties no code to the review.
@@ -584,6 +624,15 @@ export async function verifyStop(
 		return updateState(statePath, (state): VerifyDecision => {
 			const task = currentCodeTask(state);
 			if (!task || existsSync(escalationPath)) return allow;
+			if (
+				contract !==
+				reviewContract(
+					projectRoot,
+					state.feature,
+					readProjectConfig(projectRoot),
+				)
+			)
+				return changedWhileTesting;
 			const tamperedAfter = verifyLockedTestHashes(
 				projectRoot,
 				task.lockedTests,
@@ -674,7 +723,7 @@ export async function verifyStop(
 					reviewStatus: "pending",
 					reviewRejectedReason: undefined,
 					reviewFingerprint: reviewFingerprint ?? null,
-					reviewContract: reviewContract(projectRoot, state.feature, config),
+					reviewContract: contract,
 				});
 				return {
 					type: "continue",
@@ -762,6 +811,7 @@ export async function verifyStop(
 		? current.baselines?.[event.sessionId]
 		: undefined;
 	if (
+		!current.retryVerification &&
 		before !== undefined &&
 		(before === current.lastPassFingerprint || before === baseline)
 	)
@@ -779,9 +829,13 @@ export async function verifyStop(
 		!existsSync(escalationPath) &&
 		JSON.stringify(state.task) === task &&
 		JSON.stringify(state.feature) === feature;
-	const check = () => stopSuite(projectRoot, config, packageBaseline, canSave);
+	const check = () =>
+		current.retryVerification
+			? fullSuiteCheck(projectRoot, config, false, canSave)
+			: stopSuite(projectRoot, config, packageBaseline, canSave);
 	const scoped = config.packages ? check() : undefined;
 	if (
+		!current.retryVerification &&
 		scoped?.fingerprint !== undefined &&
 		scoped.fingerprint === current.lastPassFingerprint
 	)
@@ -805,6 +859,7 @@ export async function verifyStop(
 					`${changedWhileTesting.reason} (attempt ${count}/${maxAttempts})`,
 			);
 		if (result.passed) {
+			delete state.retryVerification;
 			if (after === undefined) delete state.lastPassFingerprint;
 			else state.lastPassFingerprint = after;
 			delete state.attempts[sessionId];

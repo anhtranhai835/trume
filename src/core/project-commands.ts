@@ -33,7 +33,11 @@ import {
 	updateState,
 } from "./state.ts";
 import { formatTaskStatus } from "./task.ts";
-import { blockedWorktrees, runningTaskCount } from "./task-locks.ts";
+import {
+	blockedWorktrees,
+	parallelResumeProblem,
+	withTaskParentLock,
+} from "./task-locks.ts";
 import { carryTestBaseline, changedLockedTests } from "./test-lock.ts";
 
 // No state update takes this long, so an older lock was left by a dead hook.
@@ -46,12 +50,10 @@ export function resume(projectRoot: string, givenId?: string): string {
 	const featureId = /^(F\d+)-/i.exec(givenId ?? "")?.[1]?.toUpperCase();
 	if (featureId && featureId !== before.feature?.id)
 		throw new Error(`No blocked task ${givenId}`);
-	if (before.parent) {
-		// Task starts reserve slots under the same parent state lock.
-		return updateState(stateFilePath(before.parent.root), () =>
+	if (before.parent)
+		return withTaskParentLock(projectRoot, () =>
 			resumeHere(projectRoot, taskId),
 		);
-	}
 	if (readProjectConfig(projectRoot).execution === "multi") {
 		const candidates = blockedWorktrees(projectRoot).filter(
 			(task) => !taskId || task.taskId === taskId,
@@ -95,14 +97,8 @@ function resumeHere(projectRoot: string, taskId?: string): string {
 					`Task ${current.id} is in progress; resume ${waiting} after it finishes.`,
 				);
 		}
-		if (state.parent && current?.phase === "blocked") {
-			const { root, task } = state.parent;
-			const { maxParallel } = readProjectConfig(root);
-			if (runningTaskCount(root) >= maxParallel)
-				throw new Error(
-					`The maximum of ${maxParallel} parallel tasks is already running. Resume ${task} after one finishes.`,
-				);
-		}
+		const slotProblem = parallelResumeProblem(state);
+		if (slotProblem) throw new Error(slotProblem);
 		// Another blocked task holds the slot: park it so the named one resumes.
 		if (
 			current?.phase === "blocked" &&
@@ -155,6 +151,12 @@ function resumeHere(projectRoot: string, taskId?: string): string {
 		const characterizationReset = state.characterizationAsked !== undefined;
 		delete state.characterizationAsked;
 		const resumed = resumeBlocked(state);
+		if (
+			!resumed &&
+			(hadEscalation || hadAttempts) &&
+			(!state.task || state.task.phase === "done")
+		)
+			state.retryVerification = true;
 		const designResumed =
 			feature?.phase === "design" && feature.design?.rejections === maxAttempts;
 		if (designResumed && feature.design) feature.design.rejections = 0;

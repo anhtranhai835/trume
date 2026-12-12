@@ -45,6 +45,20 @@ export function runningLocks(locks: Locks) {
 export const runningTaskCount = (root: string) =>
 	runningLocks(readLocks(root)).length;
 
+// Starting a worktree and reactivating a blocked one share the same parent lock.
+export function withTaskParentLock<T>(root: string, action: () => T): T {
+	const { parent } = readState(stateFilePath(root));
+	return parent ? updateState(stateFilePath(parent.root), action) : action();
+}
+
+export function parallelResumeProblem(state: RuntimeState): string | undefined {
+	if (!state.parent || state.task?.phase !== "blocked") return undefined;
+	const { root, task } = state.parent;
+	const { maxParallel } = readProjectConfig(root);
+	if (runningTaskCount(root) >= maxParallel)
+		return `The maximum of ${maxParallel} parallel tasks is already running. Resume ${task} after one finishes.`;
+}
+
 export function blockedWorktrees(
 	root: string,
 	onIssue?: (file: string, missingTaskId?: string) => void,

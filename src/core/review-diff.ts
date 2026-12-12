@@ -181,17 +181,28 @@ export function reviewedCodeChanged(
 ): boolean {
 	const config = readProjectConfig(projectRoot);
 	if (
-		task.reviewContract &&
-		task.reviewContract !==
-			reviewContract(
-				projectRoot,
-				readState(stateFilePath(projectRoot)).feature,
-				config,
-			)
+		reviewContractChanged(
+			projectRoot,
+			readState(stateFilePath(projectRoot)).feature,
+			task,
+			config,
+		)
 	)
 		return true;
 	if (!task.reviewFingerprint) return inGitCheckout(projectRoot, config);
 	return suiteFingerprint(projectRoot, config, true) !== task.reviewFingerprint;
+}
+
+export function reviewContractChanged(
+	root: string,
+	feature: Feature | undefined,
+	task: TaskState,
+	config: ProjectConfig,
+): boolean {
+	return (
+		task.reviewContract !== undefined &&
+		task.reviewContract !== reviewContract(root, feature, config)
+	);
 }
 
 export function reviewContract(

@@ -202,9 +202,7 @@ export function documentReviewVersions(
 		const proof = baselineEvidence(root, mode);
 		if (
 			!proof.problems.length &&
-			(!feature ||
-				feature.phase === "closed" ||
-				!baselineApproved(proof, state.baselineApproval))
+			!baselineApproved(proof, state.baselineApproval)
 		)
 			versions[baselineFile] = proof.version;
 	}

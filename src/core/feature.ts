@@ -13,8 +13,7 @@ import {
 	stagedFeature,
 	stagePath,
 } from "./layout.ts";
-import { migrationUnits } from "./migration-baseline.ts";
-import { ensureParityDocuments } from "./migration-parity.ts";
+import { refreshMigrationUnits } from "./migration-parity.ts";
 import { type ProjectConfig, readProjectConfig } from "./project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
 import {
@@ -238,6 +237,22 @@ function refreshPausedTestBaseline(
 	};
 }
 
+function pausedTestFiles(
+	task: TaskState | undefined,
+	snapshot: () => Record<string, string>,
+): string[] | undefined {
+	if (
+		task?.phase !== "test" &&
+		!(task?.phase === "blocked" && task.blockedFrom === "test")
+	)
+		return undefined;
+	const current = snapshot();
+	const base = task.baseTestSnapshots;
+	return [...new Set([...Object.keys(base), ...Object.keys(current)])].filter(
+		(file) => base[file] !== current[file],
+	);
+}
+
 function openNewFeature(
 	projectRoot: string,
 	name?: string,
@@ -273,10 +288,6 @@ function openNewFeature(
 				const initialInputFiles = !used.size
 					? pendingInputs(projectRoot).map(({ file }) => file)
 					: [];
-				const units =
-					config.mode === "migration"
-						? migrationUnits(projectRoot, id)
-						: undefined;
 				feature = {
 					...stagedFeature(id, `${id}-${slugify(item.name)}`),
 					name: item.name.trim(),
@@ -284,11 +295,11 @@ function openNewFeature(
 					phase,
 					testReqs: {},
 					...(initialInputFiles.length && { initialInputFiles }),
-					...(units && { migrationUnits: units }),
 				};
-				if (units) ensureParityDocuments(projectRoot, feature, units);
 				ensureDoc(projectRoot, feature, phase);
 			}
+			if (config.mode === "migration")
+				feature = refreshMigrationUnits(projectRoot, feature);
 			if (paused?.task && paused.pausedTestChanges)
 				refreshPausedTestBaseline(
 					projectRoot,
@@ -296,6 +307,11 @@ function openNewFeature(
 					paused.task,
 					paused.pausedTestChanges,
 				);
+			for (const { id, blockedTask } of feature.tasks ?? []) {
+				const changes = paused?.pausedBlockedTestChanges?.[id];
+				if (changes && blockedTask)
+					refreshPausedTestBaseline(projectRoot, config, blockedTask, changes);
+			}
 			discardTask(projectRoot, state);
 			if (
 				feature.phase === "design" &&
@@ -401,25 +417,25 @@ function closeOpenWork(projectRoot: string, current: Feature): string {
 				// Use the runtime state format so task and feature snapshots are
 				// validated by the same reader as the active state.
 				const task = ownsTask ? state.task : undefined;
-				let pausedTestChanges: string[] | undefined;
-				if (
-					task?.phase === "test" ||
-					(task?.phase === "blocked" && task.blockedFrom === "test")
-				) {
+				let snapshots: Record<string, string> | undefined;
+				const snapshot = () => {
 					const { paths } = readProjectConfig(projectRoot);
-					const base = task.baseTestSnapshots;
-					const current = snapshotTestFiles(
+					return (snapshots ??= snapshotTestFiles(
 						projectRoot,
 						paths.tests,
 						paths.ignore,
-					);
-					pausedTestChanges = [
-						...new Set([...Object.keys(base), ...Object.keys(current)]),
-					].filter((file) => base[file] !== current[file]);
-				}
+					));
+				};
+				const pausedTestChanges = pausedTestFiles(task, snapshot);
+				const pausedBlockedTestChanges = Object.fromEntries(
+					(state.feature?.tasks ?? []).flatMap(({ id, blockedTask }) => {
+						const changes = pausedTestFiles(blockedTask, snapshot);
+						return changes ? [[id, changes] as const] : [];
+					}),
+				);
 				writeAtomic(
 					pausedFeaturePath(projectRoot, current.id),
-					`${JSON.stringify({ feature: state.feature, task, pausedTestChanges })}\n`,
+					`${JSON.stringify({ feature: state.feature, task, pausedTestChanges, pausedBlockedTestChanges })}\n`,
 				);
 				paused = true;
 				pauseWorktrees(projectRoot, current.id);

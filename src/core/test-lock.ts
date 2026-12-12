@@ -1,21 +1,28 @@
 import { existsSync, lstatSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
+import { readDoc, specStillApproved } from "./feature-documents.ts";
 import { matchesAnyGlob } from "./globs.ts";
 import { sha256 } from "./hash.ts";
 import { taskEscalation } from "./layout.ts";
+import { parsePlan, specReqs } from "./plan.ts";
+import { readProjectConfig } from "./project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
 import { skillSignalContext } from "./skill-signals.ts";
 import {
 	adviceFilePath,
 	type Feature,
+	isClosingTask,
+	readState,
 	type RuntimeState,
 	stateFilePath,
 	type TaskState,
 	updateState,
 } from "./state.ts";
 import { snapshotFiles } from "./task-changes.ts";
+import { parallelResumeProblem, withTaskParentLock } from "./task-locks.ts";
 import type { SuiteResult } from "./test-runner.ts";
+import { specReviewVersion } from "./user-turn.ts";
 
 // Only an error line counts: a test named "rejects SyntaxError" or an
 // assertion message quoting one is a normal failure.
@@ -109,6 +116,25 @@ export function carryTestBaseline(
 	};
 }
 
+// Files newly included by the configured globs need a baseline before they
+// can provide evidence. Keep the original hashes for files already in scope.
+export function refreshTestScope(
+	root: string,
+	task: TaskState,
+	paths: NonNullable<TaskState["testScope"]>,
+): TaskState {
+	const { testScope } = task;
+	if (!testScope) return { ...task, testScope: paths };
+	const included = Object.fromEntries(
+		Object.entries(snapshotTestFiles(root, paths.tests, paths.ignore)).filter(
+			([file]) =>
+				!Object.hasOwn(task.baseTestSnapshots, file) &&
+				!inTestScope(file, testScope.tests, testScope.ignore),
+		),
+	);
+	return { ...carryTestBaseline(root, task, included), testScope: paths };
+}
+
 export function featureTestReqs(
 	feature: Feature,
 	...tasks: (TaskState | undefined)[]
@@ -185,6 +211,7 @@ export function classifyRedRun(
 	// A line that reports the new test as passing does not make it red.
 	const { repoResults } = result;
 	const passLine = /^\s*(?:pass\b|ok\b|✓|√|✔)|\bpassed\b/;
+	const fileHeading = /^(\S.*\.[\w.-]+):\s*$/;
 	// The path written before a name must fit the test's own path, so
 	// "api/login.test.ts" does not count for "web/login.test.ts".
 	const namesPath = (line: string, path: string, name: string) => {
@@ -210,12 +237,22 @@ export function classifyRedRun(
 		const file = path.split("/").pop() ?? "";
 		const stem = file.replace(/\.[^.]+$/, "");
 		const pathStem = path.slice(0, path.length - file.length) + stem;
-		return lines.some(
-			(line) =>
-				(namesPath(line, path, file) ||
-					(stem.length > 2 && namesPath(line, pathStem, stem))) &&
-				!passLine.test(line),
-		);
+		const namesTest = (line: string) =>
+			namesPath(line, path, file) ||
+			(stem.length > 2 && namesPath(line, pathStem, stem));
+		let section: string | undefined;
+		return lines.some((line) => {
+			const heading = fileHeading.exec(line)?.[1];
+			if (heading) {
+				section = heading;
+				return false;
+			}
+			// Bun lists both green and red files. Its result lines belong to
+			// the preceding file header, which is not itself a result.
+			if (section !== undefined)
+				return /^\s*\(fail\)\s/.test(line) && namesTest(section);
+			return namesTest(line) && !passLine.test(line);
+		});
 	});
 	if (newTests.length && (repoResults || plain.trim()) && !named) {
 		return {
@@ -282,6 +319,57 @@ export function relockTests(
 	return [...all].sort((a, b) => a.localeCompare(b));
 }
 
+function reopenedReqs(
+	root: string,
+	state: RuntimeState,
+	task: TaskState,
+): string[] {
+	const { feature, parent } = state;
+	const entry = feature?.tasks?.find(
+		({ id }) => task.id === `${feature.id}-${id}`,
+	);
+	if (feature?.route !== "feature" || !entry) return task.reqs;
+	const owner = parent
+		? readState(stateFilePath(parent.root)).feature
+		: feature;
+	const ownerRoot = parent?.root ?? root;
+	const spec = readDoc(ownerRoot, feature, "spec");
+	const ids = specReqs(spec);
+	const plan = parsePlan(readDoc(ownerRoot, feature, "plan"), ids);
+	const revised = plan.tasks.find(({ id }) => id === entry.id);
+	if (
+		task.reqs.every((id) => ids.includes(id)) &&
+		(!revised || JSON.stringify(revised.reqs) === JSON.stringify(task.reqs))
+	)
+		return task.reqs;
+	if (
+		!owner ||
+		owner.id !== feature.id ||
+		!specStillApproved(ownerRoot, owner, spec) ||
+		!revised ||
+		plan.problems.length
+	)
+		throw new Error(
+			`Update the plan for ${entry.id} to match the approved spec in ${ownerRoot}, then reopen TEST.`,
+		);
+	if (
+		parent &&
+		specReviewVersion(root, feature) !== specReviewVersion(ownerRoot, owner)
+	)
+		throw new Error(
+			`Refresh this worktree from the approved spec in ${ownerRoot}, then reopen TEST.`,
+		);
+	if (
+		JSON.stringify([entry.files, entry.depends]) !==
+		JSON.stringify([revised.files, revised.depends])
+	)
+		throw new Error(
+			`The files or dependencies of ${entry.id} changed. Replan the task before reopening TEST.`,
+		);
+	Object.assign(entry, { reqs: revised.reqs, checkItems: revised.checkItems });
+	return revised.reqs;
+}
+
 export function reopenTest(projectRoot: string, reason: string): TaskState {
 	const cleanedReason = reason.trim();
 	if (!cleanedReason) {
@@ -291,58 +379,69 @@ export function reopenTest(projectRoot: string, reason: string): TaskState {
 	const statePath = stateFilePath(projectRoot);
 	let unlockedTests: string[] = [];
 	let signal = {};
-	const updated = updateState(statePath, (state) => {
-		if (!state.task) {
-			throw new Error("No task is active to unlock.");
-		}
-		if (state.task.phase === "test") {
-			throw new Error(
-				`Task ${state.task.id} is at the Test step (its tests are not locked yet).`,
-			);
-		}
-		if (state.task.phase === "done") {
-			throw new Error(
-				`Task ${state.task.id} is done. Open a new task for further changes.`,
-			);
-		}
-		unlockedTests = Object.keys(state.task.lockedTests);
-		signal = skillSignalContext(state);
-		const reopenLog = [
-			...(state.task.reopenLog ?? []),
-			{ at: new Date().toISOString(), reason: cleanedReason },
-		];
-		// Rebuilt from scratch so review, subagent and blocked markers reset.
-		const reopened: TaskState = {
-			id: state.task.id,
-			phase: "test",
-			reqs: state.task.reqs,
-			...(state.task.files !== undefined && { files: state.task.files }),
-			...(state.task.baseCommits !== undefined && {
-				baseCommits: state.task.baseCommits,
-			}),
-			...(state.task.baseChanges !== undefined && {
-				baseChanges: state.task.baseChanges,
-			}),
-			baseTestSnapshots: state.task.baseTestSnapshots,
-			...(state.task.baseTestReqs !== undefined && {
-				baseTestReqs: state.task.baseTestReqs,
-			}),
-			...(state.task.characterizationSnapshots !== undefined && {
-				characterizationSnapshots: state.task.characterizationSnapshots,
-			}),
-			lockedTests: {},
-			reviewStatus: "pending",
-			reviewAttempts: 0,
-			reopenLog,
-		};
-		state.task = reopened;
-		state.attempts = {};
-		delete state.lastPassFingerprint;
-		rmSync(join(projectRoot, taskEscalation(state.feature, reopened.id)), {
-			force: true,
-		});
-		return reopened;
-	});
+	const updated = withTaskParentLock(projectRoot, () =>
+		updateState(statePath, (state) => {
+			if (!state.task) {
+				throw new Error("No task is active to unlock.");
+			}
+			if (state.task.phase === "test") {
+				throw new Error(
+					`Task ${state.task.id} is at the Test step (its tests are not locked yet).`,
+				);
+			}
+			if (
+				state.task.phase === "done" &&
+				!isClosingTask(state.task, state.feature)
+			) {
+				throw new Error(
+					`Task ${state.task.id} is done. Open a new task for further changes.`,
+				);
+			}
+			const slotProblem = parallelResumeProblem(state);
+			if (slotProblem) throw new Error(slotProblem);
+			const { tests, ignore } = readProjectConfig(projectRoot).paths;
+			const task = refreshTestScope(projectRoot, state.task, { tests, ignore });
+			unlockedTests = Object.keys(state.task.lockedTests);
+			signal = skillSignalContext(state);
+			const reopenLog = [
+				...(state.task.reopenLog ?? []),
+				{ at: new Date().toISOString(), reason: cleanedReason },
+			];
+			// Rebuilt from scratch so review, subagent and blocked markers reset.
+			const reopened: TaskState = {
+				id: state.task.id,
+				phase: "test",
+				reqs: reopenedReqs(projectRoot, state, task),
+				...(state.task.files !== undefined && { files: state.task.files }),
+				...(state.task.baseCommits !== undefined && {
+					baseCommits: state.task.baseCommits,
+				}),
+				...(state.task.baseChanges !== undefined && {
+					baseChanges: state.task.baseChanges,
+				}),
+				baseTestSnapshots: task.baseTestSnapshots,
+				testScope: { tests, ignore },
+				reopenedTestSnapshots: snapshotTestFiles(projectRoot, tests, ignore),
+				...(task.baseTestReqs !== undefined && {
+					baseTestReqs: task.baseTestReqs,
+				}),
+				...(state.task.characterizationSnapshots !== undefined && {
+					characterizationSnapshots: state.task.characterizationSnapshots,
+				}),
+				lockedTests: {},
+				reviewStatus: "pending",
+				reviewAttempts: 0,
+				reopenLog,
+			};
+			state.task = reopened;
+			state.attempts = {};
+			delete state.lastPassFingerprint;
+			rmSync(join(projectRoot, taskEscalation(state.feature, reopened.id)), {
+				force: true,
+			});
+			return reopened;
+		}),
+	);
 	rmSync(adviceFilePath(projectRoot), { force: true });
 	appendTaskAudit(projectRoot, {
 		action: "reopen-test",

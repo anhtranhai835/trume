@@ -22,7 +22,7 @@ import { checklistProblems } from "./plan.ts";
 import { type ProjectConfig, readProjectConfig } from "./project.ts";
 import { appendTaskAudit } from "./raw-log.ts";
 import { syncRepoBranches } from "./repos.ts";
-import { productSnapshot } from "./review-diff.ts";
+import { productSnapshot, reviewContractChanged } from "./review-diff.ts";
 import { skillName } from "./skill-names.ts";
 import {
 	type Feature,
@@ -227,11 +227,21 @@ export async function featureTaskStop(
 		}
 		// The pass covers the code the reviewer was given; later edits are new work.
 		const approved = state.task.reviewedProduct;
+		const changedContract = reviewContractChanged(
+			projectRoot,
+			feature,
+			state.task,
+			config,
+		);
 		if (
-			approved !== undefined &&
-			productSnapshot(projectRoot, state.task) !== approved
+			changedContract ||
+			(approved !== undefined &&
+				productSnapshot(projectRoot, state.task) !== approved)
 		) {
 			const reviewedId = state.task.id;
+			const changed = changedContract
+				? "the spec or test configuration"
+				: "the code";
 			updateState(stateFilePath(projectRoot), (latest) => {
 				if (latest.task?.id === reviewedId && latest.task.phase === "done")
 					latest.task = withTask(latest.task, {
@@ -239,13 +249,14 @@ export async function featureTaskStop(
 						reviewStatus: "pending",
 						reviewAttempts: 0,
 						reviewFingerprint: undefined,
+						reviewContract: undefined,
 						reviewedProduct: undefined,
-						reviewRejectedReason: "the code changed after the review passed",
+						reviewRejectedReason: `${changed} changed after the review passed`,
 					});
 			});
 			return {
 				type: "continue",
-				reason: `trume: IMPLEMENT — task ${planTask.id} passed review, but the code changed afterwards, so the pass does not cover it.\nNext: Stop again to rerun the tests, then have the reviewer review the new diff.`,
+				reason: `trume: IMPLEMENT — task ${planTask.id} passed review, but ${changed} changed afterwards, so the pass does not cover it.\nNext: Stop again to rerun the tests, then have the reviewer review the new diff.`,
 			};
 		}
 		const planText = readDoc(projectRoot, feature, "plan");
