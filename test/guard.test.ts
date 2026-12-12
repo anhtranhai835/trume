@@ -1411,8 +1411,8 @@ test("blocks trume task start while a feature is open", () => {
 	expect(run("feature", "closed")).toEqual({ type: "allow" });
 });
 
-test("reviewer and debugger may run only read-only trume commands", () => {
-	for (const role of ["reviewer", "debugger"])
+test("read-only agents may run only read-only trume commands", () => {
+	for (const role of ["reviewer", "debugger", "docs-manager"])
 		for (const [command, allowed] of [
 			["trume status", true],
 			["trume overlay show skill review", true],

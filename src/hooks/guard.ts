@@ -274,7 +274,7 @@ export function guard(
 			  }
 			| undefined => {
 			const [verb = ""] = args;
-			// Reviewer and debugger may only look: any other trume command
+			// Read-only agents may only look: any other trume command
 			// changes state or files.
 			const readOnlyTrume =
 				verb === "status" ||
@@ -310,7 +310,7 @@ export function guard(
 			if (readOnlyRole && !readOnlyTrume)
 				return {
 					verb,
-					reason: "Reviewer and debugger runs are read-only.",
+					reason: `The ${agentRole} agent is read-only.`,
 					next: "Report what should change in your final answer; the main agent runs the command.",
 				};
 			if (
@@ -613,7 +613,7 @@ export function guard(
 		}
 
 		// Priority 7: task-guard (role scope, another running task's files, the
-		// feature flow, then test / code / review rules). trume's own files stay
+		// feature flow, then test / code / refactor / review rules). trume's own files stay
 		// under the system gate so a shadowed tdd gate cannot waive them.
 		const nonTrumeScoped = [...scopedTargets].filter(
 			(target) => !trumeTargets.has(compare(target)),

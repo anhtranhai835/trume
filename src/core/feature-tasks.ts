@@ -165,7 +165,7 @@ export function startNextTask(
 		config.mode === "inherit"
 			? " First pin the current behavior of any inherited task files that lack verified characterization and stop to record the passing tests."
 			: "";
-	return `trume: starting task ${next.id} (${next.title}) of ${feature.id}: ${next.reqs.join(", ")}; planned files: ${next.files.join(", ")}. TEST step.${inherit} Write tests that mention ${next.reqs.join(", ")}, run them red, then stop.`;
+	return `trume: starting task ${next.id} (${next.title}) of ${feature.id}: ${next.reqs.join(", ")}; planned files: ${next.files.join(", ")}. TEST step.${inherit} Write tests that mention ${next.reqs.join(", ")} and assert each planned Edge outcome. Verify red, then stop.`;
 }
 
 // Stop during implement/evaluate: a finished task needs its checklist, then

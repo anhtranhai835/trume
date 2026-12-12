@@ -732,7 +732,7 @@ export async function verifyStop(
 					});
 					return {
 						type: "continue",
-						reason: `trume: every test passes. ${taskContextLine(state.task)}`,
+						reason: `${taskContextLine(state.task)} CODE is green and every test passes.`,
 					};
 				}
 				if (after === undefined) delete state.lastPassFingerprint;

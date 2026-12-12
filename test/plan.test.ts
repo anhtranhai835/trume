@@ -120,6 +120,13 @@ describe("plan parser", () => {
 		}
 		const old = tasks("write the login function");
 		expect(edgeCaseProblems(old, old)).toEqual([]);
+
+		// A second task sharing the REQ cannot hide a removed case on replan.
+		const shared = tasks(valid);
+		shared[1]?.reqs.push("REQ-1");
+		expect(edgeCaseProblems(shared.slice(1), shared).join(" ")).toContain(
+			"Edge REQ-1",
+		);
 	});
 
 	test("reads tasks with REQ, files, dependencies and checklist", () => {

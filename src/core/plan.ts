@@ -451,11 +451,16 @@ export function edgeCaseProblems(
 ): string[] {
 	const covered = new Set<string>();
 	const problems: string[] = [];
+	const previouslyCovered = new Set(
+		previous.flatMap((task) =>
+			(task.checkItems ?? []).map((item) => /^Edge (REQ-\d+) /.exec(item)?.[1]),
+		),
+	);
 	for (const task of tasks) {
 		const prior = previous.find(({ id }) => id === task.id);
 		if (prior && sameTaskScope(prior, task)) {
-			for (const req of task.reqs) covered.add(req);
-			continue;
+			for (const req of task.reqs)
+				if (!previouslyCovered.has(req)) covered.add(req);
 		}
 		for (const item of task.checkItems ?? []) {
 			if (!/^Edge\s+REQ-/i.test(item)) continue;
