@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import * as childProcess from "node:child_process";
 import {
 	existsSync,
 	mkdirSync,
@@ -32,11 +33,14 @@ import {
 	completedArchitecture,
 	decisions,
 	deliveryRow,
+	mockPassingDelivery,
+	setDeliveryRemote,
 	specSections,
 } from "./fixtures/spec.ts";
 
 const { startFeature } = featureState;
 let root: string;
+let delivery: ReturnType<typeof mockPassingDelivery> | undefined;
 const read = (file: string) => readFileSync(join(root, file), "utf8");
 function write(file: string, body: string) {
 	mkdirSync(dirname(join(root, file)), { recursive: true });
@@ -87,7 +91,11 @@ beforeEach(() => {
 		),
 	);
 });
-afterEach(() => rmSync(root, { recursive: true, force: true }));
+afterEach(() => {
+	delivery?.mockRestore();
+	delivery = undefined;
+	rmSync(root, { recursive: true, force: true });
+});
 
 test("a migration feature opens only as its backlog row, with that row's units", () => {
 	expect(() => startFeature(root, "Billing")).toThrow(
@@ -157,6 +165,36 @@ test("delivery evidence rejects a pull request from another repository", () => {
 	expect(staleDeliveryRows(root, readProjectConfig(root), report)).toEqual([
 		expect.stringContaining("pull request"),
 	]);
+});
+
+test("a delivery pull request must have passing checks for the recorded head", () => {
+	commitAll(root);
+	setDeliveryRemote(root);
+	const old = headCommit(root);
+	commitAll(root);
+	const head = headCommit(root);
+	const report = `## Delivery\n\n| Repository | Commit | Branch | PR | CI |\n| --- | --- | --- | --- | --- |${deliveryRow(head)}`;
+	const original = childProcess.spawnSync;
+	let proof = `${old}\tfeat/login\ttrue\n`;
+	let status = 0;
+	const gh = spyOn(childProcess, "spawnSync").mockImplementation((...args) =>
+		args[0] === "gh"
+			? { status, stdout: proof, stderr: "", pid: 1, signal: null, output: [] }
+			: original(...args),
+	);
+	try {
+		const problems = () =>
+			staleDeliveryRows(root, readProjectConfig(root), report);
+		expect(problems()).toEqual([expect.stringContaining("verified green CI")]);
+		proof = `${head}\tfeat/login\tfalse\n`;
+		expect(problems()).toEqual([expect.stringContaining("verified green CI")]);
+		proof = `${head}\tfeat/login\ttrue\n`;
+		expect(problems()).toEqual([]);
+		status = 1;
+		expect(problems()).toEqual([expect.stringContaining("verified green CI")]);
+	} finally {
+		gh.mockRestore();
+	}
 });
 
 test("a refused migration feature keeps the finished task and its advice", () => {
@@ -256,6 +294,8 @@ test("a migration feature needs legacy runs before Implement and the user's cuto
 	write("package.json", '{"version":"1.1.0"}\n');
 	write("CHANGELOG.md", "# 1.1.0\n\nAdd invoice parity.\n");
 	commitAll(root);
+	setDeliveryRemote(root);
+	delivery = mockPassingDelivery();
 	const report = stagePath(started, "evaluation");
 	write(
 		report,
@@ -440,6 +480,8 @@ test("with cutover confirmation off, a cited deviation still waits for the user"
 	);
 	commitAll(root);
 	const report = stagePath(started, "evaluation");
+	setDeliveryRemote(root);
+	delivery = mockPassingDelivery();
 	write(
 		report,
 		`## Delivery\n\n| Repository | Commit | Branch | PR | CI |\n| --- | --- | --- | --- | --- |${deliveryRow(headCommit(root))}`,

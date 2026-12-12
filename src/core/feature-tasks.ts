@@ -4,11 +4,13 @@ import { backlogCloseLine, remindOnce, setFeature } from "./feature.ts";
 import { readDoc } from "./feature-documents.ts";
 import {
 	awaitingCutover,
+	cutoverApprovalVersion,
 	cutoverEvidence,
 	type Evaluation,
 	evaluationProblems,
 	evaluationReportProblems,
 	markBacklog,
+	readEvaluation,
 	shippedRepos,
 	staleDeliveryRows,
 	writeEvaluation,
@@ -32,14 +34,14 @@ import {
 	writeAtomic,
 } from "./state.ts";
 import { newTask, openTask } from "./task.ts";
-import { multiTaskLine } from "./task-locks.ts";
+import { multiTaskLine, readLocks } from "./task-locks.ts";
 import {
 	carryTestBaseline,
 	changedLockedTests,
 	featureTestReqs,
 	verifyLockedTestHashes,
 } from "./test-lock.ts";
-import { suiteFingerprint } from "./test-runner.ts";
+import { evaluationFingerprint, suiteFingerprint } from "./test-runner.ts";
 import type { StopDecision } from "./workflow.ts";
 import { mergeTaskWorktree } from "./worktree-merge.ts";
 import { pruneMergedWorktrees } from "./worktree-prune.ts";
@@ -201,7 +203,12 @@ export async function featureTaskStop(
 					") in plain words. Run trume next for independent work. When the user gives direction, run trume resume yourself in that turn.",
 			);
 		}
-		if (state.task?.phase !== "done" || !planTask || planTask.done) {
+		if (
+			state.task?.phase !== "done" ||
+			!planTask ||
+			(planTask.done &&
+				(!state.parent || readLocks(state.parent.root)[planTask.id]?.merged))
+		) {
 			return undefined;
 		}
 		// The reviewed tests must still be the locked ones before the task lands.
@@ -263,7 +270,12 @@ export async function featureTaskStop(
 			const target = config.repos
 				? "the workspace feature branches"
 				: `branch ${state.parent.branch}`;
-			const failure = mergeTaskWorktree(projectRoot, state, planTask);
+			const failure = mergeTaskWorktree(
+				projectRoot,
+				state,
+				planTask,
+				sessionId,
+			);
 			if (failure) {
 				return remindOnce(
 					projectRoot,
@@ -273,7 +285,6 @@ export async function featureTaskStop(
 					explicit,
 				);
 			}
-			setFeature(projectRoot, { ...feature, tasks, lastSession: sessionId });
 			return {
 				type: "continue",
 				reason: `trume: task ${planTask.id} is committed and merged into ${target} (${state.parent.root}). Report back to the orchestrator in the main checkout so it can start the next tasks or evaluate the feature.`,
@@ -321,6 +332,7 @@ export async function featureTaskStop(
 	let repoNote: string | undefined;
 	try {
 		const evaluated = await evaluationProblems(projectRoot, feature, config);
+		config = readProjectConfig(projectRoot);
 		if (config.repos && !state.parent) {
 			const before = suiteFingerprint(projectRoot, config);
 			const live = readState(stateFilePath(projectRoot)).feature;
@@ -377,23 +389,38 @@ function evaluateFeature(
 	const cleanup = left.length ? `\n${left.join("\n")}` : "";
 
 	const { problems } = evaluated;
+	const stillCurrent = () =>
+		evaluated.fingerprint ===
+		evaluationFingerprint(projectRoot, readProjectConfig(projectRoot));
+	if (!problems.length && !stillCurrent())
+		problems.push(
+			"the test inputs changed after verification; rerun evaluation",
+		);
 	const cutover = feature.migrationUnits
 		? cutoverEvidence(projectRoot, feature)
 		: undefined;
 	if (cutover) problems.push(...cutover.problems);
+	const approvalVersion =
+		cutover &&
+		cutoverApprovalVersion(
+			cutover.version,
+			readEvaluation(projectRoot, feature),
+		);
+	const approvedByUser =
+		approvalVersion !== undefined &&
+		feature.approvals?.cutover === approvalVersion;
 	// approvals.migrationCutover: false lets a passing evaluation cut over,
 	// unless a unit cites a deviation from the legacy behavior.
 	const needsCutoverApproval =
 		cutover &&
 		(config.migrationCutover !== false || cutover.deviations) &&
-		feature.approvals?.cutover !== cutover.version;
+		!approvedByUser;
 	const cutoverStatus = cutover
 		? problems.length
 			? "Blocked by evaluation"
 			: needsCutoverApproval
 				? awaitingCutover
-				: config.migrationCutover === false &&
-						feature.approvals?.cutover !== cutover.version
+				: !approvedByUser
 					? "Approved by configuration (approvals.migrationCutover: false)"
 					: "Approved by user"
 		: undefined;
@@ -410,7 +437,15 @@ function evaluateFeature(
 		);
 	});
 	if (report === undefined) return { type: "allow" };
+	const clearCutoverRequest = () => {
+		if (!cutover || !feature.approvalAsked) return true;
+		const next = { ...feature, approvalAsked: undefined };
+		if (!setFeature(projectRoot, next, feature)) return false;
+		feature = next;
+		return true;
+	};
 	if (problems.length) {
+		if (!clearCutoverRequest()) return { type: "allow" };
 		const decision = remindOnce(
 			projectRoot,
 			feature,
@@ -433,6 +468,7 @@ function evaluateFeature(
 		...staleDeliveryRows(projectRoot, config, report),
 	];
 	if (closeProblems.length) {
+		if (!clearCutoverRequest()) return { type: "allow" };
 		return remindOnce(
 			projectRoot,
 			feature,
@@ -442,12 +478,13 @@ function evaluateFeature(
 		);
 	}
 	if (cutover && needsCutoverApproval) {
-		if (feature.approvalAsked === cutover.version && !explicit)
+		const requested = cutoverApprovalVersion(cutover.version, report);
+		if (feature.approvalAsked === requested && !explicit)
 			return { type: "allow" };
 		if (
 			!setFeature(
 				projectRoot,
-				{ ...feature, approvalAsked: cutover.version },
+				{ ...feature, approvalAsked: requested },
 				feature,
 			)
 		)
@@ -471,6 +508,7 @@ function evaluateFeature(
 	const closeReport = `${passed.trimEnd()}\n\n${backlogCloseLine(projectRoot, feature.id)}\n`;
 	// The tests ran for a while: close only the feature that was evaluated.
 	if (
+		!stillCurrent() ||
 		!setFeature(projectRoot, { ...feature, phase: "closed" }, feature, () => {
 			writeAtomic(join(projectRoot, evaluation), closeReport);
 			markBacklog(projectRoot, feature.id);
@@ -481,7 +519,7 @@ function evaluateFeature(
 		action: "feature-close",
 		taskId: feature.id,
 		reason: cutover
-			? `${feature.id} passed migration evaluation and the user approved cutover`
+			? `${feature.id} passed migration evaluation and ${approvedByUser ? "the user" : "configuration"} approved cutover`
 			: `${feature.id} passed evaluation and closed`,
 		targets: [evaluation, ...(cutover?.targets ?? [])],
 	});

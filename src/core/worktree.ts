@@ -219,7 +219,12 @@ function reattachTaskWorktree(
 			throw new Error(
 				`${path} is not on ${branch}. Move it away, then run this again.`,
 			);
-	} else {
+	}
+	if (!git(root, ["merge-base", "--is-ancestor", branch, parentBranch]).ok)
+		throw new Error(
+			`${branch} has commits that are not in ${parentBranch}. Merge or delete it, then run this again.`,
+		);
+	if (!existsSync(path)) {
 		const added = git(root, ["worktree", "add", path, branch]);
 		if (!added.ok) throw new Error(`git worktree add failed: ${added.out}`);
 	}

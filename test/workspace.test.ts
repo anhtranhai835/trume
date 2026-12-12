@@ -34,10 +34,13 @@ import { git as gitIn } from "./fixtures/git.ts";
 import {
 	completedArchitecture,
 	deliveryRow,
+	mockPassingDelivery,
+	setDeliveryRemote,
 	specSections,
 } from "./fixtures/spec.ts";
 
 let root: string;
+let deliveryProof: ReturnType<typeof mockPassingDelivery>;
 const write = (path: string, content: string) => {
 	mkdirSync(dirname(join(root, path)), { recursive: true });
 	writeFileSync(join(root, path), content);
@@ -79,6 +82,7 @@ beforeEach(() => {
 		git(repo, "add", "-A");
 		git(repo, "commit", "-qm", "seed");
 	}
+	deliveryProof = mockPassingDelivery();
 	write("runs.txt", "");
 	write(
 		"trume/project.yaml",
@@ -97,7 +101,10 @@ beforeEach(() => {
 		].join("\n"),
 	);
 });
-afterEach(() => rmSync(root, { recursive: true, force: true }));
+afterEach(() => {
+	deliveryProof.mockRestore();
+	rmSync(root, { recursive: true, force: true });
+});
 
 test("a session in a child repo finds the workspace root", () => {
 	expect(findProjectRoot(join(root, "backend", "src"))).toBe(root);
@@ -391,6 +398,8 @@ test.each(["Stop", "trume next", "trume next during a branch switch"])(
 		git("backend", "commit", "-qam", "feat: login implementation");
 		if (switchDuringTests) git("backend", "switch", "-q", "main");
 		const report = stagePath(feature, "evaluation");
+		for (const name of ["frontend", "backend"])
+			setDeliveryRemote(join(root, name), name);
 		const delivery = `## Delivery\n\n| Repository | Commit | Branch | PR | CI |\n| --- | --- | --- | --- | --- |${deliveryRow(git("frontend", "rev-parse", "HEAD"), "frontend")}`;
 		write(report, delivery);
 		const advance = () =>
@@ -583,7 +592,7 @@ test("a root test command in a workspace still gets a stable run", async () => {
 		"trume/project.yaml",
 		`${readFileSync(join(root, "trume", "project.yaml"), "utf8")}commands:\n  test: node -e "process.exit(0)"\n`,
 	);
-	const result = await stableFullRun(root, readProjectConfig(root));
+	const result = await stableFullRun(root);
 	expect(result).toMatchObject({ passed: true, stable: true });
 });
 
@@ -599,7 +608,7 @@ test("a suite retry uses the replacement test command", async () => {
 		"replace-suite.cjs",
 		`require("node:fs").writeFileSync(${JSON.stringify(path)}, ${JSON.stringify(replacement)});\n`,
 	);
-	const result = await stableFullRun(root, readProjectConfig(root));
+	const result = await stableFullRun(root);
 	expect(result).toMatchObject({ passed: false, exitCode: 1 });
 });
 
@@ -796,6 +805,8 @@ test("Evaluate keeps a feature open when an unrecorded repo fails to switch bran
 
 	const report = stagePath(feature, "evaluation");
 	const frontendHead = git("frontend", "rev-parse", "HEAD");
+	for (const name of ["frontend", "backend"])
+		setDeliveryRemote(join(root, name), name);
 	const delivery = (rows: string) =>
 		`## Delivery\n\n| Repository | Commit | Branch | PR | CI |\n| --- | --- | --- | --- | --- |${rows}`;
 	write(report, delivery(deliveryRow(frontendHead, "frontend")));

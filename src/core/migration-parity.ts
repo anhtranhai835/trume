@@ -141,12 +141,14 @@ function inspectUnit(
 	if (cutover) {
 		if (fields.get("status") !== "done")
 			problems.push("set status to done when parity evidence is complete");
+		for (const id of sections.get("Verdict")?.match(/\bDEV-\d+\b/g) ?? [])
+			deviations.add(id);
 		switch (fields.get("verdict")) {
 			case "matches-legacy":
+				if (deviations.size)
+					problems.push("matches-legacy cannot cite a deviation in Verdict");
 				break;
 			case "approved-deviation":
-				for (const id of sections.get("Verdict")?.match(/\bDEV-\d+\b/g) ?? [])
-					deviations.add(id);
 				if (!deviations.size)
 					problems.push("cite an approved DEV-ID in Verdict");
 				break;
@@ -177,6 +179,7 @@ function inspectEvidence(
 	const reviewed = new Map<string, string>();
 	const observations = [];
 	const targets = new Set<string>();
+	const parityTests = new Set<string>();
 	let tests: Record<string, string> | undefined;
 	let deviations: string[][] | undefined;
 	let cited = false;
@@ -202,6 +205,7 @@ function inspectEvidence(
 					"cite an existing project parity test matching paths.tests in Evidence",
 				);
 			else {
+				parityTests.add(proof.test);
 				reviewed.set(proof.test, tests[proof.test] ?? "");
 				targets.add(proof.test);
 			}
@@ -251,6 +255,7 @@ function inspectEvidence(
 	}
 	return {
 		problems,
+		parityTests,
 		version: sha256(JSON.stringify([featureId, ...reviewed])),
 		legacyVersion: sha256(JSON.stringify([featureId, ...observations])),
 		targets: [...targets],

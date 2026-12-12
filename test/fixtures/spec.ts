@@ -47,3 +47,16 @@ export const specSections = [
 	"| --- | --- | --- |",
 	"",
 ].join("\n");
+import { spyOn } from "bun:test";
+import * as delivery from "../../src/core/delivery.ts";
+import { git, headCommit } from "./git.ts";
+
+export function mockPassingDelivery() {
+	return spyOn(delivery, "pullRequestProof").mockImplementation(
+		(dir) => `${headCommit(dir)}\tfeat/login\ttrue`,
+	);
+}
+
+export function setDeliveryRemote(dir: string, repo = "app") {
+	git(dir, "remote", "add", "origin", `https://github.com/example/${repo}.git`);
+}

@@ -79,7 +79,21 @@ const locksPath = (root: string) => join(root, locksFile);
 
 export function readLocks(root: string): Locks {
 	if (!existsSync(locksPath(root))) return {};
-	return locksSchema.parse(JSON.parse(readFileSync(locksPath(root), "utf8")));
+	const locks = locksSchema.parse(
+		JSON.parse(readFileSync(locksPath(root), "utf8")),
+	);
+	const feature = readState(stateFilePath(root)).feature;
+	for (const task of feature?.tasks ?? []) {
+		const lock = locks[task.id];
+		if (
+			task.done &&
+			lock &&
+			feature &&
+			lock.branch === branchFor(feature, task.id)
+		)
+			lock.merged = true;
+	}
+	return locks;
 }
 
 // Read, check and write locks.json under the main checkout's state lock, so

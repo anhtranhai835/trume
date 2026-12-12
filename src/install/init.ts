@@ -20,6 +20,7 @@ import {
 import { withProjectClis, withProjectSetting } from "../core/project-yaml.ts";
 import { ensureRuntimeDir } from "../core/raw-log.ts";
 import { projectRepos, repoPath } from "../core/repos.ts";
+import { readState, stateFilePath } from "../core/state.ts";
 import { projectTemplate } from "../core/template-assets.ts";
 import type { HookCli } from "../hooks/types.ts";
 import projectConfigTemplate from "../templates/project.yaml" with {
@@ -293,6 +294,13 @@ export function initProject(
 	const reuseConfig = options.reuseConfig && currentConfig !== undefined;
 	const previous =
 		currentConfig === undefined ? undefined : parseProjectConfig(currentConfig);
+	if (options.mode === "migration" && previous?.mode !== "migration") {
+		const active = readState(stateFilePath(root)).feature;
+		if (active?.route === "feature" && active.phase !== "closed")
+			throw new Error(
+				`Finish the open feature ${active.id} before switching to Migration mode.`,
+			);
+	}
 
 	const manifestText = readText(join(root, manifestPath));
 	const manifest: Record<string, string> = (() => {

@@ -8,13 +8,15 @@ import {
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { carryCharacterizationProofs } from "./characterize.ts";
-import { git, isDefaultBranch } from "./git.ts";
+import { git, gitOutput, isDefaultBranch } from "./git.ts";
+import { sha256 } from "./hash.ts";
 import { skillIgnores, vendorDir } from "./install-paths.ts";
 import { stagePath, taskReview } from "./layout.ts";
 import { copyTaskBlock, type PlanTask } from "./plan.ts";
 import { type ProjectConfig, readProjectConfig } from "./project.ts";
 import { appendTaskAudit } from "./raw-log.ts";
 import { projectRepos, type Repo } from "./repos.ts";
+import { productSnapshot } from "./review-diff.ts";
 import {
 	type Feature,
 	type RuntimeState,
@@ -30,6 +32,8 @@ import {
 	withWorkspaceWorktrees,
 } from "./task-locks.ts";
 import { featureTestReqs } from "./test-lock.ts";
+import { testConfiguration } from "./test-runner.ts";
+import { specReviewVersion } from "./user-turn.ts";
 import { agentPaths, catalog, catalogBase } from "./worktree-paths.ts";
 
 // A workspace task edits a copy of the catalog that cleanup deletes. Merge its
@@ -37,10 +41,10 @@ import { agentPaths, catalog, catalogBase } from "./worktree-paths.ts";
 function mergeCatalog(
 	taskRoot: string,
 	parentRoot: string,
+	ours: string,
 ): string | undefined {
 	const read = (file: string) =>
 		existsSync(file) ? readFileSync(file, "utf8") : "";
-	const ours = read(join(taskRoot, catalog));
 	const base = read(join(taskRoot, catalogBase));
 	if (ours === base) return undefined;
 	const target = join(parentRoot, catalog);
@@ -77,6 +81,24 @@ const unstaged = [
 ];
 
 function stageAll(dir: string): { ok: boolean; out: string } {
+	const prefix = gitOutput(dir, ["rev-parse", "--show-prefix"])
+		?.toString("utf8")
+		.replace(/\r?\n$/, "");
+	if (
+		prefix &&
+		!gitOutput(dir, [
+			"diff",
+			"--cached",
+			"--quiet",
+			"--",
+			":(top)",
+			`:(exclude,top,literal)${prefix.slice(0, -1)}`,
+		])
+	)
+		return {
+			ok: false,
+			out: "the Git index contains files outside the project",
+		};
 	const added = git(dir, ["add", "-A", "--", "."]);
 	return added.ok ? git(dir, ["reset", "-q", "--", ...unstaged]) : added;
 }
@@ -88,6 +110,7 @@ export function mergeTaskWorktree(
 	projectRoot: string,
 	state: RuntimeState,
 	task: PlanTask,
+	sessionId?: string,
 ): string | undefined {
 	const parent = state.parent;
 	const feature = state.feature;
@@ -102,6 +125,14 @@ export function mergeTaskWorktree(
 				const main = readState(stateFilePath(parent.root)).feature;
 				if (lock?.branch !== branch || main?.id !== feature.id)
 					return `${task.id} no longer has an active lock for ${feature.id}`;
+				const stale = taskEvidenceProblem(
+					projectRoot,
+					parent.root,
+					state,
+					main,
+					config,
+				);
+				if (stale) return stale;
 				// The ticks and reasons were written in the task's copy of the plan;
 				// without a place for them in the parent, cleanup would lose them.
 				const planFile = stagePath(feature, "plan");
@@ -117,15 +148,6 @@ export function mergeTaskWorktree(
 					copyTaskBlock(taskText, taskText, task.id) !== undefined
 				)
 					return `${task.id} is missing from ${planFile} in the main checkout; restore it so the task's checklist is not lost`;
-				const failure = mergeWorkspaceRepos(
-					projectRoot,
-					parent.root,
-					config,
-					feature,
-					task,
-					branch,
-				);
-				if (failure) return failure;
 				// Every report of the task: a resumed task numbers them past the
 				// first attempts, and a failed one keeps its earlier reports.
 				const first = taskReview(feature, `${feature.id}-${task.id}`, 1);
@@ -137,27 +159,103 @@ export function mergeTaskWorktree(
 					/^(?:-\d+)?\.md$/.test(file.slice(stem.length));
 				const source = join(projectRoot, reportDir);
 				const reports = existsSync(source) ? readdirSync(source) : [];
-				for (const name of reports.filter(isReport)) {
-					const destination = join(parent.root, reportDir, name);
-					mkdirSync(dirname(destination), { recursive: true });
-					writeAtomic(destination, readFileSync(join(source, name)));
-				}
-				if (plan !== undefined) writeAtomic(parentPlan, plan);
-				const catalogFailure = mergeCatalog(projectRoot, parent.root);
-				if (catalogFailure) return catalogFailure;
-				return markTaskMerged(
+				const taskCatalog = read(join(projectRoot, catalog));
+				const failure = mergeWorkspaceRepos(
 					projectRoot,
-					parent,
+					parent.root,
+					config,
+					feature,
+					task,
+					branch,
+					() => {
+						for (const name of reports.filter(isReport)) {
+							const destination = join(parent.root, reportDir, name);
+							mkdirSync(dirname(destination), { recursive: true });
+							writeAtomic(destination, readFileSync(join(source, name)));
+						}
+						if (plan !== undefined) writeAtomic(parentPlan, plan);
+						const catalogFailure = mergeCatalog(
+							projectRoot,
+							parent.root,
+							taskCatalog,
+						);
+						if (catalogFailure) return catalogFailure;
+						return markTaskMerged(
+							projectRoot,
+							parent,
+							feature,
+							task,
+							sessionId,
+							{
+								[planFile]: sha256(taskText),
+								[catalog]: sha256(taskCatalog),
+							},
+						);
+					},
+				);
+				if (failure) return failure;
+				publishMerged(
+					parent.root,
 					feature,
 					task,
 					branch,
 					"the workspace feature branches",
 				);
+				return undefined;
 			});
 		} catch (error) {
 			return error instanceof Error ? error.message : String(error);
 		}
 	}
+	try {
+		// One merge at a time: a parallel task's failure must not abort ours.
+		return withWorkspaceWorktrees(parent.root, () =>
+			mergeIntoParent(
+				projectRoot,
+				state,
+				parent,
+				feature,
+				task,
+				branch,
+				sessionId,
+			),
+		);
+	} catch (error) {
+		return error instanceof Error ? error.message : String(error);
+	}
+}
+
+function taskEvidenceProblem(
+	root: string,
+	parent: string,
+	state: RuntimeState,
+	feature: Feature,
+	config: ProjectConfig,
+): string | undefined {
+	if (
+		state.feature &&
+		specReviewVersion(root, state.feature) !==
+			specReviewVersion(parent, feature)
+	)
+		return "the parent spec or its supporting documents changed; refresh the task and repeat verification and review";
+	if (
+		testConfiguration(config) !== testConfiguration(readProjectConfig(parent))
+	)
+		return "the parent test command or test scope changed; refresh the task and repeat verification and review";
+	const task = state.task;
+	if (
+		task?.reviewedProduct &&
+		productSnapshot(root, task) !== task.reviewedProduct
+	)
+		return "the task code changed after review; repeat verification and review";
+}
+
+function commitTask(
+	projectRoot: string,
+	feature: Feature,
+	task: PlanTask,
+	branch: string,
+): string | undefined {
 	const taskBranch = git(projectRoot, ["symbolic-ref", "--short", "HEAD"]);
 	if (!taskBranch.ok || taskBranch.out !== branch)
 		return `the task worktree must be on ${branch}`;
@@ -173,22 +271,16 @@ export function mergeTaskWorktree(
 		]);
 		if (!commit.ok) return `git commit failed: ${commit.out}`;
 	}
-	try {
-		// One merge at a time: a parallel task's failure must not abort ours.
-		return withWorkspaceWorktrees(parent.root, () =>
-			mergeIntoParent(projectRoot, parent, feature, task, branch),
-		);
-	} catch (error) {
-		return error instanceof Error ? error.message : String(error);
-	}
 }
 
 function mergeIntoParent(
 	projectRoot: string,
+	state: RuntimeState,
 	parent: NonNullable<RuntimeState["parent"]>,
 	feature: Feature,
 	task: PlanTask,
 	branch: string,
+	sessionId: string | undefined,
 ): string | undefined {
 	const lock = readLocks(parent.root)[task.id];
 	if (lock?.merged && lock.branch === branch) return undefined;
@@ -197,6 +289,14 @@ function mergeIntoParent(
 	const main = readState(stateFilePath(parent.root)).feature;
 	if (lock?.branch !== branch || lock.merged || main?.id !== feature.id)
 		return `${task.id} no longer has an active lock for ${feature.id}`;
+	const stale = taskEvidenceProblem(
+		projectRoot,
+		parent.root,
+		state,
+		main,
+		readProjectConfig(projectRoot),
+	);
+	if (stale) return stale;
 	const current = git(parent.root, ["rev-parse", "--abbrev-ref", "HEAD"]);
 	if (current.out !== parent.branch) {
 		return `the main checkout is on branch ${current.out}, not ${parent.branch}`;
@@ -213,6 +313,14 @@ function mergeIntoParent(
 	const mergeHead = ["rev-parse", "--verify", "-q", "MERGE_HEAD"];
 	if (git(parent.root, mergeHead).ok)
 		return "the main checkout has a merge in progress; finish or abort it first";
+	const commitFailure = commitTask(projectRoot, feature, task, branch);
+	if (commitFailure) return commitFailure;
+	const head = git(projectRoot, ["rev-parse", "HEAD"]).out;
+	if (
+		head !== state.task?.baseCommits?.default &&
+		alreadyIntegrated(parent.root, parent.branch, head)
+	)
+		return "the task branch was integrated outside trume; review the integration before completing the task";
 	const merge = git(parent.root, [
 		"merge",
 		"--no-ff",
@@ -220,7 +328,7 @@ function mergeIntoParent(
 		"--no-overwrite-ignore",
 		"-m",
 		`Merge ${task.id} (${feature.id}) into ${parent.branch}`,
-		branch,
+		head,
 	]);
 	if (!merge.ok) {
 		const failure = mergeFailure(parent.root, merge.out);
@@ -228,14 +336,18 @@ function mergeIntoParent(
 		if (git(parent.root, mergeHead).ok) git(parent.root, ["merge", "--abort"]);
 		return failure;
 	}
-	return markTaskMerged(
-		projectRoot,
-		parent,
-		feature,
-		task,
-		branch,
-		parent.branch,
-	);
+	const failure = markTaskMerged(projectRoot, parent, feature, task, sessionId);
+	if (failure) return failure;
+	publishMerged(parent.root, feature, task, branch, parent.branch);
+	return undefined;
+}
+
+function alreadyIntegrated(
+	root: string,
+	branch: string,
+	taskHead: string,
+): boolean {
+	return git(root, ["merge-base", "--is-ancestor", taskHead, branch]).ok;
 }
 
 function mergeFailure(root: string, output: string): string {
@@ -252,34 +364,28 @@ function mergeWorkspaceRepos(
 	feature: Feature,
 	task: PlanTask,
 	branch: string,
+	recordMerge: () => string | undefined,
 ): string | undefined {
-	const targets: { repo: Repo; base: string; head: string }[] = [];
+	const targets: {
+		repo: Repo;
+		base: string;
+		head: string;
+		taskHead: string;
+	}[] = [];
 	for (const repo of projectRepos(root, config)) {
 		const child = join(path, repo.prefix);
 		const recorded = feature.repos?.[repo.key];
 		if (!recorded) return `${repo.key}: no feature branch was recorded`;
-		const childBranch = git(child, ["symbolic-ref", "--short", "HEAD"]);
-		if (!childBranch.ok || childBranch.out !== branch)
-			return `${repo.key}: the task worktree must be on ${branch}`;
-		const added = stageAll(child);
-		if (!added.ok) return `${repo.key}: git add failed: ${added.out}`;
-		const staged = git(child, ["diff", "--cached", "--name-only"]);
-		if (!staged.ok) return `${repo.key}: git diff failed: ${staged.out}`;
-		if (staged.out) {
-			const commit = git(child, [
-				"commit",
-				"--quiet",
-				"-m",
-				`feat(${feature.id}): ${task.id} ${task.title}`.trim(),
-			]);
-			if (!commit.ok) return `${repo.key}: git commit failed: ${commit.out}`;
-		}
+		const commitFailure = commitTask(child, feature, task, branch);
+		if (commitFailure) return `${repo.key}: ${commitFailure}`;
 		const childHead = git(child, ["rev-parse", "HEAD"]);
 		if (!childHead.ok)
 			return `${repo.key}: could not read task HEAD: ${childHead.out}`;
 		if (childHead.out === recorded.lastCommit) continue;
 
 		const base = recorded.branch;
+		if (alreadyIntegrated(repo.dir, base, childHead.out))
+			return `${repo.key}: the task branch was integrated outside trume; review the integration before completing the task`;
 		const current = git(repo.dir, ["symbolic-ref", "--short", "HEAD"]);
 		if (!current.ok || current.out !== base)
 			return `${repo.key}: the parent checkout must be on ${base} (found ${current.ok ? current.out : "no branch"})`;
@@ -298,28 +404,43 @@ function mergeWorkspaceRepos(
 			return `${repo.key}: the parent checkout has uncommitted changes or a merge in progress`;
 		const head = git(repo.dir, ["rev-parse", "HEAD"]);
 		if (!head.ok) return `${repo.key}: could not read parent HEAD: ${head.out}`;
-		targets.push({ repo, base, head: head.out });
+		targets.push({ repo, base, head: head.out, taskHead: childHead.out });
 	}
 
-	const started: ((typeof targets)[number] & { committed: boolean })[] = [];
+	const stillOn = (
+		{ repo, base, head }: (typeof targets)[number],
+		expected = head,
+	) =>
+		git(repo.dir, ["symbolic-ref", "--quiet", "HEAD"]).out ===
+			`refs/heads/${base}` &&
+		git(repo.dir, ["rev-parse", "HEAD"]).out === expected;
+	const started: ((typeof targets)[number] & { committed?: string })[] = [];
 	try {
 		for (const target of targets) {
 			const { repo } = target;
+			if (!stillOn(target))
+				throw new Error(
+					`${repo.key}: the parent branch or HEAD changed after merge preflight`,
+				);
 			const merge = git(repo.dir, [
 				"merge",
 				"--no-ff",
 				"--no-commit",
 				"--no-overwrite-ignore",
-				branch,
+				target.taskHead,
 			]);
 			// An already merged branch succeeds without leaving a MERGE_HEAD.
 			if (git(repo.dir, ["rev-parse", "--verify", "-q", "MERGE_HEAD"]).ok)
-				started.push({ ...target, committed: false });
+				started.push(target);
 			if (!merge.ok)
 				throw new Error(`${repo.key}: ${mergeFailure(repo.dir, merge.out)}`);
 		}
 		for (const target of started) {
 			const { repo, base } = target;
+			if (!stillOn(target))
+				throw new Error(
+					`${repo.key}: the parent branch or HEAD changed before the merge commit`,
+				);
 			const commit = git(repo.dir, [
 				"commit",
 				"--quiet",
@@ -328,11 +449,20 @@ function mergeWorkspaceRepos(
 			]);
 			if (!commit.ok)
 				throw new Error(`${repo.key}: git commit failed: ${commit.out}`);
-			target.committed = true;
+			target.committed = git(repo.dir, ["rev-parse", "HEAD"]).out;
 		}
+		const failure = recordMerge();
+		if (failure) throw new Error(failure);
 	} catch (error) {
 		const failures = [error instanceof Error ? error.message : String(error)];
-		for (const { repo, head, committed } of started.reverse()) {
+		for (const target of started.reverse()) {
+			const { repo, head, committed } = target;
+			if (!stillOn(target, committed)) {
+				failures.push(
+					`${repo.key}: could not undo the merge because the branch or HEAD changed`,
+				);
+				continue;
+			}
 			const rollback = git(
 				repo.dir,
 				committed ? ["reset", "--merge", head] : ["merge", "--abort"],
@@ -350,14 +480,23 @@ function markTaskMerged(
 	parent: NonNullable<RuntimeState["parent"]>,
 	feature: Feature,
 	task: PlanTask,
-	branch: string,
-	target: string,
+	sessionId?: string,
+	mergedWorktreeDocs?: RuntimeState["mergedWorktreeDocs"],
 ): string | undefined {
 	// The merge moved each workspace repo's feature branch: record its new
 	// head, so the next Stop does not read the merge as someone else's work.
 	const config = readProjectConfig(parent.root);
 	const repos = config.repos ? projectRepos(parent.root, config) : [];
-	const child = readState(stateFilePath(projectRoot));
+	const child = updateState(stateFilePath(projectRoot), (child) => {
+		if (child.feature) {
+			child.feature.tasks = child.feature.tasks?.map((entry) =>
+				entry.id === task.id ? { ...entry, done: true } : entry,
+			);
+			child.feature.lastSession = sessionId;
+		}
+		child.mergedWorktreeDocs = mergedWorktreeDocs;
+		return child;
+	});
 	const recorded = updateState(stateFilePath(parent.root), (main) => {
 		if (
 			main.feature?.id !== feature.id ||
@@ -396,11 +535,20 @@ function markTaskMerged(
 	});
 	if (!recorded)
 		return `the parent no longer tracks ${feature.id} task ${task.id}`;
-	updateLocks(parent.root, (locks) => {
+}
+
+function publishMerged(
+	root: string,
+	feature: Feature,
+	task: PlanTask,
+	branch: string,
+	target: string,
+): void {
+	updateLocks(root, (locks) => {
 		const lock = locks[task.id];
 		if (lock) locks[task.id] = { ...lock, merged: true };
 	});
-	appendTaskAudit(parent.root, {
+	appendTaskAudit(root, {
 		action: "worktree-merge",
 		taskId: `${feature.id}-${task.id}`,
 		reason: `merged ${branch} into ${target}`,

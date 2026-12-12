@@ -9,6 +9,7 @@ import { sha256 } from "./hash.ts";
 import { installPathspecs } from "./install-paths.ts";
 import {
 	defaultTestGlobs,
+	readProjectConfig,
 	type ProjectConfig,
 	packagePathKey,
 	realPackageFolder,
@@ -152,12 +153,42 @@ function rootInputs(
 }
 
 // Every repo, changed or not; stable: false when files moved during the run.
-export async function stableFullRun(root: string, config: ProjectConfig) {
-	const { result, stable, after } = await testedRun(() =>
-		fullSuiteCheck(root, config, false),
-	);
+export async function stableFullRun(root: string) {
+	const { result, stable, after, label } = await testedRun(() => {
+		const config = readProjectConfig(root);
+		return {
+			...fullSuiteCheck(root, config, false),
+			fingerprint: evaluationFingerprint(root, config),
+			label: testLabel(root, config),
+		};
+	});
 	// No fingerprint (not a git checkout) proves nothing about the code.
-	return { ...result, stable: stable && after !== undefined };
+	return {
+		...result,
+		stable: stable && after !== undefined,
+		fingerprint: after,
+		label,
+	};
+}
+
+export function testConfiguration(config: ProjectConfig): string {
+	return JSON.stringify([
+		config.commands,
+		config.paths.tests,
+		config.paths.ignore,
+		Object.entries(config.repos ?? {})
+			.sort(([a], [b]) => a.localeCompare(b))
+			.map(([key, { path, commands }]) => [key, path, commands]),
+	]);
+}
+
+export function evaluationFingerprint(root: string, config: ProjectConfig) {
+	const code = suiteFingerprint(root, config);
+	return (
+		(code !== undefined &&
+			sha256(JSON.stringify([code, testConfiguration(config)]))) ||
+		undefined
+	);
 }
 
 export function fullSuiteCheck(

@@ -54,6 +54,8 @@ import {
 	completedArchitecture,
 	decisions,
 	deliveryRow,
+	mockPassingDelivery,
+	setDeliveryRemote,
 	specSections,
 } from "./fixtures/spec.ts";
 
@@ -67,6 +69,7 @@ const {
 } = fs;
 const { readState, stateFilePath, updateState } = runtimeState;
 let root: string;
+let delivery: ReturnType<typeof mockPassingDelivery> | undefined;
 
 beforeEach(() => {
 	root = mkdtempSync(join(tmpdir(), "trume-feature-"));
@@ -463,6 +466,8 @@ describe("UI design", () => {
 });
 
 afterEach(() => {
+	delivery?.mockRestore();
+	delivery = undefined;
 	rmSync(root, { recursive: true, force: true });
 });
 
@@ -2081,6 +2086,8 @@ describe("tasks from the plan", () => {
 		);
 		commitAll(root);
 		const evaluation = readFileSync(doc("evaluation"), "utf8");
+		setDeliveryRemote(root);
+		delivery = mockPassingDelivery();
 		// Not delivered yet: a fresh clone must not read it as closed.
 		expect(evaluation).toContain("verdict: delivery pending");
 		expect(evaluation).not.toMatch(/^verdict: pass$/m);

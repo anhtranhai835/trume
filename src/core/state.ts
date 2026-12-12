@@ -143,6 +143,7 @@ const savedTaskSchema = z.preprocess((value) => {
 }, taskSchema);
 
 const stateSchema = z.strictObject({
+	mergedWorktreeDocs: z.record(z.string(), fingerprintSchema).optional(),
 	// Only in paused feature state. These paths keep the task's original test base.
 	pausedTestChanges: z.array(z.string()).optional(),
 	userPrompts: sessionMap(userPromptSchema).optional(),

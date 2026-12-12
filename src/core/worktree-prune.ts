@@ -10,8 +10,8 @@ import { basename, dirname, join, posix, resolve } from "node:path";
 import { removeTaskWorkspaceInstall } from "../install/project-install.ts";
 import { git, gitOutput } from "./git.ts";
 import { escapeGitGlob } from "./globs.ts";
+import { sha256 } from "./hash.ts";
 import { isInstallAsset, skillDir } from "./install-paths.ts";
-import { stagePath } from "./layout.ts";
 import { agentFilePath, agentMarker, agentRoles } from "./models.ts";
 import { type ProjectConfig, readProjectConfig } from "./project.ts";
 import { projectRepos, type Repo } from "./repos.ts";
@@ -23,7 +23,6 @@ import {
 	withWorkspaceWorktrees,
 } from "./task-locks.ts";
 import {
-	catalog,
 	checkWorkspaceRepoPaths,
 	copiedDirs,
 	generatedExcludes,
@@ -55,21 +54,20 @@ function sameContent(a: string, b: string): boolean {
 // back to the main checkout. The plan and catalog are merged entry by entry;
 // installed assets are regenerated.
 function removeTaskDocs(path: string, root: string): void {
-	let plan: string | undefined;
+	let merged: Record<string, string> | undefined;
 	try {
-		const feature = readState(stateFilePath(path)).feature;
-		plan = feature && stagePath(feature, "plan");
+		merged = readState(stateFilePath(path)).mergedWorktreeDocs;
 	} catch {
-		// An unreadable state leaves the plan to the comparison below.
+		// With no saved version only an identical parent copy proves safety.
 	}
 	const walk = (dir: string) => {
 		for (const entry of readdirSync(join(path, dir), { withFileTypes: true })) {
 			const file = posix.join(dir, entry.name);
 			if (entry.isDirectory()) walk(file);
 			else if (
-				file === catalog ||
-				file === plan ||
 				isInstallAsset(file) ||
+				(merged?.[file] &&
+					sha256(readFileSync(join(path, file))) === merged[file]) ||
 				sameContent(join(path, file), join(root, file))
 			)
 				rmSync(join(path, file), { force: true });

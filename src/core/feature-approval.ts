@@ -16,9 +16,11 @@ import {
 	validDesignEvidence,
 } from "./feature-documents.ts";
 import {
+	cutoverApprovalVersion,
 	cutoverEvidence,
 	featureMentionedReqs,
 	markBacklog,
+	readEvaluation,
 } from "./feature-evaluation.ts";
 import { sha256 } from "./hash.ts";
 import { markBaselineBacklogOpen } from "./inputs.ts";
@@ -231,7 +233,13 @@ export function approveFeature(
 		)
 			throw new Error("The feature is not waiting for migration cutover.");
 		const proof = cutoverEvidence(projectRoot, feature);
-		if (proof.problems.length || proof.version !== feature.approvalAsked)
+		const report = readEvaluation(projectRoot, feature);
+		const version = cutoverApprovalVersion(proof.version, report);
+		if (
+			proof.problems.length ||
+			!/^verdict: cutover pending\r?$/m.test(report) ||
+			version !== feature.approvalAsked
+		)
 			throw new Error(
 				"Review the current parity evidence after evaluation passes before approving cutover.",
 			);
@@ -240,7 +248,7 @@ export function approveFeature(
 				projectRoot,
 				{
 					...feature,
-					approvals: { ...feature.approvals, cutover: proof.version },
+					approvals: { ...feature.approvals, cutover: version },
 				},
 				feature,
 			)

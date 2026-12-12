@@ -33,7 +33,7 @@ verdict: pending
 
 ## Evidence
 
-<!-- Give the command or run reference and its observed outcome. Use a project-relative file matching paths.tests for the automated parity test. -->
+<!-- Give the command or run reference and its observed outcome. Use a project-relative file matching paths.tests for the automated parity test. After its assertions pass, the test should emit TRUME_PARITY_PASS followed by a space and that same path in the suite output. -->
 - Legacy run:
 - Automated test:
 

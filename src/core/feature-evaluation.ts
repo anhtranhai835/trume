@@ -1,6 +1,7 @@
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { requireBaseline } from "./baseline.ts";
+import { deliveryRepository, pullRequestProof } from "./delivery.ts";
 import { readDoc, specStillApproved } from "./feature-documents.ts";
 import { gitOutput } from "./git.ts";
 import { sha256 } from "./hash.ts";
@@ -18,7 +19,7 @@ import { migrationUnits } from "./migration-baseline.ts";
 import { parityEvidence } from "./migration-parity.ts";
 import { decisionRows, sectionBodies, specReqs, tableCells } from "./plan.ts";
 import { type ProjectConfig, readProjectConfig } from "./project.ts";
-import { projectRepos } from "./repos.ts";
+import { projectRepos, repoOf } from "./repos.ts";
 import {
 	type Feature,
 	readState,
@@ -34,7 +35,7 @@ import {
 	unknownTestRequirements,
 	verifyLockedTestHashes,
 } from "./test-lock.ts";
-import { stableFullRun, testLabel } from "./test-runner.ts";
+import { stableFullRun, testConfiguration, testLabel } from "./test-runner.ts";
 
 export function markBacklog(
 	root: string,
@@ -55,6 +56,7 @@ export function markBacklog(
 }
 
 export function cutoverEvidence(root: string, feature: Feature) {
+	const config = readProjectConfig(root);
 	const units = feature.migrationUnits ?? [];
 	const proof = parityEvidence(root, feature, units);
 	if (proof.legacyVersion !== feature.legacyVersion)
@@ -81,10 +83,20 @@ export function cutoverEvidence(root: string, feature: Feature) {
 				proof.version,
 				readDoc(root, feature, "spec"),
 				readState(stateFilePath(root)).baselineApproval,
-				targetSource(root),
+				targetSource(root, config),
+				testConfiguration(config),
 			]),
 		),
 	};
+}
+
+export function cutoverApprovalVersion(
+	version: string,
+	report: string,
+): string {
+	return sha256(
+		JSON.stringify([version, sectionBodies(report).get("Delivery")]),
+	);
 }
 
 export type Evaluation = {
@@ -92,6 +104,7 @@ export type Evaluation = {
 	test: string | undefined;
 	exitCode: number | undefined;
 	requirements: Map<string, string[]>;
+	fingerprint?: string;
 };
 
 export function featureMentionedReqs(
@@ -106,9 +119,8 @@ export function featureMentionedReqs(
 		...(feature.tasks ?? []).map((task) => task.blockedTask),
 	);
 	const files = Object.keys(
-		scoped ??
-			snapshotTestFiles(projectRoot, config.paths.tests, config.paths.ignore),
-	);
+		snapshotTestFiles(projectRoot, config.paths.tests, config.paths.ignore),
+	).filter((file) => !scoped || Object.hasOwn(scoped, file));
 	const mentioned = testRequirements(
 		Object.entries(testReqCounts(projectRoot, files)).map(([file, counts]) => [
 			file,
@@ -128,17 +140,41 @@ export async function evaluationProblems(
 ): Promise<Evaluation> {
 	const problems: string[] = [];
 	let exitCode: number | undefined;
-	const test = testLabel(projectRoot, config);
+	let test = testLabel(projectRoot, config);
+	let fingerprint: string | undefined;
 	if (test === undefined) {
 		problems.push("trume/project.yaml has no commands.test");
 	} else {
-		const result = await stableFullRun(projectRoot, config);
+		const result = await stableFullRun(projectRoot);
+		test = result.label;
 		exitCode = result.exitCode;
+		fingerprint = result.fingerprint;
+		config = readProjectConfig(projectRoot);
 		if (!result.passed) problems.push(`test command fails (${test})`);
 		else if (!result.stable)
 			problems.push(
 				"files kept changing while the tests ran (or the code is not in a git checkout), so no green run covers the current code",
 			);
+		else if (feature.migrationUnits) {
+			const { parityTests } = parityEvidence(
+				projectRoot,
+				feature,
+				feature.migrationUnits,
+			);
+			for (const file of parityTests) {
+				const key = repoOf(projectRoot, config, file).repo?.key ?? "";
+				const output = result.repoResults
+					? (result.repoResults.get(key)?.output ?? "")
+					: result.output;
+				const marker = `TRUME_PARITY_PASS ${file}`;
+				if (
+					!output
+						.split(/\r?\n/)
+						.some((line) => line === marker || line === `# ${marker}`)
+				)
+					problems.push(`parity test did not run: ${file}`);
+			}
+		}
 	}
 	const spec = readDoc(projectRoot, feature, "spec");
 	if (feature.approvals?.spec && !specStillApproved(projectRoot, feature, spec))
@@ -169,10 +205,15 @@ export async function evaluationProblems(
 		if (changed.length)
 			problems.push(`Locked tests changed: ${changed.join(", ")}`);
 	}
-	return { problems, test, exitCode, requirements };
+	return { problems, test, exitCode, requirements, fingerprint };
 }
 
 export const awaitingCutover = "Awaiting user approval";
+
+export function readEvaluation(root: string, feature: Feature): string {
+	const file = join(root, stagePath(feature, "evaluation"));
+	return existsSync(file) ? readFileSync(file, "utf8") : "";
+}
 
 export function writeEvaluation(
 	projectRoot: string,
@@ -183,7 +224,7 @@ export function writeEvaluation(
 	const spec = readDoc(projectRoot, feature, "spec");
 	const file = join(projectRoot, stagePath(feature, "evaluation"));
 	mkdirSync(dirname(file), { recursive: true });
-	const previous = existsSync(file) ? readFileSync(file, "utf8") : "";
+	const previous = readEvaluation(projectRoot, feature);
 	const prior = sectionBodies(previous);
 	const built =
 		prior.get("What Was Built") ||
@@ -302,8 +343,8 @@ const codeStatus = ["status", "--porcelain", ...codePaths];
 // What the user approves at cutover is the target code as it stands: a later
 // edit to it needs a new decision. Contents, not commits, so committing the
 // same code does not void it. ponytail: reads every code file per check.
-function targetSource(root: string): string {
-	const repos = projectRepos(root, readProjectConfig(root));
+function targetSource(root: string, config: ProjectConfig): string {
+	const repos = projectRepos(root, config);
 	return sha256(
 		JSON.stringify(
 			repos.map((repo) => {
@@ -316,11 +357,33 @@ function targetSource(root: string): string {
 					...codePaths,
 				]);
 				const files = listed?.toString("utf8").split("\0").filter(Boolean);
+				const index = gitOutput(repo.dir, [
+					"ls-files",
+					"--stage",
+					"-z",
+					...codePaths,
+				]);
+				const modes = new Map(
+					index
+						?.toString("utf8")
+						.split("\0")
+						.filter(Boolean)
+						.map((entry) => [
+							entry.slice(entry.indexOf("\t") + 1),
+							entry.slice(0, 6),
+						]),
+				);
 				return [
 					repo.key,
 					(files ?? []).sort().map((file) => {
 						try {
-							return [file, sha256(readFileSync(join(repo.dir, file)))];
+							const path = join(repo.dir, file);
+							return [
+								file,
+								modes.get(file),
+								lstatSync(path).mode & 0o111,
+								sha256(readFileSync(path)),
+							];
 						} catch {
 							return [file, "unreadable"];
 						}
@@ -343,14 +406,20 @@ export function staleDeliveryRows(
 		.split(/\r?\n/)
 		.map(tableCells)
 		.slice(2);
-	return rows.flatMap(([name = "", commit = ""]) => {
+	return rows.flatMap(([name = "", commit = "", branch, pr]) => {
 		const key = name.replaceAll("`", "");
 		const repo = config.repos
 			? repos.find((candidate) => candidate.key === key)
 			: repos[0];
 		if (!repo || !/^[0-9a-f]{7,64}$/i.test(commit)) return [];
 		if (!gitOutput(repo.dir, ["rev-parse", "--git-dir"])) return [];
+		const resolved = gitOutput(repo.dir, [
+			"rev-parse",
+			"--verify",
+			`${commit}^{commit}`,
+		]);
 		const same =
+			resolved &&
 			gitOutput(repo.dir, ["diff", "--quiet", commit, ...codePaths]) &&
 			!gitOutput(repo.dir, [
 				"ls-files",
@@ -358,10 +427,27 @@ export function staleDeliveryRows(
 				"--exclude-standard",
 				...codePaths,
 			])?.length;
-		return same
+		if (!same)
+			return [
+				`Delivery commit ${commit} for ${key} does not hold the current code; commit and push every change, then record the commit CI passed on`,
+			];
+		if (!branch || !pr) return [];
+		const prRepo = /^https:\/\/([^/]+\/[\w.-]+\/[\w.-]+)\/pull\/\d+$/.exec(
+			pr,
+		)?.[1];
+		if (
+			!prRepo ||
+			prRepo.toLowerCase() !==
+				deliveryRepository(repo.dir, config.repos?.[key]?.remote)
+		)
+			return [
+				`Delivery pull request for ${key} must belong to its GitHub repository`,
+			];
+		const expected = `${resolved.toString("utf8").trim()}\t${branch}\ttrue`;
+		return pullRequestProof(repo.dir, pr) === expected
 			? []
 			: [
-					`Delivery commit ${commit} for ${key} does not hold the current code; commit and push every change, then record the commit CI passed on`,
+					`Delivery pull request for ${key} does not have verified green CI for commit ${commit} on ${branch}`,
 				];
 	});
 }

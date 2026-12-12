@@ -40,10 +40,13 @@ import {
 	completedArchitecture,
 	decisions,
 	deliveryRow,
+	mockPassingDelivery,
+	setDeliveryRemote,
 	specSections,
 } from "./fixtures/spec.ts";
 
 let root: string;
+let deliveryProof: ReturnType<typeof mockPassingDelivery> | undefined;
 const project = "trume/project.yaml";
 const source = "src/legacy.cjs";
 const legacy = "module.exports = (value) => value.trim();\n";
@@ -118,7 +121,11 @@ beforeEach(() => {
 	}
 });
 
-afterEach(() => rmSync(fixture, { recursive: true, force: true }));
+afterEach(() => {
+	deliveryProof?.mockRestore();
+	deliveryProof = undefined;
+	rmSync(fixture, { recursive: true, force: true });
+});
 
 test("init writes one workspace-relative inventory for all child repos", () => {
 	initProject(root, inherit);
@@ -389,7 +396,10 @@ test("a workspace migration protects the legacy sibling and closes after parity 
 	]);
 	featureStop(root);
 	expect(feature()?.phase).toBe("implement");
-	write("api/test/legacy.test.cjs", `// REQ-1\n${linkedTest("api")}`);
+	write(
+		"api/test/legacy.test.cjs",
+		`// REQ-1\n${linkedTest("api")}\nconsole.log("TRUME_PARITY_PASS api/test/legacy.test.cjs");\n`,
+	);
 	// The plan task has passed review. Exercise the real workspace evaluation and cutover.
 	updateState(stateFilePath(root), (latest) => {
 		if (!latest.feature) throw new Error("Expected an active feature");
@@ -436,11 +446,13 @@ test("a workspace migration protects the legacy sibling and closes after parity 
 	// The row names the api commit that holds the shipped code.
 	git("api", "add", "-A");
 	git("api", "commit", "-qm", "ship");
+	setDeliveryRemote(join(root, "api"), "api");
+	deliveryProof = mockPassingDelivery();
 	write(
 		report,
 		read(report).replace(
-			"| app | 1234567 |",
-			`| api | ${git("api", "rev-parse", "HEAD")} |`,
+			deliveryRow("1234567").trim(),
+			deliveryRow(git("api", "rev-parse", "HEAD"), "api").trim(),
 		),
 	);
 	expect(await featureTaskStop(root, "s1", config())).toMatchObject({
