@@ -4,6 +4,7 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
 	readFileSync,
 	rmSync,
 	writeFileSync,
@@ -12,14 +13,18 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { baselineFile } from "../src/core/baseline.ts";
 import * as featureState from "../src/core/feature.ts";
-import { approveDoc, approveFeature } from "../src/core/feature-approval.ts";
+import {
+	approveDoc,
+	approveFeature,
+	reviseFeature,
+} from "../src/core/feature-approval.ts";
 import {
 	cutoverEvidence,
 	staleDeliveryRows,
 } from "../src/core/feature-evaluation.ts";
 import { featureStop } from "../src/core/feature-stop.ts";
 import { featureTaskStop } from "../src/core/feature-tasks.ts";
-import { stagePath } from "../src/core/layout.ts";
+import { parityDirectory, stagePath } from "../src/core/layout.ts";
 import { legacyEvidence } from "../src/core/migration-parity.ts";
 import { readProjectConfig } from "../src/core/project.ts";
 import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
@@ -114,6 +119,34 @@ test("a migration feature opens only as its backlog row, with that row's units",
 		migrationUnits: ["bill"],
 	});
 });
+
+test.each(["resume", "revision"] as const)(
+	"a migration %s picks up units from the newly approved baseline",
+	(action) => {
+		const started = startFeature(root, "Migrate billing");
+		if (action === "resume") {
+			expect(featureState.closeWork(root)).toContain("paused feature F001");
+		} else {
+			updateState(stateFilePath(root), (state) => {
+				if (!state.feature) throw new Error("Expected a feature");
+				state.feature.phase = "closed";
+			});
+		}
+		edit(baselineFile, [["| bill | no |", "| bill, tax | no |"]]);
+		const map = "trume/00-baseline/unit-map.md";
+		write(
+			map,
+			`${read(map)}\n| tax | job | Tax rows | tax.php | F001 | planned |\n`,
+		);
+		approveFeature(root, ["baseline"]);
+		if (action === "resume") startFeature(root, "Migrate billing");
+		else reviseFeature(root);
+		expect(feature()?.migrationUnits).toEqual(["bill", "tax"]);
+		expect(readdirSync(join(root, parityDirectory(started)))).toContainEqual(
+			expect.stringMatching(/^unit-tax-/),
+		);
+	},
+);
 
 test("init refuses to switch an open non-migration feature into migration", () => {
 	initProject(root, {

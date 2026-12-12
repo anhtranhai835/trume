@@ -11,11 +11,12 @@ import {
 import { inputBacklog } from "../src/core/inputs.ts";
 import { stagePath } from "../src/core/layout.ts";
 import { defaultTestGlobs, readProjectConfig } from "../src/core/project.ts";
+import { resume } from "../src/core/project-commands.ts";
 import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
 import * as reviewDiff from "../src/core/review-diff.ts";
 import { readState, updateState, withTask } from "../src/core/state.ts";
 import { startTask } from "../src/core/task.ts";
-import { hashFile } from "../src/core/test-lock.ts";
+import { hashFile, reopenTest } from "../src/core/test-lock.ts";
 import {
 	runTest,
 	suiteFingerprint,
@@ -318,6 +319,31 @@ describe("verifyStop", () => {
 		expect(existsSync(legacy)).toBe(true);
 	});
 
+	test("expanding paths.tests does not turn an existing red test into new evidence", async () => {
+		const command = "commands:\n  test: node old.cjs\n";
+		writeFileSync(config, `${command}paths:\n  tests: [new.cjs]\n`);
+		writeFileSync(join(root, "old.cjs"), "// REQ-1\nprocess.exit(1);\n");
+		startTask(root, { id: "T01", reqs: ["REQ-1"] });
+		writeFileSync(config, `${command}paths:\n  tests: [new.cjs, old.cjs]\n`);
+		await verifyStop(event, root);
+		expect(readState(state).task?.phase).toBe("test");
+	});
+
+	test("reopened TEST requires an edit after unlocking the previous red tests", async () => {
+		writeFileSync(config, "commands:\n  test: node task.test.cjs\n");
+		startTask(root, { id: "T01", reqs: ["REQ-1"] });
+		const file = join(root, "task.test.cjs");
+		writeFileSync(file, "// REQ-1: five attempts\nprocess.exit(1);\n");
+		await verifyStop(event, root);
+		expect(readState(state).task?.phase).toBe("code");
+		reopenTest(root, "require three attempts");
+		await verifyStop(event, root);
+		expect(readState(state).task?.phase).toBe("test");
+		writeFileSync(file, "// REQ-1: three attempts\nprocess.exit(1);\n");
+		await verifyStop(event, root);
+		expect(readState(state).task?.phase).toBe("code");
+	});
+
 	test("a workspace root command stays green when it writes an excluded report", async () => {
 		writeFileSync(
 			config,
@@ -416,6 +442,25 @@ describe("verifyStop", () => {
 			reason: expect.stringContaining("attempt 1/3"),
 		});
 	}, 15_000);
+
+	test("resuming a Quick Fix reruns verification after a new session baseline", async () => {
+		writeFileSync(config, "commands:\n  test: node check.cjs\n");
+		writeFileSync(join(root, "check.cjs"), "process.exit(1);\n");
+		initGit();
+		startFix(root, "Fix the check");
+		for (let attempt = 0; attempt < 3; attempt++) await verifyStop(event, root);
+		expect(existsSync(escalation)).toBe(true);
+		const next = { ...event, sessionId: "session-b" };
+		recordSessionBaseline(
+			{ ...next, kind: "session-start", source: "startup" },
+			root,
+		);
+		expect(resume(root)).toContain("unstuck");
+		expect(await verifyStop(next, root)).toMatchObject({
+			type: "continue",
+			reason: expect.stringContaining("attempt 1/3"),
+		});
+	});
 
 	test("omits the second red reminder when debugger is disabled", async () => {
 		writeFileSync(

@@ -239,6 +239,16 @@ describe("task lifecycle and test locking", () => {
 		// A line reporting the new test as passing does not make it red.
 		expect(
 			classifyRedRun(
+				{
+					output:
+						"test/old.test.ts:\n(fail) legacy\n\ntest/new.test.ts:\n(pass) REQ-1 login\n\n 1 pass\n 1 fail",
+					passed: false,
+				},
+				["test/new.test.ts"],
+			),
+		).toMatchObject({ ok: false });
+		expect(
+			classifyRedRun(
 				{ output: "PASS new.test.ts\nFAIL old.test.ts", passed: false },
 				["test/new.test.ts"],
 			),

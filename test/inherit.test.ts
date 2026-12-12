@@ -239,6 +239,31 @@ test.each(["none", "present"] as const)(
 	},
 );
 
+test("an approved baseline does not register a reviewer of an independent diff", () => {
+	fillBaseline("none");
+	approveBaseline(root);
+	const reviewer = {
+		cli: "codex",
+		sessionId: "main",
+		agentId: "diff-review",
+		agentType: "reviewer",
+		cwd: root,
+	} as const;
+	handleSubagentStart({ ...reviewer, kind: "subagent-start" }, root);
+	expect(
+		handleSubagentStop(
+			{
+				...reviewer,
+				kind: "subagent-stop",
+				stopHookActive: false,
+				lastMessage: "Reviewed: PR diff\nVERDICT: pass",
+			},
+			root,
+		),
+	).toEqual({ type: "allow" });
+	expect(state().documentReviews?.[baselineFile]).toBeUndefined();
+});
+
 test.each(["current", "stale"] as const)(
 	"Inherit revision and resume with %s baseline approval",
 	(approval) => {
@@ -430,6 +455,30 @@ test("a linked test reruns after a runner failure without repeating the message"
 	const other: RuntimeState = { attempts: {} };
 	carryCharacterizationProofs(root, other, proofs);
 	expect(other.characterized).toBeUndefined();
+});
+
+test("linked tests cannot combine passes from different characterization commands", async () => {
+	const alternate = "test/alternate.test.cjs";
+	write(testFile, originalTest);
+	write(alternate, originalTest);
+	const project = "trume/project.yaml";
+	const runner: typeof runTest = async (command, _dir, _timeout, env) => ({
+		passed:
+			command.includes("--second") ===
+			(env?.TRUME_CHARACTERIZATION_TEST === alternate),
+		output: "characterization runner result",
+	});
+	await characterizationStop(root, config(), runner);
+	expect(Object.keys(state().characterizationPasses ?? {})).toEqual([testFile]);
+	write(
+		project,
+		readFileSync(join(root, project), "utf8").replace(
+			"node --test {test}",
+			"node --test --second {test}",
+		),
+	);
+	await characterizationStop(root, config(), runner);
+	expect(state().characterized?.[source]).toBeUndefined();
 });
 
 test("Stop spots unverified edits and does not accept tests on changed source", async () => {

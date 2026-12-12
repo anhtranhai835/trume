@@ -402,6 +402,71 @@ test("the repos of a workspace share one test timeout", async () => {
 	expect(result.problem).toContain("web: could not verify (timed out");
 }, 30_000);
 
+test("a repo timeout takes precedence over an earlier red test", async () => {
+	writeFileSync(join(root, "api", "test.cjs"), "process.exit(1);\n");
+	writeFileSync(
+		join(root, "code/web", "test.cjs"),
+		"setTimeout(() => {}, 5000);\n",
+	);
+	const path = join(root, "trume", "project.yaml");
+	writeFileSync(path, `${readFileSync(path, "utf8")}commands:\n  timeout: 2\n`);
+	const result = await runSuite(root, readProjectConfig(root));
+	expect(result.problem).toContain("web: could not verify (timed out");
+}, 30_000);
+
+test("CODE reruns a green repo whose integration test reads another repo", async () => {
+	const feature = readState(stateFilePath(root)).feature;
+	if (!feature) throw new Error("missing feature");
+	const spec = join(root, stagePath(feature, "spec"));
+	mkdirSync(dirname(spec), { recursive: true });
+	writeFileSync(spec, "## Requirements\n\n- REQ-1: Allow login.\n");
+	writeFileSync(join(root, "api", "app.js"), "module.exports = 1;\n");
+	writeFileSync(
+		join(root, "code/web", "test.cjs"),
+		'require("node:assert/strict").equal(require("../../api/app.js"), 1);\n',
+	);
+	for (const repo of repos) {
+		git(join(root, repo), "add", ".");
+		git(
+			join(root, repo),
+			"commit",
+			"--allow-empty",
+			"-qm",
+			"integration fixture",
+		);
+	}
+	startTaskWorktree(root, "T01");
+	const stop = {
+		cli: "claude",
+		sessionId: "task",
+		cwd: workspace,
+		kind: "stop",
+		stopHookActive: false,
+	} as const;
+	writeFileSync(
+		join(workspace, "api", "requirement.test.cjs"),
+		'// REQ-1\nrequire("node:assert/strict").equal(require("./app.js"), 2);\n',
+	);
+	writeFileSync(
+		join(workspace, "api", "test.cjs"),
+		'require("./requirement.test.cjs");\n',
+	);
+	await verifyStop(stop, workspace);
+	expect(readState(stateFilePath(workspace)).task?.phase).toBe("code");
+	writeFileSync(join(workspace, "api", "app.js"), "module.exports = 2;\n");
+	updateState(stateFilePath(workspace), (state) => {
+		if (!state.task) throw new Error("missing task");
+		state.task.codeVerifiedBy = {
+			agentId: "impl-1",
+			agentType: "implementer",
+			model: "haiku",
+			at: new Date().toISOString(),
+		};
+	});
+	await verifyStop(stop, workspace);
+	expect(readState(stateFilePath(workspace)).task?.phase).toBe("code");
+}, 30_000);
+
 test("a spent timeout leaves the remaining repos unrun", async () => {
 	const marker = join(temp, "marker.txt");
 	for (const repo of repos)
@@ -687,6 +752,14 @@ test("prune keeps the task's trume/ files that the merge did not carry back", ()
 	for (const repo of repos)
 		expect(existsSync(join(workspace, repo))).toBe(false);
 	expect(existsSync(join(workspace, ".trume"))).toBe(false);
+	updateState(stateFilePath(root), (state) => {
+		const reopened = state.feature?.tasks?.[0];
+		if (!reopened) throw new Error("missing task");
+		reopened.done = false;
+	});
+	const reopened = startTaskWorktree(root, "T01");
+	expect(readState(stateFilePath(reopened.path)).task?.phase).toBe("test");
+	expect(readFileSync(notes, "utf8")).toBe("task notes\n");
 }, 30_000);
 
 test.each(["spec", "test command", "test command after review"] as const)(

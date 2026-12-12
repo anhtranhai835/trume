@@ -39,7 +39,7 @@ import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
 import { productSnapshot } from "../src/core/review-diff.ts";
 import * as runtimeState from "../src/core/state.ts";
 import { startTask } from "../src/core/task.ts";
-import { hashFile } from "../src/core/test-lock.ts";
+import { hashFile, reopenTest } from "../src/core/test-lock.ts";
 import {
 	documentReviewVersions,
 	recordUserPrompt,
@@ -1252,6 +1252,50 @@ describe("tasks from the plan", () => {
 		});
 	});
 
+	test("a reapproved spec with the same REQs invalidates an existing plan", () => {
+		startFeature(root, "Login");
+		for (const name of ["research", "brainstorm", "grill"] as const) {
+			fill(doc(name));
+			featureStop(root);
+		}
+		writeFileSync(
+			doc("spec"),
+			"## Goal\nLogin.\n\n## Requirements\n- REQ-1: Create a session.\n- REQ-2: Show an error.\n\n## Out of Scope\nOAuth.\n\n## Open Questions\nNone.\n\n" +
+				specSections,
+		);
+		approveDoc(root, "F001", "spec");
+		featureStop(root);
+		writeFileSync(doc("plan"), planText);
+		writeFileSync(
+			doc("spec"),
+			readFileSync(doc("spec"), "utf8").replace(
+				"Create a session.",
+				"Create a short-lived session.",
+			) + revisionRow,
+		);
+		approveDoc(root, "F001", "spec");
+		featureStop(root);
+		expect(feature()?.phase).not.toBe("implement");
+	});
+
+	test("reopening TEST takes its REQ IDs from the updated plan and approved spec", () => {
+		toImplement();
+		startNextTask(root, "s2");
+		updateState(stateFilePath(root), (state) => {
+			if (!state.task) throw new Error("Expected an active task");
+			state.task.phase = "code";
+		});
+		writeFileSync(
+			doc("spec"),
+			readFileSync(doc("spec"), "utf8").replace("REQ-1", "REQ-3") + revisionRow,
+		);
+		approveDoc(root, "F001", "spec");
+		writeFileSync(doc("plan"), planText.replace("REQ-1", "REQ-3"));
+		expect(reopenTest(root, "use the replacement requirement").reqs).toEqual([
+			"REQ-3",
+		]);
+	});
+
 	test("in multi mode a valid plan warns about tasks that may run in parallel on one file", () => {
 		const parallel = planText
 			.replace("- Files: src/errors.ts", "- Files: src/login.ts")
@@ -1282,72 +1326,86 @@ describe("tasks from the plan", () => {
 	test.each([
 		["with remaining tasks", true],
 		["with every task complete", false],
-	])("a valid plan stores tasks and supports a revision %s", (_, remaining) => {
-		const moved = toImplement();
-		expect(moved?.type).toBe("continue");
-		if (moved?.type === "continue")
-			expect(moved.reason).toContain("trume next");
-		expect(feature()?.phase).toBe("implement");
-		expect(feature()?.tasks?.map((task) => task.id)).toEqual(["T01", "T02"]);
-		expect(readState(stateFilePath(root)).task).toBeUndefined();
+		["with a changed task scope", false],
+	])(
+		"a valid plan stores tasks and supports a revision %s",
+		(scenario, remaining) => {
+			const moved = toImplement();
+			expect(moved?.type).toBe("continue");
+			if (moved?.type === "continue")
+				expect(moved.reason).toContain("trume next");
+			expect(feature()?.phase).toBe("implement");
+			expect(feature()?.tasks?.map((task) => task.id)).toEqual(["T01", "T02"]);
+			expect(readState(stateFilePath(root)).task).toBeUndefined();
 
-		updateState(stateFilePath(root), (state) => {
-			if (!state.feature) throw new Error("Expected a feature");
-			state.feature.phase = "closed";
-			for (const task of state.feature.tasks ?? []) task.done = true;
-		});
-		const completed = planText.replaceAll("- [ ]", "- [x]");
-		writeFileSync(doc("plan"), completed);
-		expect(userCommand(root, "revise", [])?.()).toContain("reopened F001");
-		writeFileSync(
-			doc("spec"),
-			readFileSync(doc("spec"), "utf8").replace(
-				"Show an error.",
-				"Show a clear error.",
-			) + revisionRow,
-		);
-		approveDoc(root, "F001", "spec");
-		featureStop(root);
-		const errorsOnly = completed
-			.replace(/### T01[\s\S]+?(?=### T02)/, "")
-			.replace("- Depends: T01\n", "");
-		writeFileSync(doc("plan"), errorsOnly);
-		expect(featureStop(root)).toMatchObject({
-			reason: expect.stringContaining("REQ-1 is not covered by any task"),
-		});
-		expect(feature()?.phase).toBe("plan");
+			updateState(stateFilePath(root), (state) => {
+				if (!state.feature) throw new Error("Expected a feature");
+				state.feature.phase = "closed";
+				for (const task of state.feature.tasks ?? []) task.done = true;
+			});
+			const completed = planText.replaceAll("- [ ]", "- [x]");
+			writeFileSync(doc("plan"), completed);
+			expect(userCommand(root, "revise", [])?.()).toContain("reopened F001");
+			writeFileSync(
+				doc("spec"),
+				readFileSync(doc("spec"), "utf8").replace(
+					"Show an error.",
+					"Show a clear error.",
+				) + revisionRow,
+			);
+			approveDoc(root, "F001", "spec");
+			featureStop(root);
+			const errorsOnly = completed
+				.replace(/### T01[\s\S]+?(?=### T02)/, "")
+				.replace("- Depends: T01\n", "");
+			writeFileSync(doc("plan"), errorsOnly);
+			expect(featureStop(root)).toMatchObject({
+				reason: expect.stringContaining("REQ-1 is not covered by any task"),
+			});
+			expect(feature()?.phase).toBe("plan");
 
-		const skipped = completed.replace(
-			"- [x] write login",
-			"- [ ] write login — skipped: reuse login",
-		);
-		const revised = remaining
-			? skipped.replace("- [x] show errors", "- [ ] show errors") +
-				"\n### T03 Log errors\n- REQ: REQ-2\n- Files: src/log.ts\n- [x] log errors\n"
-			: completed.replace(
-					"- [x] show errors",
-					"- [ ] show errors — changed: use the shared error handler",
-				);
-		writeFileSync(doc("plan"), revised);
-		featureStop(root, "revision-plan");
-		if (!remaining) {
+			const skipped = completed.replace(
+				"- [x] write login",
+				"- [ ] write login — skipped: reuse login",
+			);
+			const revised = remaining
+				? skipped.replace("- [x] show errors", "- [ ] show errors") +
+					"\n### T03 Log errors\n- REQ: REQ-2\n- Files: src/log.ts\n- [x] log errors\n"
+				: completed.replace(
+						"- [x] show errors",
+						"- [ ] show errors — changed: use the shared error handler",
+					);
+			const changedScope = scenario === "with a changed task scope";
+			writeFileSync(
+				doc("plan"),
+				changedScope
+					? revised.replace("src/login.ts", "src/session.ts")
+					: revised,
+			);
+			featureStop(root, "revision-plan");
+			if (changedScope) {
+				expect(feature()?.tasks?.[0]).toMatchObject({ id: "T01", done: false });
+				return;
+			}
+			if (!remaining) {
+				expect(feature()?.tasks).toMatchObject([
+					{ id: "T01", done: true },
+					{ id: "T02", done: true },
+				]);
+				expect(feature()?.phase).toBe("evaluate");
+				return;
+			}
 			expect(feature()?.tasks).toMatchObject([
 				{ id: "T01", done: true },
-				{ id: "T02", done: true },
+				{ id: "T02", done: false },
+				{ id: "T03", done: false },
 			]);
-			expect(feature()?.phase).toBe("evaluate");
-			return;
-		}
-		expect(feature()?.tasks).toMatchObject([
-			{ id: "T01", done: true },
-			{ id: "T02", done: false },
-			{ id: "T03", done: false },
-		]);
-		expect(startNextTask(root, "revision-implement")).toContain(
-			"starting task T02",
-		);
-		expect(readState(stateFilePath(root)).task?.phase).toBe("test");
-	});
+			expect(startNextTask(root, "revision-implement")).toContain(
+				"starting task T02",
+			);
+			expect(readState(stateFilePath(root)).task?.phase).toBe("test");
+		},
+	);
 
 	test("the next task starts only in a new session unless the user says so", () => {
 		toImplement();
@@ -1437,6 +1495,55 @@ describe("tasks from the plan", () => {
 				state.task.reviewedProduct = productSnapshot(root, state.task);
 			});
 		}
+
+		test("a review awaiting its checklist can reopen TEST", () => {
+			passReview();
+			expect(reopenTest(root, "the requirement needs another test").phase).toBe(
+				"test",
+			);
+			expect(feature()?.tasks?.[0]?.done).toBe(false);
+		});
+
+		test("a new test command invalidates a review before finishing its checklist", async () => {
+			toImplement();
+			commitAll(root);
+			startNextTask(root, "session-2");
+			const stop = {
+				cli: "claude",
+				sessionId: "session-2",
+				cwd: root,
+				kind: "stop",
+				stopHookActive: false,
+			} as const;
+			updateState(stateFilePath(root), (state) => {
+				if (!state.task) throw new Error("Expected an active task");
+				state.task.phase = "code";
+			});
+			await verifyStop(stop, root);
+			expect(readState(stateFilePath(root)).task?.phase).toBe("review");
+			const reviewer = { ...stop, agentId: "reviewer", agentType: "reviewer" };
+			handleSubagentStart({ ...reviewer, kind: "subagent-start" }, root);
+			handleSubagentStop(
+				{
+					...reviewer,
+					kind: "subagent-stop",
+					lastMessage: "Reviewed: task F001-T01\nVERDICT: pass",
+				},
+				root,
+			);
+			expect(readState(stateFilePath(root)).task?.phase).toBe("done");
+			writeFileSync(
+				join(root, "trume/project.yaml"),
+				'commands:\n  test: node -e "process.exit(1)"\n',
+			);
+			writeFileSync(
+				doc("plan"),
+				planText.replace("[ ] write login", "[x] write login"),
+			);
+			await featureTaskStop(root, "session-2", config());
+			expect(feature()?.tasks?.[0]?.done).toBe(false);
+			expect(readState(stateFilePath(root)).task?.phase).toBe("code");
+		});
 
 		test("a reviewed task lands with its checklist and survives a backlog pause", async () => {
 			passReview();
@@ -1641,48 +1748,65 @@ describe("tasks from the plan", () => {
 		});
 	});
 
-	test("resuming an open TEST task rebases other changes and keeps its pending tests", () => {
-		const backlog = join(root, inputBacklog);
-		mkdirSync(dirname(backlog), { recursive: true });
-		writeFileSync(backlog, "- [ ] F001 Login\n");
-		toImplement();
-		const edited = "test/edited.test.ts";
-		const removed = "test/removed.test.ts";
-		const draft = "test/draft.test.ts";
-		const added = "test/new.test.ts";
-		const other = "test/other.test.ts";
-		const writeTest = (file: string, text: string) =>
-			writeFileSync(join(root, file), text);
-		mkdirSync(join(root, "test"));
-		writeTest(edited, "// REQ-2\n");
-		writeTest(removed, "// REQ-3\n");
-		writeTest(draft, "// REQ-4\n");
-		const originalDraft = hashFile(join(root, draft));
-		expect(startNextTask(root, "s2")).toContain("starting task T01");
-		writeTest(draft, "// REQ-4 and REQ-1\n");
-		writeTest(added, "// REQ-1\n");
-		expect(closeWork(root)).toContain("paused feature F001");
-		writeTest(edited, "// REQ-5\n");
-		rmSync(join(root, removed));
-		writeTest(other, "// REQ-6\n");
+	test.each(["active", "parked"] as const)(
+		"resuming a feature refreshes the baseline of a %s TEST task",
+		(location) => {
+			const backlog = join(root, inputBacklog);
+			mkdirSync(dirname(backlog), { recursive: true });
+			writeFileSync(backlog, "- [ ] F001 Login\n");
+			toImplement();
+			const edited = "test/edited.test.ts";
+			const removed = "test/removed.test.ts";
+			const draft = "test/draft.test.ts";
+			const added = "test/new.test.ts";
+			const other = "test/other.test.ts";
+			const writeTest = (file: string, text: string) =>
+				writeFileSync(join(root, file), text);
+			mkdirSync(join(root, "test"));
+			writeTest(edited, "// REQ-2\n");
+			writeTest(removed, "// REQ-3\n");
+			writeTest(draft, "// REQ-4\n");
+			const originalDraft = hashFile(join(root, draft));
+			expect(startNextTask(root, "s2")).toContain("starting task T01");
+			writeTest(draft, "// REQ-4 and REQ-1\n");
+			writeTest(added, "// REQ-1\n");
+			if (location === "parked") {
+				updateState(stateFilePath(root), (state) => {
+					const planTask = state.feature?.tasks?.[0];
+					if (!planTask || !state.task)
+						throw new Error("Expected an active task");
+					planTask.blockedTask = {
+						...state.task,
+						phase: "blocked",
+						blockedFrom: "test",
+					};
+					delete state.task;
+				});
+			}
+			expect(closeWork(root)).toContain("paused feature F001");
+			writeTest(edited, "// REQ-5\n");
+			rmSync(join(root, removed));
+			writeTest(other, "// REQ-6\n");
 
-		expect(startBacklogFeature(root)?.id).toBe("F001");
-		const { task } = readState(stateFilePath(root));
-		expect(task).toMatchObject({
-			id: "F001-T01",
-			phase: "test",
-		});
-		expect(task?.baseTestSnapshots).toEqual({
-			[edited]: hashFile(join(root, edited)),
-			[draft]: originalDraft,
-			[other]: hashFile(join(root, other)),
-		});
-		expect(task?.baseTestReqs).toEqual({
-			[edited]: { "REQ-5": 1 },
-			[draft]: { "REQ-4": 1 },
-			[other]: { "REQ-6": 1 },
-		});
-	});
+			expect(startBacklogFeature(root)?.id).toBe("F001");
+			if (location === "parked") resume(root, "F001-T01");
+			const { task } = readState(stateFilePath(root));
+			expect(task).toMatchObject({
+				id: "F001-T01",
+				phase: "test",
+			});
+			expect(task?.baseTestSnapshots).toEqual({
+				[edited]: hashFile(join(root, edited)),
+				[draft]: originalDraft,
+				[other]: hashFile(join(root, other)),
+			});
+			expect(task?.baseTestReqs).toEqual({
+				[edited]: { "REQ-5": 1 },
+				[draft]: { "REQ-4": 1 },
+				[other]: { "REQ-6": 1 },
+			});
+		},
+	);
 
 	test("parks a twice-rejected task and advances independent work", async () => {
 		toImplement(planText.replace("- Depends: T01\n", ""));

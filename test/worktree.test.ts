@@ -31,7 +31,7 @@ import {
 	readLocks,
 	updateLocks,
 } from "../src/core/task-locks.ts";
-import { hashFile } from "../src/core/test-lock.ts";
+import { hashFile, reopenTest } from "../src/core/test-lock.ts";
 import { suiteFingerprint } from "../src/core/test-runner.ts";
 import { verifyStop } from "../src/core/verify.ts";
 import { startTaskWorktree } from "../src/core/worktree.ts";
@@ -808,7 +808,7 @@ test("a worktree stuck in TEST or CODE waits for resume, and its commit leaves o
 	);
 }, 30_000);
 
-test("resuming a blocked worktree respects the parallel limit", () => {
+test("resuming a blocked worktree respects the parallel limit", async () => {
 	writeFileSync(
 		join(root, "trume", "project.yaml"),
 		'execution: multi\nmaxParallel: 1\ncommands:\n  test: node -e "process.exit(0)"\n',
@@ -834,6 +834,24 @@ test("resuming a blocked worktree respects the parallel limit", () => {
 	expect(startNextTask(root, "s1", true)).toContain("Blocked: T01");
 	expect(() => resume(root, "T01")).toThrow("maximum of 1 parallel tasks");
 	expect(() => resume(t01.path)).toThrow("maximum of 1 parallel tasks");
+	const stop = {
+		cli: "claude",
+		sessionId: "s1",
+		cwd: t01.path,
+		kind: "stop",
+		stopHookActive: false,
+	} as const;
+	const afterStop = await verifyStop(stop, t01.path);
+	const phaseAfterStop = readState(path).task?.phase;
+	updateState(path, (current) => {
+		if (!current.task) throw new Error("Expected a task");
+		current.task.phase = "blocked";
+		current.task.blockedFrom = "code";
+	});
+	const afterReopen = () => reopenTest(t01.path, "adjust tests");
+	expect(afterReopen).toThrow("maximum of 1 parallel tasks");
+	expect(afterStop.type).toBe("allow");
+	expect(phaseAfterStop).toBe("blocked");
 	expect(readState(path).task?.phase).toBe("blocked");
 	updateState(stateFilePath(t02.path), (state) => {
 		if (!state.task) throw new Error("Expected a task");
