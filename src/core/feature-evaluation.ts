@@ -435,19 +435,24 @@ export function staleDeliveryRows(
 				`Delivery commit ${commit} for ${key} does not hold the current code; commit and push every change, then record the commit CI passed on`,
 			];
 		if (!branch || !pr) return [];
-		const prRepo = /^https:\/\/([^/]+\/[\w.-]+\/[\w.-]+)\/pull\/\d+$/.exec(
+		const prRepo = /^https:\/\/([^\s/]+\/[\w.-]+\/[\w.-]+)\/pull\/\d+$/.exec(
 			pr,
 		)?.[1];
+		if (!prRepo) return [];
 		if (
-			!prRepo ||
 			prRepo.toLowerCase() !==
 				deliveryRepository(repo.dir, config.repos?.[key]?.remote)
 		)
 			return [
 				`Delivery pull request for ${key} must belong to its GitHub repository`,
 			];
+		const proof = pullRequestProof(repo.dir, pr);
+		if (proof === undefined)
+			return [
+				`gh could not verify the pull request for ${key}. Install gh if needed, authenticate with gh auth login, and retry when GitHub is reachable`,
+			];
 		const expected = `${resolved.toString("utf8").trim()}\t${branch}\ttrue`;
-		return pullRequestProof(repo.dir, pr) === expected
+		return proof === expected
 			? []
 			: [
 					`Delivery pull request for ${key} does not have verified green CI for commit ${commit} on ${branch}`,
@@ -493,7 +498,7 @@ export function evaluationReportProblems(
 				!/^[0-9a-f]{7,64}$/i.test(commit) ||
 				!branch ||
 				!pr ||
-				!/^https:\/\/[^\s/]+\/.+\/pull\/\d+$/.test(pr) ||
+				!/^https?:\/\/[^\s/]+\/\S+$/.test(pr) ||
 				!ci ||
 				!/^(?:pass|passed|green|success)(?:\s|$)/i.test(ci),
 		)
