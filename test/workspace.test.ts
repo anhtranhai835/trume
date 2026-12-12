@@ -587,6 +587,22 @@ test("a root test command in a workspace still gets a stable run", async () => {
 	expect(result).toMatchObject({ passed: true, stable: true });
 });
 
+test("a suite retry uses the replacement test command", async () => {
+	const path = "trume/project.yaml";
+	const initial = `${readFileSync(join(root, path), "utf8")}commands:\n  test: node replace-suite.cjs\n`;
+	write(path, initial);
+	const replacement = initial.replace(
+		"node replace-suite.cjs",
+		'node -e "process.exit(1)"',
+	);
+	write(
+		"replace-suite.cjs",
+		`require("node:fs").writeFileSync(${JSON.stringify(path)}, ${JSON.stringify(replacement)});\n`,
+	);
+	const result = await stableFullRun(root, readProjectConfig(root));
+	expect(result).toMatchObject({ passed: false, exitCode: 1 });
+});
+
 test("Stop reruns a root suite after its root script changes", async () => {
 	write("suite.cjs", "process.exit(0);\n");
 	write(

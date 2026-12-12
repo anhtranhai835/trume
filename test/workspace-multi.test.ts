@@ -670,6 +670,10 @@ test("prune keeps the task's trume/ files that the merge did not carry back", ()
 	writeFileSync(guide, "# Guide, edited in the task\n");
 	writeFileSync(notes, "task notes\n");
 	const left: string[] = [];
+	const plan = join(workspace, "trume/05-plans/F001-login.md");
+	const catalog = join(workspace, "trume/component-catalog.md");
+	writeFileSync(plan, "# Login, edited after merge\n");
+	writeFileSync(catalog, "# Catalog, edited after merge\n");
 	expect(pruneMergedWorktrees(root, left)).toEqual(["T01"]);
 	expect(left).toEqual([
 		`left ${workspace}: it holds files trume did not create`,
@@ -678,13 +682,88 @@ test("prune keeps the task's trume/ files that the merge did not carry back", ()
 	expect(readFileSync(notes, "utf8")).toBe("task notes\n");
 	// What the merge carried back, or left untouched, is removed.
 	expect(existsSync(join(workspace, "trume", "project.yaml"))).toBe(false);
-	expect(
-		existsSync(join(workspace, "trume", "05-plans", "F001-login.md")),
-	).toBe(false);
+	expect(readFileSync(plan, "utf8")).toBe("# Login, edited after merge\n");
+	expect(readFileSync(catalog, "utf8")).toBe("# Catalog, edited after merge\n");
 	for (const repo of repos)
 		expect(existsSync(join(workspace, repo))).toBe(false);
 	expect(existsSync(join(workspace, ".trume"))).toBe(false);
 }, 30_000);
+
+test.each(["spec", "test command"] as const)(
+	"a workspace task must match the parent's current %s before merge",
+	(change) => {
+		const feature = readState(stateFilePath(root)).feature;
+		if (!feature) throw new Error("missing feature");
+		const spec = join(root, stagePath(feature, "spec"));
+		mkdirSync(dirname(spec), { recursive: true });
+		writeFileSync(spec, "## Requirements\n\n- REQ-1: Allow login.\n");
+		startTaskWorktree(root, "T01");
+		if (change === "spec") {
+			writeFileSync(spec, "## Requirements\n\n- REQ-1: Require MFA.\n");
+		} else {
+			const path = join(root, "trume/project.yaml");
+			writeFileSync(
+				path,
+				readFileSync(path, "utf8").replace("node test.cjs", "node mfa.cjs"),
+			);
+		}
+		const api = join(root, "api");
+		const head = git(api, "rev-parse", "HEAD");
+		writeFileSync(join(workspace, "api/app.js"), "export const login = 1;\n");
+		expect(
+			mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), task),
+		).toContain(change);
+		expect(git(api, "rev-parse", "HEAD")).toBe(head);
+	},
+);
+
+test("a task merge can retry after a parent review report write fails", () => {
+	startTaskWorktree(root, "T01");
+	const review = "trume/06-implementation/F001-login/T01-review.md";
+	const destination = join(root, review);
+	mkdirSync(destination, { recursive: true });
+	mkdirSync(dirname(join(workspace, review)), { recursive: true });
+	writeFileSync(join(workspace, review), "VERDICT: pass\n");
+	const api = join(root, "api");
+	const before = git(api, "rev-parse", "HEAD");
+	writeFileSync(join(workspace, "api/app.js"), "export const login = 1;\n");
+	const merge = () =>
+		mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), task);
+	expect(merge()).toContain("T01-review.md");
+	expect(git(api, "rev-parse", "HEAD")).toBe(before);
+	expect(readState(stateFilePath(root)).feature?.tasks?.[0]?.done).toBe(false);
+	rmSync(destination, { recursive: true });
+	expect(merge()).toBeUndefined();
+	expect(readFileSync(destination, "utf8")).toBe("VERDICT: pass\n");
+});
+
+test("a workspace merge stops if a later checkout switches after preflight", () => {
+	startTaskWorktree(root, "T01");
+	for (const repo of repos)
+		writeFileSync(join(workspace, repo, "app.js"), "export const login = 1;\n");
+	const api = join(root, "api");
+	const web = join(root, "code/web");
+	const heads = [git(api, "rev-parse", "HEAD"), git(web, "rev-parse", "main")];
+	const original = gitCommands.git;
+	const switchBranch = spyOn(gitCommands, "git").mockImplementation(
+		(dir, args) => {
+			if (dir === api && args[0] === "merge") git(web, "switch", "-q", "main");
+			return original(dir, args);
+		},
+	);
+	try {
+		expect(
+			mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), task),
+		).toContain("web:");
+	} finally {
+		switchBranch.mockRestore();
+	}
+	expect([
+		git(api, "rev-parse", "HEAD"),
+		git(web, "rev-parse", "HEAD"),
+	]).toEqual(heads);
+	expect(git(web, "branch", "--show-current")).toBe("main");
+});
 
 test("a merged lock of another feature does not finish the task", () => {
 	startTaskWorktree(root, "T01");

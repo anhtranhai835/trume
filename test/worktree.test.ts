@@ -334,6 +334,72 @@ test("runs tasks in locked worktrees and keeps review approval on a merge retry"
 	expect(pruneMergedWorktrees(root)).toEqual([]);
 }, 30_000);
 
+test("a manual conflict resolution cannot inherit the task worktree verdict", async () => {
+	const started = startTaskWorktree(root, "T01");
+	const child = readState(stateFilePath(started.path));
+	const plan = child.feature?.tasks?.[0];
+	if (!plan) throw new Error("missing task");
+	writeFileSync(join(root, "src/a.js"), "export const a = 'parent';\n");
+	git(root, "commit", "-qam", "parent change");
+	writeFileSync(join(started.path, "src/a.js"), "export const a = 'task';\n");
+	expect(mergeTaskWorktree(started.path, child, plan)).toContain(
+		"merge conflict",
+	);
+	expect(() => git(root, "merge", "--no-edit", started.branch)).toThrow();
+	writeFileSync(join(root, "src/a.js"), "export const a = 'resolution';\n");
+	git(root, "add", "src/a.js");
+	git(root, "commit", "-qm", "resolve task conflict manually");
+	expect(mergeTaskWorktree(started.path, child, plan)).toContain("review");
+	expect(readState(stateFilePath(root)).feature?.tasks?.[0]?.done).toBe(false);
+});
+
+test("a merged task publishes its worktree state before cleanup can start", async () => {
+	const started = startTaskWorktree(root, "T01");
+	updateState(stateFilePath(started.path), (state) => {
+		if (state.task) state.task.phase = "done";
+	});
+	const save = taskLocks.updateLocks;
+	const observed: boolean[] = [];
+	const observe = spyOn(taskLocks, "updateLocks").mockImplementation(
+		(dir, change) =>
+			save(dir, (locks) => {
+				const result = change(locks);
+				if (dir === root && locks.T01?.merged)
+					observed.push(
+						readState(stateFilePath(started.path)).feature?.tasks?.[0]?.done ===
+							true,
+					);
+				return result;
+			}),
+	);
+	try {
+		await featureTaskStop(
+			started.path,
+			"review",
+			readProjectConfig(started.path),
+		);
+	} finally {
+		observe.mockRestore();
+	}
+	expect(observed).toEqual([true]);
+});
+
+test("a stale worktree lock does not reserve a slot after the parent records completion", () => {
+	const config = join(root, "trume/project.yaml");
+	writeFileSync(config, `${readFileSync(config, "utf8")}maxParallel: 1\n`);
+	git(root, "commit", "-qam", "limit tasks to one slot");
+	startTaskWorktree(root, "T01");
+	updateState(stateFilePath(root), ({ feature }) => {
+		const first = feature?.tasks?.[0];
+		const next = feature?.tasks?.[1];
+		if (!first || !next) throw new Error("missing tasks");
+		first.done = true;
+		next.depends = ["T01"];
+	});
+	expect(startNextTask(root, "parent")).toContain("tasks ready now: T02");
+	expect(readLocks(root).T01?.merged).toBeUndefined();
+});
+
 test("binds a review snapshot to file contents, removals and Git links through staging", () => {
 	const { path } = startTaskWorktree(root, "T01");
 	const task = readState(stateFilePath(path)).task;
@@ -575,6 +641,16 @@ test("never touches the user's merge, a switched branch or unmerged files", () =
 	writeFileSync(join(t01.path, "build", "out.js"), "x\n");
 	writeFileSync(join(t01.path, ".env.local"), "SECRET=1\n");
 	expect(pruneMergedWorktrees(root)).toEqual([]);
+	const merged = git(t01.path, "rev-parse", "HEAD");
+	git(t01.path, "merge", "--ff-only", "feat");
+	git(t01.path, "commit", "--allow-empty", "-qm", "unmerged work");
+	updateState(stateFilePath(root), (state) => {
+		for (const planTask of state.feature?.tasks ?? []) planTask.done = false;
+	});
+	expect(() => startTaskWorktree(root, "T01")).toThrow(
+		"has commits that are not in feat",
+	);
+	git(t01.path, "reset", "--hard", merged);
 	expect(existsSync(join(t01.path, ".env.local"))).toBe(true);
 	rmSync(join(t01.path, ".env.local"));
 	// Any other ignored folder may hold the only copy of its files.
@@ -1089,6 +1165,14 @@ test("opens, merges and prunes a task worktree for a project nested inside a Git
 	writeFileSync(join(t01.path, "src", "a.js"), "export const a = 1;\n");
 	const planT01 = inside.feature?.tasks?.[0];
 	if (!planT01) throw new Error("missing T01");
+	const outside = join(t01.path, "..", "outside.txt");
+	writeFileSync(outside, "unreviewed sibling file\n");
+	git(t01.path, "add", "../outside.txt");
+	expect(mergeTaskWorktree(t01.path, inside, planT01)).toContain(
+		"outside the project",
+	);
+	git(t01.path, "reset", "--", "../outside.txt");
+	rmSync(outside);
 	expect(mergeTaskWorktree(t01.path, inside, planT01)).toBeUndefined();
 	expect(git(mono, "show", `HEAD:${project}/src/a.js`)).toBe(
 		"export const a = 1;",

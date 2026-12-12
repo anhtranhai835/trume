@@ -12,7 +12,10 @@ import { dirname, join } from "node:path";
 import { baselineFile } from "../src/core/baseline.ts";
 import * as featureState from "../src/core/feature.ts";
 import { approveDoc, approveFeature } from "../src/core/feature-approval.ts";
-import { cutoverEvidence } from "../src/core/feature-evaluation.ts";
+import {
+	cutoverEvidence,
+	staleDeliveryRows,
+} from "../src/core/feature-evaluation.ts";
 import { featureStop } from "../src/core/feature-stop.ts";
 import { featureTaskStop } from "../src/core/feature-tasks.ts";
 import { stagePath } from "../src/core/layout.ts";
@@ -23,7 +26,7 @@ import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import { startTask } from "../src/core/task.ts";
 import { initProject } from "../src/install/init.ts";
 import { runCli } from "./fixtures/cli.ts";
-import { commitAll, headCommit } from "./fixtures/git.ts";
+import { commitAll, git, headCommit } from "./fixtures/git.ts";
 
 import {
 	completedArchitecture,
@@ -80,7 +83,7 @@ beforeEach(() => {
 		"trume/project.yaml",
 		`${read("trume/project.yaml")}\n`.replace(
 			/^commands:.*$/m,
-			'commands:\n  test: node -e "process.exit(0)"',
+			"commands:\n  test: node --test test/bill.test.js",
 		),
 	);
 });
@@ -102,6 +105,58 @@ test("a migration feature opens only as its backlog row, with that row's units",
 		phase: "brainstorm",
 		migrationUnits: ["bill"],
 	});
+});
+
+test("init refuses to switch an open non-migration feature into migration", () => {
+	initProject(root, {
+		mode: "idea",
+		language: "English",
+		force: false,
+		reuseConfig: true,
+	});
+	startFeature(root, "Add invoice exports");
+	expect(() =>
+		initProject(root, {
+			mode: "migration",
+			language: "English",
+			force: false,
+			reuseConfig: true,
+		}),
+	).toThrow("open feature");
+	expect(readProjectConfig(root).mode).toBe("idea");
+});
+
+test("cutover evidence changes when Git records a new executable mode", () => {
+	const started = startFeature(root, "Migrate billing");
+	commitAll(root);
+	const before = cutoverEvidence(root, started).version;
+	git(root, "update-index", "--chmod=+x", "src/legacy.ts");
+	git(root, "commit", "-qm", "make legacy script executable");
+	expect(cutoverEvidence(root, started).version).not.toBe(before);
+});
+
+test("delivery evidence must name a commit object", () => {
+	commitAll(root);
+	const tree = git(root, "rev-parse", "HEAD^{tree}");
+	const report = `## Delivery\n\n| Repository | Commit | Branch | PR | CI |\n| --- | --- | --- | --- | --- |${deliveryRow(tree)}`;
+	expect(staleDeliveryRows(root, readProjectConfig(root), report)).toEqual([
+		expect.stringContaining(tree),
+	]);
+});
+
+test("delivery evidence rejects a pull request from another repository", () => {
+	commitAll(root);
+	git(
+		root,
+		"remote",
+		"add",
+		"origin",
+		"https://github.com/example/billing.git",
+	);
+	const report = `## Delivery\n\n| Repository | Commit | Branch | PR | CI |\n| --- | --- | --- | --- | --- |\n| billing | ${headCommit(root)} | feature | https://github.com/example/payroll/pull/1 | green |`;
+	expect(staleDeliveryRows(root, readProjectConfig(root), report)).toEqual([
+		expect.stringContaining("pull request"),
+	]);
 });
 
 test("a refused migration feature keeps the finished task and its advice", () => {
@@ -171,7 +226,10 @@ test("a migration feature needs legacy runs before Implement and the user's cuto
 		stateFilePath(root),
 		`${JSON.stringify({ ...state, feature: { ...state.feature, phase: "evaluate", testReqs: { "test/bill.test.js": ["REQ-1"] }, tasks: state.feature?.tasks?.map((t) => ({ ...t, done: true })) } })}\n`,
 	);
-	write("test/bill.test.js", "// REQ-1\n");
+	write(
+		"test/bill.test.js",
+		'// REQ-1\nrequire("node:test")("invoice parity", () => { if (require("node:fs").existsSync(".trume/red")) throw Error("parity failed"); console.log("TRUME_PARITY_PASS test/bill.test.js"); });\n',
+	);
 	const config = readProjectConfig(root);
 	expect(await featureTaskStop(root, "s1", config)).toMatchObject({
 		type: "continue",
@@ -215,6 +273,15 @@ test("a migration feature needs legacy runs before Implement and the user's cuto
 		stdout: expect.stringContaining("approve F001 cutover"),
 	});
 	expect(await featureTaskStop(root, "s1", config)).toEqual({ type: "allow" });
+	write(".trume/red", "");
+	expect(await featureTaskStop(root, "s1", config)).toMatchObject({
+		reason: expect.stringContaining("test command fails"),
+	});
+	expect(() => approveFeature(root, ["F001", "cutover"])).toThrow(
+		"after evaluation passes",
+	);
+	rmSync(join(root, ".trume/red"));
+	await featureTaskStop(root, "s1", config);
 	const skipSave = spyOn(featureState, "setFeature").mockReturnValueOnce(false);
 	try {
 		expect(await runCli(root, ["next"])).toMatchObject({
@@ -333,7 +400,10 @@ test("with cutover confirmation off, a cited deviation still waits for the user"
 		"## Goal\nBilling.\n\n## Requirements\n- REQ-1: Write invoices.\n\n## Out of Scope\nNone.\n\n## Open Questions\nNone.\n\n" +
 			specSections,
 	);
-	write("test/bill.test.js", "// REQ-1\n");
+	write(
+		"test/bill.test.js",
+		'// REQ-1\nrequire("node:test")("invoice parity", () => console.log("TRUME_PARITY_PASS test/bill.test.js"));\n',
+	);
 	const [unitDir] = (await import("node:fs")).readdirSync(join(root, dir));
 	const evidence = `${dir}/${unitDir}`;
 	edit(evidence, [
@@ -374,6 +444,15 @@ test("with cutover confirmation off, a cited deviation still waits for the user"
 		report,
 		`## Delivery\n\n| Repository | Commit | Branch | PR | CI |\n| --- | --- | --- | --- | --- |${deliveryRow(headCommit(root))}`,
 	);
+	const approvedDeviation = read(evidence);
+	write(
+		evidence,
+		approvedDeviation.replace("approved-deviation", "matches-legacy"),
+	);
+	expect(cutoverEvidence(root, started).problems.join("\n")).toContain(
+		"matches-legacy cannot cite a deviation",
+	);
+	write(evidence, approvedDeviation);
 	expect(
 		await featureTaskStop(root, "s1", readProjectConfig(root)),
 	).toMatchObject({
@@ -382,56 +461,71 @@ test("with cutover confirmation off, a cited deviation still waits for the user"
 	expect(feature()?.phase).toBe("evaluate");
 });
 
-test("with cutover confirmation off, matching parity closes without asking", async () => {
-	write(
-		"trume/project.yaml",
-		read("trume/project.yaml").replace(
-			/migrationCutover: true/,
-			"migrationCutover: false",
-		),
-	);
-	const started = startFeature(root, "Migrate billing");
-	const dir = stagePath(started, "implement");
-	write(
-		stagePath(started, "spec"),
-		"## Goal\nBilling.\n\n## Requirements\n- REQ-1: Write invoices.\n\n## Out of Scope\nNone.\n\n## Open Questions\nNone.\n\n" +
-			specSections,
-	);
-	write("test/bill.test.js", "// REQ-1\n");
-	const [unitDir] = (await import("node:fs")).readdirSync(join(root, dir));
-	const evidence = `${dir}/${unitDir}`;
-	edit(evidence, [
-		["| Legacy | | | |", "| Legacy | clerk | june | en |"],
-		["| New | | | |", "| New | clerk | june | en |"],
-		["## Steps\n", "## Steps\n\nBill account 7.\n"],
-		["## Legacy Result\n", "## Legacy Result\n\nOne row with a fax field.\n"],
-		["- Legacy run:", "- Legacy run: php billing.php 7 printed one row."],
-		["## Target Result\n", "## Target Result\n\nOne row without fax.\n"],
-		["- Automated test:", "- Automated test: test/bill.test.js"],
-		["## Verdict\n", "## Verdict\n\nFax dropped per DEV-001.\n"],
-		["## Cutover Grill\n", "## Cutover Grill\n\nSwitch on Monday.\n"],
-		["## Rollback\n", "## Rollback\n\nRe-enable the PHP job.\n"],
-		["status: draft", "status: done"],
-		["verdict: pending", "verdict: matches-legacy"],
-	]);
-	const state = readState(stateFilePath(root));
-	writeFileSync(
-		stateFilePath(root),
-		`${JSON.stringify({
-			...state,
-			feature: {
-				...state.feature,
-				phase: "evaluate",
-				testReqs: { "test/bill.test.js": ["REQ-1"] },
-				tasks: [],
-				legacyVersion: legacyEvidence(root, started, ["bill"]).version,
-			},
-		})}\n`,
-	);
-	commitAll(root);
-	const decision = await featureTaskStop(root, "s1", readProjectConfig(root));
-	expect(JSON.stringify(decision)).not.toContain("approve F001 cutover");
-	expect(read(stagePath(started, "evaluation"))).toContain(
-		"Approved by configuration",
-	);
-});
+test.each([true, false])(
+	"with confirmation off, matching parity needs executed tests (executed: %s)",
+	async (executed) => {
+		write(
+			"trume/project.yaml",
+			read("trume/project.yaml").replace(
+				/migrationCutover: true/,
+				"migrationCutover: false",
+			),
+		);
+		const started = startFeature(root, "Migrate billing");
+		const dir = stagePath(started, "implement");
+		write(
+			stagePath(started, "spec"),
+			"## Goal\nBilling.\n\n## Requirements\n- REQ-1: Write invoices.\n\n## Out of Scope\nNone.\n\n## Open Questions\nNone.\n\n" +
+				specSections,
+		);
+		write(
+			"test/bill.test.js",
+			'// REQ-1\nrequire("node:test")("invoice parity", () => console.log("TRUME_PARITY_PASS test/bill.test.js"));\n',
+		);
+		if (!executed)
+			write(
+				"trume/project.yaml",
+				read("trume/project.yaml").replace(
+					"node --test test/bill.test.js",
+					'node -e "process.exit(0)"',
+				),
+			);
+		const [unitDir] = (await import("node:fs")).readdirSync(join(root, dir));
+		const evidence = `${dir}/${unitDir}`;
+		edit(evidence, [
+			["| Legacy | | | |", "| Legacy | clerk | june | en |"],
+			["| New | | | |", "| New | clerk | june | en |"],
+			["## Steps\n", "## Steps\n\nBill account 7.\n"],
+			["## Legacy Result\n", "## Legacy Result\n\nOne row with a fax field.\n"],
+			["- Legacy run:", "- Legacy run: php billing.php 7 printed one row."],
+			["## Target Result\n", "## Target Result\n\nOne row with a fax field.\n"],
+			["- Automated test:", "- Automated test: test/bill.test.js"],
+			["## Verdict\n", "## Verdict\n\nSame rows.\n"],
+			["## Cutover Grill\n", "## Cutover Grill\n\nSwitch on Monday.\n"],
+			["## Rollback\n", "## Rollback\n\nRe-enable the PHP job.\n"],
+			["status: draft", "status: done"],
+			["verdict: pending", "verdict: matches-legacy"],
+		]);
+		const state = readState(stateFilePath(root));
+		writeFileSync(
+			stateFilePath(root),
+			`${JSON.stringify({
+				...state,
+				feature: {
+					...state.feature,
+					phase: "evaluate",
+					testReqs: { "test/bill.test.js": ["REQ-1"] },
+					tasks: [],
+					legacyVersion: legacyEvidence(root, started, ["bill"]).version,
+				},
+			})}\n`,
+		);
+		commitAll(root);
+		const decision = await featureTaskStop(root, "s1", readProjectConfig(root));
+		expect(JSON.stringify(decision)).not.toContain("approve F001 cutover");
+		const report = read(stagePath(started, "evaluation"));
+		expect(report).toContain(
+			executed ? "Approved by configuration" : "parity test did not run",
+		);
+	},
+);

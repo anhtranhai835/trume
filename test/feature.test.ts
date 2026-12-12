@@ -19,7 +19,10 @@ import {
 	missingSourceCitations,
 } from "../src/core/feature-documents.ts";
 import * as featureEvaluation from "../src/core/feature-evaluation.ts";
-import { evaluationProblems } from "../src/core/feature-evaluation.ts";
+import {
+	evaluationProblems,
+	featureMentionedReqs,
+} from "../src/core/feature-evaluation.ts";
 import { featureStop } from "../src/core/feature-stop.ts";
 import { featureTaskStop, startNextTask } from "../src/core/feature-tasks.ts";
 import { setOverride } from "../src/core/gates.ts";
@@ -1836,6 +1839,15 @@ describe("tasks from the plan", () => {
 
 		const current = feature();
 		if (!current) throw new Error("Expected a feature");
+		const excluded = "test/prior-task.test.ts";
+		const scoped = { ...current, testReqs: { [excluded]: ["REQ-1"] } };
+		const restricted = {
+			...config,
+			paths: { ...config.paths, ignore: [...config.paths.ignore, excluded] },
+		};
+		expect(
+			featureMentionedReqs(root, scoped, restricted).mentioned.has("REQ-1"),
+		).toBe(false);
 		writeFileSync(doc("spec"), "# Changed after approval\n");
 		const result = await evaluationProblems(root, current, {
 			...config,
