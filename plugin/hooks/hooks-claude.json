@@ -14,13 +14,13 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash|PowerShell|Write|Edit|NotebookEdit|Read|Grep|Agent",
+        "matcher": "Bash|PowerShell|Write|Edit|NotebookEdit|Read|Grep|Agent|ExitPlanMode",
         "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/trume.js\" hook claude" }]
       }
     ],
     "PostToolUse": [
       {
-        "matcher": "AskUserQuestion",
+        "matcher": "AskUserQuestion|ExitPlanMode",
         "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/trume.js\" hook claude" }]
       }
     ],

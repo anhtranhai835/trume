@@ -273,6 +273,13 @@ const stateSchema = z.strictObject({
 			approvalAsked: fingerprintSchema.optional(),
 			// A chat approval must come from a turn that began after this request.
 			planAskedAt: z.iso.datetime().optional(),
+			nativePlanReview: z
+				.strictObject({
+					sessionId: z.string(),
+					toolUseId: z.string(),
+					specVersion: fingerprintSchema,
+				})
+				.optional(),
 			// The plan version that predates a change to the approved design.
 			planToRevise: fingerprintSchema.optional(),
 			planSpecVersion: fingerprintSchema.optional(),

@@ -8,6 +8,11 @@ export type HookTool = {
 	deletes?: string[];
 } & (
 	| { kind: "shell"; input: { command: string } }
+	| {
+			kind: "plan-exit";
+			input: { plan?: string; planFilePath?: string };
+			toolUseId: string;
+	  }
 	| { kind: ToolKind; input: unknown }
 );
 
@@ -138,6 +143,17 @@ export function encodeHookResponse(
 			}
 			break;
 		case "context":
+			if (event.cli === "claude" && event.kind === "tool-post") {
+				return {
+					...response,
+					stdout: JSON.stringify({
+						hookSpecificOutput: {
+							hookEventName: "PostToolUse",
+							additionalContext: decision.text,
+						},
+					}),
+				};
+			}
 			if (
 				event.kind === "session-start" ||
 				event.kind === "prompt" ||

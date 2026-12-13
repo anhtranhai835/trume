@@ -359,10 +359,12 @@ describe("trume init", () => {
 		expect(claude).not.toContain("150k tokens");
 		expect(read("AGENTS.md")).not.toContain("150k tokens");
 		expect(settings.hooks.PermissionRequest).toBeUndefined();
-		expect(settings.hooks.PostToolUse[0].matcher).toBe("AskUserQuestion");
+		expect(settings.hooks.PostToolUse[0].matcher).toBe(
+			"AskUserQuestion|ExitPlanMode",
+		);
 		expect(settings.hooks.PostToolUseFailure[0].matcher).toBe("Agent");
 		expect(settings.hooks.PreToolUse[0].matcher).toBe(
-			"Bash|PowerShell|Write|Edit|NotebookEdit|Read|Grep|Agent",
+			"Bash|PowerShell|Write|Edit|NotebookEdit|Read|Grep|Agent|ExitPlanMode",
 		);
 		const codexHooks = JSON.parse(read(".codex/hooks.json"));
 		expect(codexHooks.hooks.PermissionRequest).toBeUndefined();

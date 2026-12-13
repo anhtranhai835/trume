@@ -73,6 +73,8 @@ export function reviseFeature(projectRoot: string): string {
 		revisionRequired: true,
 		reminded: undefined,
 		approvalAsked: undefined,
+		planAskedAt: undefined,
+		nativePlanReview: undefined,
 		approvals: undefined,
 		design: undefined,
 		tasks: feature.tasks?.filter((task) => task.done),
@@ -321,6 +323,7 @@ function approvePlan(
 				approvals: { ...feature.approvals, plan: version },
 				approvalAsked: undefined,
 				planAskedAt: undefined,
+				nativePlanReview: undefined,
 			},
 			feature,
 			(state) => {

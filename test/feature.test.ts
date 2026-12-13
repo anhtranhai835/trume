@@ -1187,6 +1187,147 @@ describe("spec and plan validation", () => {
 		expect(featureStop(root)).toBeUndefined();
 	});
 
+	test("REQ-3: Claude validates before its dialog and only saves the successful approved response", async () => {
+		toSpec();
+		fill(doc("spec"));
+		approveDoc(root, "F001", "spec");
+		const filePath = join(root, "native-plan.md");
+		const toolInput = { plan: layeredLoginPlan, planFilePath: filePath };
+		const invalid = "## Tasks\nNone.\n";
+		const hook = (name: string, data: Record<string, unknown>) =>
+			runCli(
+				root,
+				["hook", "claude"],
+				JSON.stringify({
+					cwd: root,
+					session_id: "native-plan",
+					transcript_path: join(root, "session.jsonl"),
+					permission_mode: "plan",
+					hook_event_name: name,
+					tool_name: "ExitPlanMode",
+					tool_use_id: "toolu_native_plan",
+					tool_input: toolInput,
+					...data,
+				}),
+			);
+		expect(
+			await hook("PreToolUse", { tool_input: { plan: invalid } }),
+		).toMatchObject({ code: 0, stdout: "" });
+		expect(existsSync(doc("plan"))).toBe(false);
+		expect(featureStop(root, "native-plan", false, "claude")).toMatchObject({
+			reason: expect.stringContaining("Call EnterPlanMode"),
+		});
+		const draft = readFileSync(doc("plan"), "utf8");
+		const spec = readFileSync(doc("spec"), "utf8");
+		writeFileSync(doc("spec"), `${spec}\nUnapproved edit.\n`);
+		expect((await hook("PreToolUse", {})).stdout).toContain(
+			"The current spec and any selected design must be approved.",
+		);
+		writeFileSync(doc("spec"), spec);
+		expect(
+			(await hook("PreToolUse", { tool_input: { planFilePath: filePath } }))
+				.stdout,
+		).toContain("Claude did not provide the plan text for validation.");
+		const blocked = await hook("PreToolUse", {
+			tool_input: { plan: invalid, planFilePath: filePath },
+		});
+		expect(JSON.parse(blocked.stdout)).toMatchObject({
+			hookSpecificOutput: {
+				permissionDecision: "deny",
+				permissionDecisionReason: expect.stringContaining(
+					"The plan needs a filled Product Review section",
+				),
+			},
+		});
+		const lostValidation = spyOn(
+			featureState,
+			"setFeature",
+		).mockReturnValueOnce(false);
+		try {
+			expect((await hook("PreToolUse", {})).stdout).toContain(
+				"The active feature changed during validation.",
+			);
+		} finally {
+			lostValidation.mockRestore();
+		}
+		expect(await hook("PreToolUse", {})).toMatchObject({ code: 0, stdout: "" });
+		await hook("PostToolUseFailure", { error: "User rejected the plan" });
+		expect(feature()?.approvals?.plan).toBeUndefined();
+		expect(readFileSync(doc("plan"), "utf8")).toBe(draft);
+
+		writeFileSync(filePath, layeredLoginPlan);
+		expect(
+			await hook("PreToolUse", { tool_input: { planFilePath: filePath } }),
+		).toMatchObject({ code: 0, stdout: "" });
+		const rejected = await hook("PostToolUse", {
+			tool_response: { plan: invalid, isAgent: false, filePath },
+		});
+		expect(rejected.stdout).toContain(
+			"Submit the current plan again for approval.",
+		);
+		expect(feature()?.approvals?.plan).toBeUndefined();
+		const approved = layeredLoginPlan.replace(
+			"Keep the same writer.",
+			"Reuse the existing writer.",
+		);
+		const response = {
+			tool_response: { plan: approved, isAgent: false, filePath },
+		};
+		expect(
+			(
+				await hook("PostToolUse", {
+					...response,
+					tool_use_id: "toolu_unreviewed",
+				})
+			).stdout,
+		).toContain(
+			"The approved plan no longer matches the active feature review.",
+		);
+		const lostApproval = spyOn(featureState, "setFeature").mockReturnValueOnce(
+			false,
+		);
+		try {
+			expect((await hook("PostToolUse", response)).stdout).toContain(
+				"The active feature changed before saving the approved plan.",
+			);
+		} finally {
+			lostApproval.mockRestore();
+		}
+		const save = featureState.setFeature;
+		const editDuringSave = spyOn(
+			featureState,
+			"setFeature",
+		).mockImplementationOnce((...args) => {
+			writeFileSync(doc("spec"), `${spec}\nUnapproved edit.\n`);
+			return save(...args);
+		});
+		try {
+			expect(await hook("PostToolUse", response)).toMatchObject({
+				code: 2,
+				stderr: expect.stringContaining(
+					"The spec or design changed while saving the approved plan.",
+				),
+			});
+		} finally {
+			editDuringSave.mockRestore();
+			writeFileSync(doc("spec"), spec);
+		}
+		expect(feature()?.approvals?.plan).toBeUndefined();
+		expect(readFileSync(doc("plan"), "utf8")).toBe(draft);
+		const saved = await hook("PostToolUse", response);
+		expect(saved.stdout).toContain(
+			"saved and approved trume/05-plans/F001-login.md",
+		);
+		expect(readFileSync(doc("plan"), "utf8")).toBe(
+			`---\ntemplate: feature/plan\nfeature: F001\n---\n\n${approved}`,
+		);
+		expect(feature()?.approvals?.plan).toHaveLength(64);
+		expect((await runCli(root, ["next"])).stdout).toContain(
+			"the plan of F001 is valid (1 tasks)",
+		);
+		expect(feature()?.phase).toBe("implement");
+	});
+
 	test("generates the richer spec and only activates Screens for UI features", () => {
 		toSpec();
 		const template = readFileSync(doc("spec"), "utf8");
