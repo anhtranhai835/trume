@@ -334,7 +334,7 @@ test.each([
 		cursorResponse,
 		"tool-pre",
 		{ type: "ask", reason },
-		{ permission: "deny", agent_message: reason },
+		{ permission: "deny", user_message: reason, agent_message: reason },
 	],
 	[
 		cursorResponse,
