@@ -9,6 +9,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { agyResponse, agyToEvent } from "../src/adapters/agy.ts";
+import { cursorResponse, cursorToEvent } from "../src/adapters/cursor.ts";
+import type { HookDecision, HookEvent } from "../src/hooks/event.ts";
 import { initProject } from "../src/install/init.ts";
 import { runCli } from "./fixtures/cli.ts";
 
@@ -121,13 +124,261 @@ test("init writes the Cursor and agy hooks, agents and guide", () => {
 	expect(read("AGENTS.md").match(/<!-- BEGIN trume -->/g)).toHaveLength(1);
 });
 
-test("dropping Codex keeps the .agents/skills copies agy still reads", () => {
+test("dropping Codex and Cursor keeps the .agents/skills copies agy still reads", () => {
 	const options = { mode: "idea", language: "English", force: false } as const;
-	initProject(root, { ...options, clis: ["codex", "agy"] });
+	initProject(root, { ...options, clis: ["codex", "cursor", "agy"] });
 	const skill = ".agents/skills/trume-research/SKILL.md";
 	expect(existsSync(join(root, skill))).toBe(true);
 	initProject(root, { ...options, clis: ["agy"] });
 	expect(existsSync(join(root, skill))).toBe(true);
 	expect(existsSync(join(root, ".codex/hooks.json"))).toBe(false);
+	expect(existsSync(join(root, ".cursor/hooks.json"))).toBe(false);
 	expect(read(".gitignore")).toContain(".agents/skills/trume-*/");
+});
+
+test("the marketplace plugin install refuses Cursor and agy", () => {
+	expect(() =>
+		initProject(root, {
+			mode: "idea",
+			language: "English",
+			force: false,
+			install: "plugin",
+			clis: ["cursor"],
+		}),
+	).toThrow("Claude Code and Codex only");
+});
+
+const cursor = { conversation_id: "c", cwd: "/p" };
+const agy = { conversationId: "c", cwd: "/p" };
+test.each([
+	[
+		cursorToEvent,
+		{ ...cursor, hook_event_name: "afterFileEdit" },
+		{ kind: "ignored" },
+	],
+	[
+		cursorToEvent,
+		{
+			...cursor,
+			hook_event_name: "beforeSubmitPrompt",
+			prompt: "hi",
+			model: "m",
+			transcript_path: "t",
+		},
+		{ kind: "prompt", prompt: "hi", model: "m", transcriptPath: "t" },
+	],
+	[
+		cursorToEvent,
+		{
+			...cursor,
+			hook_event_name: "preToolUse",
+			tool_name: "Shell",
+			tool_input: { command: "ls" },
+		},
+		{ tool: { kind: "shell", input: { command: "ls" } } },
+	],
+	[
+		cursorToEvent,
+		{
+			...cursor,
+			hook_event_name: "preToolUse",
+			tool_name: "Grep",
+			tool_input: {},
+		},
+		{ tool: { kind: "read" } },
+	],
+	[
+		cursorToEvent,
+		{
+			...cursor,
+			hook_event_name: "preToolUse",
+			tool_name: "Delete",
+			tool_input: { path: "a" },
+		},
+		{ tool: { kind: "edit", writes: ["a"], deletes: ["a"] } },
+	],
+	[
+		cursorToEvent,
+		{
+			...cursor,
+			hook_event_name: "preToolUse",
+			tool_name: "Task",
+			tool_input: {},
+		},
+		{ tool: { kind: "other" } },
+	],
+	[
+		cursorToEvent,
+		{
+			...cursor,
+			hook_event_name: "subagentStart",
+			subagent_id: "s1",
+			subagent_type: "reviewer",
+			parent_conversation_id: "root",
+		},
+		{
+			kind: "subagent-start",
+			sessionId: "root",
+			agentId: "s1",
+			agentType: "reviewer",
+		},
+	],
+	[
+		cursorToEvent,
+		{
+			...cursor,
+			hook_event_name: "subagentStop",
+			subagent_type: "reviewer",
+			loop_count: 1,
+			summary: "done",
+			agent_transcript_path: "a",
+		},
+		{
+			kind: "subagent-stop",
+			stopHookActive: true,
+			lastMessage: "done",
+			agentTranscriptPath: "a",
+		},
+	],
+	[
+		cursorToEvent,
+		{ ...cursor, hook_event_name: "stop" },
+		{ kind: "stop", stopHookActive: false },
+	],
+	[
+		cursorToEvent,
+		{ ...cursor, hook_event_name: "sessionEnd" },
+		{ kind: "session-end", reason: "" },
+	],
+	[
+		agyToEvent,
+		{ ...agy, hookEventName: "PostInvocation" },
+		{ kind: "ignored" },
+	],
+	[agyToEvent, { ...agy, hookEventName: "PreInvocation" }, { kind: "ignored" }],
+	[
+		agyToEvent,
+		{
+			...agy,
+			hookEventName: "PreInvocation",
+			lastUserInput: "hi",
+			modelName: "m",
+			transcriptPath: "t",
+		},
+		{ kind: "prompt", prompt: "hi", model: "m", transcriptPath: "t" },
+	],
+	[
+		agyToEvent,
+		{
+			...agy,
+			hookEventName: "PreToolUse",
+			toolCall: { name: "run_command", args: { CommandLine: "ls" } },
+		},
+		{ tool: { kind: "shell", input: { command: "ls" } } },
+	],
+	[
+		agyToEvent,
+		{
+			...agy,
+			hookEventName: "PreToolUse",
+			toolCall: { name: "view_file", args: {} },
+		},
+		{ tool: { kind: "read" } },
+	],
+	[
+		agyToEvent,
+		{
+			...agy,
+			hookEventName: "PreToolUse",
+			toolCall: { name: "replace_file_content", args: { TargetFile: "a" } },
+		},
+		{ tool: { kind: "edit", writes: ["a"] } },
+	],
+	[
+		agyToEvent,
+		{
+			...agy,
+			hookEventName: "PostToolUse",
+			toolCall: { name: "ask_question", args: {} },
+			result: { answers: {} },
+		},
+		{ kind: "tool-post", tool: { kind: "question" }, result: { ok: true } },
+	],
+	[
+		agyToEvent,
+		{
+			...agy,
+			hookEventName: "PostToolUse",
+			toolCall: { name: "invoke_subagent", args: {} },
+			error: "boom",
+		},
+		{ tool: { kind: "other" }, result: { ok: false, error: "boom" } },
+	],
+	[
+		agyToEvent,
+		{ ...agy, hookEventName: "Stop", continuationActive: true },
+		{ kind: "stop", stopHookActive: true },
+	],
+	[
+		agyToEvent,
+		{ ...agy, rootConversationId: "root", hookEventName: "Stop" },
+		{ kind: "subagent-stop", sessionId: "root", agentId: "c" },
+	],
+] as const)("%p maps %j", (toEvent, payload, expected) => {
+	expect(toEvent(payload)).toMatchObject(expected);
+});
+
+const reason = "why";
+test.each([
+	[
+		cursorResponse,
+		"tool-pre",
+		{ type: "ask", reason },
+		{ permission: "deny", agent_message: reason },
+	],
+	[
+		cursorResponse,
+		"prompt",
+		{ type: "block", reason },
+		{ continue: false, user_message: reason },
+	],
+	[
+		cursorResponse,
+		"stop",
+		{ type: "continue", reason },
+		{ followup_message: reason },
+	],
+	[cursorResponse, "prompt", { type: "context", text: "t" }, {}],
+	[
+		agyResponse,
+		"tool-pre",
+		{ type: "block", reason },
+		{ decision: "deny", reason },
+	],
+	[
+		agyResponse,
+		"prompt",
+		{ type: "block", reason },
+		{ errorMessage: { userMessage: reason }, terminationBehavior: "terminate" },
+	],
+	[
+		agyResponse,
+		"subagent-stop",
+		{ type: "continue", reason },
+		{ decision: "continue", reason },
+	],
+	[
+		agyResponse,
+		"prompt",
+		{ type: "context", text: "t" },
+		{ injectSteps: [{ systemMessage: { systemMessage: "t" } }] },
+	],
+	[agyResponse, "tool-post", { type: "context", text: "t" }, {}],
+] as const)("%p encodes %s %j", (encode, kind, decision, expected) => {
+	const response = encode(
+		{ kind } as Pick<HookEvent, "kind">,
+		decision as HookDecision,
+	);
+	expect(response.exitCode).toBe(0);
+	expect(JSON.parse(response.stdout)).toEqual(expected);
 });

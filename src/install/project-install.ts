@@ -223,8 +223,7 @@ function cursorProjectHooks(
 	if (Object.keys(hooks).length) next.hooks = hooks;
 	else delete next.hooks;
 	if (next.hooks) next.version ??= 1;
-	else if (Object.keys(next).length === 1 && next.version !== undefined)
-		delete next.version;
+	else delete next.version;
 	return next;
 }
 

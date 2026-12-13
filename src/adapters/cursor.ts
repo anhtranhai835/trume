@@ -156,35 +156,21 @@ export function cursorResponse(
 	event: Pick<HookEvent, "kind">,
 	decision: HookDecision,
 ): HookResponse {
-	const json = (value: object) => ({
-		exitCode: 0,
-		stdout: JSON.stringify(value),
-		stderr: "",
-	});
-	switch (decision.type) {
-		case "ask":
-		case "block":
-			if (event.kind === "tool-pre")
-				return json({
+	const { kind } = event;
+	const output =
+		(decision.type === "ask" || decision.type === "block") &&
+		kind === "tool-pre"
+			? {
 					permission: "deny",
 					user_message: decision.reason,
 					agent_message: decision.reason,
-				});
-			if (event.kind === "prompt")
-				return json({ continue: false, user_message: decision.reason });
-			break;
-		case "continue":
-			if (event.kind === "stop" || event.kind === "subagent-stop")
-				return json({ followup_message: decision.reason });
-			break;
-		case "context":
-			if (event.kind === "session-start")
-				return json({ additional_context: decision.text });
-			return json({});
-		case "allow":
-			return json({});
-	}
-	throw new Error(
-		`Cannot encode ${decision.type} for cursor ${event.kind} hooks`,
-	);
+				}
+			: decision.type === "block" && kind === "prompt"
+				? { continue: false, user_message: decision.reason }
+				: decision.type === "continue"
+					? { followup_message: decision.reason }
+					: decision.type === "context" && kind === "session-start"
+						? { additional_context: decision.text }
+						: {};
+	return { exitCode: 0, stdout: JSON.stringify(output), stderr: "" };
 }

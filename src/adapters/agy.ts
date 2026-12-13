@@ -148,37 +148,28 @@ export function agyResponse(
 	event: Pick<HookEvent, "kind">,
 	decision: HookDecision,
 ): HookResponse {
-	const json = (value: object) => ({
-		exitCode: 0,
-		stdout: JSON.stringify(value),
-		stderr: "",
-	});
-	switch (decision.type) {
-		case "ask":
-		case "block":
-			if (event.kind === "tool-pre")
-				return json({
+	const { kind } = event;
+	const output =
+		(decision.type === "ask" || decision.type === "block") &&
+		kind === "tool-pre"
+			? {
 					decision: decision.type === "ask" ? "ask" : "deny",
 					reason: decision.reason,
-				});
-			if (event.kind === "prompt" && decision.type === "block")
-				return json({
-					errorMessage: { userMessage: decision.reason },
-					terminationBehavior: "terminate",
-				});
-			break;
-		case "continue":
-			if (event.kind === "stop" || event.kind === "subagent-stop")
-				return json({ decision: "continue", reason: decision.reason });
-			break;
-		case "context":
-			if (event.kind === "session-start" || event.kind === "prompt")
-				return json({
-					injectSteps: [{ systemMessage: { systemMessage: decision.text } }],
-				});
-			return json({});
-		case "allow":
-			return json({});
-	}
-	throw new Error(`Cannot encode ${decision.type} for agy ${event.kind} hooks`);
+				}
+			: decision.type === "block" && kind === "prompt"
+				? {
+						errorMessage: { userMessage: decision.reason },
+						terminationBehavior: "terminate",
+					}
+				: decision.type === "continue"
+					? { decision: "continue", reason: decision.reason }
+					: decision.type === "context" &&
+							(kind === "session-start" || kind === "prompt")
+						? {
+								injectSteps: [
+									{ systemMessage: { systemMessage: decision.text } },
+								],
+							}
+						: {};
+	return { exitCode: 0, stdout: JSON.stringify(output), stderr: "" };
 }
