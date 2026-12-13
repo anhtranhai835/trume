@@ -360,11 +360,10 @@ export async function runAddCli(
 		"Each CLI clones the plugin repository (about 100 MB); this can take several minutes.",
 	);
 	let ok = true;
-	for (const host of hosts ?? defaultClis) {
-		if (host !== "claude" && host !== "codex") {
-			print(`${companion.about} has no ${hostNames[host]} plugin; skipped.`);
-			continue;
-		}
+	// Companion plugins exist for Claude Code and Codex only.
+	for (const host of (hosts ?? defaultClis).filter(
+		(host) => host === "claude" || host === "codex",
+	)) {
 		const command = plugins.find(host, root);
 		const run = (runArgs: string[]): Promise<CommandResult> =>
 			command
