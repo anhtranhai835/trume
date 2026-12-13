@@ -1,6 +1,6 @@
 # Design it twice
 
-When the user wants to explore alternative interfaces for a module, use parallel subagents. Your first idea is unlikely to be the best. Uses the codebase-design terms: **module**, **interface**, **seam**, **adapter**, **leverage**.
+When the user wants to explore alternative interfaces for a module, generate independent designs. Uses the codebase-design terms: **module**, **interface**, **seam**, **adapter**, **leverage**.
 
 ## 1. Frame the problem space
 
@@ -14,7 +14,7 @@ Show it to the user, then go straight to step 2. The user reads while the subage
 
 ## 2. Start subagents
 
-Start three or more subagents in parallel, each with a fresh context. Each must produce a **radically different** interface. Give each a technical brief (file paths, coupling details, dependency category, what sits behind the seam), the codebase-design terms and the terms of `trume/glossary.md`, plus one design constraint:
+In multi mode, use three fresh subagents in parallel when the host allows it. In single mode, sketch each design from a separate brief. Each must produce a materially different interface. Give each brief the file paths, coupling, dependency category, what sits behind the seam, the terms of `trume/glossary.md` and one design constraint:
 
 - Agent 1: "Minimize the interface: 1-3 entry points at most. Maximize leverage per entry point."
 - Agent 2: "Maximize flexibility: support many use cases and extension."

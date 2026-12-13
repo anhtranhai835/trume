@@ -10,4 +10,4 @@ description: "Resume open trume work when the user says continue or asks what’
 3. Say where work stands and what you will do, in two lines.
 4. Do it. Resume the open step with its skill. If no work is open, run `trume next` to open the first unfinished feature in `trume/00-baseline/backlog.md` at Research. If there is no next feature, say “Say what to build next.”
 
-Use this project's skill names and run the commands yourself. Pause only for Grill questions, the UI pick or migration cutover.
+Use this project's skill names and run the commands yourself. Pause for Grill questions, the UI pick, plan approval or migration cutover when the current step calls for it.

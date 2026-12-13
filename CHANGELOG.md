@@ -12,6 +12,11 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 - Tasks that change components or data models schedule an update to `trume/architecture.md`. Task checklists record verified results and reasons for changed or skipped items.
 - Green CODE opens REFACTOR for `code-simplifier`. Stop verifies the full suite and locked tests again before REVIEW.
 - Ship and Release use `docs-manager` to identify documentation gaps after a feature merge.
+- Added `domain-modeling` for glossary and ADR decisions, `prototype` for runnable design questions, and `wizard` for operator-only setup and cutover steps.
+
+### Changed
+
+- Updated the bundled guidance to mattpocock/skills 1.3.2. Plans agree on public test seams and verifiable slices. TDD traces the assigned REQs and TCs through locked tests. Debug starts with a failing reproduction, and Review checks the spec and repository standards against the same diff.
 
 ## 0.5.0-beta.5
 

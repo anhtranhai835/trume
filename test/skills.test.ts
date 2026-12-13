@@ -26,10 +26,13 @@ describe("bundled skills", () => {
 		);
 	});
 
-	test("every skill the hooks name exists in plugin/skills", () => {
+	test("every skill named by the workflow or bundled guidance exists", () => {
 		const texts = sourceFiles(join(repo, "src"))
 			.filter((file) => file.endsWith(".ts"))
 			.map((file) => readFileSync(file, "utf8"));
+		for (const file of sourceFiles(skillsDir)) {
+			if (file.endsWith(".md")) texts.push(readFileSync(file, "utf8"));
+		}
 		const feature = {
 			id: "F001",
 			name: "Login",
@@ -72,13 +75,20 @@ describe("bundled skills", () => {
 	test("each SKILL.md is short, named after its folder and credits only its sources", () => {
 		const pocock = new Set([
 			"brainstorm",
-			"plan",
-			"tdd",
-			"debug",
-			"grill",
 			"codebase-design",
-			"writing-for-agents",
+			"debug",
+			"domain-modeling",
+			"grill",
+			"plan",
+			"prototype",
+			"research",
+			"review",
+			"ship",
+			"spec",
+			"tdd",
 			"to-questionnaire",
+			"wizard",
+			"writing-for-agents",
 		]);
 		for (const name of skills) {
 			const text = readFileSync(
@@ -87,7 +97,7 @@ describe("bundled skills", () => {
 			).replaceAll("\r\n", "\n");
 			expect(text).toMatch(new RegExp(`^---\\nname: ${name}\\n`));
 			expect(text.includes("mattpocock/skills")).toBe(pocock.has(name));
-			if (pocock.has(name)) expect(text).toContain("see NOTICE");
+			if (pocock.has(name)) expect(text).toMatch(/see NOTICE/i);
 			expect(text).not.toMatch(/THIRD_PARTY_NOTICES|ClaudeKit|haren|\bck:/i);
 			expect(text.split("\n").length).toBeLessThanOrEqual(45);
 		}
@@ -98,7 +108,7 @@ describe("bundled skills", () => {
 			const text = readFileSync(join(skillsDir, name, "SKILL.md"), "utf8");
 			// A link may point into another skill: `../design/references/x.md`.
 			for (const match of text.matchAll(
-				/(?:\.\.\/([a-z-]+)\/)?(references\/[a-z0-9-]+\.md)/g,
+				/(?:\.\.\/([a-z-]+)\/)?(references\/[a-z0-9-]+\.(?:md|sh))/g,
 			)) {
 				const owner = match[1] ?? name;
 				expect(existsSync(join(skillsDir, owner, match[2] as string))).toBe(

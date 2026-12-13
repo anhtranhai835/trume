@@ -6,10 +6,12 @@ export const skillIds = new Set([
 	"codebase-design",
 	"debug",
 	"design",
+	"domain-modeling",
 	"grill",
 	"next",
 	"plan",
 	"predict",
+	"prototype",
 	"release",
 	"research",
 	"review",
@@ -18,6 +20,7 @@ export const skillIds = new Set([
 	"spec",
 	"tdd",
 	"to-questionnaire",
+	"wizard",
 	"writing-for-agents",
 ]);
 

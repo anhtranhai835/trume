@@ -1,11 +1,11 @@
 ---
 name: writing-for-agents
-description: "Write skills, overlays, and agent-facing project instructions in AGENTS.md, CLAUDE.md, or trume/WORKFLOW.md."
+description: "Write or revise agent-facing instructions in skills, overlays, AGENTS.md, CLAUDE.md, or workflow documents."
 ---
 
 # Writing for agents (trume)
 
-Reference for writing any document an agent consumes: a skill, an overlay, an `AGENTS.md` or `CLAUDE.md`, a doc reached by a pointer. The packaging differs; the writing does not. The same levers make each one predictable: the agent takes the same _process_ every run, not the same output.
+Write for a repeatable process that can produce different results as the evidence changes. For skills, start with `references/skill-mechanics.md` to choose invocation and write the frontmatter.
 
 ## Context pointers
 
@@ -13,7 +13,7 @@ A **context pointer** is a reference held in the agent's context that names some
 
 A pointer says what the material is and lists the **branches** that should trigger it (distinct cases, so different runs take different paths). Every word of an always-loaded pointer costs on every turn:
 
-- **Front-load the leading word**: the pointer does its triggering work there.
+- **Front-load the leading word.** Prefer the existing term the agent and user already use for the work.
 - **One trigger per branch.** Synonyms of one branch are one branch written twice: keep one.
 - **Cut identity the body already carries.**
 
@@ -28,12 +28,11 @@ Material reached only through a pointer escapes context load at the price of the
 
 - Where each piece sits (steps vs reference, progressive disclosure, co-location, sprawl), completion criteria and when to split: `references/information-hierarchy.md`.
 - Leading words, negation and pruning (single source of truth, caches, relevance, no-ops): `references/leading-words-and-pruning.md`.
-- When the document is a skill (description, invocation, router skills): `references/skill-mechanics.md`.
 
 ## In trume
 
 - A bundled `SKILL.md` stays at most 45 lines; longer material goes to `references/` behind a pointer.
-- An overlay keeps the bundled skill's headings and gate words (`trume next`, `trume approve …`, required markers) so the hooks still find them. Change the wording around them, not the commands.
-- Run the result once in a real session and compare it with the default; a sentence that changes nothing is a no-op.
+- An overlay keeps the required headings, gate commands (`trume next`, `trume approve …`) and markers used by the workflow. Keep one source for each rule and point to the current artifact or command output for facts the agent can look up.
+- Observe a representative run under the project's verification policy. Check that the trigger reaches the right material, each step ends on verifiable evidence, and the next action matches the phase. Prune sentences that change no action.
 
-<!-- Adapted from mattpocock/skills (MIT, Copyright (c) 2026 Matt Pocock); see NOTICE. -->
+<!-- Adapted from writing-for-agents in mattpocock/skills 1.3.2 (MIT). See NOTICE. -->
