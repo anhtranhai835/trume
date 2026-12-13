@@ -23,4 +23,4 @@ When user-invoked skills multiply past what the human can remember, a **router s
 
 ## In trume
 
-Bundled skills are model-invoked: the hooks and the workflow name them (`trume:grill`, `trume:spec`). Their descriptions start with the step they serve, so a step's name in the hook context is the leading word that reaches the skill.
+Keep skills named by hooks, the workflow or another skill available to the model. Put the phase or leading action in the description so the pointer is recognizable. Use the `trume:<id>` spelling in bundled text so link and vendor installs can render the local spelling. Let the host handle invocation and permissions.

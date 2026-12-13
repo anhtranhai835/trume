@@ -1,4 +1,12 @@
 # Question rounds
 
-2. **Map a design tree.** Each decision branches into the decisions that hang off it. The **frontier** is every open decision whose prerequisites are settled. A question that depends on another question still open belongs to a later round.
-3. **Ask the whole frontier in one round**, in the user's language and plain words. Number each question, give the options, your recommended answer and why, and word it so "yes" accepts the recommendation. When the CLI has a question tool with choices, ask through it with the recommended option first; otherwise write the numbered questions in chat. Wait for the answers, recompute the frontier and ask the next round. A pending lookup only holds the questions downstream of it.
+1. **Map a design tree.** Link each decision to the decisions that depend on it. The **frontier** is every open decision whose prerequisites are settled. Look up missing facts in parallel when the host and execution mode allow it. Hold only the decisions that depend on an unresolved answer or lookup.
+2. **Ask the whole frontier in one round**, in the user's language and plain words. Number each question, give the options and recommend an answer with the reason. Word it so "yes" accepts that recommendation. Use the host's question tool with the recommended option first when supported, or the numbered chat format below.
+3. **Wait for the answers.** Record decisions as they settle, rebuild the frontier and ask the next round. Finish when every in-scope branch is resolved and the user confirms the shared understanding.
+
+```markdown
+**Q1 — <short title>**
+<question and viable choices>
+
+**Recommendation** <answer and reason>
+```

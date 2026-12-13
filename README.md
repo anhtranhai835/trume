@@ -333,7 +333,7 @@ CI typechecks, lints, and builds the plugin. It then runs the Bun test suite wit
 
 ## Credits
 
-The Grill's question rounds, the project glossary and ADRs, and the bundled `codebase-design`, `writing-for-agents`, `to-questionnaire`, `brainstorm`, `plan`, `tdd` and `debug` skills draw on Matt Pocock's work under the MIT License. [mattpocock/skills](https://github.com/mattpocock/skills) · [NOTICE](./NOTICE)
+The bundled `brainstorm`, `codebase-design`, `debug`, `domain-modeling`, `grill`, `plan`, `prototype`, `research`, `review`, `ship`, `spec`, `tdd`, `to-questionnaire`, `wizard`, and `writing-for-agents` skills adapt mattpocock/skills 1.3.2 under the MIT License. [mattpocock/skills](https://github.com/mattpocock/skills) · [NOTICE](./NOTICE)
 
 The coding rules in trume's agent guidance (think before coding, keep it simple, make surgical changes, define verifiable goals) follow **[Andrej Karpathy](https://x.com/karpathy)**'s observations on common LLM coding mistakes, restated in trume's own words.
 

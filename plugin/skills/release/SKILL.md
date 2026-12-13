@@ -13,7 +13,7 @@ The agent coordinates release execution. Get the user’s plain-word go-ahead be
 3. **Order.** Dependencies first; inside that, by kind of step: database migration → shared packages → backend → mobile → web → feature flags or config. A backend change that breaks old clients gets a note: old app versions stay in use.
 4. **Fill** each step: feature, repo, branch or tag, preconditions, deploy command, verify command, rollback, owner. Take the commands from the repo (package scripts, CI files, README); write `ask the user` when none is found. A step with no safe rollback (destructive migration) is marked and needs the user's approval.
 5. **Agree.** Check the order from the dependencies and ask about genuine rollout risks in plain words. Then add the release at the top of `trume/release-plan.md` in the format of `references/release-plan.md`; keep older releases below.
-6. **Walk.** For each step in order: check its preconditions and ask in plain words before a production cutover. Run authorized steps yourself when the host permits and record the verification result. If a step fails, stop, show the rollback of that step and of the earlier steps that depend on it, and ask the user what to do.
+6. **Walk.** For each step in order: check its preconditions and ask in plain words before a production cutover. Run authorized steps yourself when the host permits. Use `trume:wizard` for a multi-step procedure that only the operator can perform. Record the verification result. If a step fails, stop, show the rollback of that step and of the earlier steps that depend on it, and ask the user what to do.
 7. Mark the release `released` after every step verifies successfully.
 
 Seed data and examples in the plan use synthetic data only.

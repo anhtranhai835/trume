@@ -18,7 +18,7 @@ Classify the dependencies of a candidate. The category decides how the deepened 
 
 ## Testing: replace, don't layer
 
-- Once tests exist at the deepened module's interface, the old unit tests on the shallow modules are waste. In trume they are locked: plan their removal as its own task step and ask the user before touching a locked test.
+- Identify cases the tests at the deepened interface make redundant. Plan their retirement in TEST while preserving existing files and required traceability. If tests are already locked, follow the reopening procedure in `trume:tdd`.
 - Write new tests at the deepened module's interface: the interface is the test surface.
 - Assert on observable outcomes through the interface, not internal state.
 - Tests should survive internal refactors because they describe behaviour. A test that must change with the implementation is testing past the interface.

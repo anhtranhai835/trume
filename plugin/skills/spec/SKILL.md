@@ -8,7 +8,7 @@ description: "Turn Research, Brainstorm, and Grill decisions into numbered requi
 Synthesize the decisions in `trume/02-grill/<Fxxx-slug>.md`. Use the project's own vocabulary: the terms of `trume/glossary.md` if it exists.
 
 1. **Read** the matching Research, Brainstorm (when present) and Grill documents, plus the code and input digests they cite. Use the decided backlog and source map. Use the settled Grill decisions to resolve any open recommendation from Brainstorm.
-2. **Seams.** Decide where the feature will be tested: the highest public boundary possible, preferring existing seams, ideally one. When unsure, read `references/seams.md`.
+2. **Seams.** Propose the highest public interface that exposes the behavior, preferring existing seams and ideally one per feature. Use `references/seams.md` and carry the proposed seams into Plan for the user's approval before TEST.
 3. **Write** `trume/03-specs/<Fxxx-slug>.md` in English. Keep the template headings and their required markers.
    - `## Goal`: 1–3 sentences, from the user's point of view.
    - `## Problem` describes who is affected, what happens today and why it needs to change.
@@ -27,3 +27,5 @@ Synthesize the decisions in `trume/02-grill/<Fxxx-slug>.md`. Use the project's o
 5. Describe public interfaces and data shapes. Design them as deep modules at clear seams with `trume:codebase-design`. Keep the design link in Screens.
 6. In multi mode delegate drafting to a fresh researcher. In either mode use a separate read-only reviewer with `trume:review`. Fix and re-review failures. After a pass for the current version, run `trume approve spec`, relay its notice and run `trume next`. Use `trume:design` for specs with Screens and `trume:plan` otherwise.
 7. If the user overrules a closed feature decision in a plain prompt, run `trume revise` in that turn. Edit the spec first with a new Changelog row, get it reviewed again, then update the tests and code through TDD.
+
+<!-- Synthesis and test seam guidance adapted from to-spec in mattpocock/skills 1.3.2 (MIT). See NOTICE. -->

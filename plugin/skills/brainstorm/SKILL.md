@@ -10,9 +10,9 @@ Start with the matching Research document, relevant input digests, and the proje
 Write `trume/01a-brainstorm/<Fxxx-slug>.md` in English using the template headings.
 
 1. In `## Outcome`, identify who needs the change, how they will recognize success, and the constraints all designs must meet.
-2. Use `## Option A` and `## Option B` for two materially different designs. Sketch each from its caller's point of view. Compare what callers must know, where future changes land, dependencies, and delivery costs. Cite evidence and label assumptions. Include a small change to the existing design when it can meet the outcome.
-3. If a disputed assumption could decide between the designs, use the smallest disposable sketch or simulation that can answer it. Record the question, what you observed, and which decision it informs. Keep the sketch out of the product.
+2. Use `## Option A` and `## Option B` for two materially different designs. Sketch each from its caller's point of view. Use `trume:codebase-design` for interface alternatives and compare depth, locality, seam placement, dependencies and delivery cost. Cite evidence and label assumptions. Include a small change to the existing design when it can meet the outcome.
+3. If a runnable experiment could settle a decision, use `trume:prototype`. Record the question, observed result and source with the option it informs. Carry the validated decision into Grill and Spec.
 4. In `## Recommendation`, explain which trade-off you would accept and which new fact could change your choice. Treat unanswered product decisions as provisional. End with `**Strongest objection:**` and describe the concrete condition in which a reasonable opponent would choose differently. Include the strongest objection to the user's preferred option if it differs. Leave the rebuttal out of that paragraph.
 5. In `## Questions for GRILL`, put each unresolved decision that could change scope, behavior or risk, with a suggested answer and reason. Use `None.` when all are settled. After checking the document, the main agent runs `trume next` and carries those questions into `trume:grill` in the same turn.
 
-<!-- Adapted from prototype and codebase-design in mattpocock/skills (MIT); see NOTICE. -->
+<!-- Adapted from prototype and codebase-design in mattpocock/skills 1.3.2 (MIT). See NOTICE. -->
