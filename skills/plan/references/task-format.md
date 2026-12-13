@@ -1,27 +1,29 @@
 # Task blocks
 
-Write task blocks as Markdown under `## Tasks` in `trume/05-plans/<Fxxx-slug>.md`. Use a unique `### T<nn> <title>` for each task. Use plain field labels and separate paths with commas. List existing task IDs in `- Depends:` or leave the value empty.
+Write task blocks under `## Tasks`. Give each a unique `### T<nn> <title>` heading. Use plain field labels and comma-separated paths and IDs.
 
 ```markdown
 ## Tasks
 
 ### T01 Register a pickup with a confirmation number
 - REQ: REQ-1
-- Files: src/pickup.ts, test/pickup.test.ts
+- Files: src/pickup.ts, test/pickup.test.ts, trume/architecture.md
 - Depends:
-- [ ] Edge REQ-1 [Timing] retry with the same request ID => return the original confirmation number
-- [ ] Test through the pickup API that a new pickup returns a confirmation number. Name REQ-1 in the test and verify red.
-- [ ] Implement pickup registration and run the configured pickup test. Verify that REQ-1 passes.
-
-### T02 Show an existing pickup from its confirmation number
-- REQ: REQ-2
-- Files: src/pickup.ts, test/pickup.test.ts
-- Depends: T01
-- [ ] Edge REQ-2 [Input] look up an unknown confirmation number => return a not-found error
-- [ ] Test through the pickup API that an existing confirmation number returns its pickup time. Name REQ-2 and verify red.
-- [ ] Implement lookup and verify that both pickup behaviors pass.
+- Tests: TC-1, TC-2
+- Path: POST /pickups → registerPickup → pickup store → HTTP response
+- Interfaces: registerPickup(input: PickupRequest): PickupResponse
+- [ ] Tests: TC-1 and TC-2 in test/pickup.test.ts pass through POST /pickups.
+- [ ] Reuse: Use the pickup writer identified in Existing Code for first submissions and retries.
+- [ ] Contract: Verify the API returns 201 for a new pickup and 200 with the same confirmation for a retry.
+- [ ] Edge REQ-1 [Timing] retry request r-01 => 200 {"confirmation":"P-001"}
+- [ ] Update the pickup component and request ID in trume/architecture.md.
 ```
 
-Each block needs at least one current spec ID on `- REQ:`, project-relative paths on `- Files:`, and at least one `- [ ]` item. In a workspace, include the repo folder in paths. List the product and test files the task edits, plus any other writes it owns. Cover every spec REQ with at least one `- [ ] Edge REQ-n [dimension] trigger => expected result` item in a task listing that REQ.
+- **REQ** lists current spec IDs. Cover each spec REQ with at least one `- [ ] Edge REQ-n [dimension] trigger => expected result` item in an owning task. Cite the same observable result in the Test Plan.
+- **Files** lists project-relative source, test and documentation files the task owns. Include the repo folder in a workspace. One task must list `trume/architecture.md` if Components or Data Model changes.
+- **Depends** names the tasks that must finish first. Leave it empty for an independent task.
+- **Tests** lists the task's Test Plan IDs. Assign each TC to exactly one task and use the same task ID in its table row.
+- **Path** describes how a caller reaches the affected behavior from start to finish.
+- **Interfaces** copies the signatures this task exposes or uses from Program Design. Use `None.` for a task with no applicable signatures.
 
-Give the implementer the public interface, expected outcome and a runnable check for each slice. Name the existing component or adapter to reuse when that saves investigation. Leave implementation details that the spec and checks already determine to the implementer.
+Give the implementer concrete checklist items for the test files and cases, reuse decisions, contracts and edge cases or UI states. Tick an item only after verifying its result. Keep the approved text and append `— changed: <reason>` or `— skipped: <reason>` when the work differs or is dropped.
