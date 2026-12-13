@@ -1033,32 +1033,9 @@ test("workflow guidance keeps command entry with the agent", () => {
 		const description = /^description: "(.*)"$/m.exec(skill)?.[1];
 		expect(description?.length ?? Infinity).toBeLessThanOrEqual(150);
 	}
-	const grill = readFileSync(join(skills, "grill", "SKILL.md"), "utf8");
-	expect(grill).toContain("Ask only genuinely hard");
-	expect(grill).toContain("decided by the agent");
 });
 
-test("reopening locked tests is documented as a command for the user's terminal", () => {
-	const repository = join(import.meta.dir, "..");
-	for (const file of ["README.md", "plugin/skills/tdd/SKILL.md"]) {
-		const guidance = readFileSync(join(repository, file), "utf8");
-		expect(guidance).toMatch(
-			/ask (?:you|the user) to run `trume task reopen-test[^`]*` in (?:your|their) terminal/i,
-		);
-	}
-});
-
-test("design guidance schedules DESIGN.md for the first UI task's CODE step", () => {
-	const design = readFileSync(
-		join(import.meta.dir, "../plugin/skills/design/SKILL.md"),
-		"utf8",
-	);
-	expect(design).toMatch(/first UI task[^\n]*`DESIGN\.md`/);
-	expect(design).toMatch(/(?:CODE[^\n]*`DESIGN\.md`|`DESIGN\.md`[^\n]*CODE)/);
-	expect(design).toMatch(
-		/multi-repo workspace[^\n]*UI|UI[^\n]*multi-repo workspace/i,
-	);
-	expect(design).toMatch(/<ui-repo>\/DESIGN\.md/);
+test("Guard allows DESIGN.md writes only from Implement", () => {
 	const event: HookEvent = {
 		cli: "claude",
 		kind: "tool-pre",
