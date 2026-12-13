@@ -2,10 +2,11 @@
 
 Each section lists what changed in one release, newest first. `trume upgrade` prints the sections between the project's old version and the new one.
 
-## Unreleased
+## 1.0.0
 
 ### New
 
+- trume is published on npm as `@anhtranhai835/trume`. Install it with `npm install -g @anhtranhai835/trume`. Pushing a version tag such as `v1.1.1` publishes that version to npm and creates its GitHub release. Commits without a tag publish nothing.
 - Plan requires an edge test case for each REQ. TEST and REVIEW use the same checklist.
 - New features need user approval of the current plan before implementation. Claude Code validates and saves the plan through its native Plan mode. Codex and Claude Code sessions using chat record the decision with `trume approve plan` in the user's answer turn.
 - Feature specs include Problem and Examples. Plans add Product Review, Architecture, Program Design and a Test Plan with literal expectations. Tasks link the cases they own, and Evaluate checks those IDs in the feature's locked test files.

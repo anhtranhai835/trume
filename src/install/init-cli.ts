@@ -576,7 +576,7 @@ export async function runInitCli(
 			print("In Codex, run /hooks once and trust the trume hooks.");
 		if (!install || install === "link")
 			print(
-				"Teammates: npm install -g github:anhtranhai835/trume#release, then trume init in their clone.",
+				"Teammates: npm install -g @anhtranhai835/trume, then trume init in their clone.",
 			);
 		if (install === "vendor")
 			print(
