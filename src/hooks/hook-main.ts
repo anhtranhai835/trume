@@ -65,6 +65,7 @@ import {
 	type HookEvent,
 } from "./event.ts";
 import { guard, needsPrompt } from "./guard.ts";
+import { claudePlanExit } from "./plan-approval.ts";
 import { trumeInvocations } from "./shell.ts";
 import type { HookCli } from "./types.ts";
 
@@ -131,7 +132,11 @@ export async function runHook(
 	input?: string,
 ): Promise<void> {
 	let envelope:
-		| { hook_event_name: unknown; stop_hook_active?: unknown }
+		| {
+				hook_event_name: unknown;
+				stop_hook_active?: unknown;
+				permission_mode?: unknown;
+		  }
 		| undefined;
 	let rootForError: string | undefined;
 	try {
@@ -215,7 +220,13 @@ export async function runHook(
 			};
 			decision =
 				(hasBaseline ? baselineStop(projectRoot) : undefined) ??
-				featureStop(projectRoot, event.sessionId, false, source) ??
+				featureStop(
+					projectRoot,
+					event.sessionId,
+					false,
+					source,
+					source === "claude" && envelope.permission_mode === "plan",
+				) ??
 				(config.mode === "inherit" && levels.tdd !== "shadow"
 					? await characterizationStop(projectRoot, config, runTest)
 					: undefined) ??
@@ -370,6 +381,11 @@ export async function runHook(
 			decision = lines.length
 				? { type: "context", text: `${lines.join("\n")}\n` }
 				: { type: "allow" };
+		} else if (
+			(event.kind === "tool-pre" || event.kind === "tool-post") &&
+			event.tool.kind === "plan-exit"
+		) {
+			decision = claudePlanExit(projectRoot, event, event.tool);
 		} else {
 			if (
 				event.kind === "tool-post" &&

@@ -164,6 +164,16 @@ const questionInput = z.looseObject({
 	questions: z.array(z.unknown()),
 	answers: inputRecord.optional(),
 });
+const planExitInput = z.object({
+	plan: z.string().optional(),
+	planFilePath: z.string().optional(),
+});
+
+export const planExitResponse = z.object({
+	plan: z.string().min(1),
+	isAgent: z.literal(false),
+	filePath: z.string().min(1),
+});
 
 function knownTool<Tool extends string, Input>(
 	tool: Tool,
@@ -196,6 +206,11 @@ export function parseToolInput(
 				return knownTool(toolName, readInput.parse(toolInput));
 			case "AskUserQuestion":
 				return knownTool(toolName, questionInput.parse(toolInput));
+			case "ExitPlanMode":
+				return knownTool(
+					toolName,
+					planExitInput.safeParse(toolInput).data ?? {},
+				);
 		}
 	}
 	return { kind: "unknown" as const, toolName };

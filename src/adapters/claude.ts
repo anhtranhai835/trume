@@ -18,7 +18,7 @@ function failedTool(name: string, raw: unknown): HookTool {
 	}
 }
 
-function claudeTool(name: string, raw: unknown): HookTool {
+function claudeTool(name: string, raw: unknown, toolUseId = ""): HookTool {
 	const field = (key: string) =>
 		typeof raw === "object" && raw !== null
 			? (raw as Record<string, unknown>)[key]
@@ -49,6 +49,8 @@ function claudeTool(name: string, raw: unknown): HookTool {
 			return { name, kind: "read", input, writes: [] };
 		case "AskUserQuestion":
 			return { name, kind: "question", input, writes: [] };
+		case "ExitPlanMode":
+			return { name, kind: "plan-exit", input, toolUseId, writes: [] };
 		default:
 			return { name, kind: "other", input, writes: [] };
 	}
@@ -74,13 +76,21 @@ export function claudeToEvent(raw: unknown): HookEvent {
 			return {
 				...metadata,
 				kind: "tool-pre",
-				tool: claudeTool(payload.tool_name, payload.tool_input),
+				tool: claudeTool(
+					payload.tool_name,
+					payload.tool_input,
+					payload.tool_use_id,
+				),
 			};
 		case "PostToolUse":
 			return {
 				...metadata,
 				kind: "tool-post",
-				tool: claudeTool(payload.tool_name, payload.tool_input),
+				tool: claudeTool(
+					payload.tool_name,
+					payload.tool_input,
+					payload.tool_use_id,
+				),
 				result: { ok: true, output: payload.tool_response },
 			};
 		case "PostToolUseFailure":

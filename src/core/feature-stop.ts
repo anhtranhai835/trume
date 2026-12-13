@@ -213,6 +213,7 @@ export function featureStop(
 	sessionId?: string,
 	explicit = false,
 	host?: HookCli,
+	nativePlanning = false,
 ): StopDecision | undefined {
 	const feature = openFeature(projectRoot);
 	if (feature?.route !== "feature") return undefined;
@@ -221,6 +222,7 @@ export function featureStop(
 	const doc = docOrder.find((name) => name === feature.phase);
 	if (!doc) return undefined;
 	if (doc === "plan") {
+		if (nativePlanning && feature.layeredPlan) return { type: "allow" };
 		const issue = planEntryProblem(projectRoot, feature);
 		if (issue) return remindOnce(projectRoot, feature, issue, issue, explicit);
 	}
@@ -259,6 +261,7 @@ export function featureStop(
 					phase: "spec",
 					approvalAsked: undefined,
 					planAskedAt: undefined,
+					nativePlanReview: undefined,
 					approvals,
 					...(feature.design && {
 						design: { ...feature.design, selected: undefined },
@@ -341,6 +344,7 @@ export function featureStop(
 						phase: "design",
 						approvalAsked: undefined,
 						planAskedAt: undefined,
+						nativePlanReview: undefined,
 						approvals,
 						design: { ...feature.design, selected: undefined },
 						planToRevise: sha256(content),
@@ -439,6 +443,7 @@ export function featureStop(
 				phase,
 				approvalAsked: undefined,
 				planAskedAt: undefined,
+				nativePlanReview: undefined,
 				...(observed && { legacyVersion: observed.version }),
 				planToRevise: undefined,
 				planSpecVersion: undefined,

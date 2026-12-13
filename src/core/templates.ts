@@ -183,10 +183,7 @@ export function renderFeatureDoc(
 		? effectiveOverlay(root, { kind: "template", id: `feature/${doc}`, base })
 		: base;
 	const header = [
-		"---",
-		`template: feature/${doc}`,
-		`feature: ${feature.id}`,
-		"---",
+		featureDocFrontmatter(doc, feature.id).trimEnd(),
 		"",
 		`# ${feature.id} — ${feature.name}`,
 		"",
@@ -195,4 +192,15 @@ export function renderFeatureDoc(
 		"",
 	].join("\n");
 	return `${header}${body}`;
+}
+
+export function featureDocFrontmatter(doc: FeatureDoc, id: string): string {
+	return [
+		"---",
+		`template: feature/${doc}`,
+		`feature: ${id}`,
+		"---",
+		"",
+		"",
+	].join("\n");
 }
