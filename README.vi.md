@@ -52,10 +52,10 @@ curl -fsSL https://raw.githubusercontent.com/anhtranhai835/trume/main/install.sh
 irm https://raw.githubusercontent.com/anhtranhai835/trume/main/install.ps1 | iex
 ```
 
-Đặt `TRUME_REF` là nhánh `release` (mặc định) hoặc một commit trên nhánh đó để cố định phiên bản. Hoặc cài thẳng bằng npm:
+Đặt `TRUME_REF` là nhánh `release` (mặc định) hoặc một commit trên nhánh đó để cố định phiên bản. Hoặc cài gói đã phát hành trên npm:
 
 ```sh
-npm install -g github:anhtranhai835/trume#release
+npm install -g @anhtranhai835/trume
 trume --version
 ```
 

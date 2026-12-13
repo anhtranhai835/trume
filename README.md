@@ -41,10 +41,10 @@ curl -fsSL https://raw.githubusercontent.com/anhtranhai835/trume/main/install.sh
 irm https://raw.githubusercontent.com/anhtranhai835/trume/main/install.ps1 | iex
 ```
 
-Set `TRUME_REF` to the `release` branch (default) or a commit on it to pin a version. Or install with npm directly:
+Set `TRUME_REF` to the `release` branch (default) or a commit on it to pin a version. Or install the published package from npm:
 
 ```bash
-npm install -g github:anhtranhai835/trume#release
+npm install -g @anhtranhai835/trume
 trume --version
 ```
 
@@ -328,6 +328,16 @@ gh run watch <run-id> --exit-status
 ```
 
 CI typechecks, lints, and builds the plugin. It then runs the Bun test suite with two workers and checks the built plugin. A Node 22 smoke test checks the bundle inside and outside a trume project. For Windows coverage, open **Actions → CI → Run workflow** and select `windows-latest`.
+
+### Releasing to npm
+
+Set the new version in `plugin/package.json`, `plugin/.claude-plugin/plugin.json`, `plugin/.claude-plugin/marketplace.json` and `plugin/.codex-plugin/plugin.json`, rename `## Unreleased` in `CHANGELOG.md` to that version, and merge to `main`. Then push a matching tag from `main`:
+
+```bash
+git tag v1.1.1 && git push origin v1.1.1
+```
+
+`publish.yml` checks that the tag is on `main` and matches every version field, runs the full checks, publishes `@anhtranhai835/trume` to npm and creates the GitHub release. A version with a pre-release suffix such as `1.2.0-beta.1` goes to the `next` dist-tag. A push without a tag publishes nothing to npm.
 
 ---
 
