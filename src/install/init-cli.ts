@@ -122,7 +122,8 @@ export function summarizeFilePlan(plan: InitPlan): string {
 }
 
 type CommandResult =
-	{ ok: true; stdout: string } | { ok: false; reason: string };
+	| { ok: true; stdout: string }
+	| { ok: false; reason: string };
 type PluginRuntime = {
 	find: (name: HookCli, root: string) => string | undefined;
 	codexInstalled: () => boolean;
