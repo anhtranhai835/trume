@@ -69,6 +69,10 @@ export const ignoredTargets = new Set([
 	"&2",
 ]);
 
+// A target that starts with a shell variable ($path, ${dir}, $env:F) is not
+// expanded here, so its real path is unknown: only read-only roles still block it.
+const shellVariable = /^\$/;
+
 export const slashes = (path: string) => path.replaceAll("\\", "/");
 const escapePattern = (text: string) =>
 	text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -241,7 +245,8 @@ export function collectGuardTargets(
 		matchesAnyGlob(rel, testGlobs) ||
 		(folderOp && matchesAnyGlob(`${rel}/_`, testGlobs));
 	const checkScope = (target: string, via?: string) => {
-		if (ignoredTargets.has(target.toLowerCase())) return;
+		if (ignoredTargets.has(target.toLowerCase()) || shellVariable.test(target))
+			return;
 		const absolute = resolve(target);
 		const key = compare(absolute);
 		const rel = relative(absolute);
@@ -427,7 +432,7 @@ export function collectGuardTargets(
 			const display = slashes(target);
 			reviewerWriteTargets.set(compare(display), display);
 		}
-		if (/^~(?:[/\\]|$)/.test(target)) continue;
+		if (/^~(?:[/\\]|$)/.test(target) || shellVariable.test(target)) continue;
 
 		const absolute = resolve(target);
 		const key = compare(absolute);
