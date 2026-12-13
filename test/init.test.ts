@@ -935,7 +935,9 @@ describe("trume init", () => {
 		});
 		expect(hosts).toEqual(["codex"]);
 		expect(await runAddCli(["taste", "--cli", "bogus"], tty)).toBe(2);
-		expect(tty.errors()).toContain("--cli must be both or a comma-separated list");
+		expect(tty.errors()).toContain(
+			"--cli must be both or a comma-separated list",
+		);
 
 		write("trume/project.yaml", "broken: [\n");
 		const fallback = terminal();

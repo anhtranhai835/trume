@@ -1,9 +1,9 @@
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
+import { hookClis } from "../hooks/types.ts";
 import { installSettingsPaths } from "../install/project-install.ts";
 import { installPathspecs, skillDir } from "./install-paths.ts";
 import { agentFilePath, agentMarker, agentRoles } from "./models.ts";
-import { hookClis } from "../hooks/types.ts";
 import type { ProjectConfig } from "./project.ts";
 import type { Repo } from "./repos.ts";
 
