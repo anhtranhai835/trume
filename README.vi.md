@@ -12,13 +12,13 @@ hook-enforced spec + TDD for Claude Code and Codex
 
 [English](README.md) · **Tiếng Việt**
 
-> Harness spec + TDD cho Claude Code và Codex, có hook giữ đúng luồng. Bạn chỉ cần prompt, AI làm hết.
+> Harness spec + TDD cho Claude Code và Codex, có hook giữ đúng luồng. Bạn chốt yêu cầu và duyệt plan. Agent triển khai theo plan.
 
 trume đưa một ý tưởng, bộ tài liệu hoặc code có sẵn qua một luồng có kiểm tra:
 
 ```text
-research → brainstorm → grill → spec → [design] → plan → implement → evaluate → close
-                                                         test → code → refactor → review
+research → brainstorm → grill → spec → [design] → plan → duyệt → implement → evaluate → close
+                                                                 test → code → refactor → review
 ```
 
 Mọi tài liệu của từng bước nằm trong `trume/`. Hook Stop kiểm tra các thay đổi khi agent dừng. Khi test lỗi, hook gửi tối đa 20 dòng và lưu toàn bộ đầu ra thu được vào `.trume/last-test.log`. Hook dùng lại kết quả test đã xanh nếu fingerprint trùng khớp, và có thể bỏ qua test ở lượt chỉ đọc nếu xác nhận được project vẫn như đầu phiên. Hook cũng khóa test sau khi viết và chặn những thay đổi đi tắt.
@@ -27,7 +27,7 @@ Mọi tài liệu của từng bước nằm trong `trume/`. Hook Stop kiểm tr
 
 ## Vì sao dùng trume?
 
-- **Bạn chỉ cần prompt.** Bạn nói muốn làm gì, trả lời các câu grill khó, chọn giao diện, rồi nói "merge đi". Agent tự chạy mọi lệnh trume, tự viết spec, plan, test, code và tự duyệt bằng một reviewer độc lập.
+- **Trao đổi với agent.** Bạn nói muốn làm gì, trả lời các câu Grill khó, chọn giao diện khi cần, duyệt plan rồi nói "merge đi". Agent chạy các lệnh trume, viết spec, plan, test và code, đồng thời nhờ reviewer độc lập kiểm tra.
 - **Test là luật.** Agent viết test đỏ trước, trume khóa test lại, rồi mới cho code. Khi Stop chạy test và có lỗi, agent nhận log lỗi để sửa tiếp.
 - **Review độc lập.** Spec, baseline và code đều qua một reviewer chỉ đọc. Review fail 2 lần thì task bị khóa và báo cho bạn.
 - **Không nịnh, sửa spec trước.** Brainstorm luôn ghi phản biện mạnh nhất cho phương án được chọn, và Grill nói lại phản biện đó khi bạn chọn. Đang code mà thấy REQ sai, agent dừng lại hỏi bạn, sửa spec, mở khóa test rồi mới sửa code.
@@ -86,7 +86,9 @@ Nếu prompt chưa nói rõ phiên này làm gì, cho ai và cái gì nằm ngo�
 
 **5. Trả lời Grill và chọn giao diện khi cần.** Design chỉ chạy khi spec đã được duyệt có mục `## Screens`. Agent dùng taste-skill để tạo ba bản HTML A, B, C. Nếu muốn dùng thêm skill UI khác, hãy nêu tên trong prompt. Bạn mở từng bản rồi nhắn lại bản mình chọn.
 
-**6. Nói "merge đi".** Agent ship feature, đợi CI xanh rồi hoàn tất báo cáo đóng feature trong `trume/07-evaluation/`. Báo cáo ghi những gì đã làm, lệnh test và exit code, giả định cần kiểm tra lại, PR và CI. PR vẫn mở cho đến khi bạn nói "merge đi". Sau đó agent merge PR, xóa nhánh và gợi ý feature tiếp theo trong backlog.
+**6. Duyệt plan.** Xem hành vi sản phẩm, thay đổi kiến trúc, thiết kế chương trình, các task và ca kiểm thử trong cùng một lần duyệt. Dùng hộp thoại Plan mode trên Claude Code hoặc trả lời trong chat trên Codex. Claude Code cũng dùng chat khi Plan mode không khả dụng hoặc bạn từ chối vào chế độ đó.
+
+**7. Nói "merge đi".** Agent ship feature, đợi CI xanh rồi hoàn tất báo cáo đóng feature trong `trume/07-evaluation/`. Báo cáo ghi những gì đã làm, lệnh test và exit code, giả định cần kiểm tra lại, PR và CI. PR vẫn mở cho đến khi bạn nói "merge đi". Sau đó agent merge PR, xóa nhánh và gợi ý feature tiếp theo trong backlog.
 
 Muốn làm tiếp ở phiên mới, chỉ cần nói "tiếp tục" hoặc "what's next?".
 
@@ -99,10 +101,10 @@ Muốn làm tiếp ở phiên mới, chỉ cần nói "tiếp tục" hoặc "wha
 | Research | `researcher` | `trume/01-research/Fxxx-slug.md` ghi bối cảnh, bằng chứng và các phương án ban đầu |
 | Brainstorm | `researcher` so sánh, agent chính kiểm tra | `trume/01a-brainstorm/Fxxx-slug.md` ghi ít nhất hai phương án, phương án đề xuất và câu hỏi cho Grill |
 | Grill | agent chính hỏi bạn | `trume/02-grill/`: câu hỏi, câu trả lời, bảng Decisions có nguồn (user, doc, code, assumed) |
-| Spec | agent viết, `reviewer` duyệt | `trume/03-specs/`: REQ-n, user stories, interface contracts, screens, DoD, changelog |
+| Spec | agent viết, `reviewer` duyệt | `trume/03-specs/` ghi vấn đề, ví dụ, REQ-n, user stories, interface contracts, screens, DoD và changelog |
 | Design (khi có `## Screens`) | `designer` | `trume/04-design/`: các bản HTML A/B/C, bạn chọn một |
-| Plan | `planner` | `trume/05-plans/`: task nhỏ, mỗi task có REQ, file và phụ thuộc. Xét 12 chiều như đầu vào, trạng thái, quyền và thời gian. Mỗi REQ cần ít nhất một dòng `- [ ] Edge REQ-1 [Input] gửi tên trống => báo thiếu tên` trong task phụ trách |
-| Test | `tester` | Chuyển từng dòng Edge thành ca kiểm thử và ghi mã REQ trong test. Trume chặn file test mới hoặc đã sửa nếu có ID ngoài spec của feature |
+| Plan | `planner` soạn, `reviewer` rà soát, bạn duyệt | `trume/05-plans/` ghi Product Review, Architecture, Program Design, Test Plan và Tasks. Mỗi REQ có ca kiểm thử và dòng Edge trong task phụ trách |
+| Test | `tester` | Viết các ca kiểm thử đã duyệt, ghi mã REQ và TC trong tên test. Trume chặn file test mới hoặc đã sửa nếu có mã REQ ngoài spec của feature |
 | Code | `implementer` | Code cho test xanh, không được sửa test đã khóa |
 | Refactor | `code-simplifier` | Chỉ rút gọn phần code vừa viết, giữ nguyên hành vi. Có thể giữ nguyên code nếu không có gì cần sửa. Trume kiểm tra khóa test và chạy lại toàn bộ suite trước Review |
 | Review | `reviewer` | `trume/06-implementation/`: `VERDICT: pass` hoặc `fail` |
@@ -111,11 +113,21 @@ Muốn làm tiếp ở phiên mới, chỉ cần nói "tiếp tục" hoặc "wha
 
 Sau khi xác nhận merge, `docs-manager` rà docs, các bản README và CHANGELOG, rồi báo vị trí và nội dung cần cập nhật. Agent chỉ đọc, không sửa nhánh mặc định. Bước Release rà cả PR được merge ngoài Ship.
 
-Evaluate chỉ xét các file test do task của feature này thêm hoặc sửa rồi khóa. Bảng ghi — nếu REQ chưa có test. Thiếu test hoặc có ID không được định nghĩa trong spec đều chặn Evaluate.
+Evaluate chỉ xét các file test do task của feature này thêm hoặc sửa rồi khóa. Bảng ghi — nếu REQ chưa có test. Thiếu REQ hoặc TC trong các file test đã khóa, hoặc có mã REQ ngoài spec, đều chặn Evaluate.
 
 Ở chế độ One agent, agent chính tự làm các bước này. Riêng `code-simplifier`, `reviewer`, `docs-manager` và `debugger` vẫn là agent con độc lập. Agent đọc hướng dẫn đầy đủ ở `trume/WORKFLOW.md`.
 
 Brainstorm dùng cùng ID và slug với các bước khác. Bạn có thể tùy chỉnh mẫu qua overlay `feature/brainstorm`. Sau khi nâng cấp, feature đã tới Grill hoặc bước sau có thể tiếp tục với tài liệu hiện có.
+
+---
+
+## Duyệt plan
+
+Spec ghi vấn đề và các ví dụ có kết quả cụ thể. Sau Spec và bước Design nếu có, agent soạn bốn tầng gồm Product Review, Architecture, Program Design và Tasks, kèm Test Plan gắn mỗi ca kiểm thử với REQ và task. Product Review dẫn đến spec và bản giao diện đã chọn hoặc ví dụ trong spec. Architecture ghi phần code có thể dùng lại và giao một task cập nhật `trume/architecture.md` khi đổi component hoặc mô hình dữ liệu.
+
+Trên Claude Code, trume kiểm tra bản thảo trước hộp thoại duyệt và lưu nội dung đã duyệt vào `trume/05-plans/` khi bạn chấp nhận. Khi dùng chat, agent trình bày bản plan hiện tại đã qua kiểm tra. Nếu bạn đồng ý, agent chạy `trume approve plan` trong lượt bạn trả lời. Bạn có thể góp ý và đọc bản sửa trước khi quyết định. Agent bắt đầu triển khai khi bản plan khớp với phiên bản đã duyệt.
+
+Trong TEST, agent đặt tên test theo mẫu `REQ-1 TC-1: trả về mã xác nhận cũ`. Review đối chiếu kết quả mong đợi với giá trị cụ thể trong spec. Khi triển khai, agent chỉ đánh dấu mục checklist đã kiểm chứng và ghi lý do sau `— changed:` hoặc `— skipped:` khi thích hợp. Feature đã mở trước khi nâng cấp tiếp tục theo định dạng plan và luồng cũ.
 
 ---
 

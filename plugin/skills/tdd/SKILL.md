@@ -5,13 +5,13 @@ description: "Prove missing behavior in TEST, then make it work in CODE with the
 
 # TDD (trume)
 
-Read the task in `trume/05-plans/<Fxxx-slug>.md`, its REQs in `trume/03-specs/<Fxxx-slug>.md`, the glossary if present, and the affected code and callers. Read earlier decisions when they clarify a REQ. In single mode the main agent handles TEST and CODE. In multi mode the tester and implementer take those steps in the task workspace.
+Read the task in `trume/05-plans/<Fxxx-slug>.md`, its assigned Test Plan rows and Program Design signatures, its REQs in `trume/03-specs/<Fxxx-slug>.md`, the glossary if present, and the affected code and callers. Read earlier decisions when they clarify a REQ. In single mode the main agent handles TEST and CODE. In multi mode the tester and implementer take those steps in the task workspace.
 
 ## TEST
 
 - Work in vertical slices: each task gets one red–green–refactor cycle. Edit only test files under the project's test paths (`paths.tests` in `trume/project.yaml`) and keep existing test files. Check one observable behavior per test through the public interfaces agreed in the spec or plan. Use `references/good-tests.md`, `references/edge-cases.md`, and `references/mocking.md` when choosing the cases and fixtures.
-- Turn each planned `Edge REQ-n [dimension] trigger => expected result` into a test case. Name the REQ and trigger, assert the stated outcome and reuse existing coverage where it proves the same case. Resolve missing decisions in Spec.
-- Trace both ways. Spec to test: every assigned `REQ-n` gets at least one test, named with its ID from the current feature spec. Test to spec: every new or changed test cites the `REQ-n` it proves, and its expected values are written as literals taken from that REQ's wording, never recomputed the way the code would. A test you cannot trace back to a REQ does not belong in the task; a REQ with no test is not done.
+- Implement each assigned TC through its agreed seam. Name the test `REQ-n TC-n: <behavior>` and assert the literal in the Expected column. When one test proves multiple cases, name each applicable ID. Use the task's `Edge REQ-n [dimension] trigger => expected result` items to check boundary coverage. For an older plan with an Edge checklist alone, take the cases from that checklist.
+- Trace both ways. Every assigned `REQ-n` needs at least one test. Every new or changed test cites the `REQ-n` it proves and the TC where the plan defines one. Copy the literal expected values from the spec as recorded in the plan. Keep assertions independent of the production calculation. Resolve missing decisions in Spec.
 - Fewest tests, full coverage. Add a test only for behavior or a branch no existing test reaches; otherwise add the assertion to the test that already walks that path. Delete a test once others cover every line it covers.
 - Run the configured tests and confirm they fail on the missing behavior. Fix runner, setup or syntax errors first. When the tests are valid red, stop so trume can record their SHA-256 hashes and open CODE.
 

@@ -12,14 +12,14 @@ hook-enforced spec + TDD for Claude Code and Codex
 
 **English** · [Tiếng Việt](README.vi.md)
 
-> A spec + TDD harness for Claude Code and Codex, kept on track by hooks. You prompt; the agent does the rest.
+> A spec + TDD harness for Claude Code and Codex, kept on track by hooks. You set the direction and approve the plan. The agent implements it.
 
 ```text
-research → brainstorm → grill → spec → [design] → plan → implement → evaluate → close
-                                                         test → code → refactor → review
+research → brainstorm → grill → spec → [design] → plan → approve → implement → evaluate → close
+                                                                   test → code → refactor → review
 ```
 
-The trume Stop hook checks project changes when **Claude Code** or **Codex** tries to finish. It can reuse a matching green run, and a read-only turn can skip tests when trume can confirm the project is unchanged. If a test fails, the agent gets the failing output. For a feature, the agent gets an independent spec review, writes failing tests, and lets trume lock those tests while the implementation changes.
+The trume Stop hook checks project changes when **Claude Code** or **Codex** tries to finish. It can reuse a matching green run, and a read-only turn can skip tests when trume can confirm the project is unchanged. If a test fails, the agent gets the failing output. For a feature, the agent gets an independent spec review and your plan approval, writes failing tests, and lets trume lock those tests while the implementation changes.
 
 trume runs on **Node.js 22 or newer** and activates in projects with `trume/project.yaml`. Its Safety Guard protects trume's workflow files, runtime state and locked tests against recognized changes and logs hook events. Claude Code and Codex manage their own configuration and filesystem permissions. Configure role models in the corresponding host's agent files under `.claude/agents/` or `.codex/agents/`. Init and upgrade create missing trume agent files and preserve existing ones.
 
@@ -61,7 +61,9 @@ trume init
 
 **5. Answer the Grill and pick the UI when needed.** Design runs only when the approved spec has a `## Screens` section. Open each HTML option the agent prepares and reply with your pick.
 
-**6. Say “merge”.** The agent ships the feature, waits for green CI and completes the close report under `trume/07-evaluation/`. The PR stays open until you say “merge”. The agent then merges it, deletes the branch and suggests the next backlog feature. Say “continue” or “what’s next?” to pick up work in a new chat.
+**6. Approve the plan.** Review the product behavior, architecture changes, program design, tasks and proposed test cases together. Approve in Claude Code's Plan mode dialog or reply in chat on Codex. Claude Code also uses chat when native Plan mode is unavailable or you decline to enter it.
+
+**7. Say “merge”.** The agent ships the feature, waits for green CI and completes the close report under `trume/07-evaluation/`. The PR stays open until you say “merge”. The agent then merges it, deletes the branch and suggests the next backlog feature. Say “continue” or “what’s next?” to pick up work in a new chat.
 
 ## Install trume
 
@@ -97,7 +99,7 @@ Init creates all the stage folders and generates `trume/WORKFLOW.md` for the pro
 
 For vendor mode, commit `trume/vendor/` and the files for each selected host with the project configuration. Commit `.claude/` and `CLAUDE.md` for Claude Code, or `.codex/`, `.agents/` and `AGENTS.md` for Codex. If an existing Git ignore rule covers the vendor bundle, add the bundled files explicitly with `git add -f trume/vendor/`. To run a CLI command in a vendor clone, use `node trume/vendor/dist/trume.js <command>` from the project root.
 
-Open Claude Code or Codex and say what you want to build, for example “Start a feature: outpatient reception.” Say “continue” or “what’s next?” in your language to pick up existing work. The agent runs the workflow and checks its own paperwork with a separate reviewer. Answer hard questions and pick a UI in plain words. In Codex, trust the project, then run `/hooks` once and trust the trume hooks.
+Open Claude Code or Codex and say what you want to build, for example “Start a feature: outpatient reception.” Say “continue” or “what’s next?” in your language to pick up existing work. The agent runs the workflow and uses a separate reviewer. Answer hard questions, pick a UI when needed and approve the plan before implementation. In Codex, trust the project, then run `/hooks` once and trust the trume hooks.
 
 In Docs mode, put the baseline documents in `trume/00-baseline/sources/`. The agent can convert them to Markdown with page and heading citations.
 
@@ -247,6 +249,14 @@ The agent shows the three options and asks you to choose in plain words. Reply w
 
 After three rejections, trume records an escalation. Give the agent direction in a plain prompt to start a new round.
 
+## Approve the plan
+
+The spec records the problem and examples with concrete outcomes. After Spec and any Design choice, the agent drafts Product Review, Architecture, Program Design and Tasks, with a Test Plan that assigns cases to each requirement and task. Product Review links the spec and the chosen mock-up or spec examples. Architecture identifies existing code to reuse and schedules changes to `trume/architecture.md` when components or data models change.
+
+In Claude Code, trume validates the draft before the native approval dialog and saves the approved text under `trume/05-plans/` when you accept it. In chat, the agent presents the current validated plan and records approval by running `trume approve plan` in your answer turn. You can give feedback and review a revised plan. Implementation starts once the plan matches the approved version.
+
+In TEST, the agent writes the planned cases as locked tests with names such as `REQ-1 TC-1: returns the existing confirmation`. Review checks the literal outcomes, and Evaluate checks that every planned TC appears in the feature's locked tests. During implementation, the agent ticks checklist items as it verifies them and records reasons as `— changed:` or `— skipped:` when they apply. Features opened before the upgrade keep their original plan format and workflow.
+
 ## Verification on stop
 
 Declare `commands.test` in `trume/project.yaml` so the `Stop` hook can run the tests. A workspace can use a test command for each repo instead. Remove the configured test commands to turn off ordinary Stop tests. `commands.timeout` is in seconds and defaults to 300. Both CLIs cap every hook at 600 seconds.
@@ -286,7 +296,7 @@ After skill approval, `trume status` shows the before and after signal rates and
 Ask the agent to start the task with its requirement IDs. It can report the current test lock and guide you through reopening the tests when an approved requirement changes.
 
 - With no task open, `trume` stays in its lightweight mode for quick fixes.
-- In **PLAN**, consider 12 dimensions for each requirement, including input, state, authorization and timing. Include at least one test case per REQ in an owning task, for example `- [ ] Edge REQ-1 [Input] submit an empty name => show a required-field error`. TEST turns the cases into assertions and REVIEW checks coverage.
+- In **PLAN**, consider 12 dimensions for each requirement, including input, state, authorization and timing. Include a Test Plan case for each REQ and record its edge coverage in an owning task, for example `- [ ] Edge REQ-1 [Input] submit an empty name => show a required-field error`. TEST turns the cases into assertions and REVIEW checks coverage.
 - In the **TEST** step, the AI may only create or edit test files (per `paths.tests` in `trume/project.yaml`). New or edited test files must add mentions of the task's required `REQ-n` IDs. A feature task also blocks if it adds a mention of an ID missing from its spec. When the new tests fail as expected, `trume` takes SHA-256 fingerprints, locks the test files and pushes the AI on to the **CODE** step.
 - In **CODE**, locked test edits and deletions are blocked at `PreToolUse` and checked again by hash at `Stop`. Once the suite is green, **REFACTOR** opens for `code-simplifier` in both modes. It simplifies the task's changes without changing behavior or explains why no edit helps. Stop rechecks locked tests and the full suite before independent **REVIEW** of the updated diff.
 - If a REQ proves wrong during a task, the agent stops and asks you. After you agree, an agent in a task worktree hands the revision to the orchestrator in the main checkout and pauses affected work. In the main checkout, the agent updates the spec and its Changelog, gets the revision reviewed, and records approval. Once the task has the revised spec, the agent will ask you to run `trume task reopen-test --reason "REQ-n changed: <why>"` in your terminal if the tests are locked. The agent gets a valid red run for the revised REQ before changing code.
