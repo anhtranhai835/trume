@@ -38,6 +38,21 @@ test("the README hands worktree requirement changes off before reopening tests",
 	expect(revision).toMatch(/once the task has the revised spec.*reopen-test/is);
 });
 
+test("REQ-5: skills carry the user-approved plan cases through TEST and REVIEW", () => {
+	const plan = readFileSync(join(skillsDir, "plan", "SKILL.md"), "utf8");
+	const spec = readFileSync(join(skillsDir, "spec", "SKILL.md"), "utf8");
+	const tdd = readFileSync(join(skillsDir, "tdd", "SKILL.md"), "utf8");
+	const review = readFileSync(join(skillsDir, "review", "SKILL.md"), "utf8");
+	expect(plan).toContain("`ExitPlanMode`");
+	expect(plan).toContain("`trume approve plan` in their answer turn");
+	expect(spec).toContain("`## Problem`");
+	expect(spec).toContain("`## Examples`");
+	expect(tdd).toContain("`REQ-n TC-n: <behavior>`");
+	expect(tdd).toContain("assert the literal in the Expected column");
+	expect(review).toContain("matching locked test naming its REQ and TC");
+	expect(review).toContain("literal Expected value");
+});
+
 test("the research skill maps Docs sources through the input digest workflow", () => {
 	const research = readFileSync(
 		join(skillsDir, "research", "SKILL.md"),

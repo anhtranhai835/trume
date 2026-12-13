@@ -7,6 +7,9 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 ### New
 
 - Plan requires an edge test case for each REQ. TEST and REVIEW use the same checklist.
+- New features need user approval of the current plan before implementation. Claude Code validates and saves the plan through its native Plan mode. Codex and Claude Code sessions using chat record the decision with `trume approve plan` in the user's answer turn.
+- Feature specs include Problem and Examples. Plans add Product Review, Architecture, Program Design and a Test Plan with literal expectations. Tasks link the cases they own, and Evaluate checks those IDs in the feature's locked test files.
+- Tasks that change components or data models schedule an update to `trume/architecture.md`. Task checklists record verified results and reasons for changed or skipped items.
 - Green CODE opens REFACTOR for `code-simplifier`. Stop verifies the full suite and locked tests again before REVIEW.
 - Ship and Release use `docs-manager` to identify documentation gaps after a feature merge.
 
