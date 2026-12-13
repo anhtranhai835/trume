@@ -6,6 +6,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+import type { HookCli } from "../hooks/types.ts";
 import { isInheritedSource } from "./characterize.ts";
 import { designEvidence, designReference } from "./design.ts";
 import { foundationProblems } from "./foundation.ts";
@@ -35,7 +36,7 @@ import { projectRepos } from "./repos.ts";
 import { skillName } from "./skill-names.ts";
 import { type Feature, maxAttempts } from "./state.ts";
 import { type FeatureDoc, featureDocs, renderFeatureDoc } from "./templates.ts";
-import { specVersionApproved } from "./user-turn.ts";
+import { specReviewVersion, specVersionApproved } from "./user-turn.ts";
 import { documentOrder as docOrder } from "./workflow.ts";
 
 export const approvalDocs: FeatureDoc[] = ["spec"];
@@ -228,6 +229,31 @@ export function specStillApproved(
 	);
 }
 
+export function planSpecCurrent(projectRoot: string, feature: Feature) {
+	const spec = readDoc(projectRoot, feature, "spec");
+	const screens = sectionBodies(spec).has("Screens");
+	return (
+		specStillApproved(projectRoot, feature, spec) &&
+		(screens ||
+			feature.planSpecVersion === undefined ||
+			feature.planSpecVersion === specReviewVersion(projectRoot, feature)) &&
+		screens === Boolean(feature.design?.selected)
+	);
+}
+
+export function planDesignCurrent(projectRoot: string, feature: Feature) {
+	if (!feature.design?.selected) return true;
+	const evidence = validDesignEvidence(projectRoot, feature);
+	return (
+		feature.approvals?.design === evidence.version &&
+		feature.design.selected === evidence.chosen
+	);
+}
+
+export function planApprovalGuide(feature: Feature) {
+	return `Present ${stagePath(feature, "plan")} in chat and ask whether to approve it. When the user approves, run trume approve ${feature.id} plan in that answer turn, then run trume next.`;
+}
+
 export function validDesignEvidence(projectRoot: string, feature: Feature) {
 	const evidence = designEvidence(
 		join(projectRoot, stagePath(feature, "design")),
@@ -263,6 +289,7 @@ export function guideFor(
 	feature: Feature,
 	doc: FeatureDoc,
 	root?: string,
+	host?: HookCli,
 ): string {
 	const config = root ? readProjectConfig(root) : undefined;
 	const foundation =
@@ -286,6 +313,20 @@ export function guideFor(
 		config?.execution === "multi"
 			? ` Delegate the document to a fresh ${doc === "plan" ? "planner" : "researcher"} agent and check its work. Keep the user conversation in the main session.`
 			: "";
+	if (doc === "plan" && feature.layeredPlan) {
+		const cli =
+			host ?? (config?.clis.length === 1 ? config.clis[0] : undefined);
+		const native =
+			"Call EnterPlanMode and prepare the plan in Claude's plan file. Use ExitPlanMode to submit it for native approval.";
+		const chat = `fill ${stagePath(feature, doc)}, check the document with trume next and follow the chat approval instructions.`;
+		const method =
+			cli === "codex"
+				? `For chat approval, ${chat}`
+				: cli === "claude"
+					? `${native} If entering plan mode is declined or unavailable, ${chat}`
+					: `In Claude use the native plan mode tools when available. For chat approval, ${chat}`;
+		return `Prepare Product Review, Architecture, Program Design, Test Plan and Tasks. Read trume/architecture.md and complete Existing Code first. Self-review and get an independent read-only review. ${method} After approval, run trume next.`;
+	}
 	return (
 		stagePath(feature, doc) +
 		". " +
@@ -300,6 +341,7 @@ export function featureContextLine(
 	feature: Feature | undefined,
 	install: InstallMode = "plugin",
 	root?: string,
+	host?: HookCli,
 ): string | undefined {
 	if (!feature) return undefined;
 	if (
@@ -329,6 +371,19 @@ export function featureContextLine(
 		return `trume: feature ${feature.id} (${feature.name}) is at step DESIGN. ${guide}`;
 	}
 	const reference = designReference(feature);
+	const migration = feature.migrationUnits
+		? ` Migration units: ${feature.migrationUnits.join(", ")}. Read the legacy semantics and capture legacy runs in the parity evidence under ${parityDirectory(feature)}/ before implementation.`
+		: "";
+	if (feature.phase === "plan" && feature.layeredPlan) {
+		const version = root && sha256(readDoc(root, feature, "plan"));
+		const guide =
+			version && feature.approvals?.plan === version
+				? "The current plan is approved. Run trume next."
+				: version && feature.approvalAsked === version
+					? planApprovalGuide(feature)
+					: guideFor(feature, "plan", root, host);
+		return `trume: feature ${feature.id} (${feature.name}) is at step PLAN (skill ${skillName("plan", install)}). ${guide}${reference}${migration}`;
+	}
 	const doc = docOrder.find((name) => name === feature.phase);
 	if (!doc) {
 		const tasks = feature.tasks ?? [];
@@ -341,8 +396,5 @@ export function featureContextLine(
 		approvalDocs.includes(doc) && feature.approvalAsked
 			? ` Run the independent reviewer, fix any findings and run trume approve ${feature.id} ${doc} after a pass.`
 			: "";
-	const migration = feature.migrationUnits
-		? ` Migration units: ${feature.migrationUnits.join(", ")}. Read the legacy semantics and capture legacy runs in the parity evidence under ${parityDirectory(feature)}/ before implementation.`
-		: "";
-	return `trume: feature ${feature.id} (${feature.name}) is at step ${doc.toUpperCase()} (skill ${skillName(doc, install)}) — fill in ${guideFor(feature, doc, root)}. Run trume next when it is checked.${waiting}${reference}${migration}`;
+	return `trume: feature ${feature.id} (${feature.name}) is at step ${doc.toUpperCase()} (skill ${skillName(doc, install)}) — fill in ${guideFor(feature, doc, root, host)}. Run trume next when it is checked.${waiting}${reference}${migration}`;
 }

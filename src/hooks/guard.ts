@@ -80,7 +80,7 @@ export function needsPrompt(
 	const [verb = "", next] = args;
 	switch (verb) {
 		case "approve":
-			return ["design", "cutover"].includes(
+			return ["design", "plan", "cutover"].includes(
 				approvalArgs(args.slice(1))[0] ?? "",
 			);
 		case "overlay":

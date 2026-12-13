@@ -180,7 +180,7 @@ test("question answers provide user context through the end of the turn", () => 
 	);
 });
 
-test("agent opens work with no user turn and needs a prompt for design, cutover and changes to open work", () => {
+test("REQ-2: the main agent needs a user turn for design, plan, cutover and changes to open work", () => {
 	expect(check("trume feature Intake")).toEqual({ type: "allow" });
 	expect(check("trume fix Intake")).toEqual({ type: "allow" });
 	startFeature(root, "Intake");
@@ -188,6 +188,7 @@ test("agent opens work with no user turn and needs a prompt for design, cutover 
 		"trume feature Next",
 		"trume fix Intake",
 		"trume approve F001 design B",
+		"trume approve F001 plan",
 		"trume approve cutover",
 		"trume override lock",
 		"trume resume",

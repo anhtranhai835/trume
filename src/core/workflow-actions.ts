@@ -146,9 +146,15 @@ export function userCommand(
 	}
 	if (verb === "approve")
 		return () => {
-			const result = approveFeature(projectRoot, rest, sessionId, checkReview);
+			const result = approveFeature(
+				projectRoot,
+				rest,
+				sessionId,
+				checkReview,
+				prompt,
+			);
 			const [subject] = approvalArgs(rest);
-			return subject === "design" || subject === "cutover"
+			return subject === "design" || subject === "plan" || subject === "cutover"
 				? promptNotice(projectRoot, `approve ${subject}`, result, prompt)
 				: result;
 		};
