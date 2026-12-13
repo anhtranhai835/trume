@@ -27,3 +27,7 @@ Write task blocks under `## Tasks`. Give each a unique `### T<nn> <title>` headi
 - **Interfaces** copies the signatures this task exposes or uses from Program Design. Use `None.` for a task with no applicable signatures.
 
 Give the implementer concrete checklist items for the test files and cases, reuse decisions, contracts and edge cases or UI states. Tick an item only after verifying its result. Keep the approved text and append `— changed: <reason>` or `— skipped: <reason>` when the work differs or is dropped.
+
+Read each task with the approved spec and its assigned cases. Size it so it can be verified in one task workspace. If a preparatory change can land on its own, put it before the first slice that needs it.
+
+For a wide migration that cannot fit a single vertical slice, plan expand–contract. Introduce the compatible new form alongside the old one, migrate callers in independently verifiable batches, then remove the old form after every caller has moved. Put the expand task in each batch's `Depends` and all migrate batches in the contract task's `Depends`. Every batch must be able to pass its locked tests before merging. When compatibility between forms cannot keep the suite green, keep the change within a single task and verify the whole transition at its public seam.

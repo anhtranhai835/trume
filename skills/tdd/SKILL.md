@@ -9,15 +9,15 @@ Read the task in `trume/05-plans/<Fxxx-slug>.md`, its assigned Test Plan rows an
 
 ## TEST
 
-- Work in vertical slices: each task gets one red–green–refactor cycle. Edit only test files under the project's test paths (`paths.tests` in `trume/project.yaml`) and keep existing test files. Check one observable behavior per test through the public interfaces agreed in the spec or plan. Use `references/good-tests.md`, `references/edge-cases.md`, and `references/mocking.md` when choosing the cases and fixtures.
+- Work in vertical slices: use one task as the tracer bullet for each red → green cycle. Write the task's tests at the public seams agreed by the user in Spec or Plan. If a seam is missing, settle it there before writing tests and consult `trume:codebase-design` when the interface is unclear. Edit only test files under `paths.tests` in `trume/project.yaml` and keep existing test files. Use `references/good-tests.md`, `references/edge-cases.md` and `references/mocking.md` for cases and fixtures.
 - Implement each assigned TC through its agreed seam. Name the test `REQ-n TC-n: <behavior>` and assert the literal in the Expected column. When one test proves multiple cases, name each applicable ID. Use the task's `Edge REQ-n [dimension] trigger => expected result` items to check boundary coverage. For an older plan with an Edge checklist alone, take the cases from that checklist.
 - Trace both ways. Every assigned `REQ-n` needs at least one test. Every new or changed test cites the `REQ-n` it proves and the TC where the plan defines one. Copy the literal expected values from the spec as recorded in the plan. Keep assertions independent of the production calculation. Resolve missing decisions in Spec.
-- Fewest tests, full coverage. Add a test only for behavior or a branch no existing test reaches; otherwise add the assertion to the test that already walks that path. Delete a test once others cover every line it covers.
-- Run the configured tests and confirm they fail on the missing behavior. Fix runner, setup or syntax errors first. When the tests are valid red, stop so trume can record their SHA-256 hashes and open CODE.
+- Follow the repository's test budget. Test each behavior once through one seam and table-drive inputs for the same behavior. Use distinct cases for distinct outcomes and add an assertion to an existing case when it already reaches the relevant path. Keep full coverage of the assigned REQs and TCs.
+- Run the configured tests in the environment the repository requires and confirm they fail on the missing behavior. Fix runner, setup or syntax errors first. When the tests are valid red, stop so trume can record their SHA-256 hashes and open CODE.
 
 ## CODE
 
-- Leave locked tests unedited and in place. Use `trume/component-catalog.md` if present to find reusable code. Make the smallest product change that fulfills the REQs. Once green, stop for REFACTOR. Every product line and function you add must be reached by a test: keep coverage at 100%, and delete code no REQ needs instead of writing a test just to cover it. Add new shared pieces to the catalog with their name, path and API.
+- Leave locked tests unedited and in place. Use `trume/component-catalog.md` if present to find reusable code. Make the smallest product change that fulfills the REQs and passes the tests. Save simplification for REFACTOR and future behavior for its own task. Add new shared pieces to the catalog with their name, path and API. Once green, stop for REFACTOR.
 - After the second failed Stop or a failed review, follow `trume:debug` and read `.trume/advice.md` if present before the next edit.
 
 ## REFACTOR
@@ -34,6 +34,6 @@ Read the task in `trume/05-plans/<Fxxx-slug>.md`, its assigned Test Plan rows an
 
 ## Quick fix
 
-Reproduce the bug through the affected interface with a failing test, make the smallest fix, and rerun the test and the suite.
+Use `trume:debug` when the cause is unclear. Reproduce the bug with one failing regression at the public seam that exposes it, make the smallest fix, and rerun the test and suite. If the real failure cannot be tested at a viable seam, record why and verify the original repro.
 
-<!-- Adapted from tdd in mattpocock/skills (MIT); see NOTICE. -->
+<!-- Adapted from tdd in mattpocock/skills 1.3.2 (MIT). See NOTICE. -->

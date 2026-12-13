@@ -5,7 +5,7 @@ description: "Investigate code, inputs, and primary sources. Record cited findin
 
 # Research (trume)
 
-Start every feature here. In multi mode the main agent delegates Research to a fresh researcher and checks its document. Before researching, the main agent asks only the missing intent questions when the prompt omits what this session delivers, who it is for or what is out of scope.
+Start every feature here. In multi mode, brief a fresh researcher with the question, project sources and destination. Run it in the background when supported, continue independent work and check its findings before advancing. Before researching, the main agent asks only the missing intent questions when the prompt omits what this session delivers, who it is for or what is out of scope.
 
 ## Research inputs
 
@@ -20,7 +20,7 @@ In Idea mode or when the project has no source, keep this short. Use digests, ba
 1. **Questions.** Write down what must be known before the spec can be written.
 2. **Primary sources only.** Official docs, source code, specs, first-party APIs; follow every claim back to the source that owns it, not a secondary write-up.
 3. **Reuse inventory.** Read `trume/component-catalog.md`; if it is missing and the repo has code, build it first with the `trume:catalog` skill. Then search every repo for what the feature will touch: names, tables it writes, side effects (mail, notification, file, external API, audit log, numbering). Record each hit as `file:line` with one verdict: reuse, extend, supersede or duplicate. Record "none found" together with the search command you ran.
-4. **Record** in `trume/01-research/<Fxxx-slug>.md` in English and cite each claim with a path or link.
+4. **Record** in a single Markdown file at `trume/01-research/<Fxxx-slug>.md` in English. Cite each claim with a path or link. For a deepening survey, use `../codebase-design/references/architecture-survey.md`.
    - `## Context`: the problem, who uses it, why it is needed.
    - `## Findings`: what was found, with sources; the reuse inventory; risks.
    - `## Options`: candidate approaches and constraints supported by the findings. Flag infeasibility or evidence that the idea needs a different direction.
@@ -33,3 +33,5 @@ In Idea mode or when the project has no source, keep this short. Use digests, ba
 - **Docs:** follow [Input digest](references/input-digest.md) for the baseline sources. Save one digest per source under `trume/00-baseline/inputs/` and list every heading in its Source Headings section. Record backlog features in `backlog.md` and give each heading its own `SRC-n` row in `source-map.md` with a feature ID or an out-of-scope reason.
 
 For Inherit or Migration baseline approval, run a separate reviewer on the completed evidence. Fix and re-review any issues, then run trume approve baseline after a pass and relay its notice.
+
+<!-- Adapted from research in mattpocock/skills 1.3.2 (MIT). See NOTICE. -->

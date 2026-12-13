@@ -8,11 +8,14 @@
 <N issues (X critical fixed, Y informational) | "No issues.">
 - [file:line] <informational issue>
 
-## Checks (local)
-- <one line per check from step 7: ✓ or ✗ and the command>
+## Evidence
+- <before and after at the relevant interface, with a screenshot or output when available>
+- <verification commands and results, or the pending run for the pushed SHA>
 
-## Changes
-<git diff --stat, trimmed to the main files>
+## Merge risk
+<affected callers or systems, whether the change can be reversed, and any rollout or rollback steps>
 ```
 
 Add `Closes #n` when the commits or the branch name an issue, and "Tests: skipped by user." when `--skip-tests` was used. In a workspace, end with `Part of <feature id> (<feature name>); repo: <key>.`
+
+Use the project glossary for the summary and put the check results next to the claim they verify. Refresh pending evidence with the run URL for the exact head SHA after CI finishes.

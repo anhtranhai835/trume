@@ -22,4 +22,4 @@ description: "Review security risks in auth, input, files, shell, networking, se
 | HIGH | Injection | src/db.ts:42 | Query built by string concatenation from req.query | Use a parameterized query |
 ```
 
-Redact secrets to their first 4 and last 2 characters, and tell the user to rotate any real credential found. "None found" lists the checks that ran.
+Replace secret values with `<REDACTED>` and tell the user to rotate any real credential found. "None found" lists the checks that ran.
