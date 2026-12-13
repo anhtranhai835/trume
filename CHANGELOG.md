@@ -2,6 +2,18 @@
 
 Each section lists what changed in one release, newest first. `trume upgrade` prints the sections between the project's old version and the new one.
 
+## 1.0.1
+
+### New
+
+- trume supports Cursor and the Antigravity CLI (`agy`). Choose them with `trume init --cli`, which now takes `both` or a comma-separated list such as `claude,cursor,agy`. Cursor gets `.cursor/hooks.json` and `.cursor/agents/`. agy gets a `trume` group in `.agents/hooks.json` and `.agents/agents/`. Both read the shared `.agents/skills/` and `AGENTS.md`. The marketplace plugin stays for Claude Code and Codex only. See `docs/hosts.md` for what each host enforces.
+
+### Changed
+
+- When Cursor runs the Claude Code hooks it imports from `.claude/settings.json`, `trume hook claude` now exits without a decision, so Cursor's own trume hooks decide.
+- Dropping Codex, Cursor or agy keeps the shared `.agents/skills/` copies and `AGENTS.md` block while another selected host reads them.
+- The README is shorter and links to the guides in `docs/`. NOTICE states the mattpocock/skills MIT License in its own section.
+
 ## 1.0.0
 
 ### New

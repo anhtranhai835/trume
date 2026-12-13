@@ -1,6 +1,11 @@
 import { z } from "zod";
 
-export type HookCli = "claude" | "codex";
+export const hookClis = ["claude", "codex", "cursor", "agy"] as const;
+export type HookCli = (typeof hookClis)[number];
+
+// Codex and Cursor do not honour "ask" from a pre-tool hook, so trume blocks
+// with an explanation instead.
+export const askBlocks = (cli: HookCli) => cli === "codex" || cli === "cursor";
 
 const hookEnvelope = z.object({ hook_event_name: z.string() });
 const inputRecord = z.record(z.string(), z.unknown());
@@ -132,13 +137,13 @@ export function parseHookPayload(
 	| { kind: "known"; payload: CodexPayload }
 	| { kind: "ignored"; event: string };
 export function parseHookPayload(
-	cli: HookCli,
+	cli: "claude" | "codex",
 	value: unknown,
 ):
 	| { kind: "known"; payload: ClaudePayload | CodexPayload }
 	| { kind: "ignored"; event: string };
 export function parseHookPayload(
-	cli: HookCli,
+	cli: "claude" | "codex",
 	value: unknown,
 ):
 	| { kind: "known"; payload: ClaudePayload | CodexPayload }

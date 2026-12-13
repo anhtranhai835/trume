@@ -2,13 +2,24 @@ trume
 Copyright 2026 Anh Tran Hai
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+Documentation: README.md and the guides in docs/
+(https://github.com/anhtranhai835/trume/tree/main/docs).
 
-This product includes material adapted from mattpocock/skills 1.3.2
-(https://github.com/mattpocock/skills) under the following license. It is used
-in the bundled `brainstorm`, `codebase-design`, `debug`, `domain-modeling`,
-`grill`, `plan`, `prototype`, `research`, `review`, `ship`, `spec`, `tdd`,
-`to-questionnaire`, `wizard` and `writing-for-agents` skills and their
-supporting files. The guidance follows trume's paths and workflow.
+-------------------------------------------------------------------------------
+Third-party material: mattpocock/skills 1.3.2, MIT License
+-------------------------------------------------------------------------------
+
+Source:   https://github.com/mattpocock/skills, version 1.3.2
+License:  MIT License (full text below)
+Holder:   Copyright (c) 2026 Matt Pocock
+Used in:  the bundled skills brainstorm, codebase-design, debug,
+          domain-modeling, grill, plan, prototype, research, review, ship,
+          spec, tdd, to-questionnaire, wizard and writing-for-agents under
+          plugin/skills/, and their supporting files.
+Changes:  The guidance is adapted to trume's paths and workflow.
+
+The MIT License below covers only this adapted material. The rest of trume
+is covered by the Apache License, Version 2.0.
 
   MIT License
 
@@ -32,5 +43,12 @@ supporting files. The guidance follows trume's paths and workflow.
   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
   SOFTWARE.
 
+-------------------------------------------------------------------------------
+Other credits
+-------------------------------------------------------------------------------
+
 The coding principles credited to Andrej Karpathy are restated in trume's own
 words; no third-party text is copied for them.
+
+The Cursor and Antigravity CLI host support follows those hosts' public hook
+documentation, listed in docs/hosts.md; no text from it is copied.

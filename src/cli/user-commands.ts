@@ -31,6 +31,7 @@ import {
 import { userCommand, workflowVerbs } from "../core/workflow-actions.ts";
 import { startTaskWorktree } from "../core/worktree.ts";
 import { runHook } from "../hooks/hook-main.ts";
+import { type HookCli, hookClis } from "../hooks/types.ts";
 import { overlayAsset } from "../overlays/overlay-assets.ts";
 import { overlayEvidence, proposeOverlay } from "../overlays/overlay-drafts.ts";
 import {
@@ -399,16 +400,18 @@ export async function runCommand(
 
 	const [source, ...flags] = commandArgs;
 
-	if (source !== "claude" && source !== "codex") {
-		console.error('Expected hook source "claude" or "codex".');
+	if (!(hookClis as readonly string[]).includes(source ?? "")) {
+		console.error('Expected hook source "claude", "codex", "cursor" or "agy".');
 		process.exit(2);
 	}
 
 	const projectHook =
 		flags.length === 2 && flags[0] === "--from" && flags[1] === "project";
 	if (flags.length && !projectHook) {
-		console.error("Usage: trume hook <claude|codex> [--from project]");
+		console.error(
+			"Usage: trume hook <claude|codex|cursor|agy> [--from project]",
+		);
 		process.exit(2);
 	}
-	await runHook(source, projectHook, hookInput);
+	await runHook(source as HookCli, projectHook, hookInput);
 }

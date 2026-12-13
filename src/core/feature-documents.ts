@@ -320,7 +320,7 @@ export function guideFor(
 			"Call EnterPlanMode and prepare the plan in Claude's plan file. Use ExitPlanMode to submit it for native approval.";
 		const chat = `fill ${stagePath(feature, doc)}, check the document with trume next and follow the chat approval instructions.`;
 		const method =
-			cli === "codex"
+			cli !== undefined && cli !== "claude"
 				? `For chat approval, ${chat}`
 				: cli === "claude"
 					? `${native} If entering plan mode is declined or unavailable, ${chat}`

@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
+import { agyResponse, agyToEvent } from "../adapters/agy.ts";
 import { claudeResponse, claudeToEvent } from "../adapters/claude.ts";
 import { codexResponse, codexToEvent } from "../adapters/codex.ts";
+import { cursorResponse, cursorToEvent } from "../adapters/cursor.ts";
 import { baselineContext, baselineStop } from "../core/baseline.ts";
 import {
 	characterizationGuard,
@@ -59,15 +61,27 @@ import {
 	effectiveOverlay,
 	OverlayConflict,
 } from "../overlays/overlay-store.ts";
-import {
-	encodeHookResponse,
-	type HookDecision,
-	type HookEvent,
-} from "./event.ts";
+import type { HookDecision, HookEvent, HookResponse } from "./event.ts";
 import { guard, needsPrompt } from "./guard.ts";
 import { claudePlanExit } from "./plan-approval.ts";
 import { trumeInvocations } from "./shell.ts";
-import type { HookCli } from "./types.ts";
+import { askBlocks, type HookCli } from "./types.ts";
+
+const hosts: Record<
+	HookCli,
+	{
+		toEvent: (raw: unknown) => HookEvent;
+		response: (
+			event: Pick<HookEvent, "cli" | "kind">,
+			decision: HookDecision,
+		) => HookResponse;
+	}
+> = {
+	claude: { toEvent: claudeToEvent, response: claudeResponse },
+	codex: { toEvent: codexToEvent, response: codexResponse },
+	cursor: { toEvent: cursorToEvent, response: cursorResponse },
+	agy: { toEvent: agyToEvent, response: agyResponse },
+};
 
 // Plan cannot start until the foundation is complete, so the stack files stay
 // writable in every step before it.
@@ -78,11 +92,17 @@ const foundationPhases = new Set<Feature["phase"]>([
 	"plan",
 ]);
 
+// Event names of every host whose hook can block or continue.
 const blockingKinds = new Map<string, HookEvent["kind"]>([
 	["PreToolUse", "tool-pre"],
 	["UserPromptSubmit", "prompt"],
 	["Stop", "stop"],
 	["SubagentStop", "subagent-stop"],
+	["preToolUse", "tool-pre"],
+	["beforeSubmitPrompt", "prompt"],
+	["stop", "stop"],
+	["subagentStop", "subagent-stop"],
+	["PreInvocation", "prompt"],
 ]);
 
 // `inline` gives the overlay text itself: reviewer and debugger runs cannot
@@ -133,22 +153,34 @@ export async function runHook(
 ): Promise<void> {
 	let envelope:
 		| {
-				hook_event_name: unknown;
-				stop_hook_active?: unknown;
+				name: unknown;
+				stopActive: boolean;
 				permission_mode?: unknown;
 		  }
 		| undefined;
 	let rootForError: string | undefined;
 	try {
 		const payload: unknown = JSON.parse(input ?? readFileSync(0, "utf8"));
-		if (
-			typeof payload === "object" &&
-			payload !== null &&
-			"hook_event_name" in payload
-		) {
-			envelope = payload;
-		}
-		const cwd = (payload as { cwd?: unknown } | null)?.cwd;
+		const fields =
+			typeof payload === "object" && payload !== null
+				? (payload as Record<string, unknown>)
+				: {};
+		// Cursor also runs the Claude project hooks it imports from
+		// .claude/settings.json; its own hooks come from .cursor/hooks.json.
+		if (source === "claude" && "cursor_version" in fields) return;
+		const name = fields.hook_event_name ?? fields.hookEventName;
+		if (name !== undefined)
+			envelope = {
+				name,
+				permission_mode: fields.permission_mode,
+				stopActive:
+					fields.stop_hook_active === true ||
+					fields.continuationActive === true ||
+					(typeof fields.loop_count === "number" && fields.loop_count > 0),
+			};
+		const workspaces = fields.workspace_roots ?? fields.workspacePaths;
+		const cwd =
+			fields.cwd ?? (Array.isArray(workspaces) ? workspaces[0] : undefined);
 		// Claude's cwd follows the agent out of the project (a sibling
 		// checkout); the project dir stays where the hooks are configured.
 		const owner =
@@ -168,8 +200,16 @@ export async function runHook(
 
 		if (!envelope) throw new Error("missing hook_event_name");
 
-		const event =
-			source === "claude" ? claudeToEvent(payload) : codexToEvent(payload);
+		let event = hosts[source].toEvent(payload);
+		// agy reports the last user input before every model call; only the
+		// first call of a turn is the prompt.
+		if (
+			source === "agy" &&
+			event.kind === "prompt" &&
+			readState(stateFilePath(projectRoot)).userPrompts?.[event.sessionId]
+				?.prompt === event.prompt.trim().slice(0, 300)
+		)
+			event = { ...event, kind: "ignored", event: "PreInvocation" };
 		if (event.kind === "session-start")
 			recordSessionBaseline(event, projectRoot);
 		if (event.kind === "prompt" && !event.agentId)
@@ -449,7 +489,7 @@ export async function runHook(
 				const { command: guardedCommand } = guardDecision;
 				appendGuardAudit(projectRoot, {
 					...((gated.type === "block" ||
-						(gated.type === "ask" && source === "codex")) &&
+						(gated.type === "ask" && askBlocks(source))) &&
 						skillSignalContext(state, event.sessionId)),
 					cli: event.cli,
 					event: event.kind,
@@ -463,10 +503,7 @@ export async function runHook(
 				});
 			}
 		}
-		const response =
-			source === "claude"
-				? claudeResponse(event, decision)
-				: codexResponse(event, decision);
+		const response = hosts[source].response(event, decision);
 		if (response.stdout) process.stdout.write(response.stdout);
 		process.exitCode = response.exitCode;
 	} catch (error) {
@@ -474,12 +511,13 @@ export async function runHook(
 		if (!projectRoot) process.exit(0);
 		const failure = error instanceof Error ? error : new Error(String(error));
 		const { message } = failure;
-		const name = envelope?.hook_event_name;
+		const name = envelope?.name;
 		const event = typeof name === "string" ? name : "unknown";
 		const conflict = error instanceof OverlayConflict;
 		const allowStop =
-			(event === "Stop" || event === "SubagentStop") &&
-			envelope?.stop_hook_active === true;
+			(blockingKinds.get(event) === "stop" ||
+				blockingKinds.get(event) === "subagent-stop") &&
+			envelope?.stopActive === true;
 		const reason = (
 			conflict
 				? `trume: ${message}`
@@ -491,8 +529,8 @@ export async function runHook(
 		// Codex ignores exit 2 (and any JSON sent with it), so block with the
 		// JSON + exit 0 shape both CLIs honour. Events with nothing to block exit 2.
 		const kind = allowStop ? undefined : blockingKinds.get(event);
-		if (event === "SessionStart") {
-			const response = encodeHookResponse(
+		if (event === "SessionStart" || event === "sessionStart") {
+			const response = hosts[source].response(
 				{ cli: source, kind: "session-start" },
 				{
 					type: "context",
@@ -507,7 +545,7 @@ export async function runHook(
 				kind === "stop" || kind === "subagent-stop"
 					? ({ type: "continue", reason: blockedReason } as const)
 					: ({ type: "block", reason: blockedReason } as const);
-			const response = encodeHookResponse({ cli: source, kind }, decision);
+			const response = hosts[source].response({ cli: source, kind }, decision);
 			process.stdout.write(response.stdout);
 			process.exitCode = response.exitCode;
 		} else {

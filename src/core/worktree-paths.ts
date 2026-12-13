@@ -3,6 +3,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { installSettingsPaths } from "../install/project-install.ts";
 import { installPathspecs, skillDir } from "./install-paths.ts";
 import { agentFilePath, agentMarker, agentRoles } from "./models.ts";
+import { hookClis } from "../hooks/types.ts";
 import type { ProjectConfig } from "./project.ts";
 import type { Repo } from "./repos.ts";
 
@@ -10,7 +11,7 @@ export const catalog = "trume/component-catalog.md";
 
 export const catalogBase = ".trume/catalog-base.md";
 
-export const agentPaths = (["claude", "codex"] as const).flatMap((cli) =>
+export const agentPaths = hookClis.flatMap((cli) =>
 	agentRoles.map((role) => agentFilePath(cli, role)),
 );
 
@@ -39,7 +40,7 @@ export function checkWorkspaceRepoPaths(
 ): void {
 	const occupied = [
 		...copiedDirs,
-		...config.clis.map((cli) => `.${cli}/agents`),
+		...config.clis.map((cli) => dirname(agentFilePath(cli, "reviewer"))),
 		...(config.install !== "plugin"
 			? [
 					...config.clis.map((cli) => skillDir[cli]),

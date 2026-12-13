@@ -27,9 +27,9 @@ export async function runMain(
 			[
 				"Usage: trume <command>",
 				"",
-				"  init [--mode <mode>] [--lang <language>] [--install link|vendor|plugin] [--cli claude|codex|both] [--execution single|multi] [--yes] [--force]",
-				"  upgrade [--install link|vendor] [--cli claude|codex|both] [--dry-run]",
-				"  add taste [--cli claude|codex|both]   Install the taste-skill website design plugin",
+				"  init [--mode <mode>] [--lang <language>] [--install link|vendor|plugin] [--cli both|<host>[,<host>...]] [--execution single|multi] [--yes] [--force]",
+				"  upgrade [--install link|vendor] [--cli both|<host>[,<host>...]] [--dry-run]",
+				"  add taste [--cli both|<host>[,<host>...]]   Install the taste-skill website design plugin",
 				"  feature, fix, next, done, approve, revise   Run workflow commands",
 				"  improve, reject                Prepare or reject overlay drafts",
 				"  task, docs                    Manage tasks and documents",

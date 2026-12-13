@@ -290,6 +290,10 @@ export function planAssets(
 	const plan: AssetPlan = { write: new Map(), keep: [], remove: new Map() };
 	const belongsTo = (path: string, hosts: readonly HookCli[]) =>
 		hosts.some((cli) => path.startsWith(`${skillDir[cli]}/`));
+	// Hosts share skill folders: a dropped host's folder stays while a kept
+	// host still reads it.
+	const droppedPath = (path: string) =>
+		belongsTo(path, dropped) && !belongsTo(path, clis);
 	if (install === "plugin") {
 		// The plugin brings its own skills. Remove the copies an earlier link or
 		// vendor install left (project.yaml may already say plugin), keeping any
@@ -304,7 +308,7 @@ export function planAssets(
 		] as const) {
 			if (!inventory) continue;
 			for (const [path, digest] of Object.entries(inventory)) {
-				const contents = readAsset(root, path, belongsTo(path, dropped));
+				const contents = readAsset(root, path, droppedPath(path));
 				if (contents && installDigest(contents) === digest)
 					plan.remove.set(path, digest);
 				else if (contents) plan.keep.push(path);
@@ -329,7 +333,7 @@ export function planAssets(
 		install === "vendor" &&
 		operation === "init" &&
 		vendorFilesOnDisk &&
-		!vendorPaths.some((path) => belongsTo(path, dropped)) &&
+		!vendorPaths.some((path) => droppedPath(path)) &&
 		clis.every((cli) => vendorPaths.some((path) => belongsTo(path, [cli])))
 			? Object.fromEntries(
 					Object.entries(vendorFilesOnDisk).filter(([path]) =>
@@ -439,18 +443,19 @@ export function planAssets(
 	}
 
 	const remove = (path: string, digest: string) => {
-		const contents = readAsset(root, path, belongsTo(path, dropped));
+		const contents = readAsset(root, path, droppedPath(path));
 		if (contents && installDigest(contents) === digest)
 			plan.remove.set(path, digest);
 		else if (contents) plan.keep.push(path);
 	};
 	for (const [path, digest] of Object.entries(vendorFilesOnDisk ?? {})) {
 		if (files.has(path)) continue;
-		if (belongsTo(path, dropped) || (!cloneFiles && activeAsset(path)))
+		if (droppedPath(path) || (!cloneFiles && activeAsset(path)))
 			remove(path, digest);
 	}
 	for (const [path, bytes] of skillCopies(root, dropped, false)) {
-		if (Object.hasOwn(vendorFilesOnDisk ?? {}, path)) continue;
+		if (Object.hasOwn(vendorFilesOnDisk ?? {}, path) || belongsTo(path, clis))
+			continue;
 		const known = linkFilesOnDisk?.[path];
 		const current = !known && readAsset(root, path, true);
 		const currentDigest = current ? installDigest(current) : undefined;
@@ -465,7 +470,7 @@ export function planAssets(
 	}
 	for (const [path, digest] of Object.entries(linkFilesOnDisk ?? {})) {
 		if (
-			(belongsTo(path, dropped) ||
+			(droppedPath(path) ||
 				(belongsTo(path, clis) && shouldRetireLinkPath(path))) &&
 			!plan.remove.has(path)
 		)

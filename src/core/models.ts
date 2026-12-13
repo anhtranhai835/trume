@@ -21,10 +21,15 @@ export type AgentRole = (typeof agentRoles)[number];
 // it is the user's own agent, which trume neither overwrites nor governs.
 export const agentMarker = "trume-generated";
 
+const agentDirs = {
+	claude: ".claude/agents",
+	codex: ".codex/agents",
+	cursor: ".cursor/agents",
+	agy: ".agents/agents",
+} as const satisfies Record<HookCli, string>;
+
 export function agentFilePath(cli: HookCli, role: AgentRole): string {
-	return cli === "claude"
-		? `.claude/agents/${role}.md`
-		: `.codex/agents/${role}.toml`;
+	return `${agentDirs[cli]}/${role}.${cli === "codex" ? "toml" : "md"}`;
 }
 
 export function resolveAgentRole(

@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { hookClis } from "../hooks/types.ts";
 import { agentClashes, clashMessage } from "../install/agents.ts";
 import { backlogCloseLine, remindOnce, setFeature } from "./feature.ts";
 import { readDoc } from "./feature-documents.ts";
@@ -111,12 +112,12 @@ export function startNextTask(
 	if (!next) return undefined;
 	// This session loaded its agents when it started; files written now only
 	// reach the next session.
+	const optional = hookClis.flatMap((cli) => [
+		agentFilePath(cli, "designer"),
+		agentFilePath(cli, "docs-manager"),
+	]);
 	const clashes = agentClashes(projectRoot).filter(
-		(path) =>
-			path !== agentFilePath("claude", "designer") &&
-			path !== agentFilePath("codex", "designer") &&
-			path !== agentFilePath("claude", "docs-manager") &&
-			path !== agentFilePath("codex", "docs-manager"),
+		(path) => !optional.includes(path),
 	);
 	if (clashes.length) {
 		return `trume: cannot start task ${next.id}: ${clashMessage(clashes)} Tell the user, then stop.`;

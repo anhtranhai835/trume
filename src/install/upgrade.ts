@@ -4,7 +4,7 @@ import { appliedVersionFile, vendorDir } from "../core/install-paths.ts";
 import { cliSelection, parseProjectConfig } from "../core/project.ts";
 import { withProjectClis } from "../core/project-yaml.ts";
 import { findProjectRoot } from "../core/raw-log.ts";
-import type { HookCli } from "../hooks/types.ts";
+import { type HookCli, hookClis } from "../hooks/types.ts";
 import { migrateLegacyOverlays } from "../overlays/overlay-store.ts";
 import {
 	agentChanges,
@@ -29,7 +29,7 @@ import {
 import { stageScaffold } from "./stage-scaffold.ts";
 
 const usage =
-	"Usage: trume upgrade [--install link|vendor] [--cli claude|codex|both] [--dry-run]";
+	"Usage: trume upgrade [--install link|vendor] [--cli both|<host>[,<host>...]] [--dry-run]";
 const configPath = "trume/project.yaml";
 // Written last: the vendored package.json marks a vendored install, so it must
 // not exist before its manifest does, and project.yaml follows the files it names.
@@ -107,9 +107,7 @@ export function runUpgradeCli(
 		const previousInstall = installedMode(root, config.install);
 		const install = selected ?? config.install;
 		const next = { ...config, install, clis: clis ?? config.clis };
-		const dropped = (["claude", "codex"] as const).filter(
-			(cli) => !next.clis.includes(cli),
-		);
+		const dropped = hookClis.filter((cli) => !next.clis.includes(cli));
 		const plan = planProjectInstall(
 			root,
 			next,

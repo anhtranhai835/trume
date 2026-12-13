@@ -22,7 +22,7 @@ import { ensureRuntimeDir } from "../core/raw-log.ts";
 import { projectRepos, repoPath } from "../core/repos.ts";
 import { readState, stateFilePath } from "../core/state.ts";
 import { projectTemplate } from "../core/template-assets.ts";
-import type { HookCli } from "../hooks/types.ts";
+import { type HookCli, hookClis } from "../hooks/types.ts";
 import projectConfigTemplate from "../templates/project.yaml" with {
 	type: "text",
 };
@@ -462,7 +462,7 @@ export function initProject(
 	}
 
 	const dropped = previous
-		? defaultClis.filter((cli) => !config.clis.includes(cli))
+		? hookClis.filter((cli) => !config.clis.includes(cli))
 		: [];
 	const previousInstall = previous
 		? installedMode(root, previous.install)

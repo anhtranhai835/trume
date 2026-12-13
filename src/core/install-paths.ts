@@ -2,11 +2,14 @@ import type { HookCli } from "../hooks/types.ts";
 
 export const appliedVersionFile = "trume/version";
 export const vendorDir = "trume/vendor";
+// Codex, Cursor and agy all read .agents/skills, so they share one copy.
 export const skillDir = {
 	claude: ".claude/skills",
 	codex: ".agents/skills",
+	cursor: ".agents/skills",
+	agy: ".agents/skills",
 } as const satisfies Record<HookCli, string>;
-export const skillDirs = Object.values(skillDir);
+export const skillDirs = [...new Set(Object.values(skillDir))];
 export const skillIgnores = skillDirs.map((dir) => `${dir}/trume-*/`);
 export const skillIgnore = (cli: HookCli) => `${skillDir[cli]}/trume-*/`;
 

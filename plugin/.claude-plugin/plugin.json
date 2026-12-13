@@ -1,6 +1,6 @@
 {
   "name": "trume",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "license": "Apache-2.0",
   "description": "Protects trume project files and records hook events.",
   "hooks": "./hooks/hooks-claude.json"

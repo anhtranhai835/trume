@@ -15,7 +15,7 @@ import {
 import type { InstallMode, ProjectConfig } from "../core/project.ts";
 import { writeAtomic } from "../core/state.ts";
 import { renderWorkflow, skillTable, workflowFile } from "../core/workflow.ts";
-import type { HookCli } from "../hooks/types.ts";
+import { type HookCli, hookClis } from "../hooks/types.ts";
 import {
 	installDigest,
 	linkSkillInventory,
@@ -31,22 +31,48 @@ import {
 const taskInventory = ".trume/task-install.json";
 const nativeFiles = {
 	claude: { settings: ".claude/settings.json", guide: "CLAUDE.md" },
-	codex: {
-		settings: ".codex/hooks.json",
-		guide: "AGENTS.md",
-	},
-};
+	codex: { settings: ".codex/hooks.json", guide: "AGENTS.md" },
+	cursor: { settings: ".cursor/hooks.json", guide: "AGENTS.md" },
+	agy: { settings: ".agents/hooks.json", guide: "AGENTS.md" },
+} satisfies Record<HookCli, { settings: string; guide: string }>;
 export const installSettingsPaths = (clis: readonly HookCli[]) => [
-	...clis.flatMap((cli) => Object.values(nativeFiles[cli])),
+	...new Set(clis.flatMap((cli) => Object.values(nativeFiles[cli]))),
 	".gitignore",
 ];
+
+// Cursor project hooks: https://cursor.com/docs/hooks
+const cursorEvents: Record<string, { timeout?: number }> = {
+	sessionStart: {},
+	beforeSubmitPrompt: {},
+	preToolUse: {},
+	subagentStart: {},
+	subagentStop: {},
+	stop: { timeout: 600 },
+	sessionEnd: {},
+};
+// agy workspace hooks: https://antigravity.google/docs/hooks
+const agyGroup = "trume";
+const agyToolMatcher =
+	"run_command|write_to_file|write_file|edit_file|replace_file_content|multi_replace_file_content|view_file|read_file|grep_search";
+function agyHooks(command: string) {
+	const hook = (timeout?: number) => [
+		{ type: "command", command, ...(timeout && { timeout }) },
+	];
+	return {
+		SessionStart: hook(),
+		PreInvocation: hook(),
+		PreToolUse: [{ matcher: agyToolMatcher, hooks: hook() }],
+		PostToolUse: [{ matcher: "ask_question", hooks: hook() }],
+		Stop: hook(600),
+	};
+}
 
 function taskInstallFiles(root: string) {
 	return readInstallInventory(
 		root,
 		taskInventory,
 		(path) =>
-			installSettingsPaths(["claude", "codex"]).includes(path) ||
+			installSettingsPaths(hookClis).includes(path) ||
 			path === linkSkillInventory ||
 			isProjectSkillPath(path),
 	);
@@ -160,6 +186,48 @@ function projectHooks(
 	);
 }
 
+type CursorSettings = {
+	version?: number;
+	hooks?: Record<string, CommandHook[]>;
+};
+
+function cursorProjectHooks(
+	settings: CursorSettings,
+	install?: Exclude<InstallMode, "plugin">,
+): CursorSettings {
+	const owned = new Set([
+		projectCommand("cursor", "link"),
+		projectCommand("cursor", "vendor"),
+	]);
+	const command = install && projectCommand("cursor", install);
+	const existing = settings.hooks ?? {};
+	const hooks = Object.fromEntries(
+		[
+			...new Set([
+				...Object.keys(existing),
+				...(command ? Object.keys(cursorEvents) : []),
+			]),
+		].flatMap((event) => {
+			const entries = [
+				...(existing[event] ?? []).filter(
+					(hook) => !owned.has(hook.command?.trim() ?? ""),
+				),
+				...(command && Object.hasOwn(cursorEvents, event)
+					? [{ command, ...cursorEvents[event] }]
+					: []),
+			];
+			return entries.length ? [[event, entries]] : [];
+		}),
+	);
+	const next = { ...settings };
+	if (Object.keys(hooks).length) next.hooks = hooks;
+	else delete next.hooks;
+	if (next.hooks) next.version ??= 1;
+	else if (Object.keys(next).length === 1 && next.version !== undefined)
+		delete next.version;
+	return next;
+}
+
 // The user's hooks plus trume's project hooks; a plugin install keeps only
 // the user's, since the plugin registers trume's.
 function withProjectHooks<T extends HookSettings>(
@@ -167,11 +235,17 @@ function withProjectHooks<T extends HookSettings>(
 	cli: HookCli,
 	install: InstallMode,
 ): T {
-	const hooks = projectHooks(
-		settings,
-		cli,
-		install === "plugin" ? undefined : install,
-	);
+	const mode = install === "plugin" ? undefined : install;
+	if (cli === "cursor")
+		return cursorProjectHooks(settings as CursorSettings, mode) as T;
+	if (cli === "agy") {
+		// trume owns its named hook group in .agents/hooks.json.
+		const next: Record<string, unknown> = { ...settings };
+		if (mode) next[agyGroup] = agyHooks(projectCommand("agy", mode));
+		else delete next[agyGroup];
+		return next as T;
+	}
+	const hooks = projectHooks(settings, cli, mode);
 	const next = { ...settings };
 	if (Object.keys(hooks).length) next.hooks = hooks;
 	else delete next.hooks;
@@ -224,7 +298,11 @@ function gitignore(
 ): string | undefined {
 	let next = current;
 	// Only link keeps git-ignored skill copies.
-	const retire = install !== "link" ? skillIgnores : dropped.map(skillIgnore);
+	const kept = new Set(clis.map(skillIgnore));
+	const retire =
+		install !== "link"
+			? skillIgnores
+			: dropped.map(skillIgnore).filter((line) => !kept.has(line));
 	if (retire.length && next)
 		next = next
 			.split(/(?<=\n)/)
@@ -234,7 +312,7 @@ function gitignore(
 	const add = [
 		...(lines.some((line) => /^\/?\.trume\/?$/.test(line)) ? [] : [".trume/"]),
 		...(install === "link"
-			? clis.map(skillIgnore).filter((line) => !lines.includes(line))
+			? [...kept].filter((line) => !lines.includes(line))
 			: []),
 	];
 	if (!add.length) return next;
@@ -273,6 +351,13 @@ export function planProjectInstall(
 	dropped: readonly HookCli[] = [],
 ) {
 	const { install, clis } = config;
+	if (
+		install === "plugin" &&
+		clis.some((cli) => cli === "cursor" || cli === "agy")
+	)
+		throw new Error(
+			"the trume plugin supports Claude Code and Codex only. Use --install link or vendor for Cursor and agy.",
+		);
 	const write = new Map<string, string | Buffer>();
 	const remove = new Map<string, string>();
 	const keep: string[] = [];
@@ -300,8 +385,8 @@ export function planProjectInstall(
 			);
 	}
 	const block = trumeBlock(language, install);
-	for (const cli of clis) {
-		const file = nativeFiles[cli].guide;
+	const guides = new Set(clis.map((cli) => nativeFiles[cli].guide));
+	for (const file of guides) {
 		const current = readText(localProjectFile(root, file));
 		add(file, current, withBlock(current, block));
 	}
@@ -314,18 +399,15 @@ export function planProjectInstall(
 			true,
 		);
 		if (current !== undefined) {
-			const hooks = projectHooks(value, cli);
-			const next = { ...value };
-			if (JSON.stringify(hooks) !== JSON.stringify(value.hooks ?? {})) {
-				if (Object.keys(hooks).length) next.hooks = hooks;
-				else delete next.hooks;
-			}
+			const next = withProjectHooks(value, cli, "plugin");
 			if (JSON.stringify(next) !== JSON.stringify(value)) {
 				if (Object.keys(next).length)
 					write.set(settings, `${JSON.stringify(next, null, 2)}\n`);
 				else remove.set(settings, installDigest(current));
 			}
 		}
+		// Codex, Cursor and agy share AGENTS.md.
+		if (guides.has(guide)) continue;
 		const text = readAsset(root, guide, true)?.toString("utf8");
 		if (text !== undefined && markedBlock.test(text)) {
 			const rest = text.replace(markedBlock, "");

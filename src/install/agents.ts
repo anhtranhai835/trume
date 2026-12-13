@@ -6,6 +6,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { dirname } from "node:path";
+import { agyReadTools } from "../adapters/agy.ts";
 import {
 	type AgentRole,
 	agentFilePath,
@@ -307,6 +308,55 @@ function renderCodex(role: AgentRole, install: InstallMode): string {
 	].join("\n");
 }
 
+// Cursor enforces read-only roles with readonly: true.
+function renderCursor(role: AgentRole, install: InstallMode): string {
+	const spec = agents[role];
+	return [
+		"---",
+		`name: ${role}`,
+		`description: ${spec.description}`,
+		"model: inherit",
+		...(spec.readOnly ? ["readonly: true"] : []),
+		"---",
+		"",
+		`<!-- ${markerNote} -->`,
+		"",
+		nameSkills(spec.instructions, install),
+		"",
+	].join("\n");
+}
+
+// agy limits a read-only role to its read tools with a tools allowlist.
+function renderAgy(role: AgentRole, install: InstallMode): string {
+	const spec = agents[role];
+	return [
+		"---",
+		`name: ${role}`,
+		`description: ${spec.description}`,
+		...(spec.readOnly
+			? [
+					"tools:",
+					...agyReadTools
+						.filter((tool) => tool !== "read_file")
+						.map((tool) => `  - ${tool}`),
+				]
+			: []),
+		"---",
+		"",
+		`<!-- ${markerNote} -->`,
+		"",
+		nameSkills(spec.instructions, install),
+		"",
+	].join("\n");
+}
+
+const renderers = {
+	claude: renderClaude,
+	codex: renderCodex,
+	cursor: renderCursor,
+	agy: renderAgy,
+} satisfies Record<HookCli, (role: AgentRole, install: InstallMode) => string>;
+
 // Names trume used before its agents dropped the prefix; sync removes them.
 const legacyFiles = (["implementer", "reviewer", "advisor"] as const).flatMap(
 	(role) => [
@@ -332,7 +382,7 @@ function agentFiles({ install, clis }: ReturnType<typeof readProjectConfig>): {
 			cli,
 			role,
 			path: agentFilePath(cli, role),
-			content: (cli === "claude" ? renderClaude : renderCodex)(role, install),
+			content: renderers[cli](role, install),
 		})),
 	);
 }
@@ -372,7 +422,7 @@ export function agentChanges(
 			files.push([path, content]);
 			continue;
 		}
-		const render = cli === "claude" ? renderClaude : renderCodex;
+		const render = renderers[cli];
 		const normalized = current.replaceAll("\r\n", "\n");
 		if (
 			(cli === "claude" && isUneditedWithoutSkill(role, current)) ||
@@ -395,13 +445,17 @@ export function legacyAgentFiles(
 ): string[] {
 	return [
 		...legacyFiles.filter((path) =>
-			[...clis, ...dropped].some((cli) => path.startsWith(`.${cli}/`)),
+			[...clis, ...dropped].some((cli) =>
+				path.startsWith(dirname(agentFilePath(cli, "reviewer"))),
+			),
 		),
 		...dropped.flatMap((cli) =>
 			agentRoles.map((role) => agentFilePath(cli, role)),
 		),
 	].filter((path) => {
-		const isDropped = dropped.some((cli) => path.startsWith(`.${cli}/`));
+		const isDropped = dropped.some((cli) =>
+			path.startsWith(dirname(agentFilePath(cli, "reviewer"))),
+		);
 		const content = readAsset(projectRoot, path, isDropped)?.toString("utf8");
 		return (
 			content !== undefined &&

@@ -29,6 +29,8 @@ export function isInheritedSource(
 		!file.startsWith(".trume/") &&
 		!file.startsWith(".claude/") &&
 		!file.startsWith(".codex/") &&
+		!file.startsWith(".cursor/") &&
+		!file.startsWith(".agents/") &&
 		!isInstallAsset(file) &&
 		![".gitignore", "CLAUDE.md", "AGENTS.md", "DESIGN.md"].includes(file) &&
 		!matchesAnyGlob(file, config.paths.tests) &&
