@@ -188,7 +188,7 @@ function projectHooks(
 
 type CursorSettings = {
 	version?: number;
-	hooks?: Record<string, CommandHook[]>;
+	hooks?: Record<string, { command?: string; timeout?: number }[]>;
 };
 
 function cursorProjectHooks(
