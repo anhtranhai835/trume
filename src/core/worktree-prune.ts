@@ -124,7 +124,7 @@ export function removeWorkspaceCopies(
 	const parents = new Set(
 		config.clis
 			.flatMap((cli) => [
-				`.${cli}/agents`,
+				dirname(agentFilePath(cli, "reviewer")),
 				skillDir[cli],
 				...(cli === "codex" ? [".codex/rules"] : []),
 			])

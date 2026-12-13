@@ -43,7 +43,7 @@ import {
 	trumeInvocations,
 	within,
 } from "./shell.ts";
-import type { HookCli } from "./types.ts";
+import { askBlocks, type HookCli } from "./types.ts";
 
 export type GuardOptions = {
 	state: RuntimeState;
@@ -175,7 +175,7 @@ export function guard(
 	const { cli, cwd, tool } = event;
 	const { state } = options;
 	const { feature, task } = state;
-	const fallbackDeny = cli === "codex";
+	const fallbackDeny = askBlocks(cli);
 	const agentRole = resolveAgentRole(
 		event.agentType,
 		projectRoot,

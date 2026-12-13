@@ -69,7 +69,8 @@ function* signalRows(root: string) {
 		const denied =
 			row.event === "tool-pre" &&
 			(row.decision === "block" ||
-				(row.cli === "codex" && row.decision === "ask"));
+				((row.cli === "codex" || row.cli === "cursor") &&
+					row.decision === "ask"));
 		const action = denied ? row.decision : row.action;
 		if (typeof action === "string" && (denied || signalActions.has(action)))
 			yield {

@@ -14,7 +14,8 @@ import { snapshotFiles } from "./task-changes.ts";
 import { hashFile } from "./test-lock.ts";
 import { workspaceDirectory } from "./worktree-paths.ts";
 
-const reserved = /^(?:trume|\.trume|\.claude|\.codex|\.agents)(?:\/|$)/i;
+const reserved =
+	/^(?:trume|\.trume|\.claude|\.codex|\.cursor|\.agents)(?:\/|$)/i;
 
 export function workspaceRootFiles(
 	root: string,

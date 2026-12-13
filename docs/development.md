@@ -1,0 +1,24 @@
+# Development and releases
+
+The CLI entry point is `src/cli.ts`. Command handling lives in `src/cli/` and hook dispatch and guard target collection live in `src/hooks/`. Project setup and native agent files live in `src/install/`. Core workflow modules cover feature approvals and evaluation, task changes and locks, and worktree merging and cleanup. Skill and template overlay code lives in `src/overlays/`.
+
+Run all automated verification on GitHub-hosted Actions runners. Push your working branch and wait for every check on the exact pushed commit SHA to pass. Development branches use `ci.yml` on Ubuntu by default. A push to `main` uses `release.yml` to run the same checks before publishing the plugin. You can follow a branch run from your terminal.
+
+```bash
+git push -u origin HEAD
+gh run list --commit "$(git rev-parse HEAD)" --workflow ci.yml
+gh run watch <run-id> --exit-status
+```
+
+CI typechecks, lints, and builds the plugin. It then runs the Bun test suite with two workers and checks the built plugin. A Node 22 smoke test checks the bundle inside and outside a trume project. For Windows coverage, open **Actions → CI → Run workflow** and select `windows-latest`.
+
+## Releasing to npm
+
+Set the new version in `plugin/package.json`, `plugin/.claude-plugin/plugin.json`, `plugin/.claude-plugin/marketplace.json` and `plugin/.codex-plugin/plugin.json`, rename `## Unreleased` in `CHANGELOG.md` to that version, and merge to `main`. Then push a matching tag from `main`:
+
+```bash
+git tag v1.1.1 && git push origin v1.1.1
+```
+
+`publish.yml` checks that the tag is on `main` and matches every version field, runs the full checks, publishes `@anhtranhai835/trume` to npm and creates the GitHub release. A version with a pre-release suffix such as `1.2.0-beta.1` goes to the `next` dist-tag. A push without a tag publishes nothing to npm.
+

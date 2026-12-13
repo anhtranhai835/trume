@@ -130,7 +130,7 @@ export function claudeToEvent(raw: unknown): HookEvent {
 
 // Format from the docs, checked by the lab in M1.7.
 export function claudeResponse(
-	event: HookEvent,
+	event: Pick<HookEvent, "cli" | "kind">,
 	decision: HookDecision,
 ): HookResponse {
 	return encodeHookResponse(event, decision);

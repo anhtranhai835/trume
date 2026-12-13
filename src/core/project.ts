@@ -1,7 +1,7 @@
 import { lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, posix, relative, sep } from "node:path";
 import { z } from "zod";
-import type { HookCli } from "../hooks/types.ts";
+import { type HookCli, hookClis } from "../hooks/types.ts";
 import { parseProjectYaml } from "./project-yaml.ts";
 
 export const configPath = "trume/project.yaml";
@@ -12,10 +12,15 @@ export type InstallMode = (typeof installModes)[number];
 
 export const defaultClis = ["claude", "codex"] as const;
 
+// "both" (Claude Code and Codex) or a comma-separated list of hosts.
 export function cliSelection(value: string): HookCli[] | undefined {
 	if (value === "both") return [...defaultClis];
-	if (value === "claude" || value === "codex") return [value];
-	return undefined;
+	const hosts = value.split(",").map((host) => host.trim());
+	return hosts.every((host) =>
+		(hookClis as readonly string[]).includes(host),
+	) && new Set(hosts).size === hosts.length
+		? (hosts as HookCli[])
+		: undefined;
 }
 
 export const defaultTestGlobs = [
@@ -173,7 +178,7 @@ const projectSchema = z.looseObject({
 		.default("plugin")
 		.transform((mode) => (mode === "reference" ? "plugin" : mode)),
 	clis: z
-		.array(z.enum(defaultClis))
+		.array(z.enum(hookClis))
 		.min(1)
 		.refine((clis) => clis.length === new Set(clis).size)
 		.default([...defaultClis]),
@@ -317,7 +322,7 @@ export function parseProjectConfig(
 			throw new Error(`${configPath}: install must be link, vendor or plugin`);
 		if (issue?.path[0] === "clis") {
 			throw new Error(
-				`${configPath}: clis must be a non-empty list of distinct values from claude or codex`,
+				`${configPath}: clis must be a non-empty list of distinct values from claude, codex, cursor or agy`,
 			);
 		}
 		const description =

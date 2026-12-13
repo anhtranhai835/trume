@@ -32,8 +32,15 @@ const hostOptions = [
 	{ label: "Claude Code + Codex", hosts: ["claude", "codex"] },
 	{ label: "Claude Code", hosts: ["claude"] },
 	{ label: "Codex", hosts: ["codex"] },
+	{ label: "Cursor", hosts: ["cursor"] },
+	{ label: "Antigravity CLI (agy)", hosts: ["agy"] },
 ] as const;
-const hostNames = { claude: "Claude Code", codex: "Codex" };
+const hostNames = {
+	claude: "Claude Code",
+	codex: "Codex",
+	cursor: "Cursor",
+	agy: "Antigravity CLI",
+} satisfies Record<HookCli, string>;
 const installSteps = {
 	claude: [
 		["plugin", "marketplace", "add", "anhtranhai835/trume#release"],
@@ -44,6 +51,12 @@ const installSteps = {
 		["plugin", "add", "trume@trume"],
 	],
 };
+const vendorPaths = {
+	claude: [".claude", "CLAUDE.md"],
+	codex: [".codex", ".agents", "AGENTS.md"],
+	cursor: [".cursor", ".agents", "AGENTS.md"],
+	agy: [".agents", "AGENTS.md"],
+} satisfies Record<HookCli, string[]>;
 const modeHints = [
 	"no documents yet",
 	"requirement documents exist",
@@ -109,8 +122,7 @@ export function summarizeFilePlan(plan: InitPlan): string {
 }
 
 type CommandResult =
-	| { ok: true; stdout: string }
-	| { ok: false; reason: string };
+	{ ok: true; stdout: string } | { ok: false; reason: string };
 type PluginRuntime = {
 	find: (name: HookCli, root: string) => string | undefined;
 	codexInstalled: () => boolean;
@@ -206,6 +218,8 @@ async function setupPlugins(
 	let ok = true;
 	try {
 		for (const host of hosts) {
+			// Only Claude Code and Codex install trume as a plugin.
+			if (host !== "claude" && host !== "codex") continue;
 			const command = commands[host];
 			const name = hostNames[host];
 			const run = (args: string[]): Promise<CommandResult> =>
@@ -310,7 +324,7 @@ export async function runAddCli(
 ): Promise<number> {
 	const name = args[0] as keyof typeof companions | undefined;
 	const companion = name && Object.hasOwn(companions, name) && companions[name];
-	const usage = `Usage: trume add <${Object.keys(companions).join("|")}> [--cli claude|codex|both]\n`;
+	const usage = `Usage: trume add <${Object.keys(companions).join("|")}> [--cli both|<host>[,<host>...]]\n`;
 	if (isHelp(args)) {
 		stdout.write(usage);
 		return 0;
@@ -328,7 +342,9 @@ export async function runAddCli(
 	let hosts: readonly HookCli[] | undefined =
 		cli === undefined ? undefined : cliSelection(cli);
 	if (cli !== undefined && !hosts) {
-		stderr.write("--cli must be claude, codex or both.\n");
+		stderr.write(
+			"--cli must be both or a comma-separated list of claude, codex, cursor and agy.\n",
+		);
 		return 2;
 	}
 	const project = findProjectRoot(root);
@@ -344,6 +360,10 @@ export async function runAddCli(
 	);
 	let ok = true;
 	for (const host of hosts ?? defaultClis) {
+		if (host !== "claude" && host !== "codex") {
+			print(`${companion.about} has no ${hostNames[host]} plugin; skipped.`);
+			continue;
+		}
 		const command = plugins.find(host, root);
 		const run = (runArgs: string[]): Promise<CommandResult> =>
 			command
@@ -395,7 +415,7 @@ function argProblem(
 }
 
 const initUsage =
-	"Usage: trume init [--mode <mode>] [--lang <language>] [--install link|vendor|plugin] [--cli claude|codex|both] [--execution single|multi] [--yes] [--force]\n";
+	"Usage: trume init [--mode <mode>] [--lang <language>] [--install link|vendor|plugin] [--cli both|<host>[,<host>...]] [--execution single|multi] [--yes] [--force]\n";
 
 type InitTerminal = {
 	root: string;
@@ -453,7 +473,9 @@ export async function runInitCli(
 	const cli = value("--cli");
 	let selected = cli === undefined ? undefined : cliSelection(cli);
 	if (cli !== undefined && !selected) {
-		stderr.write("--cli must be claude, codex or both.\n");
+		stderr.write(
+			"--cli must be both or a comma-separated list of claude, codex, cursor and agy.\n",
+		);
 		return 2;
 	}
 	let savedClis: readonly HookCli[] = defaultClis;
@@ -527,14 +549,13 @@ export async function runInitCli(
 			const commands = {
 				claude: plugins.find("claude", root),
 				codex: plugins.find("codex", root),
+				cursor: undefined,
+				agy: undefined,
 			};
-			const initial = existingRoot
-				? savedClis.length === 2
-					? 0
-					: savedClis[0] === "claude"
-						? 1
-						: 2
-				: 0;
+			const found = hostOptions.findIndex(
+				(option) => option.hosts.join(",") === savedClis.join(","),
+			);
+			const initial = existingRoot && found >= 0 ? found : 0;
 			if (!selected) {
 				const choice = await select(
 					"Which CLIs should trume set up?",
@@ -581,11 +602,8 @@ export async function runInitCli(
 		if (install === "vendor")
 			print(
 				`Commit trume/vendor and ${hosts()
-					.flatMap((host) =>
-						host === "claude"
-							? [".claude", "CLAUDE.md"]
-							: [".codex", ".agents", "AGENTS.md"],
-					)
+					.flatMap((host) => vendorPaths[host])
+					.filter((path, index, all) => all.indexOf(path) === index)
 					.join(", ")} so teammates need only Node 22.`,
 			);
 		if (prompt)
