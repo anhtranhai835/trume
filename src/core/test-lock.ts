@@ -85,22 +85,39 @@ export function changedLockedTests({
 	);
 }
 
-export function testReqCounts(
+function testReferenceCounts(
 	projectRoot: string,
 	files: readonly string[],
+	pattern: RegExp,
 ): Record<string, Record<string, number>> {
 	const byFile: [string, Record<string, number>][] = [];
 	for (const file of files) {
 		const path = join(projectRoot, file);
 		if (!lstatSync(path, { throwIfNoEntry: false })?.isFile()) continue;
 		const text = readFileSync(path, "utf8");
-		const ids = text.match(/(?<![A-Za-z0-9_-])REQ-\d+(?![A-Za-z0-9_-])/g);
+		const ids = text.match(pattern);
 		if (!ids) continue;
 		const counts: Record<string, number> = {};
 		for (const id of ids) counts[id] = (counts[id] ?? 0) + 1;
 		byFile.push([file, counts]);
 	}
 	return Object.fromEntries(byFile);
+}
+
+export function testReqCounts(projectRoot: string, files: readonly string[]) {
+	return testReferenceCounts(
+		projectRoot,
+		files,
+		/(?<![A-Za-z0-9_-])REQ-\d+(?![A-Za-z0-9_-])/g,
+	);
+}
+
+export function testCaseCounts(projectRoot: string, files: readonly string[]) {
+	return testReferenceCounts(
+		projectRoot,
+		files,
+		/(?<![A-Za-z0-9_-])TC-\d+(?![A-Za-z0-9_-])/g,
+	);
 }
 
 export function carryTestBaseline(
@@ -340,7 +357,11 @@ function reopenedReqs(
 	const ownerRoot = parent?.root ?? root;
 	const spec = readDoc(ownerRoot, feature, "spec");
 	const ids = specReqs(spec);
-	const plan = parsePlan(readDoc(ownerRoot, feature, "plan"), ids);
+	const plan = parsePlan(
+		readDoc(ownerRoot, feature, "plan"),
+		ids,
+		feature.layeredPlan,
+	);
 	const revised = plan.tasks.find(({ id }) => id === entry.id);
 	if (
 		task.reqs.every((id) => ids.includes(id)) &&
@@ -348,9 +369,11 @@ function reopenedReqs(
 	)
 		return task.reqs;
 	const local = parent
-		? parsePlan(readDoc(root, feature, "plan"), ids).tasks.find(
-				({ id }) => id === entry.id,
-			)
+		? parsePlan(
+				readDoc(root, feature, "plan"),
+				ids,
+				feature.layeredPlan,
+			).tasks.find(({ id }) => id === entry.id)
 		: revised;
 	if (
 		!owner ||
@@ -370,7 +393,16 @@ function reopenedReqs(
 		throw new Error(
 			`Update the plan for ${entry.id} to match the approved spec in ${ownerRoot} and refresh the task checkout before reopening TEST. If its files or dependencies changed, replan the task.`,
 		);
-	Object.assign(entry, { reqs: revised.reqs, checkItems: revised.checkItems });
+	Object.assign(entry, {
+		reqs: revised.reqs,
+		checkItems: revised.checkItems,
+		...(feature.layeredPlan && {
+			tests: revised.tests,
+			path: revised.path,
+			interfaces: revised.interfaces,
+			testCaseVersion: revised.testCaseVersion,
+		}),
+	});
 	return revised.reqs;
 }
 

@@ -17,7 +17,13 @@ import { installPathspecs } from "./install-paths.ts";
 import { stagePath } from "./layout.ts";
 import { migrationUnits } from "./migration-baseline.ts";
 import { parityEvidence } from "./migration-parity.ts";
-import { decisionRows, sectionBodies, specReqs, tableCells } from "./plan.ts";
+import {
+	decisionRows,
+	planTestCases,
+	sectionBodies,
+	specReqs,
+	tableCells,
+} from "./plan.ts";
 import { type ProjectConfig, readProjectConfig } from "./project.ts";
 import { projectRepos, repoOf } from "./repos.ts";
 import {
@@ -30,6 +36,7 @@ import {
 import {
 	featureTestReqs,
 	snapshotTestFiles,
+	testCaseCounts,
 	testReqCounts,
 	testRequirements,
 	unknownTestRequirements,
@@ -132,6 +139,34 @@ export function featureMentionedReqs(
 	return { scoped, mentioned };
 }
 
+function testCaseProblems(
+	projectRoot: string,
+	feature: Feature,
+	requirements: ReadonlyMap<string, readonly string[]>,
+): string[] {
+	const cases = planTestCases(readDoc(projectRoot, feature, "plan"));
+	if (!cases.length) return ["The plan has no test cases to evaluate"];
+	const currentIds = new Set(cases.map(({ id }) => id));
+	const approvedIds = new Set(
+		feature.tasks?.flatMap(({ tests }) => tests ?? []),
+	);
+	const missing = [...approvedIds]
+		.filter((id) => !currentIds.has(id))
+		.map((id) => `${id} is missing from Test Plan`);
+	const files = [...new Set([...requirements.values()].flat())];
+	const casesByFile = testCaseCounts(projectRoot, files);
+	return [
+		...missing,
+		...cases.flatMap(({ id, req }) =>
+			requirements
+				.get(req)
+				?.some((file) => Object.hasOwn(casesByFile[file] ?? {}, id))
+				? []
+				: [`${id} is not mentioned by this feature's locked tests for ${req}`],
+		),
+	];
+}
+
 // Run the full suite, then check both directions of traceability within the feature.
 export async function evaluationProblems(
 	projectRoot: string,
@@ -199,6 +234,14 @@ export async function evaluationProblems(
 		if (!tests.length) problems.push(`${id} is not mentioned by ${scope}`);
 	}
 	if (scoped) problems.push(...unknownTestRequirements(mentioned, reqs));
+	if (feature.layeredPlan)
+		problems.push(
+			...testCaseProblems(
+				projectRoot,
+				feature,
+				scoped ? requirements : new Map(),
+			),
+		);
 	for (const task of feature.tasks ?? []) {
 		if (!task.blockedTask) continue;
 		const changed = verifyLockedTestHashes(

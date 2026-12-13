@@ -556,6 +556,7 @@ test("with cutover confirmation off, a cited deviation still waits for the user"
 			feature: {
 				...state.feature,
 				phase: "evaluate",
+				layeredPlan: undefined,
 				testReqs: { "test/bill.test.js": ["REQ-1"] },
 				tasks: [],
 				legacyVersion: legacyEvidence(root, started, ["bill"]).version,
@@ -640,6 +641,7 @@ test.each([true, false])(
 				feature: {
 					...state.feature,
 					phase: "evaluate",
+					layeredPlan: undefined,
 					testReqs: { "test/bill.test.js": ["REQ-1"] },
 					tasks: [],
 					legacyVersion: legacyEvidence(root, started, ["bill"]).version,

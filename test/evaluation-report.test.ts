@@ -1,5 +1,14 @@
 import { expect, test } from "bun:test";
-import { evaluationReportProblems } from "../src/core/feature-evaluation.ts";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import {
+	evaluationProblems,
+	evaluationReportProblems,
+} from "../src/core/feature-evaluation.ts";
+import { stagePath } from "../src/core/layout.ts";
+import { parseProjectConfig } from "../src/core/project.ts";
+import type { Feature } from "../src/core/state.ts";
 
 const report = (rows: string[]) =>
 	[
@@ -51,4 +60,80 @@ test("workspace Delivery needs a real row for each changed repo only", () => {
 			workspace,
 		),
 	).toEqual([]);
+});
+
+test("REQ-4: Evaluate finds planned TCs in feature-locked tests for their REQs", async () => {
+	const root = mkdtempSync(join(tmpdir(), "trume-evaluation-"));
+	const feature: Feature = {
+		id: "F001",
+		name: "Login",
+		route: "feature",
+		phase: "evaluate",
+		layeredPlan: true,
+		tasks: [
+			{
+				id: "T01",
+				title: "Login",
+				reqs: ["REQ-1", "REQ-2"],
+				files: ["test/login.test.ts", "test/errors.test.ts"],
+				depends: [],
+				tests: ["TC-1", "TC-2"],
+				done: true,
+			},
+		],
+		testReqs: {
+			"test/login.test.ts": ["REQ-1"],
+			"test/errors.test.ts": ["REQ-2"],
+		},
+	};
+	const config = parseProjectConfig("schemaVersion: 1\nmode: docs\n");
+	const write = (relative: string, content: string) => {
+		const file = join(root, relative);
+		mkdirSync(dirname(file), { recursive: true });
+		writeFileSync(file, content);
+	};
+	try {
+		write(
+			stagePath(feature, "spec"),
+			'## Requirements\n- REQ-1: Show "Session created".\n- REQ-2: Show "Invalid email".\n',
+		);
+		const matrix = [
+			"## Test Plan",
+			"| TC | REQ | Seam | Given / Input | Expected | Task |",
+			"| --- | --- | --- | --- | --- | --- |",
+			"| TC-1 | REQ-1 | login | valid email | Session created | T01 |",
+			"| TC-2 | REQ-2 | login | invalid email | Invalid email | T01 |",
+		];
+		write(stagePath(feature, "plan"), matrix.join("\n"));
+		write("test/login.test.ts", 'test("REQ-1 TC-10: retry login", () => {});');
+		write(
+			"test/errors.test.ts",
+			'test("REQ-2 TC-2 TC-1: invalid email", () => {});',
+		);
+		write("test/unrelated.test.ts", 'test("REQ-1 TC-1: old case", () => {});');
+
+		expect((await evaluationProblems(root, feature, config)).problems).toEqual([
+			"trume/project.yaml has no commands.test",
+			"TC-1 is not mentioned by this feature's locked tests for REQ-1",
+		]);
+		write(
+			"test/login.test.ts",
+			'test("REQ-1 TC-1: create a session", () => {});',
+		);
+		expect((await evaluationProblems(root, feature, config)).problems).toEqual([
+			"trume/project.yaml has no commands.test",
+		]);
+		write(stagePath(feature, "plan"), matrix.slice(0, -1).join("\n"));
+		expect((await evaluationProblems(root, feature, config)).problems).toEqual([
+			"trume/project.yaml has no commands.test",
+			"TC-2 is missing from Test Plan",
+		]);
+		write(stagePath(feature, "plan"), "## Tasks\nNone.\n");
+		expect((await evaluationProblems(root, feature, config)).problems).toEqual([
+			"trume/project.yaml has no commands.test",
+			"The plan has no test cases to evaluate",
+		]);
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
 });

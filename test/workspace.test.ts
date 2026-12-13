@@ -392,6 +392,7 @@ test.each(["Stop", "trume next", "trume next during a branch switch"])(
 		updateState(stateFilePath(root), (state) => {
 			if (!state.feature) throw new Error("Expected a feature");
 			state.feature.phase = "evaluate";
+			delete state.feature.layeredPlan;
 			state.feature.testReqs = { "frontend/test/login.test.js": ["REQ-1"] };
 		});
 		git("backend", "switch", "-qc", "feat/F001-login");
@@ -828,6 +829,7 @@ test("Evaluate keeps a feature open when an unrecorded repo fails to switch bran
 	updateState(stateFilePath(root), (state) => {
 		if (!state.feature) throw new Error("Expected a feature");
 		state.feature.phase = "evaluate";
+		delete state.feature.layeredPlan;
 		state.feature.testReqs = { "frontend/test/login.test.js": ["REQ-1"] };
 		if (state.feature.repos) delete state.feature.repos.backend;
 	});
