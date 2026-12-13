@@ -405,6 +405,7 @@ export function featureStop(
 	const { tasks, checkedTaskIds } = parsePlan(
 		content,
 		specReqs(readDoc(projectRoot, feature, "spec")),
+		feature.layeredPlan,
 	);
 	const planned = tasks.map((task) => {
 		const previous = feature.tasks?.find(({ id }) => id === task.id);

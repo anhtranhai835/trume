@@ -377,6 +377,9 @@ test("a workspace migration protects the legacy sibling and closes after parity 
 		stagePath(started, "plan"),
 		`## Tasks\n\n### T01 Normalize input\n- REQ: REQ-1\n- Files: api/${source}\n- [x] Edge REQ-1 [Input] spaces only => empty string\n`,
 	);
+	updateState(stateFilePath(root), (state) => {
+		delete state.feature?.layeredPlan;
+	});
 	expect(featureStop(root)).toMatchObject({
 		reason: expect.stringContaining("legacy behavior"),
 	});

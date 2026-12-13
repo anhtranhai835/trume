@@ -28,6 +28,15 @@ project: {project name}
 {planned folder tree}
 ```
 
+## Components
+
+| Component | Responsibility | Contract | Path |
+| --- | --- | --- | --- |
+
+## Data Model
+
+<!-- Describe shared entities, fields and relationships, or write None. -->
+
 ## Cross-Cutting Decisions <!-- REQUIRED -->
 
 | Concern | Decision | Details |
