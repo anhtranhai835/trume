@@ -264,6 +264,8 @@ const stateSchema = z.strictObject({
 				})
 				.optional(),
 			legacySpec: z.literal(true).optional(),
+			// Features opened before layered plans keep their original document format.
+			layeredPlan: z.literal(true).optional(),
 			revisionRequired: z.literal(true).optional(),
 			// Last problem state the agent was reminded of (asked once).
 			reminded: fingerprintSchema.optional(),
@@ -290,6 +292,10 @@ const stateSchema = z.strictObject({
 						reqs: z.array(z.string().min(1)),
 						files: z.array(z.string().min(1)),
 						depends: z.array(z.string().min(1)),
+						tests: z.array(z.string()).optional(),
+						path: z.string().optional(),
+						interfaces: z.string().optional(),
+						testCaseVersion: fingerprintSchema.optional(),
 						checkItems: z.array(z.string()).optional(),
 						done: z.boolean(),
 						blockedTask: savedTaskSchema.optional(),

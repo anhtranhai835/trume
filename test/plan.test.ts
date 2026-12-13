@@ -8,10 +8,13 @@ import {
 	markdownLines,
 	parallelOverlaps,
 	parsePlan,
+	planTestCases,
+	sameTaskScope,
 	sectionBodies,
 	specProblems,
 	specReqs,
 } from "../src/core/plan.ts";
+import { layeredLoginPlan } from "./fixtures/plan.ts";
 import { specSections } from "./fixtures/spec.ts";
 
 const spec = (requirements: string, open = "None.") =>
@@ -100,6 +103,84 @@ const plan = `## Tasks
 `;
 
 describe("plan parser", () => {
+	test("REQ-1: parses a layered plan with literal cases and retains task-only compatibility", () => {
+		const parsed = parsePlan(layeredLoginPlan, ["REQ-1"], true);
+		expect(parsed.problems).toEqual([]);
+		expect(parsed.tasks[0]).toMatchObject({
+			id: "T01",
+			tests: ["TC-1"],
+			path: "login → create session",
+			interfaces: "login(id: string): Login",
+		});
+		expect(planTestCases(layeredLoginPlan)).toEqual([
+			{
+				id: "TC-1",
+				req: "REQ-1",
+				seam: "Login",
+				given: "first login",
+				expected: "create session",
+				task: "T01",
+			},
+		]);
+		const original = parsed.tasks[0];
+		const revised = parsePlan(
+			layeredLoginPlan.replace(
+				"first login | create session",
+				"first login | create a private session",
+			),
+			["REQ-1"],
+			true,
+		).tasks[0];
+		const ticked = parsePlan(
+			layeredLoginPlan.replace("- [ ] Tests:", "- [x] Tests:"),
+			["REQ-1"],
+			true,
+		).tasks[0];
+		if (!original || !revised || !ticked) throw new Error("Expected T01");
+		expect(sameTaskScope(original, revised)).toBe(false);
+		expect(sameTaskScope(original, ticked)).toBe(true);
+		expect(parsePlan(plan, ["REQ-1", "REQ-2"]).problems).toEqual([]);
+	});
+
+	test("REQ-1: reports structure errors and uncovered or misassigned test cases", () => {
+		const invalid = layeredLoginPlan
+			.replace("## Product Review", "## Notes")
+			.replace("src/login.ts:12 | extend", "src/login.ts | copy")
+			.replace(/~~~ts\ntype Login[^\n]+\n~~~/, "type Login = string")
+			.replace("login → createSession", "login, createSession")
+			.replace(", trume/architecture.md", "")
+			.replace("- Path: login → create session", "- Path: ")
+			.replace("- Interfaces: login(id: string): Login", "- Interfaces: ")
+			.replace("- Tests: TC-1", "- Tests: TC-1, TC-8")
+			.replace(
+				"| TC-1 | REQ-1 | Login | first login | create session | T01 |",
+				[
+					"| TC-1 | REQ-2 | Login | first login | | T01 |",
+					"| TC-1 | REQ-2 | Login | second login | create session | T01 |",
+					"| TC-3 | REQ-88 | Login | third login | create session | T09 |",
+					"| CASE-4 | REQ-1 | Login | fourth login | create session | T01 |",
+				].join("\n"),
+			);
+		expect(parsePlan(invalid, ["REQ-1", "REQ-2"], true).problems).toEqual([
+			"The plan needs a filled Product Review section",
+			"Each Existing Code row needs a subject, path:line or none found: <search>, and a valid verdict",
+			"Types needs a fenced code block or None.",
+			"Call Graph needs a caller → callee edge or None.",
+			"A task must list trume/architecture.md in Files when Components or Data Model changes",
+			"T01 needs a Path field",
+			"T01 needs an Interfaces field or None.",
+			"TC-1 needs a Seam, Given / Input and Expected value",
+			"TC-1 names REQ-2, which is not assigned to T01",
+			"TC-1 is duplicated in Test Plan",
+			"TC-1 names REQ-2, which is not assigned to T01",
+			"TC-3 names REQ-88, which is not in the spec",
+			"TC-3 must appear in Tests of exactly its Test Plan task (T09)",
+			"Invalid Test Plan ID: CASE-4",
+			"TC-8 is listed in Tests but is not in Test Plan",
+			"REQ-1 has no case in Test Plan",
+			"REQ-2 is not covered by any task",
+		]);
+	});
 	test("Edge checks belong to the task and need both trigger and outcome", () => {
 		const tasks = (item: string) =>
 			parsePlan(

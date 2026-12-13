@@ -147,7 +147,7 @@ export function docProblems(
 	}
 	if (doc === "plan") {
 		const ids = specReqs(readDoc(projectRoot, feature, "spec"));
-		const { tasks, problems } = parsePlan(content, ids);
+		const { tasks, problems } = parsePlan(content, ids, feature.layeredPlan);
 		return [...problems, ...edgeCaseProblems(tasks, feature.tasks)];
 	}
 	return [];
@@ -158,10 +158,17 @@ export function missingDocSections(
 	doc: FeatureDoc,
 	content: string,
 ) {
-	const required =
+	const legacyRequired =
 		doc === "spec" && feature.legacySpec
 			? ["Goal", "Requirements", "Out of Scope"]
-			: featureDocs[doc].sections;
+			: doc === "plan"
+				? ["Tasks"]
+				: featureDocs[doc].sections;
+	const required = feature.layeredPlan
+		? doc === "spec"
+			? ["Problem", "Examples", ...legacyRequired]
+			: featureDocs[doc].sections
+		: legacyRequired;
 	// Old research docs have a handoff subsection; it ends at the next
 	// heading of level 1-3 so it never hides a later section.
 	const checked =

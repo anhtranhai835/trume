@@ -15,6 +15,14 @@ title: {feature name}
 
 <!-- 2–3 sentences: what it does, for whom, which problem it solves. -->
 
+## Problem <!-- REQUIRED -->
+
+<!-- Describe who experiences the problem and what happens today. -->
+
+## Examples <!-- REQUIRED -->
+
+<!-- Provide concrete inputs and literal outcomes for the Test Plan. Use CLI transcripts, requests and responses, or link to the relevant design for UI behavior. -->
+
 ## Requirements <!-- REQUIRED -->
 
 <!-- Use one line per REQ-n. Prefer one EARS pattern with one SHALL and keywords in uppercase.

@@ -297,6 +297,9 @@ test("a migration feature needs legacy runs before Implement and the user's cuto
 		stagePath(started, "plan"),
 		"## Tasks\n\n### T01 Invoices\n- REQ: REQ-1\n- Files: src/bill.ts\n- [x] Edge REQ-1 [Scale] zero invoices => empty list\n",
 	);
+	updateState(stateFilePath(root), (state) => {
+		delete state.feature?.layeredPlan;
+	});
 	expect(featureStop(root)).toMatchObject({
 		type: "continue",
 		reason: expect.stringContaining("legacy behavior"),

@@ -293,6 +293,7 @@ function openNewFeature(
 					name: item.name.trim(),
 					route: "feature",
 					phase,
+					layeredPlan: true,
 					testReqs: {},
 					...(initialInputFiles.length && { initialInputFiles }),
 				};

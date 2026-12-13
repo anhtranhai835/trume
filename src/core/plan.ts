@@ -91,9 +91,12 @@ export function stripComments(content: string, blank = false): string {
 }
 
 // `## Heading` -> section text without guidance comments.
-export function sectionBodies(content: string): Map<string, string> {
+export function sectionBodies(
+	content: string,
+	marker = "## ",
+): Map<string, string> {
 	const sections = new Map<string, string>();
-	for (const part of headingParts(stripComments(content), "## ")) {
+	for (const part of headingParts(stripComments(content), marker)) {
 		const newline = part.indexOf("\n");
 		const heading = (newline === -1 ? part : part.slice(0, newline)).trim();
 		const body = newline === -1 ? "" : part.slice(newline + 1);
@@ -138,6 +141,7 @@ export function decisionRows(content: string): string[][] {
 }
 
 const reqPattern = /\bREQ-\d+\b/g;
+const tcPattern = /\bTC-\d+\b/g;
 const noneLine = /^[-*]?\s*(?:none|n\/a|—|-)?\.?$/i;
 
 export function specReqs(content: string): string[] {
@@ -279,6 +283,11 @@ export type PlanTask = {
 	reqs: string[];
 	files: string[];
 	depends: string[];
+	tests?: string[];
+	path?: string;
+	interfaces?: string;
+	// Compare a task's cases when carrying completed work into a revised plan.
+	testCaseVersion?: string;
 	// Checklist item texts of the approved plan; each must stay in the plan.
 	checkItems?: string[];
 };
@@ -297,6 +306,7 @@ const checklistItemDone = (line: string) =>
 type TaskBlock = PlanTask & {
 	hasReq: boolean;
 	hasFiles: boolean;
+	testField?: string;
 	checklist: string[];
 	invalidDependencies: string[];
 };
@@ -307,6 +317,10 @@ export function sameTaskScope(previous: PlanTask, current: PlanTask): boolean {
 		task.reqs,
 		task.files,
 		task.depends,
+		task.tests,
+		task.path,
+		task.interfaces,
+		task.testCaseVersion,
 	];
 	return (
 		JSON.stringify(scope(previous)) === JSON.stringify(scope(current)) &&
@@ -343,8 +357,7 @@ function planFiles(value: string): string[] {
 	return parts.map((file) => file.replaceAll("`", "").trim()).filter(Boolean);
 }
 
-function taskBlocks(content: string): TaskBlock[] {
-	const tasks = sectionBodies(content).get("Tasks") ?? "";
+function taskBlocks(tasks: string, layered = false): TaskBlock[] {
 	return headingParts(tasks, "### ").flatMap((block) => {
 		const [header = "", ...body] = block.split(/\r?\n/);
 		// An example field in a fenced block is not the task's own.
@@ -357,12 +370,19 @@ function taskBlocks(content: string): TaskBlock[] {
 			.split(/[\s,]+/)
 			.filter(Boolean);
 		const files = planFiles(field(lines, "Files") ?? "");
+		const testField = layered ? field(lines, "Tests")?.trim() : undefined;
 		return [
 			{
 				id: match[1],
 				title: (match[2] ?? "").trim(),
 				reqs: req?.match(reqPattern) ?? [],
 				files,
+				...(layered && {
+					testField,
+					tests: testField?.match(tcPattern) ?? [],
+					path: field(lines, "Path")?.trim(),
+					interfaces: field(lines, "Interfaces")?.trim(),
+				}),
 				// "t01" still names T01: a lowercase id must not drop the dependency.
 				depends: depends
 					.filter((id) => /^T\d+$/i.test(id))
@@ -376,19 +396,250 @@ function taskBlocks(content: string): TaskBlock[] {
 	});
 }
 
+export const layeredPlanSections = [
+	"Product Review",
+	"Architecture",
+	"Program Design",
+	"Test Plan",
+	"Tasks",
+] as const;
+
+const architectureSections = [
+	"Existing Code",
+	"Components",
+	"Contracts",
+	"Data Model",
+	"Constraints",
+];
+const programSections = ["Types", "Signatures", "Call Graph"];
+
+function planTableRows(content: string, header: string[]): string[][] {
+	const rows = unfencedLines(content).map(tableCells);
+	const start = rows.findIndex(
+		(row) =>
+			row.map((cell) => cell.toLowerCase()).join("|") === header.join("|"),
+	);
+	const divider = rows[start + 1];
+	if (
+		start < 0 ||
+		divider?.length !== header.length ||
+		!divider.every((cell) => /^:?-{3,}:?$/.test(cell))
+	)
+		return [];
+	const data: string[][] = [];
+	for (const row of rows.slice(start + 2)) {
+		if (!row.length) break;
+		data.push(row);
+	}
+	return data;
+}
+
+export type PlanTestCase = {
+	id: string;
+	req: string;
+	seam: string;
+	given: string;
+	expected: string;
+	task: string;
+};
+
+function testPlanRows(content: string): string[][] {
+	return planTableRows(
+		content.replace(
+			/^(\s*\|.*\|\s*Expected)\s+\(literal[^)]*\)(\s*\|)/im,
+			"$1$2",
+		),
+		["tc", "req", "seam", "given / input", "expected", "task"],
+	);
+}
+
+function readTestCases(rows: string[][]): PlanTestCase[] {
+	return rows
+		.filter((row) => row.length === 6)
+		.map(
+			([
+				id = "",
+				req = "",
+				seam = "",
+				given = "",
+				expected = "",
+				task = "",
+			]) => ({
+				id: id.replaceAll("`", ""),
+				req: req.replaceAll("`", ""),
+				seam,
+				given,
+				expected,
+				task: task.replaceAll("`", ""),
+			}),
+		);
+}
+
+export function planTestCases(content: string): PlanTestCase[] {
+	return readTestCases(
+		testPlanRows(sectionBodies(content).get("Test Plan") ?? ""),
+	);
+}
+
+function layeredPlanProblems(
+	sections: Map<string, string>,
+	blocks: TaskBlock[],
+	specIds: readonly string[],
+	rows: string[][],
+	testCases: PlanTestCase[],
+): string[] {
+	const problems: string[] = [];
+	const requireSections = (
+		bodies: Map<string, string>,
+		names: readonly string[],
+	) => {
+		for (const name of names) {
+			if (!bodies.get(name))
+				problems.push(`The plan needs a filled ${name} section`);
+		}
+	};
+	requireSections(sections, layeredPlanSections);
+	const architecture = sectionBodies(
+		sections.get("Architecture") ?? "",
+		"### ",
+	);
+	const program = sectionBodies(sections.get("Program Design") ?? "", "### ");
+	requireSections(architecture, architectureSections);
+	requireSections(program, programSections);
+
+	const inventory = planTableRows(architecture.get("Existing Code") ?? "", [
+		"table / side effect",
+		"existing writer or caller (file:line)",
+		"verdict",
+		"note",
+	]);
+	if (!inventory.length)
+		problems.push("Existing Code needs at least one inventory row");
+	for (const row of inventory) {
+		const [subject, caller = "", verdict = ""] = row;
+		if (
+			row.length !== 4 ||
+			!subject ||
+			!(
+				/^\s*none found:\s*\S/i.test(caller) || /\S+:[1-9]\d*\b/.test(caller)
+			) ||
+			!/^(reuse|extend|supersede|duplicate)$/.test(verdict)
+		)
+			problems.push(
+				"Each Existing Code row needs a subject, path:line or none found: <search>, and a valid verdict",
+			);
+	}
+	for (const name of ["Types", "Signatures"]) {
+		const body = program.get(name);
+		if (
+			body &&
+			body !== "None." &&
+			!markdownLines(body).some(
+				({ fenced, line }) =>
+					fenced && line.trim() && !/^ {0,3}[`~]{3}/.test(line),
+			)
+		)
+			problems.push(`${name} needs a fenced code block or None.`);
+	}
+	const graph = program.get("Call Graph");
+	if (
+		graph &&
+		graph !== "None." &&
+		!unfencedLines(graph).some((line) => /\S.*→.*\S/.test(line))
+	)
+		problems.push("Call Graph needs a caller → callee edge or None.");
+	if (
+		["Components", "Data Model"].some((name) => {
+			const body = architecture.get(name);
+			return body && body !== "None.";
+		}) &&
+		!blocks.some(({ files }) =>
+			files.some(
+				(file) =>
+					file.replaceAll("\\", "/").replace(/^\.\//, "") ===
+					"trume/architecture.md",
+			),
+		)
+	)
+		problems.push(
+			"A task must list trume/architecture.md in Files when Components or Data Model changes",
+		);
+
+	for (const { id, path, interfaces, testField } of blocks) {
+		if (!path) problems.push(`${id} needs a Path field`);
+		if (!interfaces) problems.push(`${id} needs an Interfaces field or None.`);
+		if (
+			testField !== "None." &&
+			!/^TC-\d+(?:\s*,\s*TC-\d+)*$/.test(testField?.replaceAll("`", "") ?? "")
+		)
+			problems.push(`${id} needs a Tests field listing TC-n IDs or None.`);
+	}
+	if (!rows.length || rows.some((row) => row.length !== 6))
+		problems.push(
+			"Test Plan needs a TC | REQ | Seam | Given / Input | Expected | Task table with cases",
+		);
+	const seen = new Set<string>();
+	const covered = new Set<string>();
+	const assignments = new Map<string, TaskBlock[]>();
+	for (const block of blocks) {
+		for (const id of block.tests ?? []) {
+			const assigned = assignments.get(id) ?? [];
+			assigned.push(block);
+			assignments.set(id, assigned);
+		}
+	}
+	for (const { id, req, seam, given, expected, task } of testCases) {
+		if (!/^TC-\d+$/.test(id)) {
+			problems.push(`Invalid Test Plan ID: ${id || "(empty)"}`);
+			continue;
+		}
+		if (seen.has(id)) problems.push(`${id} is duplicated in Test Plan`);
+		seen.add(id);
+		if (!specIds.includes(req))
+			problems.push(
+				`${id} names ${req || "(empty)"}, which is not in the spec`,
+			);
+		else covered.add(req);
+		if (!seam || !given || !expected)
+			problems.push(`${id} needs a Seam, Given / Input and Expected value`);
+		const assigned = assignments.get(id) ?? [];
+		const owner = assigned[0];
+		if (assigned.length !== 1 || owner?.id !== task)
+			problems.push(
+				`${id} must appear in Tests of exactly its Test Plan task (${task || "missing"})`,
+			);
+		else if (!owner.reqs.includes(req))
+			problems.push(`${id} names ${req}, which is not assigned to ${task}`);
+	}
+	for (const id of assignments.keys()) {
+		if (!seen.has(id))
+			problems.push(`${id} is listed in Tests but is not in Test Plan`);
+	}
+	for (const req of specIds) {
+		if (!covered.has(req)) problems.push(`${req} has no case in Test Plan`);
+	}
+	return problems;
+}
+
 export function parsePlan(
 	content: string,
 	specIds: readonly string[],
+	layered = false,
 ): { tasks: PlanTask[]; problems: string[]; checkedTaskIds: Set<string> } {
-	const blocks = taskBlocks(content);
+	const sections = sectionBodies(content);
+	const blocks = taskBlocks(sections.get("Tasks") ?? "", layered);
+	const rows = layered ? testPlanRows(sections.get("Test Plan") ?? "") : [];
+	const testCases = readTestCases(rows);
+	const problems = layered
+		? layeredPlanProblems(sections, blocks, specIds, rows, testCases)
+		: [];
 	if (!blocks.length) {
 		return {
 			tasks: [],
-			problems: ["The plan has no tasks (### T01 …)"],
+			problems: [...problems, "The plan has no tasks (### T01 …)"],
 			checkedTaskIds: new Set(),
 		};
 	}
-	const problems: string[] = [];
 	const ids = blocks.map((block) => block.id);
 	for (const [index, id] of ids.entries()) {
 		if (ids.indexOf(id) !== index) problems.push(`${id} is duplicated`);
@@ -423,14 +674,36 @@ export function parsePlan(
 		}
 	}
 	return {
-		tasks: blocks.map(({ id, title, reqs, files, depends, checklist }) => ({
-			id,
-			title,
-			reqs,
-			files,
-			depends,
-			checkItems: checklist.map(checkItem),
-		})),
+		tasks: blocks.map(
+			({
+				id,
+				title,
+				reqs,
+				files,
+				depends,
+				tests,
+				path,
+				interfaces,
+				checklist,
+			}) => ({
+				id,
+				title,
+				reqs,
+				files,
+				depends,
+				...(layered && {
+					tests,
+					path,
+					interfaces,
+					testCaseVersion: sha256(
+						JSON.stringify(
+							testCases.filter((testCase) => testCase.task === id),
+						),
+					),
+				}),
+				checkItems: checklist.map(checkItem),
+			}),
+		),
 		problems,
 		checkedTaskIds: new Set(
 			blocks
@@ -586,7 +859,9 @@ export function checklistProblems(
 	taskId: string,
 	approvedItems: readonly string[] = [],
 ): string[] {
-	const block = taskBlocks(content).find((task) => task.id === taskId);
+	const block = taskBlocks(sectionBodies(content).get("Tasks") ?? "").find(
+		(task) => task.id === taskId,
+	);
 	if (!block) return [`${taskId} is not in the plan`];
 	if (!block.checklist.length) return [`${taskId} has no checklist items`];
 	const items = block.checklist.map(checkItem);

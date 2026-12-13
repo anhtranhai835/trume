@@ -29,6 +29,12 @@ export const completedArchitecture = [
 ].join("\n");
 
 export const specSections = [
+	"## Problem",
+	"The workflow requires manual intervention.",
+	"",
+	"## Examples",
+	"- REQ-1: first login → create session.",
+	"",
 	"## User Stories",
 	"- As a user, I want to complete the workflow so that I can finish my work.",
 	"  - Acceptance criteria: the workflow completes (REQ-1).",

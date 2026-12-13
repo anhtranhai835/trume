@@ -49,6 +49,7 @@ import { userCommand } from "../src/core/workflow-actions.ts";
 import { guard } from "../src/hooks/guard.ts";
 import { runCli } from "./fixtures/cli.ts";
 import { commitAll, headCommit } from "./fixtures/git.ts";
+import { layeredLoginPlan } from "./fixtures/plan.ts";
 
 import {
 	completedArchitecture,
@@ -491,10 +492,7 @@ function fill(path: string) {
 		return;
 	}
 	if (path === doc("plan")) {
-		writeFileSync(
-			path,
-			"## Tasks\n\n### T01 Login\n- REQ: REQ-1\n- Files: src/login.ts\n- [ ] Edge REQ-1 [State] first login => create session\n- [ ] write login\n",
-		);
+		writeFileSync(path, layeredLoginPlan);
 		return;
 	}
 	const text = readFileSync(path, "utf8")
@@ -1112,6 +1110,8 @@ describe("spec and plan validation", () => {
 		toSpec();
 		const template = readFileSync(doc("spec"), "utf8");
 		for (const heading of [
+			"Problem",
+			"Examples",
 			"User Stories",
 			"Interface Contracts",
 			"Definition of Done",
@@ -1181,7 +1181,10 @@ describe("tasks from the plan", () => {
 	].join("\n");
 
 	function toImplement(plan = planText, extraRequirements = "") {
-		startFeature(root, "Login");
+		featureState.setFeature(root, {
+			...startFeature(root, "Login"),
+			layeredPlan: undefined,
+		});
 		for (const name of ["research", "brainstorm", "grill"] as const) {
 			fill(doc(name));
 			featureStop(root);

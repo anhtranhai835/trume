@@ -271,6 +271,7 @@ function seedTaskWorktree(
 			...(feature.approvals && { approvals: feature.approvals }),
 			...(feature.specRevision && { specRevision: feature.specRevision }),
 			...(feature.legacySpec && { legacySpec: feature.legacySpec }),
+			...(feature.layeredPlan && { layeredPlan: feature.layeredPlan }),
 			// The chosen mockup and the migration units steer the task
 			// hints for the implementer and reviewer in the worktree too.
 			...(feature.design && { design: feature.design }),
