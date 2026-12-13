@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import type { HookCli } from "../hooks/types.ts";
 import {
 	designEvidence,
 	designPresentation,
@@ -22,6 +23,9 @@ import {
 	ensureDoc,
 	guideFor,
 	missingDocSections,
+	planApprovalGuide,
+	planDesignCurrent,
+	planSpecCurrent,
 	readDoc,
 	specStillApproved,
 	validDesignEvidence,
@@ -61,6 +65,7 @@ function stopDesign(
 	projectRoot: string,
 	feature: Feature,
 	explicit = false,
+	host?: HookCli,
 ): StopDecision {
 	const currentSpec = readDoc(projectRoot, feature, "spec");
 	const approved = specStillApproved(projectRoot, feature, currentSpec);
@@ -148,7 +153,7 @@ function stopDesign(
 		if (!advanced) return { type: "allow" };
 		return {
 			type: "continue",
-			reason: `trume: design ${choice} approved. Next step of ${feature.id}: PLAN — use ${designPath(feature, designOptionFile(choice))} as the reference for UI tasks. Fill in ${guideFor(next, "plan", projectRoot)} and run trume next after checking it.`,
+			reason: `trume: design ${choice} approved. Next step of ${feature.id}: PLAN — use ${designPath(feature, designOptionFile(choice))} as the reference for UI tasks. ${next.layeredPlan ? guideFor(next, "plan", projectRoot, host) : `Fill in ${guideFor(next, "plan", projectRoot, host)} and run trume next after checking it.`}`,
 		};
 	}
 	if (feature.approvalAsked === evidence.version && !explicit)
@@ -207,11 +212,12 @@ export function featureStop(
 	projectRoot: string,
 	sessionId?: string,
 	explicit = false,
+	host?: HookCli,
 ): StopDecision | undefined {
 	const feature = openFeature(projectRoot);
 	if (feature?.route !== "feature") return undefined;
 	if (feature.phase === "design")
-		return stopDesign(projectRoot, feature, explicit);
+		return stopDesign(projectRoot, feature, explicit, host);
 	const doc = docOrder.find((name) => name === feature.phase);
 	if (!doc) return undefined;
 	if (doc === "plan") {
@@ -239,18 +245,12 @@ export function featureStop(
 	}
 	// Leaving Plan: a spec edited (or re-approved) since then decides again
 	// whether Design is needed, so an added or dropped ## Screens counts too.
-	const screens =
-		doc === "plan" &&
-		sectionBodies(readDoc(projectRoot, feature, "spec")).has("Screens");
-	if (
-		doc === "plan" &&
-		(!specStillApproved(projectRoot, feature) ||
-			(!screens &&
-				feature.planSpecVersion !== undefined &&
-				feature.planSpecVersion !== specReviewVersion(projectRoot, feature)) ||
-			screens !== Boolean(feature.design?.selected))
-	) {
-		const { design: previousDesign, ...approvals } = feature.approvals ?? {};
+	if (doc === "plan" && !planSpecCurrent(projectRoot, feature)) {
+		const {
+			design: previousDesign,
+			plan: previousPlan,
+			...approvals
+		} = feature.approvals ?? {};
 		if (
 			!setFeature(
 				projectRoot,
@@ -258,6 +258,7 @@ export function featureStop(
 					...feature,
 					phase: "spec",
 					approvalAsked: undefined,
+					planAskedAt: undefined,
 					approvals,
 					...(feature.design && {
 						design: { ...feature.design, selected: undefined },
@@ -326,13 +327,12 @@ export function featureStop(
 		};
 	}
 	if (doc === "plan" && feature.design?.selected) {
-		const evidence = validDesignEvidence(projectRoot, feature);
-		if (
-			feature.approvals?.design !== evidence.version ||
-			feature.design.selected !== evidence.chosen
-		) {
-			const { design: previousApproval, ...approvals } =
-				feature.approvals ?? {};
+		if (!planDesignCurrent(projectRoot, feature)) {
+			const {
+				design: previousApproval,
+				plan: previousPlan,
+				...approvals
+			} = feature.approvals ?? {};
 			if (
 				!setFeature(
 					projectRoot,
@@ -340,6 +340,7 @@ export function featureStop(
 						...feature,
 						phase: "design",
 						approvalAsked: undefined,
+						planAskedAt: undefined,
 						approvals,
 						design: { ...feature.design, selected: undefined },
 						planToRevise: sha256(content),
@@ -381,9 +382,10 @@ export function featureStop(
 		};
 		ensureDoc(projectRoot, next, nextDoc);
 		if (!setFeature(projectRoot, next, feature)) return { type: "allow" };
+		const guide = guideFor(next, nextDoc, projectRoot, host);
 		return {
 			type: "continue",
-			reason: `trume: ${stagePath(feature, doc)} is complete. Next step of ${feature.id}: ${nextDoc.toUpperCase()} — fill in ${guideFor(feature, nextDoc, projectRoot)}. Run trume next when it is checked.`,
+			reason: `trume: ${stagePath(feature, doc)} is complete. Next step of ${feature.id}: ${nextDoc.toUpperCase()} — ${nextDoc === "plan" && next.layeredPlan ? guide : `fill in ${guide}. Run trume next when it is checked.`}`,
 		};
 	}
 
@@ -401,6 +403,18 @@ export function featureStop(
 			`trume: PLAN — legacy behavior evidence is incomplete. ${missing}.\nNext: Test the existing legacy behavior and record the results before implementing.`,
 			explicit,
 		);
+	}
+	if (feature.layeredPlan) {
+		const version = sha256(content);
+		if (feature.approvals?.plan !== version)
+			return requestPlanApproval(projectRoot, feature, version, explicit);
+		if (!explicit)
+			return remindOnce(
+				projectRoot,
+				feature,
+				`plan-approved:${version}`,
+				"trume: PLAN — the current plan is approved. Run trume next to advance.",
+			);
 	}
 	const { tasks, checkedTaskIds } = parsePlan(
 		content,
@@ -424,6 +438,7 @@ export function featureStop(
 				...feature,
 				phase,
 				approvalAsked: undefined,
+				planAskedAt: undefined,
 				...(observed && { legacyVersion: observed.version }),
 				planToRevise: undefined,
 				planSpecVersion: undefined,
@@ -431,6 +446,17 @@ export function featureStop(
 				...(sessionId && { lastSession: sessionId }),
 			},
 			feature,
+			() => {
+				if (
+					feature.layeredPlan &&
+					(readDoc(projectRoot, feature, "plan") !== content ||
+						!planSpecCurrent(projectRoot, feature) ||
+						!planDesignCurrent(projectRoot, feature))
+				)
+					throw new Error(
+						"The plan, spec or design changed. Review the current plan before advancing.",
+					);
+			},
 		)
 	)
 		return { type: "allow" };
@@ -450,5 +476,32 @@ export function featureStop(
 	return {
 		type: "continue",
 		reason: `trume: the plan of ${feature.id} is valid (${tasks.length} tasks).${overlapWarning} ${advanceTask}`,
+	};
+}
+
+function requestPlanApproval(
+	root: string,
+	feature: Feature,
+	version: string,
+	explicit: boolean,
+): StopDecision {
+	if (feature.approvalAsked === version && feature.planAskedAt) {
+		if (!explicit) return { type: "allow" };
+	} else if (
+		!setFeature(
+			root,
+			{
+				...feature,
+				approvalAsked: version,
+				planAskedAt: new Date().toISOString(),
+			},
+			feature,
+		)
+	) {
+		return { type: "allow" };
+	}
+	return {
+		type: "continue",
+		reason: `trume: PLAN — the current plan is ready and needs user approval.\nNext: ${planApprovalGuide(feature)}`,
 	};
 }

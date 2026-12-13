@@ -12,6 +12,8 @@ import {
 	designChanged,
 	docProblems,
 	missingDocSections,
+	planDesignCurrent,
+	planSpecCurrent,
 	readDoc,
 	specStillApproved,
 	validDesignEvidence,
@@ -43,6 +45,7 @@ import {
 	maxAttempts,
 	readState,
 	stateFilePath,
+	type UserPrompt,
 	writeAtomic,
 } from "./state.ts";
 import { discardTask, unfinishedTaskError } from "./task.ts";
@@ -50,6 +53,7 @@ import type { FeatureDoc } from "./templates.ts";
 import { unknownTestRequirements } from "./test-lock.ts";
 import {
 	type CheckDocumentReview,
+	needsUserAnswer,
 	specReviewVersion,
 	supportingDocsVersion,
 } from "./user-turn.ts";
@@ -218,6 +222,7 @@ export function approveFeature(
 	args: readonly string[],
 	sessionId?: string,
 	checkReview?: CheckDocumentReview,
+	prompt?: UserPrompt,
 ): string {
 	const [first, ...rest] = args;
 	const featureId = first && /^F\d+$/i.test(first) ? first : undefined;
@@ -228,6 +233,8 @@ export function approveFeature(
 	if (doc?.toLowerCase() === "spec" && !option) {
 		return approveDoc(projectRoot, featureId, "spec", checkReview);
 	}
+	if (doc?.toLowerCase() === "plan" && !option)
+		return approvePlan(projectRoot, featureId, prompt);
 	if (doc?.toLowerCase() === "cutover" && !option) {
 		const feature = openFeature(projectRoot);
 		if (
@@ -273,8 +280,70 @@ export function approveFeature(
 		return approveDesign(projectRoot, featureId, choice, sessionId);
 	}
 	throw new Error(
-		"Usage: trume approve baseline | trume approve [F001] spec|cutover | trume approve [F001] design A|B|C|reject",
+		"Usage: trume approve baseline | trume approve [F001] spec|plan|cutover | trume approve [F001] design A|B|C|reject",
 	);
+}
+
+function approvePlan(
+	root: string,
+	featureId: string | undefined,
+	prompt: UserPrompt | undefined,
+): string {
+	const { feature, parent } = readState(stateFilePath(root));
+	if (
+		parent ||
+		feature?.route !== "feature" ||
+		feature.phase !== "plan" ||
+		!feature.layeredPlan ||
+		(featureId && featureId.toUpperCase() !== feature.id)
+	)
+		throw new Error("That feature is not waiting for plan approval.");
+	if (!prompt) throw new Error(needsUserAnswer);
+	const content = readDoc(root, feature, "plan");
+	const version = sha256(content);
+	const changed =
+		"Present the current valid plan before asking the user to approve it.";
+	if (
+		version !== feature.approvalAsked ||
+		version === feature.planToRevise ||
+		!planSpecCurrent(root, feature) ||
+		!planDesignCurrent(root, feature) ||
+		docProblems(root, feature, "plan", content).length
+	)
+		throw new Error(changed);
+	if (!feature.planAskedAt || prompt.at <= feature.planAskedAt)
+		throw new Error(needsUserAnswer);
+	if (
+		!setFeature(
+			root,
+			{
+				...feature,
+				approvals: { ...feature.approvals, plan: version },
+				approvalAsked: undefined,
+				planAskedAt: undefined,
+			},
+			feature,
+			(state) => {
+				if (state.userPrompts?.[prompt.sessionId]?.at !== prompt.at)
+					throw new Error(needsUserAnswer);
+				if (
+					readDoc(root, feature, "plan") !== content ||
+					!planSpecCurrent(root, feature) ||
+					!planDesignCurrent(root, feature)
+				)
+					throw new Error(changed);
+			},
+		)
+	)
+		throw new Error(changed);
+	const file = stagePath(feature, "plan");
+	appendTaskAudit(root, {
+		action: "approve",
+		taskId: feature.id,
+		reason: "the user approved the plan in chat",
+		targets: [file],
+	});
+	return `trume: approved ${file}. Run trume next.`;
 }
 
 function approveDesign(

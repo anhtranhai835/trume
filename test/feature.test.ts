@@ -207,7 +207,7 @@ describe("UI design", () => {
 		);
 		expect(versions[stagePath(login, "spec")]).toBeUndefined();
 		fill(doc("plan"));
-		featureStop(root);
+		approvePresentedPlan();
 		expect(feature()?.phase).toBe("implement");
 	});
 
@@ -286,11 +286,11 @@ describe("UI design", () => {
 		writeFileSync(
 			plan,
 			readFileSync(plan, "utf8").replace(
-				"write login",
+				"Keep the same writer.",
 				"use option C for login",
 			),
 		);
-		featureStop(root);
+		approvePresentedPlan();
 		expect(feature()?.phase).toBe("implement");
 	});
 
@@ -479,6 +479,26 @@ const doc = (stage: Parameters<typeof stagePath>[1]) =>
 	join(root, stagePath(login, stage));
 const design = (file: string) => join(root, designPath(login, file));
 const revisionRow = "| 2026-11-27 | Update login | Clarify user intent |\n";
+
+function planAnswer() {
+	const answer = recordUserPrompt(root, "plan", "Approve the Login plan");
+	if (!answer) throw new Error("Expected the user's answer");
+	// Use a later timestamp without depending on the test runner's clock resolution.
+	answer.at = "2099-01-01T00:00:00.000Z";
+	updateState(stateFilePath(root), (state) => {
+		if (!state.userPrompts) throw new Error("Expected a user turn");
+		state.userPrompts.plan = answer;
+	});
+	return answer;
+}
+
+function approvePresentedPlan() {
+	expect(featureStop(root, "plan", true)).toMatchObject({
+		reason: expect.stringContaining("needs user approval"),
+	});
+	userCommand(root, "approve", ["plan"], "plan", planAnswer())?.();
+	userCommand(root, "next", [], "plan")?.();
+}
 
 // Replace every template guidance comment with real content.
 // Spec and plan also need content their validators accept.
@@ -750,7 +770,7 @@ describe("feature flow", () => {
 		updateState(stateFilePath(root), (state) => {
 			if (state.feature) state.feature.approvalAsked = "a".repeat(64);
 		});
-		featureStop(root);
+		approvePresentedPlan();
 		expect(feature()?.phase).toBe("implement");
 		expect(feature()?.approvalAsked).toBeUndefined();
 	});
@@ -800,9 +820,8 @@ describe("feature flow", () => {
 		).toEqual({ type: "allow" });
 		rmSync(original);
 		fill(doc("plan"));
-		expect(featureStop(root)?.type).toBe("continue");
+		approvePresentedPlan();
 		expect(feature()?.phase).toBe("implement");
-		// From here the normal test verification owns Stop.
 		expect(featureStop(root)).toBeUndefined();
 	});
 
@@ -1105,6 +1124,68 @@ describe("spec and plan validation", () => {
 			featureStop(root);
 		}
 	}
+
+	test("REQ-2: only a later user turn can approve the current plan before next starts implementation", () => {
+		toSpec();
+		fill(doc("spec"));
+		approveDoc(root, "F001", "spec");
+		expect(featureStop(root, "plan", false, "codex")).toMatchObject({
+			reason: expect.stringContaining("For chat approval"),
+		});
+		fill(doc("plan"));
+		const originalTurn = recordUserPrompt(root, "plan", "Draft the Login plan");
+		const next = userCommand(root, "next", [], "plan");
+		const lostRequest = spyOn(featureState, "setFeature").mockReturnValueOnce(
+			false,
+		);
+		try {
+			expect(featureStop(root, "plan", true)).toEqual({ type: "allow" });
+		} finally {
+			lostRequest.mockRestore();
+		}
+		expect(next?.()).toContain("needs user approval");
+		expect(feature()?.phase).toBe("plan");
+		expect(featureStop(root, "plan")).toEqual({ type: "allow" });
+		const args = ["F001", "plan"];
+		expect(() => approveFeature(root, args)).toThrow("needs the user's answer");
+		expect(() =>
+			userCommand(root, "approve", args, "plan", originalTurn)?.(),
+		).toThrow("needs the user's answer");
+
+		const approve = userCommand(root, "approve", args, "plan", planAnswer());
+		writeFileSync(
+			doc("plan"),
+			layeredLoginPlan.replace("Keep the same writer.", "Reuse the writer."),
+		);
+		expect(() => approve?.()).toThrow("Present the current valid plan");
+		writeFileSync(doc("plan"), layeredLoginPlan);
+		expect(approve?.()).toContain("approved trume/05-plans/F001-login.md");
+		expect(featureStop(root, "plan")).toMatchObject({
+			reason:
+				"trume: PLAN — the current plan is approved. Run trume next to advance.",
+		});
+		expect(feature()?.phase).toBe("plan");
+		const save = featureState.setFeature;
+		const editDuringAdvance = spyOn(
+			featureState,
+			"setFeature",
+		).mockImplementationOnce((...args) => {
+			writeFileSync(
+				doc("plan"),
+				`${layeredLoginPlan}\nChanged during advance.\n`,
+			);
+			return save(...args);
+		});
+		try {
+			expect(() => next?.()).toThrow("The plan, spec or design changed");
+		} finally {
+			editDuringAdvance.mockRestore();
+			writeFileSync(doc("plan"), layeredLoginPlan);
+		}
+		expect(next?.()).toContain("the plan of F001 is valid (1 tasks)");
+		expect(feature()?.phase).toBe("implement");
+		expect(featureStop(root)).toBeUndefined();
+	});
 
 	test("generates the richer spec and only activates Screens for UI features", () => {
 		toSpec();

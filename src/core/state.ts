@@ -271,6 +271,8 @@ const stateSchema = z.strictObject({
 			reminded: fingerprintSchema.optional(),
 			// Evidence version the agent was already asked to get approved.
 			approvalAsked: fingerprintSchema.optional(),
+			// A chat approval must come from a turn that began after this request.
+			planAskedAt: z.iso.datetime().optional(),
 			// The plan version that predates a change to the approved design.
 			planToRevise: fingerprintSchema.optional(),
 			planSpecVersion: fingerprintSchema.optional(),

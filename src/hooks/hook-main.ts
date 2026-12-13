@@ -215,7 +215,7 @@ export async function runHook(
 			};
 			decision =
 				(hasBaseline ? baselineStop(projectRoot) : undefined) ??
-				featureStop(projectRoot, event.sessionId) ??
+				featureStop(projectRoot, event.sessionId, false, source) ??
 				(config.mode === "inherit" && levels.tdd !== "shadow"
 					? await characterizationStop(projectRoot, config, runTest)
 					: undefined) ??
@@ -359,7 +359,7 @@ export async function runHook(
 						inputChangeLine(projectRoot))
 					: undefined,
 				(startup || changed) && active && !openTask
-					? featureContextLine(active, config.install, projectRoot)
+					? featureContextLine(active, config.install, projectRoot, source)
 					: undefined,
 				hint,
 				hint && failedReview

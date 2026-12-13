@@ -3,9 +3,9 @@
 Session context gives the current step. Use `{skill:next}` to resume work.
 {cli}
 
-The user says what to build, answers Grill questions and picks the UI. Ask in plain words and run every trume command yourself. Ask for production cutover during migration evaluation.
+The user says what to build, answers Grill questions, picks the UI and approves the plan. Ask in plain words and run every trume command yourself. Ask for production cutover during migration evaluation.
 Intent Grill before Research: check that the user's prompt says what this session should deliver, for whom, and what is out of scope. If any of these is missing, ask only the missing points as short Grill questions with your recommended answer, then wait. If the prompt already answers them, skip this and open the feature and start Research.
-Otherwise, pause for the user only for Grill, the UI pick or migration cutover.
+Otherwise, pause for the user only for Grill, the UI pick, plan approval or migration cutover.
 
 ## {mode} mode
 
