@@ -228,6 +228,20 @@ test("before Implement only trume/ can be written", () => {
 	}
 });
 
+test("before Implement a write through an unexpanded shell variable is not blocked as outside trume/", () => {
+	const event = codexToEvent({
+		...fixture("codex", "PreToolUse-Bash"),
+		cwd: root,
+		tool_input: {
+			command:
+				"$path='trume/glossary.md'\n(Get-Content $path -Raw) | Set-Content $path -Encoding ascii",
+		},
+	});
+	expect(guard(event, root, opts(feature("grill")))).toEqual({
+		type: "allow",
+	});
+});
+
 test.each(["rm -rf .", "find . -delete"])(
 	"blocks %s before Implement",
 	(command) => {
