@@ -15,6 +15,19 @@ This rule is mandatory for every session and delegated agent working in this rep
 
 Adapted from the [Karpathy-inspired coding guidelines](https://github.com/multica-ai/andrej-karpathy-skills/blob/main/CLAUDE.md).
 
+# Test budget
+
+Follow `mattpocock-skills:tdd`. Every test must earn its place.
+
+- Each test names the REQ (and TC, when the plan has one) it proves. A behavior with no REQ gets no test.
+- Test one behavior once, at one seam, through the public interface. Do not repeat the same check at unit, integration and CLI level.
+- Put several inputs for one behavior in one table-driven test instead of one test per input.
+- Do not test wording in Markdown guidance (SKILL.md, README, AGENTS.md). Test only structural rules that break the product, such as a skill a hook names that does not exist, or a broken reference link.
+- Do not test one-line wrappers, types, getters or private helpers.
+- Mock only system boundaries: file system, child processes, clock, network and console. Do not stub trume's own modules, except to inject a failure that cannot be reached any other way.
+- A bug fix adds one regression test, not a suite.
+- Delete a test that a sibling test already covers. Fewer, sharper tests beat more tests.
+
 # Verification
 
 All automated verification must run on GitHub-hosted Actions runners. Do not run the automated test suite, typecheck, lint, build, or bundle smoke test locally.

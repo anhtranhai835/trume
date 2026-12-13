@@ -10,67 +10,6 @@ const skills = readdirSync(skillsDir, { withFileTypes: true })
 	.filter((entry) => entry.isDirectory())
 	.map((entry) => entry.name);
 
-test("the ship skill runs done only for a quick fix and closes features through Evaluate", () => {
-	const ship = readFileSync(join(skillsDir, "ship", "SKILL.md"), "utf8");
-	const merge = ship.split("### After the user asks to merge")[1];
-	expect(merge).toMatch(
-		/`trume done` only (?:for|if closing) (?:an open |a )quick fix/i,
-	);
-	expect(merge).toMatch(/features close through Evaluate/i);
-});
-
-test("Ship and Release both cover documentation after a confirmed merge", () => {
-	for (const name of ["ship", "release"]) {
-		const text = readFileSync(join(skillsDir, name, "SKILL.md"), "utf8");
-		expect(text).toMatch(
-			/confirmed merge.*docs-manager|confirmed feature merge.*docs-manager/,
-		);
-		expect(text).toContain("CHANGELOG");
-	}
-});
-
-test("the README hands worktree requirement changes off before reopening tests", () => {
-	const readme = readFileSync(join(repo, "README.md"), "utf8");
-	const revision = readme
-		.split("If a REQ proves wrong during a task")[1]
-		?.split("## Parallel tasks")[0];
-	expect(revision).toMatch(/worktree.*hand.*main checkout/is);
-	expect(revision).toMatch(/once the task has the revised spec.*reopen-test/is);
-});
-
-test("REQ-5: skills carry the user-approved plan cases through TEST and REVIEW", () => {
-	const plan = readFileSync(join(skillsDir, "plan", "SKILL.md"), "utf8");
-	const spec = readFileSync(join(skillsDir, "spec", "SKILL.md"), "utf8");
-	const tdd = readFileSync(join(skillsDir, "tdd", "SKILL.md"), "utf8");
-	const review = readFileSync(join(skillsDir, "review", "SKILL.md"), "utf8");
-	expect(plan).toContain("`ExitPlanMode`");
-	expect(plan).toContain("`trume approve plan` in their answer turn");
-	expect(spec).toContain("`## Problem`");
-	expect(spec).toContain("`## Examples`");
-	expect(tdd).toContain("`REQ-n TC-n: <behavior>`");
-	expect(tdd).toContain("assert the literal in the Expected column");
-	expect(review).toContain("matching locked test naming its REQ and TC");
-	expect(review).toContain("literal Expected value");
-});
-
-test("the research skill maps Docs sources through the input digest workflow", () => {
-	const research = readFileSync(
-		join(skillsDir, "research", "SKILL.md"),
-		"utf8",
-	);
-	const docs = research.split("- **Docs:**")[1]?.split("\n\n")[0];
-	expect(docs).toContain("source-map.md");
-	expect(docs).toContain("SRC-n");
-	expect(docs).toContain("references/input-digest.md");
-});
-
-test("the ship skill names valid paths for lesson evidence", () => {
-	const ship = readFileSync(join(skillsDir, "ship", "SKILL.md"), "utf8");
-	expect(ship).toMatch(
-		/evidence: <(?:project-relative path to a )?review report, escalation file, or \.trume\/last-test\.log>/,
-	);
-});
-
 function sourceFiles(dir: string): string[] {
 	return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
 		const path = join(dir, entry.name);
