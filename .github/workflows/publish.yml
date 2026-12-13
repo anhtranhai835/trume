@@ -1,15 +1,15 @@
-name: Publish to npm
+name: Publish to npm and GitHub Packages
 
-# Runs only when a version tag is pushed, such as v1.1.1. Pushing commits
-# without a tag never publishes. The tag must match the version in
-# plugin/package.json and the plugin manifests.
 on:
   push:
     tags: ["v*"]
+  # Copy the version on main from npm to GitHub Packages without creating a release.
+  workflow_dispatch:
 
 permissions:
   contents: write
   id-token: write
+  packages: write
 
 concurrency:
   group: publish-${{ github.ref }}
@@ -17,6 +17,7 @@ concurrency:
 
 jobs:
   publish:
+    if: github.event_name == 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -25,6 +26,7 @@ jobs:
           fetch-depth: 0
 
       - name: Check the tag is on main and matches every version field
+        if: github.event_name == 'push'
         run: |
           set -euo pipefail
           VERSION="${GITHUB_REF_NAME#v}"
@@ -50,26 +52,54 @@ jobs:
       - name: Update npm
         run: npm install -g npm@latest
 
-      - name: Publish
+      - name: Prepare one tarball for both registries
         working-directory: plugin
-        env:
-          # Empty when the repository uses npm trusted publishing instead.
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           set -euo pipefail
-          cp ../LICENSE ../NOTICE ../README.md .
-          VERSION="${GITHUB_REF_NAME#v}"
-          if [ -n "$(npm view "@anhtranhai835/trume@$VERSION" version 2>/dev/null)" ]; then
-            echo "@anhtranhai835/trume@$VERSION is already on npm."
-            exit 0
-          fi
+          VERSION="$(node -p "require('./package.json').version")"
+          SPEC="@anhtranhai835/trume@$VERSION"
+          echo "SPEC=$SPEC" >> "$GITHUB_ENV"
           case "$VERSION" in
-            *-*) DIST_TAG=next ;;
-            *) DIST_TAG=latest ;;
+            *-*) echo "DIST_TAG=next" >> "$GITHUB_ENV" ;;
+            *) echo "DIST_TAG=latest" >> "$GITHUB_ENV" ;;
           esac
-          npm publish --access public --provenance --tag "$DIST_TAG"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] || npm view "$SPEC" version 2>"$RUNNER_TEMP/lookup.log"; then
+            # On a retry, mirror the bytes already published to npm.
+            FILE="$(npm pack "$SPEC" --ignore-scripts --loglevel=error --pack-destination "$RUNNER_TEMP")"
+          else
+            grep -q E404 "$RUNNER_TEMP/lookup.log" || { cat "$RUNNER_TEMP/lookup.log" >&2; exit 1; }
+            cp ../LICENSE ../NOTICE ../README.md .
+            FILE="$(npm pack --loglevel=error --pack-destination "$RUNNER_TEMP")"
+            echo "PUBLISH_NPM=true" >> "$GITHUB_ENV"
+          fi
+          echo "TARBALL=$RUNNER_TEMP/$FILE" >> "$GITHUB_ENV"
+
+      - name: Publish to npm
+        if: env.PUBLISH_NPM == 'true'
+        working-directory: plugin
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish "$TARBALL" --access public --provenance --tag "$DIST_TAG"
+
+      - name: Publish to GitHub Packages
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
+          NPM_CONFIG_USERCONFIG: ${{ runner.temp }}/github.npmrc
+        run: |
+          set -euo pipefail
+          echo '//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}' > "$NPM_CONFIG_USERCONFIG"
+          export NPM_CONFIG_REGISTRY=https://npm.pkg.github.com
+          if ! HASH="$(npm view "$SPEC" dist.shasum 2>"$RUNNER_TEMP/lookup.log")"; then
+            grep -q E404 "$RUNNER_TEMP/lookup.log" || { cat "$RUNNER_TEMP/lookup.log" >&2; exit 1; }
+            npm publish "$TARBALL" --tag "$DIST_TAG" --ignore-scripts
+            HASH="$(npm view "$SPEC" dist.shasum --prefer-online)"
+          fi
+          echo "$HASH  $TARBALL" | sha1sum --check
+          GH_TOKEN="$NODE_AUTH_TOKEN" gh api "users/$GITHUB_REPOSITORY_OWNER/packages/npm/trume" \
+            --jq '{html_url,visibility,repository:.repository.full_name}' || echo "::warning::Check package visibility on GitHub."
 
       - name: Create GitHub release
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

@@ -12,7 +12,7 @@ gh run watch <run-id> --exit-status
 
 CI typechecks, lints, and builds the plugin. It then runs the Bun test suite with two workers and checks the built plugin. A Node 22 smoke test checks the bundle inside and outside a trume project. For Windows coverage, open **Actions → CI → Run workflow** and select `windows-latest`.
 
-## Releasing to npm
+## Releasing to npm and GitHub Packages
 
 Set the new version in `plugin/package.json`, `plugin/.claude-plugin/plugin.json`, `plugin/.claude-plugin/marketplace.json` and `plugin/.codex-plugin/plugin.json`, rename `## Unreleased` in `CHANGELOG.md` to that version, and merge to `main`. Then push a matching tag from `main`:
 
@@ -20,5 +20,9 @@ Set the new version in `plugin/package.json`, `plugin/.claude-plugin/plugin.json
 git tag v1.1.1 && git push origin v1.1.1
 ```
 
-`publish.yml` checks that the tag is on `main` and matches every version field, runs the full checks, publishes `@anhtranhai835/trume` to npm and creates the GitHub release. A version with a pre-release suffix such as `1.2.0-beta.1` goes to the `next` dist-tag. A push without a tag publishes nothing to npm.
+`publish.yml` checks that the tag is on `main` and matches every version field, then runs the full checks. It publishes the same `@anhtranhai835/trume` tarball to npm and GitHub Packages before creating the GitHub release. Stable versions use `latest` and pre-releases such as `1.2.0-beta.1` use `next`. A branch push publishes to neither registry.
+
+The npm trusted publisher for `publish.yml` needs permission to run `npm publish`. GitHub Packages uses the workflow's `GITHUB_TOKEN` with `packages: write`. Check the package visibility on GitHub after the first publish.
+
+If a release stops partway through, rerun the failed job. It reuses the tarball from npm when available. To copy an existing npm version to GitHub Packages, run **Actions → Publish to npm and GitHub Packages → Run workflow** on `main`. This copies the version in `plugin/package.json` and leaves npm and GitHub Releases unchanged.
 

@@ -10,6 +10,8 @@ hook-enforced spec + TDD for coding agents
 
 # trume
 
+[![npm](https://img.shields.io/npm/v/%40anhtranhai835%2Ftrume)](https://www.npmjs.com/package/@anhtranhai835/trume)
+
 **English** · [Tiếng Việt](https://github.com/anhtranhai835/trume/blob/main/README.vi.md)
 
 > A spec + TDD harness for coding agents, kept on track by hooks. You set the direction and approve the plan. The agent implements it.
@@ -40,7 +42,7 @@ Open your host at the project root and say what to build, for example “Start a
 | [Getting started](https://github.com/anhtranhai835/trume/blob/main/docs/getting-started.md) | Install, `trume init`, install modes, upgrade, marketplace plugin |
 | [Hosts](https://github.com/anhtranhai835/trume/blob/main/docs/hosts.md) | Files per host, what each host enforces, Cursor and agy notes |
 | [Workflow](https://github.com/anhtranhai835/trume/blob/main/docs/workflow.md) | Multi-repo, inherit, migration, UI design, plan approval, Stop checks, overlays, test lock, parallel tasks |
-| [Development](https://github.com/anhtranhai835/trume/blob/main/docs/development.md) | Code layout, CI, npm releases |
+| [Development](https://github.com/anhtranhai835/trume/blob/main/docs/development.md) | Code layout, CI, releases to npm and GitHub Packages |
 | [Changelog](https://github.com/anhtranhai835/trume/blob/main/CHANGELOG.md) | Changes per version |
 
 ## Third-party material

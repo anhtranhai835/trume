@@ -10,6 +10,8 @@ hook-enforced spec + TDD for coding agents
 
 # trume
 
+[![npm](https://img.shields.io/npm/v/%40anhtranhai835%2Ftrume)](https://www.npmjs.com/package/@anhtranhai835/trume)
+
 [English](https://github.com/anhtranhai835/trume/blob/main/README.md) · **Tiếng Việt**
 
 > Harness spec + TDD cho coding agent, có hook giữ đúng luồng. Bạn chốt yêu cầu và duyệt plan. Agent triển khai theo plan.
@@ -42,7 +44,7 @@ Tài liệu chi tiết viết bằng tiếng Anh:
 | [Getting started](https://github.com/anhtranhai835/trume/blob/main/docs/getting-started.md) | Cài đặt, `trume init`, kiểu cài, nâng cấp, plugin marketplace |
 | [Hosts](https://github.com/anhtranhai835/trume/blob/main/docs/hosts.md) | File của từng host, host nào thực thi gì, ghi chú cho Cursor và agy |
 | [Workflow](https://github.com/anhtranhai835/trume/blob/main/docs/workflow.md) | Nhiều repo, inherit, migration, chọn UI, duyệt plan, kiểm tra khi Stop, overlay, khóa test, task song song |
-| [Development](https://github.com/anhtranhai835/trume/blob/main/docs/development.md) | Cấu trúc code, CI, phát hành npm |
+| [Development](https://github.com/anhtranhai835/trume/blob/main/docs/development.md) | Cấu trúc code, CI, phát hành lên npm và GitHub Packages |
 | [Changelog](https://github.com/anhtranhai835/trume/blob/main/CHANGELOG.md) | Thay đổi theo từng phiên bản |
 
 ## Tài liệu bên thứ ba
