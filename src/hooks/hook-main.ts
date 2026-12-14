@@ -372,6 +372,7 @@ export async function runHook(
 			const hint =
 				(startup || changed) && !event.agentId
 					? taskContextLine(task, {
+							feature,
 							mainImplements: config.execution === "single",
 							install: config.install,
 							execution: config.execution,

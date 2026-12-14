@@ -128,34 +128,65 @@ export function featureMentionedReqs(
 	);
 	const files = Object.keys(
 		snapshotTestFiles(projectRoot, config.paths.tests, config.paths.ignore),
-	).filter((file) => !scoped || Object.hasOwn(scoped, file));
-	const mentioned = testRequirements(
-		Object.entries(testReqCounts(projectRoot, files)).map(([file, counts]) => [
-			file,
-			scoped
-				? (scoped[file] ?? []).filter((id) => Object.hasOwn(counts, id))
-				: Object.keys(counts),
-		]),
-	);
-	return { scoped, mentioned };
+	).filter((file) => {
+		if (!scoped) return true;
+		if (Object.hasOwn(scoped, file)) return scoped[file]?.length;
+		return feature.layeredPlan && feature.phase === "evaluate";
+	});
+	const reqs = testReqCounts(projectRoot, files);
+	const evidence = feature.layeredPlan
+		? testCaseEvidence(projectRoot, feature, files)
+		: undefined;
+	const byFile = new Map<string, string[]>();
+	for (const file of files) {
+		const ids = new Set(Object.keys(reqs[file] ?? {}));
+		for (const req of evidence?.byFile.get(file) ?? []) ids.add(req);
+		const owned =
+			scoped && Object.hasOwn(scoped, file) ? scoped[file] : undefined;
+		byFile.set(file, owned ? owned.filter((id) => ids.has(id)) : [...ids]);
+	}
+	return { scoped, mentioned: testRequirements(byFile), evidence };
 }
 
-function testCaseProblems(
+export function testCaseEvidence(
 	projectRoot: string,
 	feature: Feature,
+	files: string[],
+	taskIds?: string[],
+) {
+	const approvedIds = new Set(
+		taskIds ?? feature.tasks?.flatMap(({ tests }) => tests ?? []),
+	);
+	const cases = planTestCases(readDoc(projectRoot, feature, "plan")).filter(
+		({ id }) => !taskIds || approvedIds.has(id),
+	);
+	const owners = new Map(cases.map(({ id, req }) => [id, req]));
+	const casesByFile = testCaseCounts(projectRoot, files);
+	const byFile = new Map<string, string[]>();
+	for (const [file, counts] of Object.entries(casesByFile)) {
+		const reqs = new Set<string>();
+		for (const id of Object.keys(counts)) {
+			const req = owners.get(id);
+			if (req) reqs.add(req);
+		}
+		if (reqs.size) byFile.set(file, [...reqs]);
+	}
+	return { cases, casesByFile, byFile, approvedIds, owners };
+}
+
+export function testCaseProblems(
+	{
+		cases,
+		casesByFile,
+		approvedIds,
+		owners,
+	}: ReturnType<typeof testCaseEvidence>,
 	requirements: ReadonlyMap<string, readonly string[]>,
 ): string[] {
-	const cases = planTestCases(readDoc(projectRoot, feature, "plan"));
 	if (!cases.length) return ["The plan has no test cases to evaluate"];
-	const currentIds = new Set(cases.map(({ id }) => id));
-	const approvedIds = new Set(
-		feature.tasks?.flatMap(({ tests }) => tests ?? []),
-	);
 	const missing = [...approvedIds]
-		.filter((id) => !currentIds.has(id))
+		.filter((id) => !owners.has(id))
 		.map((id) => `${id} is missing from Test Plan`);
-	const files = [...new Set([...requirements.values()].flat())];
-	const casesByFile = testCaseCounts(projectRoot, files);
 	return [
 		...missing,
 		...cases.flatMap(({ id, req }) =>
@@ -225,7 +256,7 @@ export async function evaluationProblems(
 			`${stagePath(feature, "spec")} or its supporting documents have changed since approval. Restore the approved versions or have the independent reviewer review the current versions, then run trume approve spec after a pass`,
 		);
 	const reqs = specReqs(spec);
-	const { scoped, mentioned } = featureMentionedReqs(
+	const { scoped, mentioned, evidence } = featureMentionedReqs(
 		projectRoot,
 		feature,
 		config,
@@ -239,13 +270,9 @@ export async function evaluationProblems(
 		if (!tests.length) problems.push(`${id} is not mentioned by ${scope}`);
 	}
 	if (scoped) problems.push(...unknownTestRequirements(mentioned, reqs));
-	if (feature.layeredPlan)
+	if (evidence)
 		problems.push(
-			...testCaseProblems(
-				projectRoot,
-				feature,
-				scoped ? requirements : new Map(),
-			),
+			...testCaseProblems(evidence, scoped ? requirements : new Map()),
 		);
 	for (const task of feature.tasks ?? []) {
 		if (!task.blockedTask) continue;

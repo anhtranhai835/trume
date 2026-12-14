@@ -91,13 +91,18 @@ export function removeWorkspaceCopies(
 	const entry = lstatSync(path, { throwIfNoEntry: false });
 	if (!entry?.isDirectory()) return !entry;
 	if (workspaceDirectory(path, join(path, ".trume"))) {
-		let copies: Record<string, string> | undefined;
+		let state: ReturnType<typeof readState> | undefined;
 		try {
-			copies = readState(stateFilePath(path)).workspaceRootCopies;
+			state = readState(stateFilePath(path));
 		} catch {
 			// Unreadable state cannot establish which root files were copied.
 		}
-		if (copies) removeWorkspaceRootFiles(path, copies);
+		if (state)
+			removeWorkspaceRootFiles(
+				path,
+				state.workspaceRootCopies ?? {},
+				state.mergedWorktreeDocs,
+			);
 		removeTaskWorkspaceInstall(path);
 	}
 	for (const dir of copiedDirs) {

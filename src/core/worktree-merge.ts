@@ -35,7 +35,11 @@ import { featureTestReqs } from "./test-lock.ts";
 import { testConfiguration } from "./test-runner.ts";
 import { specReviewVersion } from "./user-turn.ts";
 import { agentPaths, catalog, catalogBase } from "./worktree-paths.ts";
-import { workspaceRootFiles } from "./worktree-root.ts";
+import {
+	mergeWorkspaceRootFiles,
+	workspaceRootFiles,
+	workspaceRootInput,
+} from "./worktree-root.ts";
 
 // Workspace tasks edit copies. For a conflicted Git merge use the index
 // versions instead of the parent's file containing conflict markers.
@@ -171,7 +175,8 @@ export function mergeTaskWorktree(
 					task,
 					branch,
 					mergedHeads,
-					() => {
+					state.workspaceRootCopies ?? {},
+					(mergedCopies) => {
 						for (const name of reports.filter(isReport)) {
 							const destination = join(parent.root, reportDir, name);
 							mkdirSync(dirname(destination), { recursive: true });
@@ -191,6 +196,7 @@ export function mergeTaskWorktree(
 							task,
 							sessionId,
 							{
+								...mergedCopies,
 								[planFile]: sha256(taskText),
 								[catalog]: sha256(taskCatalog),
 							},
@@ -247,22 +253,19 @@ function taskEvidenceProblem(
 	if (testConfiguration(config) !== testConfiguration(parentConfig))
 		return "the parent test command or test scope changed; refresh the task and repeat verification and review";
 	if (config.repos && state.workspaceRootCopies) {
+		const copies = state.workspaceRootCopies;
 		const mainInputs = workspaceRootFiles(
 			parent,
 			parentConfig,
 			projectRepos(parent, parentConfig),
 		);
-		const taskInputs = workspaceRootFiles(
-			root,
-			config,
-			projectRepos(root, config),
-		);
-		const copies = new Set([
-			...Object.keys(state.workspaceRootCopies),
+		for (const file of new Set([
+			...Object.keys(copies),
 			...Object.keys(mainInputs),
-		]);
-		if ([...copies].some((file) => taskInputs[file] !== mainInputs[file]))
-			return "the workspace root test inputs differ from the parent; refresh the task and repeat verification and review";
+		])) {
+			if (workspaceRootInput(file, config) && copies[file] !== mainInputs[file])
+				return `the workspace root test inputs differ from the parent: ${file}; refresh the task and repeat verification and review`;
+		}
 	}
 	const task = state.task;
 	if (task && reviewContractChanged(root, state.feature, task, config))
@@ -478,7 +481,8 @@ function mergeWorkspaceRepos(
 	task: PlanTask,
 	branch: string,
 	mergedHeads: Record<string, string>,
-	recordMerge: () => string | undefined,
+	copies: Record<string, string>,
+	recordMerge: (merged: Record<string, string>) => string | undefined,
 ): string | undefined {
 	const targets: {
 		repo: Repo;
@@ -566,7 +570,14 @@ function mergeWorkspaceRepos(
 				throw new Error(`${repo.key}: git commit failed: ${commit.out}`);
 			target.committed = git(repo.dir, ["rev-parse", "HEAD"]).out;
 		}
-		const failure = recordMerge();
+		const inputs = workspaceRootFiles(path, config, projectRepos(path, config));
+		const failure = mergeWorkspaceRootFiles(
+			root,
+			path,
+			copies,
+			inputs,
+			recordMerge,
+		);
 		if (failure) throw new Error(failure);
 	} catch (error) {
 		const failures = [error instanceof Error ? error.message : String(error)];

@@ -15,6 +15,7 @@ import { projectRepos } from "./repos.ts";
 import { skillName } from "./skill-names.ts";
 import {
 	adviceFilePath,
+	type Feature,
 	type RuntimeState,
 	stateFilePath,
 	type TaskState,
@@ -155,9 +156,16 @@ export function discardTask(
 	state.attempts = {};
 }
 
+export function taskTestIds(feature: Feature | undefined, task: TaskState) {
+	if (feature?.layeredPlan)
+		return feature.tasks?.find(({ id }) => task.id === `${feature.id}-${id}`)
+			?.tests;
+}
+
 export function taskContextLine(
 	task: TaskState | undefined,
 	options?: {
+		feature?: Feature;
 		install?: InstallMode;
 		mainImplements?: boolean;
 		execution?: ProjectConfig["execution"];
@@ -169,11 +177,15 @@ export function taskContextLine(
 	// stdout starting with those characters as JSON and fails the hook.
 	if (task.phase === "test") {
 		const reqPart = task.reqs.length ? ` (${task.reqs.join(", ")})` : "";
+		const tests = taskTestIds(options?.feature, task);
+		const cases = tests?.length
+			? ` Mention ${tests.join(", ")} in the test files.`
+			: "";
 		const owner =
 			options?.execution === "multi"
 				? `call ${subagentCall("tester")} to `
 				: "";
-		return `trume: task ${task.id}${reqPart} is at step TEST (skill ${skillName("tdd", options?.install)}) — ${owner}write or edit only test files. Cover each planned Edge case with a REQ assertion and verify red before product code.`;
+		return `trume: task ${task.id}${reqPart} is at step TEST (skill ${skillName("tdd", options?.install)}) — ${owner}write or edit only test files.${cases} Cover each planned Edge case with a REQ assertion and verify red before product code.`;
 	}
 	if (task.phase === "code") {
 		const locked = Object.keys(task.lockedTests);

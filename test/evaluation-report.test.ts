@@ -84,6 +84,7 @@ test("REQ-4: Evaluate finds planned TCs in feature-locked tests for their REQs",
 		testReqs: {
 			"test/login.test.ts": ["REQ-1"],
 			"test/errors.test.ts": ["REQ-2"],
+			"test/unrelated.test.ts": [],
 		},
 	};
 	const config = parseProjectConfig("schemaVersion: 1\nmode: docs\n");

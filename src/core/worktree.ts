@@ -376,19 +376,20 @@ function addWorkspaceWorktrees(
 			if (!result.ok)
 				throw new Error(`${repo.key}: git worktree add failed: ${result.out}`);
 		}
-		if (config.commands.test) {
-			if (reopening)
-				removeWorkspaceRootFiles(
-					workspace,
-					readState(stateFilePath(path)).workspaceRootCopies ?? {},
-				);
-			copyWorkspaceRootFiles(
-				root,
+		if (reopening) {
+			const previous = readState(stateFilePath(path));
+			removeWorkspaceRootFiles(
 				workspace,
-				workspaceRootFiles(root, config, repos),
-				copied,
+				previous.workspaceRootCopies ?? {},
+				previous.mergedWorktreeDocs,
 			);
 		}
+		copyWorkspaceRootFiles(
+			root,
+			workspace,
+			workspaceRootFiles(root, config, repos, true),
+			copied,
+		);
 		cpSync(join(root, "trume"), join(path, "trume"), {
 			recursive: true,
 			filter: (source) =>
@@ -399,14 +400,7 @@ function addWorkspaceWorktrees(
 		const catalogFile = join(root, catalog);
 		if (existsSync(catalogFile)) cpSync(catalogFile, join(path, catalogBase));
 		if (!reopening) setupTaskWorkspaceInstall(path, config);
-		seedTaskWorktree(
-			path,
-			feature,
-			task,
-			root,
-			"workspace",
-			config.commands.test ? copied : undefined,
-		);
+		seedTaskWorktree(path, feature, task, root, "workspace", copied);
 	} catch (error) {
 		removeWorkspaceRootFiles(workspace, copied);
 		for (const { repo, hadBranch } of added.reverse()) {

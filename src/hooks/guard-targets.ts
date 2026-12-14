@@ -287,11 +287,15 @@ export function collectGuardTargets(
 	const isReviewPhase = activeTask?.phase === "review";
 	const frozenWrite = (rel: string) =>
 		isReviewPhase || (wrongEditor && !matchesAnyGlob(rel, ignoreGlobs));
-	const featureSpec =
+	const editableFeature =
 		feature?.route === "feature" && feature.phase !== "closed"
-			? compare(stagePath(feature, "spec"))
+			? feature
 			: undefined;
-	const canEditSpec =
+	const featureSpec =
+		editableFeature && compare(stagePath(editableFeature, "spec"));
+	const featurePlan =
+		editableFeature && compare(stagePath(editableFeature, "plan"));
+	const canRevise =
 		options.execution === "single" &&
 		!subagent &&
 		!readOnlyRole &&
@@ -299,7 +303,7 @@ export function collectGuardTargets(
 	const checkPhaseWrite = (rel: string, folderOp = false, isDelete = false) => {
 		const key = compare(rel);
 		const ownSpec = key === featureSpec;
-		if (ownSpec && canEditSpec && !isDelete) return;
+		if ((ownSpec || key === featurePlan) && canRevise && !isDelete) return;
 		if (
 			activeTask?.phase === "test" &&
 			(ownSpec ||
