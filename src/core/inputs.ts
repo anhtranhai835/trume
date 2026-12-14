@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { convertedSourceName } from "./doc-source.ts";
 import { sha256 } from "./hash.ts";
@@ -16,7 +16,7 @@ import {
 	tableCells,
 } from "./plan.ts";
 import { ensureRuntimeDir } from "./raw-log.ts";
-import type { Feature } from "./state.ts";
+import { type Feature, readState } from "./state.ts";
 import { featureOrder } from "./workflow.ts";
 
 export const emptyInputIndex = [
@@ -100,6 +100,32 @@ function readOptional(path: string): string {
 	}
 }
 
+// A feature opened by name can have no backlog row to locate its snapshot.
+export function unlistedPause(
+	root: string,
+	listed: Set<string>,
+	matches: (name: string) => boolean = () => true,
+) {
+	const dir = join(root, ".trume");
+	const snapshots = readdirSafe(dir).flatMap((entry) => {
+		const id = /^paused-(F\d+)\.json$/.exec(entry.name)?.[1];
+		if (!id || listed.has(id) || !entry.isFile()) return [];
+		const path = join(dir, entry.name);
+		const time = statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? 0;
+		return [{ id, path, time }];
+	});
+	for (const { id, path } of snapshots.sort((a, b) => b.time - a.time)) {
+		const feature = readState(path).feature;
+		if (
+			feature?.id === id &&
+			feature.route === "feature" &&
+			feature.phase !== "closed" &&
+			matches(feature.name)
+		)
+			return { id, name: feature.name, resume: true };
+	}
+}
+
 export function nextBacklogFeature(root: string, closedId?: string) {
 	const closed = new Set<string>();
 	for (const line of readOptional(join(root, ".trume/audit.jsonl")).split(
@@ -144,6 +170,8 @@ export function nextBacklogFeature(root: string, closedId?: string) {
 	);
 	const finished = (id: string) => done.has(id) || closed.has(id);
 	const listed = new Set(entries.map((entry) => entry.id));
+	const paused = unlistedPause(root, new Set([...listed, ...closed]));
+	if (paused) return paused;
 	const open = entries.filter((entry) => !finished(entry.id));
 	// A feature waits for the listed features it depends on. If every open
 	// one waits (a cycle), the first stays next so work never stalls.

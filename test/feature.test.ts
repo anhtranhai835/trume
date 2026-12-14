@@ -1447,12 +1447,26 @@ describe("tasks from the plan", () => {
 		expect(refused.stderr).toContain("still open");
 	});
 
-	test("closing a feature drops its open task so the next feature can start tasks", () => {
+	test("REQ-6 an unlisted feature resumes its locked task by name or continue", () => {
+		writeFileSync(join(root, "trume/project.yaml"), "mode: idea\n");
 		toImplement();
 		startNextTask(root, "s2");
-		expect(readState(stateFilePath(root)).task?.id).toBe("F001-T01");
-		expect(closeWork(root)).toContain("closed feature F001");
-		expect(readState(stateFilePath(root)).task).toBeUndefined();
+		const path = stateFilePath(root);
+		updateState(path, (state) => {
+			if (!state.task) throw new Error("missing task");
+			state.task.phase = "code";
+			state.task.lockedTests = { "test/login.test.ts": "a".repeat(64) };
+		});
+		const task = readState(path).task;
+		for (const resume of [
+			() => startFeature(root, " login "),
+			() => startBacklogFeature(root),
+		]) {
+			expect(closeWork(root)).toContain("paused feature F001");
+			expect(readState(path).task).toBeUndefined();
+			expect(resume()).toMatchObject({ id: "F001", phase: "implement" });
+			expect(readState(path).task).toEqual(task);
+		}
 	});
 
 	test("a spec edited or re-approved during Plan goes back to spec review", () => {
