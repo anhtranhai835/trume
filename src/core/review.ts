@@ -300,7 +300,6 @@ function finishDocumentReview(
 	const path = stateFilePath(root);
 	const current = readState(path);
 	const versions = current.documentReviewRuns?.[agent] ?? {};
-	const targets = Object.keys(versions);
 	const baselineTargets =
 		Object.hasOwn(versions, baselineFile) &&
 		(config.mode === "inherit" || config.mode === "migration")
@@ -309,12 +308,13 @@ function finishDocumentReview(
 	const target =
 		reviewed && reviewed === baselineTargets.join(" and ")
 			? baselineFile
-			: (reviewed ??
-				(current.task?.phase !== "review" && targets.length === 1
-					? targets[0]
-					: undefined));
+			: reviewed;
+	// A plan or branch reviewer can start while documents await review.
+	// Only a named, tracked document needs a verdict. Keep the task retry.
 	if (
-		(!target || !Object.hasOwn(versions, target) || !verdict) &&
+		(target
+			? Object.hasOwn(versions, target) && !verdict
+			: current.task?.reviewerRuns?.[agent]) &&
 		!event.stopHookActive
 	)
 		return {
@@ -324,8 +324,7 @@ function finishDocumentReview(
 		};
 	ensureRuntimeDir(root);
 	updateState(path, (state) => {
-		// This run was tracked as the task's reviewer at SubagentStart; it
-		// reviewed a document, so the task waits for its own reviewer again.
+		// A task that registered this run still needs its own review.
 		if (state.task?.activeSubagent?.agentId === agent)
 			state.task = withTask(state.task, {});
 		delete state.task?.reviewerRuns?.[agent];
