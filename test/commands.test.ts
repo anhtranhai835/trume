@@ -341,6 +341,11 @@ describe("resume", () => {
 			baseTestSnapshots: {},
 			lockedTests,
 		});
+		// T03 started after T02 finished, so both tests were locked at its start.
+		const inherited = {
+			"test/t01.test.ts": hash("a"),
+			"test/t02.test.ts": hash("b"),
+		};
 		writeAtomic(
 			stateFilePath(root),
 			`${JSON.stringify({
@@ -361,10 +366,10 @@ describe("resume", () => {
 						planTask("T03", false),
 					],
 				},
-				task: blocked("F001-T03", {
-					"test/t01.test.ts": hash("a"),
-					"test/t02.test.ts": hash("b"),
-				}),
+				task: {
+					...blocked("F001-T03", inherited),
+					baseTestSnapshots: inherited,
+				},
 			})}\n`,
 		);
 		expect(resume(root, "T01")).toContain("task F001-T01 is back");

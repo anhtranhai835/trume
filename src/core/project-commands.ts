@@ -140,10 +140,22 @@ function resumeHere(projectRoot: string, taskId?: string): string {
 				} else {
 					// Tests that tasks edited or added while this one waited stay locked
 					// at their newer hashes; a test only this parked task locked stays
-					// locked too.
+					// locked too. A blocked task that was just parked passes on only the
+					// tests it inherited, never its own red ones.
+					const inherited =
+						current?.phase === "blocked"
+							? Object.fromEntries(
+									Object.entries(current.lockedTests).filter(
+										([file, hash]) => current.baseTestSnapshots[file] === hash,
+									),
+								)
+							: undefined;
 					state.task = {
 						...restored,
-						lockedTests: { ...restored.lockedTests, ...completedTests },
+						lockedTests: {
+							...restored.lockedTests,
+							...(completedTests ?? inherited),
+						},
 					};
 				}
 				delete parked.blockedTask;
