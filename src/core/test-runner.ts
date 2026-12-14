@@ -125,9 +125,8 @@ export function suiteFingerprint(
 }
 
 // The root files outside the repos that a run reads. A root command covers
-// them all; otherwise the repos share only the root files that match
-// paths.tests, so output a repo's test writes into the root does not move the
-// fingerprint during its own run.
+// them all. Per-repo runners can also read shared scripts copied into the
+// task workspace. Leave new output files outside paths.tests out of the run.
 // ponytail: walks every root file outside the repos on each check.
 function rootInputs(
 	projectRoot: string,
@@ -136,6 +135,7 @@ function rootInputs(
 	excludedFile?: string,
 ): string {
 	const { tests, ignore } = config.paths;
+	const { workspaceRootCopies = {} } = readState(stateFilePath(projectRoot));
 	const outsideRepos = (path: string) =>
 		path !== excludedFile &&
 		!repos.some((repo) => path.startsWith(repo.prefix));
@@ -144,7 +144,9 @@ function rootInputs(
 		(path) =>
 			outsideRepos(path) &&
 			!matchesAnyGlob(path, ignore) &&
-			(config.commands.test !== undefined || matchesAnyGlob(path, tests)),
+			(config.commands.test !== undefined ||
+				Object.hasOwn(workspaceRootCopies, path) ||
+				matchesAnyGlob(path, tests)),
 		false,
 		true,
 		workspaceFileHash,

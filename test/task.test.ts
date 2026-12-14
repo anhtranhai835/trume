@@ -176,7 +176,8 @@ describe("task lifecycle and test locking", () => {
 			["(pass) login", false],
 			["(pass) login\nloaded test/login flow.test.ts", false],
 			["(fail) login", true],
-			[`error: Cannot find module './login' from '${file}'`, true],
+			["(fail) REQ-1 reads config.json:", true],
+			["(pass) reads config.json:\n(fail) login", true],
 		] as const) {
 			const output = `${file}:\n${line}\ntest/other.test.ts:\n(fail) old`;
 			expect(classifyRedRun({ output, passed: false }, [file]).ok).toBe(ok);
@@ -190,6 +191,7 @@ describe("task lifecycle and test locking", () => {
 			[other, other, false],
 			[other, file, false],
 			[file, other, false],
+			[file, `/app/${file}`, true],
 			["./test/login flow.test.ts", "C:\\app\\test\\login flow.test.ts", true],
 		] as const) {
 			const output = `${file}:\n(pass) login\n${heading}:\nerror: Cannot find module './auth' from "${source}"`;
@@ -197,17 +199,7 @@ describe("task lifecycle and test locking", () => {
 		}
 	});
 
-	test("REQ-1 recognizes RED when Bun cannot load the new test's module", () => {
-		for (const output of [
-			"bun test v1.3.0\n\ntest/calc.test.ts:\nerror: Cannot find module '../src/calc.ts' from '/app/test/calc.test.ts'",
-			"Runner v1.2:\n(fail) test/calc.test.ts",
-		])
-			expect(
-				classifyRedRun({ output, passed: false }, ["test/calc.test.ts"]),
-			).toEqual({ ok: true });
-	});
-
-	test("classifies RED test runs accurately", () => {
+	test("REQ-1 classifies RED test runs accurately", () => {
 		expect(classifyRedRun({ output: "all passed", passed: true })).toEqual({
 			ok: false,
 			reason: expect.stringContaining("already pass"),
@@ -252,12 +244,6 @@ describe("task lifecycle and test locking", () => {
 			ok: false,
 			reason: expect.stringContaining("does not name the new tests"),
 		});
-		expect(
-			classifyRedRun(
-				{ output: "test/login.test.ts:\n(fail) REQ-1 login", passed: false },
-				["test/login.test.ts"],
-			),
-		).toEqual({ ok: true });
 		// The same file name in another folder is not the new test.
 		expect(
 			classifyRedRun(
@@ -273,6 +259,7 @@ describe("task lifecycle and test locking", () => {
 			"FAIL ./web/login.test.ts > logs in",
 			"FAIL C:\\work\\app\\packages\\web\\login.test.ts",
 			"(fail) login.test > logs in",
+			"Runner v1.2:\n(fail) packages/web/login.test.ts",
 		])
 			expect(
 				classifyRedRun({ output, passed: false }, [

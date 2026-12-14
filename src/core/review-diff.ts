@@ -41,7 +41,6 @@ function baseRef(repo: Repo, task?: TaskState): string {
 function reviewDiff(repo: Repo, task: TaskState | undefined, args: string[]) {
 	const base = baseRef(repo, task);
 	const parked = task?.parkedReview;
-	const original = parked?.commits[repo.key];
 	const diff = (refs: string[], paths: string[]) =>
 		gitOutput(repo.dir, [
 			"diff",
@@ -52,16 +51,22 @@ function reviewDiff(repo: Repo, task: TaskState | undefined, args: string[]) {
 			...installPathspecs,
 		]);
 	const later = diff([base], ["."]);
-	if (!parked || !original || original === base) return later;
-	const own = parked.files
-		.filter((file) => file.startsWith(repo.prefix))
-		.map((file) => file.slice(repo.prefix.length));
-	if (!own.length) return later;
-	const earlier = diff(
-		[original, base],
-		own.map((file) => `:(literal)${file}`),
-	);
-	return earlier && later && Buffer.concat([earlier, later]);
+	if (!parked || !later) return later;
+	const intervals = [...(parked.earlier ?? []), parked];
+	const parts: Buffer[] = [];
+	for (const [index, { commits, files }] of intervals.entries()) {
+		const from = commits[repo.key];
+		const to = intervals[index + 1]?.commits[repo.key] ?? base;
+		if (!from || from === to) continue;
+		const own = files
+			.filter((file) => file.startsWith(repo.prefix))
+			.map((file) => `:(literal)${file.slice(repo.prefix.length)}`);
+		if (!own.length) continue;
+		const part = diff([from, to], own);
+		if (!part) return undefined;
+		parts.push(part);
+	}
+	return Buffer.concat([...parts, later]);
 }
 
 // Returns why the diff is incomplete (Git failed or the diff outgrew the
@@ -78,7 +83,7 @@ export function writeReviewDiff(
 	if (config.repos) {
 		// Root copies have hashes but no Git history. Review edits in full.
 		const copies = readState(stateFilePath(projectRoot)).workspaceRootCopies;
-		const inputs = workspaceRootFiles(projectRoot, config, repos);
+		const inputs = workspaceRootFiles(projectRoot, config, repos, copies);
 		for (const [file, hash] of Object.entries(inputs))
 			if (copies?.[file] !== hash) added.push(file);
 	}
@@ -142,7 +147,14 @@ export function productSnapshot(
 	const config = readProjectConfig(projectRoot);
 	const repos = projectRepos(projectRoot, config);
 	if (config.repos) {
-		const inputs = rootInputs ?? workspaceRootFiles(projectRoot, config, repos);
+		const inputs =
+			rootInputs ??
+			workspaceRootFiles(
+				projectRoot,
+				config,
+				repos,
+				readState(stateFilePath(projectRoot)).workspaceRootCopies,
+			);
 		hash.update(JSON.stringify(inputs));
 	}
 	for (const repo of repos) {

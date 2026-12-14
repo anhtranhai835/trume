@@ -263,7 +263,7 @@ test("a repo gets the feature branch when it first changes, and drift is reporte
 	expect(syncRepoBranches(root)).toBeUndefined();
 });
 
-test("REQ-4 resetting watched main reports history loss without branching", () => {
+test("REQ-4 a clean rewind of watched main needs no branch or delivery", () => {
 	git("backend", "commit", "--allow-empty", "-qm", "watched");
 	const watched = git("backend", "rev-parse", "HEAD");
 	startFeature(root, "Login");
@@ -274,6 +274,9 @@ test("REQ-4 resetting watched main reports history loss without branching", () =
 	);
 	expect(git("backend", "branch", "--show-current")).toBe("main");
 	expect(syncRepoBranches(root)).toBeUndefined();
+	const feature = readState(stateFilePath(root)).feature;
+	if (!feature) throw new Error("Expected a feature");
+	expect(shippedRepos(root, readProjectConfig(root), feature)).toEqual([]);
 });
 
 test("REQ-4 a reset warns and moves dirty work off watched main", () => {
@@ -298,7 +301,8 @@ test("REQ-4 a reset warns and moves dirty work off watched main", () => {
 	expect(syncRepoBranches(root)).toBeUndefined();
 });
 
-test("Bug 10a: work committed on main between Stops follows the feature branch", () => {
+test("REQ-4 commits on watched main follow the feature branch even after reset", () => {
+	git("frontend", "commit", "--allow-empty", "-qm", "watched");
 	startFeature(root, "Login");
 	expect(syncRepoBranches(root)).toBeUndefined();
 	// backend is changed and committed before the next Stop sees it.
@@ -317,10 +321,11 @@ test("Bug 10a: work committed on main between Stops follows the feature branch",
 	expect(backend?.lastCommit).toBe(committed);
 	expect(backend?.base).not.toBe(backend?.lastCommit);
 
+	git("frontend", "reset", "-q", "--hard", "HEAD~1");
 	write("frontend/src/app.js", "export const login = 1;\n");
-	syncRepoBranches(root);
 	git("frontend", "commit", "-qam", "feat: login");
-	syncRepoBranches(root);
+	expect(syncRepoBranches(root)).toContain("frontend: commit");
+	expect(git("frontend", "branch", "--show-current")).toBe("feat/F001-login");
 	const head = git("frontend", "rev-parse", "HEAD");
 	// Standing on main for a while is not a rewritten feature branch.
 	git("frontend", "switch", "-q", "main");

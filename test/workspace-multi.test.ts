@@ -221,7 +221,7 @@ test("REQ-4 legacy evaluation ignores unrelated root fixtures without runners", 
 	expect(result.requirements.get("REQ-1")).toEqual(["api/login.test.js"]);
 }, 30_000);
 
-test("REQ-4 per-repo runners cannot silently leave a shared script behind", () => {
+test("REQ-4 per-repo runners reject parent script drift and allow generated files", () => {
 	const project = join(root, "trume/project.yaml");
 	const config = readFileSync(project, "utf8").replace(
 		"node test.cjs",
@@ -232,20 +232,20 @@ test("REQ-4 per-repo runners cannot silently leave a shared script behind", () =
 	mkdirSync(join(root, "scripts"));
 	writeFileSync(join(root, script), "original\n");
 	startTaskWorktree(root, "T01");
-	writeFileSync(join(workspace, script), "changed\n");
+	writeFileSync(join(root, script), "parent edit\n");
 	expect(
 		mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), task),
-	).toContain("unsupported workspace root edit: scripts/check.js");
-	expect(readFileSync(join(root, script), "utf8")).toBe("original\n");
-	expect(readLocks(root).T01?.merged).toBeUndefined();
+	).toContain(
+		"workspace root test inputs differ from the parent: scripts/check.js",
+	);
 	// The workspace install generated its own .gitignore.
-	writeFileSync(join(workspace, script), "original\n");
+	writeFileSync(join(root, script), "original\n");
 	expect(
 		mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), task),
 	).toBeUndefined();
 }, 30_000);
 
-test("REQ-4 restoring a rejected shared runner requires fresh verification and review", async () => {
+test("REQ-4 restoring a shared runner requires fresh verification and review", async () => {
 	const project = join(root, "trume/project.yaml");
 	writeFileSync(
 		project,
@@ -266,15 +266,21 @@ test("REQ-4 restoring a rejected shared runner requires fresh verification and r
 		state.task.reviewFingerprint = suiteFingerprint(workspace, config, true);
 		state.lastPassFingerprint = suiteFingerprint(workspace, config);
 	});
+	writeFileSync(script, "process.exit(1);");
+	expect(mergeTaskWorktree(workspace, readState(path), task)).toContain(
+		"code changed after review",
+	);
+	expect((await runSuite(workspace, config)).passed).toBe(false);
+	writeFileSync(script, "process.exit(0);");
 	expect(mergeTaskWorktree(workspace, readState(path), task)).toContain(
 		"unsupported workspace root edit",
 	);
-	writeFileSync(script, "process.exit(1);");
+	expect(readFileSync(join(root, "check.js"), "utf8")).toContain("exit(1)");
+	expect(readLocks(root).T01?.merged).toBeUndefined();
 	const retry = readState(path);
 	expect(retry.task).toMatchObject({ phase: "code", reviewStatus: "pending" });
 	expect(retry.task?.reviewedProduct).toBeUndefined();
 	expect(retry.lastPassFingerprint).toBeUndefined();
-	expect((await runSuite(workspace, config)).passed).toBe(false);
 }, 30_000);
 
 test("REQ-4 review covers root scripts until the workspace merges", () => {
@@ -323,6 +329,30 @@ test("REQ-4 legacy executable copies merge only with matching execute bits", () 
 	expect(merge()).toBeUndefined();
 	expect(pruneMergedWorktrees(root)).toEqual(["T01"]);
 	expect(existsSync(workspace)).toBe(false);
+}, 30_000);
+
+test("REQ-4 reopening a legacy workspace refreshes copied and delivered executables", () => {
+	if (process.platform === "win32") return;
+	const copied = "check.sh";
+	const delivered = "check.test.js";
+	writeFileSync(join(root, copied), "#!/bin/sh\n", { mode: 0o755 });
+	startTaskWorktree(root, "T01");
+	writeFileSync(join(workspace, delivered), "// test\n", { mode: 0o755 });
+	const path = stateFilePath(workspace);
+	expect(mergeTaskWorktree(workspace, readState(path), task)).toBeUndefined();
+	updateState(path, (state) => {
+		delete state.workspaceRootModes;
+		state.workspaceRootCopies = { [copied]: hashFile(join(root, copied)) };
+		state.mergedWorktreeDocs = { [delivered]: hashFile(join(root, delivered)) };
+	});
+	updateState(stateFilePath(root), (state) => {
+		if (!state.feature?.tasks?.[0]) throw new Error("Expected T01");
+		state.feature.phase = "implement";
+		state.feature.tasks[0].done = false;
+	});
+	expect(startTaskWorktree(root, "T01").path).toBe(workspace);
+	for (const file of [copied, delivered])
+		expect(statSync(join(workspace, file)).mode & 0o111).toBe(0o111);
 }, 30_000);
 
 test("REQ-4 root script delivery preserves the reviewed executable bits", () => {

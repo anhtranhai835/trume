@@ -154,7 +154,11 @@ describe("resume", () => {
 		expect(patch).not.toContain("other.ts");
 	});
 
-	function resumedPatch(task: runtimeState.TaskState, ...pending: string[]) {
+	function resumedPatch(
+		task: runtimeState.TaskState,
+		other = "other.ts",
+		...pending: string[]
+	) {
 		runtimeState.updateState(stateFilePath(root), (state) => {
 			state.task = {
 				...task,
@@ -171,13 +175,13 @@ describe("resume", () => {
 				phase: "implement",
 				tasks: [
 					{ ...plan, id: "T01", files: task.files ?? [] },
-					{ ...plan, id: "T02", files: ["other.ts"] },
+					{ ...plan, id: "T02", files: [other] },
 				],
 			};
 		});
 		expect(startNextTask(root, "s2")).toContain("starting task T02");
-		writeFileSync(join(root, "other.ts"), "independent work\n");
-		git(root, "add", "other.ts", ...pending);
+		writeFileSync(join(root, other), "independent work\n");
+		git(root, "add", other, ...pending);
 		git(root, "commit", "-qm", "T02");
 		runtimeState.updateState(stateFilePath(root), (state) => {
 			if (state.task) state.task.phase = "done";
@@ -195,13 +199,13 @@ describe("resume", () => {
 		writeFileSync(join(root, "prior.ts"), "pre-existing change\n");
 		const task = newTask(root, { id: "F001-T01", files: ["src/"] });
 		writeFileSync(join(root, "helper.ts"), "pending helper\n");
-		const patch = resumedPatch(task, "helper.ts", "prior.ts");
+		const patch = resumedPatch(task, "other.ts", "helper.ts", "prior.ts");
 		expect(patch).toContain("+pending helper");
 		expect(patch).not.toContain("prior.ts");
 		expect(patch).not.toContain("other.ts");
 	});
 
-	test("REQ-4 resumed review shows a reversion of another task's helper edit", () => {
+	test("REQ-4 review keeps a helper reversion across repeated resumes", () => {
 		const helper = join(root, "other.ts");
 		writeFileSync(helper, "original\n");
 		commitAll(root);
@@ -211,9 +215,14 @@ describe("resume", () => {
 		resumedPatch(task);
 		writeFileSync(helper, "original\n");
 		const restored = readState(stateFilePath(root)).task;
+		if (!restored) throw new Error("missing resumed task");
 		expect(writeReviewDiff(root, restored)).toBeUndefined();
 		const patch = readFileSync(join(root, reviewDiffFile), "utf8");
 		expect(patch).toContain("-independent work\n+original");
+		git(root, "commit", "-qam", "T01 reverts the helper");
+		const again = resumedPatch(restored, "unrelated.ts");
+		expect(again).toContain("-independent work\n+original");
+		expect(again).not.toContain("unrelated.ts");
 	});
 
 	test("Bug 8b: resume excludes intervening commits from scope and review but keeps local task edits", () => {

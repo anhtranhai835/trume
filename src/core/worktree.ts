@@ -383,6 +383,7 @@ function addWorkspaceWorktrees(
 				workspace,
 				previous.workspaceRootCopies ?? {},
 				previous.mergedWorktreeDocs,
+				previous.workspaceRootModes ? undefined : root,
 			);
 		}
 		copyWorkspaceRootFiles(

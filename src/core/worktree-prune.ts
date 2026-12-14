@@ -102,6 +102,7 @@ export function removeWorkspaceCopies(
 				path,
 				state.workspaceRootCopies ?? {},
 				state.mergedWorktreeDocs,
+				state.workspaceRootModes ? undefined : root,
 			);
 		removeTaskWorkspaceInstall(path);
 	}

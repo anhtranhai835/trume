@@ -309,7 +309,7 @@ function openNewFeature(
 			}
 			if (config.mode === "migration")
 				feature = refreshMigrationUnits(projectRoot, feature);
-			if (paused?.feature?.phase === "evaluate" && feature.testPathsRecorded) {
+			if (paused?.feature && feature.testPathsRecorded) {
 				const repairs = new Set(paused.pausedRepairTests);
 				const { tests, ignore } = config.paths;
 				const files = snapshotTestFiles(projectRoot, tests, ignore);
@@ -445,13 +445,12 @@ function closeOpenWork(projectRoot: string, current: Feature): string {
 					return snapshots;
 				};
 				const pausedTestChanges = pausedTestFiles(task, snapshot);
-				// Only new paths already present at pause are this feature's repairs.
-				const pausedRepairTests =
-					current.phase === "evaluate" && current.testPathsRecorded
-						? Object.keys(snapshot()).filter(
-								(file) => !Object.hasOwn(current.testReqs ?? {}, file),
-							)
-						: undefined;
+				// Keep pending tests and evaluation repairs from before the pause.
+				const pausedRepairTests = current.testPathsRecorded
+					? Object.keys(snapshot()).filter(
+							(file) => !Object.hasOwn(current.testReqs ?? {}, file),
+						)
+					: undefined;
 				const pausedBlockedTestChanges = Object.fromEntries(
 					(state.feature?.tasks ?? []).flatMap(({ id, blockedTask }) => {
 						const changes = pausedTestFiles(blockedTask, snapshot);

@@ -159,6 +159,9 @@ export function mergeTaskWorktree(
 					inputs,
 				);
 				if (stale) return stale;
+				// Shared copies are evidence only. Never deliver install-generated edits.
+				for (const file of Object.keys(inputs))
+					if (!workspaceRootInput(file, config)) delete inputs[file];
 				// The ticks and reasons were written in the task's copy of the plan;
 				// without a place for them in the parent, cleanup would lose them.
 				const planFile = stagePath(feature, "plan");
@@ -286,12 +289,15 @@ function taskEvidenceProblem(
 			parent,
 			parentConfig,
 			projectRepos(parent, parentConfig),
+			copies,
 		);
 		for (const file of new Set([
 			...Object.keys(copies),
 			...Object.keys(mainInputs),
 		])) {
-			if (!workspaceRootInput(file, config)) continue;
+			// Only verified installation output can differ from a shared copy.
+			if (!workspaceRootInput(file, config) && inputs?.[file] !== copies[file])
+				continue;
 			if (copies[file] !== mainInputs[file])
 				return `the workspace root test inputs differ from the parent: ${file}; refresh the task and repeat verification and review`;
 			if (inputs && !Object.hasOwn(inputs, file))

@@ -189,10 +189,17 @@ export function featureTestEvidence(
 			continue;
 		// Before the first ownership list replaces legacy evidence, retain
 		// completed cases already present in this task's test baseline.
-		for (const file of Object.keys(task.testCases ?? {})) {
+		const taskCases = { ...task.testCases };
+		for (const file of Object.keys(taskCases)) {
 			const owned = feature.testReqs[file];
-			const baseline = task.baseTestCases?.[file];
-			if (cases.has(file) || !owned?.length || !baseline) continue;
+			if (cases.has(file) || !owned?.length) continue;
+			if (!task.baseTestCases) {
+				// An older task cannot replace unknown ownership with an empty list.
+				delete taskCases[file];
+				continue;
+			}
+			const baseline = task.baseTestCases[file];
+			if (!baseline) continue;
 			plan ??= planTestCases(readDoc(root, feature, "plan"));
 			cases.set(
 				file,
@@ -208,7 +215,7 @@ export function featureTestEvidence(
 		}
 		for (const [byFile, markers] of [
 			[reqs, task.testReqs],
-			[cases, task.testCases],
+			[cases, taskCases],
 		] as const)
 			for (const [file, ids] of Object.entries(markers ?? {}))
 				byFile.set(file, [...new Set([...(byFile.get(file) ?? []), ...ids])]);
@@ -326,6 +333,8 @@ export function classifyRedRun(
 		return lines.some((line) => {
 			const result = /^\s*(fail|pass)(?:ed)?\s+/.exec(line);
 			if (result) return result[1] === "fail" && namesTest(line);
+			const bun = /^\s*\((fail|pass)\)\s/.exec(line);
+			if (bun) return bun[1] === "fail" && (section ?? namesTest(line));
 			const heading = fileHeading.exec(line)?.[1];
 			if (heading) {
 				section = matchesPath(path, heading.trim());
@@ -334,7 +343,6 @@ export function classifyRedRun(
 			// Bun lists both green and red files. Its result lines belong to
 			// the preceding file header, which is not itself a result.
 			if (section !== undefined) {
-				if (/^\s*\(fail\)\s/.test(line)) return section;
 				// Bun can fail to load a module before printing a (fail) result.
 				if (!section || !/^\s*\w*error:/.test(line)) return false;
 				return [...line.matchAll(/(["'])(.*?)\1/g)].some(([, , source]) =>

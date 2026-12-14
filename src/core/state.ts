@@ -56,6 +56,11 @@ const markerCounts = z
 	.optional();
 const testMarkers = z.record(z.string(), z.array(z.string().min(1))).optional();
 
+const reviewInterval = z.strictObject({
+	commits: z.record(z.string(), z.string()),
+	files: z.array(z.string()),
+});
+
 const taskSchema = z.strictObject({
 	id: z.string().min(1),
 	phase: z.enum(["test", "code", "refactor", "review", "done", "blocked"]),
@@ -122,12 +127,9 @@ const taskSchema = z.strictObject({
 			}),
 		)
 		.optional(),
-	// A resumed task's own files still need review from its original start.
-	parkedReview: z
-		.strictObject({
-			commits: z.record(z.string(), z.string()),
-			files: z.array(z.string()),
-		})
+	// Each interval ends at the next resume, even when later edits cancel it.
+	parkedReview: reviewInterval
+		.extend({ earlier: z.array(reviewInterval).optional() })
 		.optional(),
 });
 

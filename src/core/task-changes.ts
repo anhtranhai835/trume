@@ -315,9 +315,13 @@ export function withParkedReview(
 	task: TaskState,
 	resuming = false,
 ): TaskState {
-	const commits = task.parkedReview?.commits ?? task.baseCommits;
+	const parked = task.parkedReview;
+	const commits = resuming && parked ? parked.commits : task.baseCommits;
 	if (!commits) return task;
-	const files = new Set(task.parkedReview?.files);
+	const earlier = [...(parked?.earlier ?? [])];
+	if (!resuming && parked)
+		earlier.push({ commits: parked.commits, files: parked.files });
+	const files = new Set(resuming ? parked?.files : undefined);
 	if (!resuming && task.baseChanges) {
 		for (const [path, hash] of Object.entries(changedFiles(root) ?? {}))
 			if (hash !== task.baseChanges[path]) files.add(path);
@@ -331,7 +335,7 @@ export function withParkedReview(
 		)
 			files.add(path);
 	}
-	return { ...task, parkedReview: { commits, files: [...files] } };
+	return { ...task, parkedReview: { commits, files: [...files], earlier } };
 }
 
 // Files committed since the task's starting commits, named from the project

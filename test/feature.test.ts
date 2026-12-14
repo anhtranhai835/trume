@@ -2338,41 +2338,55 @@ describe("tasks from the plan", () => {
 		const reqs = ["REQ-1"];
 		const task = { title: "Login", reqs, files: [], depends: [] };
 		const active = startTask(root, { id: "F001-T02", reqs });
-		writeFileSync(join(root, file), "// TC-2\n", { flag: "a" });
-		const { evidence } = featureMentionedReqs(
-			root,
-			{
-				...login,
-				phase: "evaluate",
-				testReqs: { [file]: reqs },
-				tasks: [
-					{ ...task, id: "T01", tests: ["TC-1"], done: true },
-					{ ...task, id: "T02", tests: ["TC-2"], done: false },
-				],
-			},
-			readProjectConfig(root),
-			{ ...active, phase: "done", testCases: { [file]: ["TC-2"] } },
-		);
-		expect(evidence?.casesByFile[file]).toEqual({ "TC-1": 1, "TC-2": 1 });
+		for (const next of [file, "retry.test.js"]) {
+			writeFileSync(join(root, file), "// REQ-1 TC-1\n// edited helper\n");
+			writeFileSync(join(root, next), "// TC-2\n", { flag: "a" });
+			const { evidence } = featureMentionedReqs(
+				root,
+				{
+					...login,
+					phase: "evaluate",
+					testReqs: { [file]: reqs },
+					tasks: [
+						{ ...task, id: "T01", tests: ["TC-1"], done: true },
+						{ ...task, id: "T02", tests: ["TC-2"], done: false },
+					],
+				},
+				readProjectConfig(root),
+				{
+					...active,
+					phase: "done",
+					baseTestCases: next === file ? active.baseTestCases : undefined,
+					testReqs: { [next]: reqs },
+					testCases: { [file]: [], [next]: ["TC-2"] },
+				},
+			);
+			expect(evidence?.casesByFile[file]?.["TC-1"]).toBe(1);
+			expect(evidence?.casesByFile[next]?.["TC-2"]).toBe(1);
+		}
 	});
 
-	test("REQ-1 TC-1 resumed evaluation keeps its repair and ignores intervening tests", () => {
+	test("REQ-1 TC-1 resume keeps pending tests and ignores intervening tests", () => {
 		const login = startFeature(root, "Login");
 		mkdirSync(dirname(doc("plan")), { recursive: true });
 		writeFileSync(doc("plan"), layeredLoginPlan);
-		featureState.setFeature(root, {
-			...login,
-			phase: "evaluate",
-			testPathsRecorded: true,
-		});
 		writeFileSync(join(root, "repair.test.ts"), "// TC-1\n");
-		expect(closeWork(root)).toContain("paused feature F001");
-		writeFileSync(join(root, "other.test.ts"), "// REQ-99 REQ-1 TC-1\n");
-		const resumed = startFeature(root, "Login");
 		const config = readProjectConfig(root);
-		expect(featureMentionedReqs(root, resumed, config).mentioned).toEqual(
-			new Map([["REQ-1", ["repair.test.ts"]]]),
-		);
+		let current = login;
+		for (const phase of ["implement", "evaluate"] as const) {
+			featureState.setFeature(root, {
+				...current,
+				phase,
+				testPathsRecorded: true,
+			});
+			expect(closeWork(root)).toContain("paused feature F001");
+			writeFileSync(join(root, `${phase}.test.ts`), "// REQ-99 REQ-1 TC-1\n");
+			current = startFeature(root, "Login");
+			const evaluating = { ...current, phase: "evaluate" as const };
+			expect(featureMentionedReqs(root, evaluating, config).mentioned).toEqual(
+				new Map([["REQ-1", ["repair.test.ts"]]]),
+			);
+		}
 	});
 
 	test("Bug 15: TEST checks TC-1 for REQ-1 before locking and EVALUATE accepts a later TC-2 repair", async () => {

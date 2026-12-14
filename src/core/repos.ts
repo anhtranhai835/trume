@@ -264,7 +264,6 @@ export function syncRepoBranches(root: string): string | undefined {
 			warnings.push(
 				`${repo.key}: commit ${known.lastCommit.slice(0, 7)} that ${feature.id} built on is no longer in ${known.branch}'s history (reset, rebase or force-pull). Check that no work was lost`,
 			);
-			recorded[repo.key] = { ...known, lastCommit: head };
 			return true;
 		};
 		// A watched repo still on its main branch (or detached HEAD) moves with
@@ -283,8 +282,26 @@ export function syncRepoBranches(root: string): string | undefined {
 				known && current === known.branch && head !== known.lastCommit
 					? head
 					: undefined;
-			if (committed && reportHistoryLoss(committed)) {
-				if (!changed) continue;
+			if (
+				committed &&
+				known &&
+				reportHistoryLoss(committed) &&
+				gitOutput(repo.dir, [
+					"merge-base",
+					"--is-ancestor",
+					head,
+					known.lastCommit,
+				])
+			) {
+				if (!changed) {
+					// A pure rewind of an untouched repo ships no feature work.
+					recorded[repo.key] = {
+						...known,
+						lastCommit: head,
+						base: known.base === known.lastCommit ? head : known.base,
+					};
+					continue;
+				}
 				committed = undefined;
 			}
 			if (changed || committed) {
@@ -348,8 +365,8 @@ export function syncRepoBranches(root: string): string | undefined {
 		const ref = known.branch === "HEAD" ? "HEAD" : `refs/heads/${known.branch}`;
 		const head = text(gitOutput(repo.dir, ["rev-parse", ref])) ?? "";
 		if (!head || head === known.lastCommit) continue;
-		if (!reportHistoryLoss(head))
-			recorded[repo.key] = { ...known, lastCommit: head };
+		reportHistoryLoss(head);
+		recorded[repo.key] = { ...known, lastCommit: head };
 	}
 	updateState(stateFilePath(root), (state) => {
 		if (state.feature?.id !== feature.id) return;
