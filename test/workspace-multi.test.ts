@@ -203,6 +203,24 @@ test("REQ-4 TC-1 EVALUATE rejects repairs outside every repo runner", async () =
 	expect(result.requirements.get("REQ-1")).toEqual([]);
 }, 30_000);
 
+test("REQ-4 legacy evaluation ignores unrelated root fixtures without runners", async () => {
+	const feature = readState(stateFilePath(root)).feature;
+	if (!feature) throw new Error("missing feature");
+	feature.phase = "evaluate";
+	delete feature.testReqs;
+	mkdirSync(join(root, "trume/03-specs"));
+	writeFileSync(
+		join(root, stagePath(feature, "spec")),
+		"## Requirements\n- REQ-1: Login.\n",
+	);
+	writeFileSync(join(root, "api/login.test.js"), "// REQ-1");
+	writeFileSync(join(root, "fixture.test.js"), "// REQ-99");
+	const config = readProjectConfig(root);
+	const result = await evaluationProblems(root, feature, config);
+	expect(result.problems).toEqual([]);
+	expect(result.requirements.get("REQ-1")).toEqual(["api/login.test.js"]);
+}, 30_000);
+
 test("REQ-4 per-repo runners cannot silently leave a shared script behind", () => {
 	const project = join(root, "trume/project.yaml");
 	const config = readFileSync(project, "utf8").replace(
@@ -227,6 +245,38 @@ test("REQ-4 per-repo runners cannot silently leave a shared script behind", () =
 	).toBeUndefined();
 }, 30_000);
 
+test("REQ-4 restoring a rejected shared runner requires fresh verification and review", async () => {
+	const project = join(root, "trume/project.yaml");
+	writeFileSync(
+		project,
+		readFileSync(project, "utf8").replace("node test.cjs", "node ../check.js"),
+	);
+	writeFileSync(join(root, "check.js"), "process.exit(1);");
+	startTaskWorktree(root, "T01");
+	const script = join(workspace, "check.js");
+	writeFileSync(script, "process.exit(0);");
+	const config = readProjectConfig(workspace);
+	expect((await runSuite(workspace, config)).passed).toBe(true);
+	const path = stateFilePath(workspace);
+	updateState(path, (state) => {
+		if (!state.task) throw new Error("missing task");
+		state.task.phase = "done";
+		state.task.reviewStatus = "approved";
+		state.task.reviewedProduct = productSnapshot(workspace, state.task);
+		state.task.reviewFingerprint = suiteFingerprint(workspace, config, true);
+		state.lastPassFingerprint = suiteFingerprint(workspace, config);
+	});
+	expect(mergeTaskWorktree(workspace, readState(path), task)).toContain(
+		"unsupported workspace root edit",
+	);
+	writeFileSync(script, "process.exit(1);");
+	const retry = readState(path);
+	expect(retry.task).toMatchObject({ phase: "code", reviewStatus: "pending" });
+	expect(retry.task?.reviewedProduct).toBeUndefined();
+	expect(retry.lastPassFingerprint).toBeUndefined();
+	expect((await runSuite(workspace, config)).passed).toBe(false);
+}, 30_000);
+
 test("REQ-4 review covers root scripts until the workspace merges", () => {
 	writeFileSync(
 		join(root, "trume/project.yaml"),
@@ -249,6 +299,30 @@ test("REQ-4 review covers root scripts until the workspace merges", () => {
 		"code changed after review",
 	);
 	expect(readFileSync(join(root, script), "utf8")).toBe("original\n");
+}, 30_000);
+
+test("REQ-4 legacy executable copies merge only with matching execute bits", () => {
+	if (process.platform === "win32") return;
+	const scripts = ["check.sh", "check.test.sh"];
+	for (const file of scripts)
+		writeFileSync(join(root, file), "#!/bin/sh\n", { mode: 0o755 });
+	startTaskWorktree(root, "T01");
+	const path = stateFilePath(workspace);
+	updateState(path, (state) => {
+		delete state.workspaceRootModes;
+		state.workspaceRootCopies = Object.fromEntries(
+			scripts.map((file) => [file, hashFile(join(root, file))]),
+		);
+	});
+	const merge = () => mergeTaskWorktree(workspace, readState(path), task);
+	for (const file of scripts) {
+		chmodSync(join(workspace, file), 0o644);
+		expect(merge()).toContain(file);
+		chmodSync(join(workspace, file), 0o755);
+	}
+	expect(merge()).toBeUndefined();
+	expect(pruneMergedWorktrees(root)).toEqual(["T01"]);
+	expect(existsSync(workspace)).toBe(false);
 }, 30_000);
 
 test("REQ-4 root script delivery preserves the reviewed executable bits", () => {

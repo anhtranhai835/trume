@@ -19,6 +19,7 @@ import { projectRepos, type Repo } from "./repos.ts";
 import { productSnapshot, reviewContractChanged } from "./review-diff.ts";
 import {
 	type Feature,
+	invalidateTaskReview,
 	type RuntimeState,
 	readState,
 	stateFilePath,
@@ -143,7 +144,12 @@ export function mergeTaskWorktree(
 					config,
 					projectRepos(projectRoot, config),
 					copies,
+					state.workspaceRootModes ? undefined : parent.root,
 				);
+				if (typeof inputs === "string") {
+					invalidateTaskReview(projectRoot, `${feature.id}-${task.id}`, inputs);
+					return inputs;
+				}
 				const stale = taskEvidenceProblem(
 					projectRoot,
 					parent.root,
@@ -220,6 +226,7 @@ export function mergeTaskWorktree(
 								[planFile]: sha256(taskText),
 								[catalog]: sha256(taskCatalog),
 							},
+							copies,
 						);
 					},
 				);
@@ -633,6 +640,7 @@ function markTaskMerged(
 	task: PlanTask,
 	sessionId?: string,
 	mergedWorktreeDocs?: RuntimeState["mergedWorktreeDocs"],
+	copies?: RuntimeState["workspaceRootCopies"],
 ): string | undefined {
 	// The merge moved each workspace repo's feature branch: record its new
 	// head, so the next Stop does not read the merge as someone else's work.
@@ -646,6 +654,10 @@ function markTaskMerged(
 			child.feature.lastSession = sessionId;
 		}
 		child.mergedWorktreeDocs = mergedWorktreeDocs;
+		if (copies && !child.workspaceRootModes) {
+			child.workspaceRootCopies = copies;
+			child.workspaceRootModes = true;
+		}
 		return child;
 	});
 	const recorded = updateState(stateFilePath(parent.root), (main) => {
@@ -679,7 +691,7 @@ function markTaskMerged(
 		main.feature = {
 			...main.feature,
 			tasks,
-			...featureTestEvidence(main.feature, child.task),
+			...featureTestEvidence(parent.root, main.feature, child.task),
 			phase: tasks.every((planTask) => planTask.done)
 				? "evaluate"
 				: main.feature.phase,

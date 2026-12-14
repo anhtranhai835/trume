@@ -121,8 +121,10 @@ export function featureMentionedReqs(
 	feature: Feature,
 	config: ProjectConfig,
 	active?: TaskState,
+	requirements?: readonly string[],
 ) {
 	const { testReqs: scoped, testCases } = featureTestEvidence(
+		projectRoot,
 		feature,
 		active?.phase === "done" ? active : undefined,
 		...(feature.tasks ?? []).map((task) => task.blockedTask),
@@ -144,6 +146,9 @@ export function featureMentionedReqs(
 		: undefined;
 	const byFile = new Map<string, string[]>();
 	const runnerProblems: string[] = [];
+	const relevant = scoped
+		? undefined
+		: new Set(requirements ?? specReqs(readDoc(projectRoot, feature, "spec")));
 	for (const file of files) {
 		const ids = new Set(Object.keys(reqs[file] ?? {}));
 		for (const req of evidence?.byFile.get(file) ?? []) ids.add(req);
@@ -153,7 +158,8 @@ export function featureMentionedReqs(
 		const problem =
 			covered.length && testRunnerProblem(projectRoot, config, file);
 		if (problem) {
-			runnerProblems.push(problem);
+			if (!relevant || covered.some((id) => relevant.has(id)))
+				runnerProblems.push(problem);
 			continue;
 		}
 		byFile.set(file, covered);
@@ -300,6 +306,7 @@ export async function evaluationProblems(
 		feature,
 		config,
 		readState(stateFilePath(projectRoot)).task,
+		reqs,
 	);
 	problems.push(...runnerProblems);
 	const scope = scoped ? "this feature's tests" : "any test";

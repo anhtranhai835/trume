@@ -157,6 +157,19 @@ describe("task lifecycle and test locking", () => {
 		});
 	});
 
+	test("REQ-1 explicit runner results ending in a colon identify the failing test", () => {
+		const file = "tests/login.test.ts";
+		for (const [line, ok] of [
+			[`FAIL ${file}:`, true],
+			[`FAILED ${file}:`, true],
+			[`PASS ${file}:`, false],
+			["FAIL other/login.test.ts:", false],
+		] as const) {
+			const output = `${line}\nAssertionError: missing session`;
+			expect(classifyRedRun({ output, passed: false }, [file]).ok).toBe(ok);
+		}
+	});
+
 	test("REQ-1 Bun headings with spaces require a failure in the new test", () => {
 		const file = "test/login flow.test.ts";
 		for (const [line, ok] of [

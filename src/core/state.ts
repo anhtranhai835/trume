@@ -164,6 +164,7 @@ const savedTaskSchema = z.preprocess((value) => {
 const stateSchema = z.strictObject({
 	mergedWorktreeDocs: z.record(z.string(), fingerprintSchema).optional(),
 	workspaceRootCopies: z.record(z.string(), fingerprintSchema).optional(),
+	workspaceRootModes: z.literal(true).optional(),
 	// Only in paused feature state. These paths keep the task's original test base.
 	pausedTestChanges: z.array(z.string()).optional(),
 	pausedRepairTests: z.array(z.string()).optional(),
@@ -344,6 +345,7 @@ const stateSchema = z.strictObject({
 	task: savedTaskSchema.optional(),
 });
 
+export const featureSchema = stateSchema.shape.feature.unwrap();
 export type TaskState = z.infer<typeof taskSchema>;
 export type TaskPhase = TaskState["phase"];
 export type RuntimeState = z.infer<typeof stateSchema>;
@@ -388,6 +390,23 @@ export function withTask(task: TaskState, changes: TaskChanges): TaskState {
 		if (next[key] === undefined) delete next[key];
 	}
 	return next as TaskState;
+}
+
+export function invalidateTaskReview(root: string, id: string, reason: string) {
+	updateState(stateFilePath(root), (state) => {
+		if (state.task?.id !== id || state.task.phase !== "done") return;
+		delete state.lastPassFingerprint;
+		delete state.repoPasses;
+		state.task = withTask(state.task, {
+			phase: "code",
+			reviewStatus: "pending",
+			reviewAttempts: 0,
+			reviewFingerprint: undefined,
+			reviewContract: undefined,
+			reviewedProduct: undefined,
+			reviewRejectedReason: reason,
+		});
+	});
 }
 
 // Latest read-only debugger report, read by the next fix attempt.

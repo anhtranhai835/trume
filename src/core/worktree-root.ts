@@ -11,6 +11,7 @@ import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { installDigest } from "../install/install-assets.ts";
 import { taskInstallFiles } from "../install/project-install.ts";
 import { matchesAnyGlob } from "./globs.ts";
+import { sha256 } from "./hash.ts";
 import type { ProjectConfig } from "./project.ts";
 import type { Repo } from "./repos.ts";
 import { writeAtomic } from "./state.ts";
@@ -55,8 +56,28 @@ export function workspaceMergeInputs(
 	config: ProjectConfig,
 	repos: Repo[],
 	copies: Record<string, string>,
+	legacyParent?: string,
 ) {
 	const inputs = workspaceRootFiles(root, config, repos, true);
+	// Older copies stored only the content digest. Recover execute bits
+	// from the original content when both checkouts agree on the mode.
+	if (legacyParent) {
+		for (const file of Object.keys(inputs)) {
+			if (!Object.hasOwn(copies, file)) continue;
+			const original = join(legacyParent, file);
+			if (!workspaceDirectory(legacyParent, dirname(original))) continue;
+			const entry = lstatSync(original, { throwIfNoEntry: false });
+			if (!entry?.isFile()) continue;
+			const bits = entry.mode & 0o111;
+			const childBits = lstatSync(join(root, file)).mode & 0o111;
+			if (!bits && !childBits) continue;
+			const contents = readFileSync(original);
+			if (sha256(contents) !== copies[file]) continue;
+			if (bits !== childBits)
+				return `workspace root execute bits differ from the parent: ${file}`;
+			copies[file] = workspaceFileHash(original, entry.mode, contents);
+		}
+	}
 	const generated = taskInstallFiles(root);
 	for (const file of new Set([
 		...Object.keys(copies),
@@ -69,9 +90,7 @@ export function workspaceMergeInputs(
 			(!installed ||
 				installDigest(readFileSync(join(root, file))) !== installed)
 		)
-			throw new Error(
-				`unsupported workspace root edit: ${file}. Restore it or move the change into a repository and repeat verification and review.`,
-			);
+			return `unsupported workspace root edit: ${file}. Restore it or move the change into a repository and repeat verification and review.`;
 		delete inputs[file];
 	}
 	return inputs;

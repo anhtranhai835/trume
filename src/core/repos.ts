@@ -279,11 +279,14 @@ export function syncRepoBranches(root: string): string | undefined {
 			const current = text(
 				gitOutput(repo.dir, ["symbolic-ref", "--short", "HEAD"]),
 			);
-			const committed =
+			let committed =
 				known && current === known.branch && head !== known.lastCommit
 					? head
 					: undefined;
-			if (committed && reportHistoryLoss(committed)) continue;
+			if (committed && reportHistoryLoss(committed)) {
+				if (!changed) continue;
+				committed = undefined;
+			}
 			if (changed || committed) {
 				const branch = featureBranch(repo, feature, current, committed);
 				if (!branch) {

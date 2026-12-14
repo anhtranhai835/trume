@@ -8,6 +8,7 @@ import { taskEscalation } from "./layout.ts";
 import {
 	edgeCaseProblems,
 	parsePlan,
+	planTestCases,
 	sameTaskScope,
 	specReqs,
 	taskRevision,
@@ -172,18 +173,39 @@ export function recordTestPaths(feature: Feature, files: string[]): void {
 }
 
 export function featureTestEvidence(
+	root: string,
 	feature: Feature,
 	...tasks: (TaskState | undefined)[]
 ): Pick<Feature, "testReqs" | "testCases"> {
 	if (feature.testReqs === undefined) return {};
 	const reqs = new Map(Object.entries(feature.testReqs));
 	const cases = new Map(Object.entries(feature.testCases ?? {}));
+	let plan: ReturnType<typeof planTestCases> | undefined;
 	for (const task of tasks) {
 		if (
 			!task ||
 			!feature.tasks?.some(({ id }) => task.id === `${feature.id}-${id}`)
 		)
 			continue;
+		// Before the first ownership list replaces legacy evidence, retain
+		// completed cases already present in this task's test baseline.
+		for (const file of Object.keys(task.testCases ?? {})) {
+			const owned = feature.testReqs[file];
+			const baseline = task.baseTestCases?.[file];
+			if (cases.has(file) || !owned?.length || !baseline) continue;
+			plan ??= planTestCases(readDoc(root, feature, "plan"));
+			cases.set(
+				file,
+				plan
+					.filter(
+						({ id, req, task }) =>
+							baseline[id] &&
+							owned.includes(req) &&
+							feature.tasks?.some((entry) => entry.done && entry.id === task),
+					)
+					.map(({ id }) => id),
+			);
+		}
 		for (const [byFile, markers] of [
 			[reqs, task.testReqs],
 			[cases, task.testCases],
@@ -302,6 +324,8 @@ export function classifyRedRun(
 			(stem.length > 2 && namesPath(line, pathStem, stem));
 		let section: boolean | undefined;
 		return lines.some((line) => {
+			const result = /^\s*(fail|pass)(?:ed)?\s+/.exec(line);
+			if (result) return result[1] === "fail" && namesTest(line);
 			const heading = fileHeading.exec(line)?.[1];
 			if (heading) {
 				section = matchesPath(path, heading.trim());

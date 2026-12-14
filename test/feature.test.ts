@@ -2287,6 +2287,75 @@ describe("tasks from the plan", () => {
 		expect(report).not.toContain("REQ-99");
 	});
 
+	test("REQ-1 TC-1 finishing the only task immediately reports evaluation", async () => {
+		const login = startFeature(root, "Login");
+		for (const stage of ["spec", "plan"] as const)
+			mkdirSync(dirname(doc(stage)), { recursive: true });
+		writeFileSync(doc("spec"), "## Requirements\n- REQ-1: Login.\n");
+		writeFileSync(doc("plan"), layeredLoginPlan.replaceAll("[ ]", "[x]"));
+		const reqs = ["REQ-1"];
+		const tests = ["TC-1"];
+		const task = { id: "T01", title: "Session", reqs, tests, files: [] };
+		featureState.setFeature(root, {
+			...login,
+			phase: "implement",
+			testPathsRecorded: true,
+			tasks: [{ ...task, depends: [], done: false }],
+		});
+		commitAll(root);
+		startNextTask(root, "s1");
+		const file = "login.test.js";
+		writeFileSync(join(root, file), "// REQ-1 TC-1\n");
+		updateState(stateFilePath(root), (state) => {
+			if (!state.task) throw new Error("missing task");
+			state.task.phase = "done";
+			state.task.lockedTests = { [file]: hashFile(join(root, file)) };
+			state.task.testReqs = { [file]: reqs };
+			state.task.testCases = { [file]: tests };
+		});
+		const config = readProjectConfig(root);
+		expect(await featureTaskStop(root, "s1", config)).toMatchObject({
+			type: "continue",
+			reason: expect.stringContaining("delivery record is incomplete"),
+		});
+		expect(readFileSync(doc("evaluation"), "utf8")).toContain(
+			"verdict: delivery pending",
+		);
+	});
+
+	test("REQ-1 TC-1 TC-2 a shared test keeps a completed task's legacy case", () => {
+		const login = startFeature(root, "Login");
+		mkdirSync(dirname(doc("plan")), { recursive: true });
+		writeFileSync(
+			doc("plan"),
+			layeredLoginPlan.replace(
+				"\n\n## Tasks",
+				"\n| TC-2 | REQ-1 | Login | retry | session | T02 |\n\n## Tasks",
+			),
+		);
+		const file = "login.test.js";
+		writeFileSync(join(root, file), "// REQ-1 TC-1\n");
+		const reqs = ["REQ-1"];
+		const task = { title: "Login", reqs, files: [], depends: [] };
+		const active = startTask(root, { id: "F001-T02", reqs });
+		writeFileSync(join(root, file), "// TC-2\n", { flag: "a" });
+		const { evidence } = featureMentionedReqs(
+			root,
+			{
+				...login,
+				phase: "evaluate",
+				testReqs: { [file]: reqs },
+				tasks: [
+					{ ...task, id: "T01", tests: ["TC-1"], done: true },
+					{ ...task, id: "T02", tests: ["TC-2"], done: false },
+				],
+			},
+			readProjectConfig(root),
+			{ ...active, phase: "done", testCases: { [file]: ["TC-2"] } },
+		);
+		expect(evidence?.casesByFile[file]).toEqual({ "TC-1": 1, "TC-2": 1 });
+	});
+
 	test("REQ-1 TC-1 resumed evaluation keeps its repair and ignores intervening tests", () => {
 		const login = startFeature(root, "Login");
 		mkdirSync(dirname(doc("plan")), { recursive: true });

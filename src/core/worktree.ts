@@ -305,7 +305,8 @@ function seedTaskWorktree(
 			tasks: feature.tasks,
 		},
 		parent: { root, branch: parentBranch, task: task.id },
-		...(workspaceRootCopies && { workspaceRootCopies }),
+		workspaceRootCopies,
+		workspaceRootModes: workspaceRootCopies ? true : undefined,
 	};
 	carryCharacterizationProofs(
 		path,

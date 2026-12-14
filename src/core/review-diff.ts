@@ -36,34 +36,31 @@ function baseRef(repo: Repo, task?: TaskState): string {
 	);
 }
 
-// Independent tasks cannot share planned files. Diff the parked task's
-// own files from its original start, and everything else from resume.
+// Keep the history of parked paths through resume separate from subsequent
+// edits, which can undo intervening work even on those same paths.
 function reviewDiff(repo: Repo, task: TaskState | undefined, args: string[]) {
 	const base = baseRef(repo, task);
 	const parked = task?.parkedReview;
 	const original = parked?.commits[repo.key];
-	const diff = (ref: string, paths: string[]) =>
+	const diff = (refs: string[], paths: string[]) =>
 		gitOutput(repo.dir, [
 			"diff",
-			ref,
+			...refs,
 			...args,
 			...paths,
 			":(exclude).trume",
 			...installPathspecs,
 		]);
-	if (!parked || !original || original === base) return diff(base, ["."]);
+	const later = diff([base], ["."]);
+	if (!parked || !original || original === base) return later;
 	const own = parked.files
 		.filter((file) => file.startsWith(repo.prefix))
 		.map((file) => file.slice(repo.prefix.length));
-	if (!own.length) return diff(base, ["."]);
+	if (!own.length) return later;
 	const earlier = diff(
-		original,
+		[original, base],
 		own.map((file) => `:(literal)${file}`),
 	);
-	const later = diff(base, [
-		".",
-		...own.map((file) => `:(exclude,literal)${file}`),
-	]);
 	return earlier && later && Buffer.concat([earlier, later]);
 }
 

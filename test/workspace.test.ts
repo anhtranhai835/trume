@@ -276,6 +276,28 @@ test("REQ-4 resetting watched main reports history loss without branching", () =
 	expect(syncRepoBranches(root)).toBeUndefined();
 });
 
+test("REQ-4 a reset warns and moves dirty work off watched main", () => {
+	const resets = [
+		["backend", "--soft", ["--cached"]],
+		["frontend", "--hard", []],
+	] as const;
+	for (const [repo] of resets) {
+		write(`${repo}/src/app.js`, "export const login = 1;\n");
+		git(repo, "commit", "-qam", "watched");
+	}
+	startFeature(root, "Login");
+	syncRepoBranches(root);
+	for (const [repo, mode] of resets) git(repo, "reset", mode, "HEAD~1");
+	write("frontend/src/app.js", "export const login = 2;\n");
+	const warning = syncRepoBranches(root);
+	for (const [repo, , args] of resets) {
+		expect(warning).toContain(`${repo}: commit`);
+		expect(git(repo, "branch", "--show-current")).toBe("feat/F001-login");
+		expect(git(repo, "diff", ...args, "--name-only")).toBe("src/app.js");
+	}
+	expect(syncRepoBranches(root)).toBeUndefined();
+});
+
 test("Bug 10a: work committed on main between Stops follows the feature branch", () => {
 	startFeature(root, "Login");
 	expect(syncRepoBranches(root)).toBeUndefined();

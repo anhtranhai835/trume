@@ -201,6 +201,21 @@ describe("resume", () => {
 		expect(patch).not.toContain("other.ts");
 	});
 
+	test("REQ-4 resumed review shows a reversion of another task's helper edit", () => {
+		const helper = join(root, "other.ts");
+		writeFileSync(helper, "original\n");
+		commitAll(root);
+		const task = newTask(root, { id: "F001-T01", files: ["src/"] });
+		writeFileSync(helper, "first task\n");
+		git(root, "commit", "-qam", "T01");
+		resumedPatch(task);
+		writeFileSync(helper, "original\n");
+		const restored = readState(stateFilePath(root)).task;
+		expect(writeReviewDiff(root, restored)).toBeUndefined();
+		const patch = readFileSync(join(root, reviewDiffFile), "utf8");
+		expect(patch).toContain("-independent work\n+original");
+	});
+
 	test("Bug 8b: resume excludes intervening commits from scope and review but keeps local task edits", () => {
 		writeFileSync(join(root, "a.ts"), "original\n");
 		commitAll(root);

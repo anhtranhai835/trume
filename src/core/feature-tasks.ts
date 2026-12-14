@@ -27,11 +27,12 @@ import { productSnapshot, reviewContractChanged } from "./review-diff.ts";
 import { skillName } from "./skill-names.ts";
 import {
 	type Feature,
+	featureSchema,
+	invalidateTaskReview,
 	isReviewBlocked,
 	readState,
 	stateFilePath,
 	updateState,
-	withTask,
 	writeAtomic,
 } from "./state.ts";
 import { newTask, openTask } from "./task.ts";
@@ -245,22 +246,14 @@ export async function featureTaskStop(
 			(approved !== undefined &&
 				productSnapshot(projectRoot, state.task) !== approved)
 		) {
-			const reviewedId = state.task.id;
 			const changed = changedContract
 				? "the spec or test configuration"
 				: "the code";
-			updateState(stateFilePath(projectRoot), (latest) => {
-				if (latest.task?.id === reviewedId && latest.task.phase === "done")
-					latest.task = withTask(latest.task, {
-						phase: "code",
-						reviewStatus: "pending",
-						reviewAttempts: 0,
-						reviewFingerprint: undefined,
-						reviewContract: undefined,
-						reviewedProduct: undefined,
-						reviewRejectedReason: `${changed} changed after the review passed`,
-					});
-			});
+			invalidateTaskReview(
+				projectRoot,
+				state.task.id,
+				`${changed} changed after the review passed`,
+			);
 			return {
 				type: "continue",
 				reason: `trume: IMPLEMENT — task ${planTask.id} passed review, but ${changed} changed afterwards, so the pass does not cover it.\nNext: Stop again to rerun the tests, then have the reviewer review the new diff.`,
@@ -329,12 +322,13 @@ export async function featureTaskStop(
 		const next: Feature = {
 			...feature,
 			tasks,
-			...featureTestEvidence(feature, state.task),
+			...featureTestEvidence(projectRoot, feature, state.task),
 			lastSession: sessionId,
 			phase: remaining ? "implement" : "evaluate",
 		};
 		if (!setFeature(projectRoot, next, feature)) return undefined;
-		feature = next;
+		// Compare the same schema-ordered snapshot on subsequent state updates.
+		feature = featureSchema.parse(next);
 		if (remaining) {
 			return {
 				type: "continue",
@@ -351,7 +345,7 @@ export async function featureTaskStop(
 		const baseline = snapshotTestFiles(projectRoot, tests, ignore);
 		recordTestPaths(next, Object.keys(baseline));
 		if (!setFeature(projectRoot, next, feature)) return undefined;
-		feature = next;
+		feature = featureSchema.parse(next);
 	}
 	// Every task is merged: drop the task worktrees (multi mode) first.
 	const left: string[] = [];
