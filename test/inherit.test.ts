@@ -239,6 +239,38 @@ test.each(["none", "present"] as const)(
 	},
 );
 
+test("REQ-2 branch and plan reviews leave a pending baseline unreviewed", () => {
+	fillBaseline("none");
+	const reviewer = {
+		cli: "codex",
+		sessionId: "main",
+		agentId: "other-review",
+		agentType: "reviewer",
+		cwd: root,
+	} as const;
+	for (const lastMessage of [
+		"VERDICT: pass",
+		"Reviewed: trume/05-plans/F001-x.md\nVERDICT: pass",
+	]) {
+		handleSubagentStart({ ...reviewer, kind: "subagent-start" }, root);
+		const run = state().documentReviewRuns?.[reviewer.agentId];
+		expect(run?.[baselineFile]).toBeDefined();
+		expect(
+			handleSubagentStop(
+				{
+					...reviewer,
+					kind: "subagent-stop",
+					stopHookActive: false,
+					lastMessage,
+				},
+				root,
+			),
+		).toEqual({ type: "allow" });
+		expect(state().documentReviews?.[baselineFile]).toBeUndefined();
+		expect(state().documentReviewRuns?.[reviewer.agentId]).toBeUndefined();
+	}
+});
+
 test("an approved baseline does not register a reviewer of an independent diff", () => {
 	fillBaseline("none");
 	approveBaseline(root);

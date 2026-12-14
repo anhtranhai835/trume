@@ -6,6 +6,7 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 
 ### Fixed
 
+- Plan and branch reviews can finish without approving a pending spec, baseline or overlay.
 - RED accepts a Bun module-load error that names the new test, even under a file heading.
 
 ## 1.0.1
