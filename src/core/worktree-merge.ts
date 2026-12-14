@@ -37,19 +37,20 @@ import { specReviewVersion } from "./user-turn.ts";
 import { agentPaths, catalog, catalogBase } from "./worktree-paths.ts";
 import { workspaceRootFiles } from "./worktree-root.ts";
 
-// A workspace task edits a copy of the catalog that cleanup deletes. Merge its
-// entries into the parent's catalog, keeping entries other tasks added since.
+// Workspace tasks edit copies. For a conflicted Git merge use the index
+// versions instead of the parent's file containing conflict markers.
 function mergeCatalog(
 	taskRoot: string,
 	parentRoot: string,
 	ours: string,
+	index?: { base: string; parent: string },
 ): string | undefined {
 	const read = (file: string) =>
 		existsSync(file) ? readFileSync(file, "utf8") : "";
-	const base = read(join(taskRoot, catalogBase));
-	if (ours === base) return undefined;
+	const base = index?.base ?? read(join(taskRoot, catalogBase));
+	if (!index && ours === base) return undefined;
 	const target = join(parentRoot, catalog);
-	const theirs = read(target);
+	const theirs = index?.parent ?? read(target);
 	if (theirs === base) {
 		writeAtomic(target, ours);
 		return undefined;
@@ -341,6 +342,8 @@ function mergeIntoParent(
 		alreadyIntegrated(parent.root, parent.branch, head)
 	)
 		return "the task branch was integrated outside trume; review the integration before completing the task";
+	const before = git(parent.root, ["rev-parse", "HEAD"]);
+	if (!before.ok) return `could not read parent HEAD: ${before.out}`;
 	const merge = git(parent.root, [
 		"merge",
 		"--no-ff",
@@ -351,15 +354,100 @@ function mergeIntoParent(
 		head,
 	]);
 	if (!merge.ok) {
-		const failure = mergeFailure(parent.root, merge.out);
-		// Abort only the merge this call started.
-		if (git(parent.root, mergeHead).ok) git(parent.root, ["merge", "--abort"]);
-		return failure;
+		if (!git(parent.root, mergeHead).ok)
+			return mergeFailure(parent.root, merge.out);
+		try {
+			const failure = mergeTaskDocs(
+				projectRoot,
+				parent.root,
+				stagePath(feature, "plan"),
+				task.id,
+				merge.out,
+			);
+			if (failure) return failure;
+		} finally {
+			if (git(parent.root, mergeHead).ok)
+				git(parent.root, ["merge", "--abort"]);
+		}
 	}
-	const failure = markTaskMerged(projectRoot, parent, feature, task, sessionId);
-	if (failure) return failure;
+	const merged = git(parent.root, ["rev-parse", "HEAD"]).out;
+	try {
+		const failure = markTaskMerged(
+			projectRoot,
+			parent,
+			feature,
+			task,
+			sessionId,
+		);
+		if (failure) throw new Error(failure);
+	} catch (error) {
+		const reason = error instanceof Error ? error.message : String(error);
+		if (merged === before.out) return reason;
+		if (
+			git(parent.root, ["symbolic-ref", "--short", "HEAD"]).out !==
+				parent.branch ||
+			git(parent.root, ["rev-parse", "HEAD"]).out !== merged
+		)
+			return `${reason}\ncould not undo the merge because the branch or HEAD changed`;
+		const undo = git(parent.root, ["reset", "--merge", before.out]);
+		if (!undo.ok) return `${reason}\ncould not undo the merge: ${undo.out}`;
+		return reason;
+	}
 	publishMerged(parent.root, feature, task, branch, parent.branch);
 	return undefined;
+}
+
+function mergeTaskDocs(
+	taskRoot: string,
+	root: string,
+	plan: string,
+	id: string,
+	output: string,
+): string | undefined {
+	const prefix = gitOutput(root, ["rev-parse", "--show-prefix"])
+		?.toString()
+		.replace(/\r?\n$/, "");
+	const conflicts = gitOutput(root, [
+		"diff",
+		"--name-only",
+		"--diff-filter=U",
+		"-z",
+	])
+		?.toString()
+		.split("\0")
+		.filter(Boolean);
+	if (
+		prefix === undefined ||
+		!conflicts?.length ||
+		conflicts.some(
+			(file) => file !== prefix + catalog && file !== prefix + plan,
+		)
+	)
+		return mergeFailure(root, output);
+	for (const file of conflicts) {
+		const stage = (n: number) =>
+			gitOutput(root, ["show", `:${n}:${file}`])?.toString();
+		const parent = stage(2);
+		const child = stage(3);
+		if (parent === undefined || child === undefined)
+			return mergeFailure(root, output);
+		if (file === prefix + catalog) {
+			const failure = mergeCatalog(taskRoot, root, child, {
+				base: stage(1) ?? "",
+				parent,
+			});
+			if (failure) return failure;
+		} else {
+			const merged = copyTaskBlock(parent, child, id);
+			if (merged === undefined) return mergeFailure(root, output);
+			writeAtomic(join(root, plan), merged);
+		}
+	}
+	const paths = conflicts.map((file) => file.slice(prefix.length));
+	const added = git(root, ["add", "--", ...paths]);
+	if (!added.ok) return `git add failed: ${added.out}`;
+	const commit = git(root, ["commit", "--quiet", "--no-edit"]);
+	if (!commit.ok) return `git commit failed: ${commit.out}`;
 }
 
 function alreadyIntegrated(

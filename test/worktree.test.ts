@@ -501,11 +501,27 @@ test("a late worktree of a closed feature cannot finish the next feature's T01",
 	expect(readState(stateFilePath(root)).feature?.tasks?.[0]?.done).toBe(false);
 }, 30_000);
 
-test("a merge leaves the lock open when the parent loses the task plan", () => {
+test("REQ-4 a failed merge record rolls back and retries with both tasks' shared docs", () => {
 	const t01 = startTaskWorktree(root, "T01");
 	const child = readState(stateFilePath(t01.path));
 	const planned = child.feature?.tasks?.[0];
-	if (!planned) throw new Error("missing T01");
+	if (!planned || !child.feature) throw new Error("missing T01");
+	const plan = stagePath(child.feature, "plan");
+	const catalog = "trume/component-catalog.md";
+	for (const [dir, id] of [
+		[root, "T02"],
+		[t01.path, "T01"],
+	] as const) {
+		mkdirSync(dirname(join(dir, plan)), { recursive: true });
+		writeFileSync(join(dir, catalog), `- ${id}\n`);
+		writeFileSync(
+			join(dir, plan),
+			`## Tasks\n### T01 A\n- [${id === "T01" ? "x" : " "}] A\n### T02 B\n- [${id === "T02" ? "x" : " "}] B\n`,
+		);
+	}
+	git(root, "add", "trume");
+	git(root, "commit", "-qm", "finish T02");
+	const before = git(root, "rev-parse", "HEAD");
 	updateState(stateFilePath(root), (state) => {
 		if (state.feature) delete state.feature.tasks;
 	});
@@ -514,10 +530,19 @@ test("a merge leaves the lock open when the parent loses the task plan", () => {
 	expect(mergeTaskWorktree(t01.path, child, planned)).toContain(
 		"no longer tracks F001",
 	);
+	expect(git(root, "rev-parse", "HEAD")).toBe(before);
 	expect(readLocks(root).T01?.merged).toBeUndefined();
 	expect(
 		readFileSync(join(root, ".trume", "audit.jsonl"), "utf8"),
 	).not.toContain('"action":"worktree-merge"');
+	updateState(stateFilePath(root), (state) => {
+		if (state.feature) state.feature.tasks = child.feature?.tasks;
+	});
+	expect(mergeTaskWorktree(t01.path, child, planned)).toBeUndefined();
+	expect(readFileSync(join(root, catalog), "utf8")).toBe("- T02\n- T01\n");
+	expect(readFileSync(join(root, plan), "utf8")).toContain(
+		"- [x] A\n### T02 B\n- [x] B",
+	);
 }, 30_000);
 
 test("a failed task setup leaves no lock or worktree, so a retry starts clean", () => {
