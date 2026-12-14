@@ -107,23 +107,24 @@ export function unlistedPause(
 	matches?: (name: string) => boolean,
 ) {
 	const dir = join(root, ".trume");
-	const snapshots = readdirSafe(dir).flatMap((entry) => {
+	// The most recently paused matching feature wins.
+	let found: { id: string; name: string; time: number } | undefined;
+	for (const entry of readdirSafe(dir)) {
 		const id = /^paused-(F\d+)\.json$/.exec(entry.name)?.[1];
-		if (!id || listed.has(id) || !entry.isFile()) return [];
+		if (!id || listed.has(id) || !entry.isFile()) continue;
 		const path = join(dir, entry.name);
-		const time = statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? 0;
-		return [{ id, path, time }];
-	});
-	for (const { id, path } of snapshots.sort((a, b) => b.time - a.time)) {
 		const feature = readState(path).feature;
+		const time = statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? 0;
 		if (
 			feature?.id === id &&
 			feature.route === "feature" &&
 			feature.phase !== "closed" &&
-			(!matches || matches(feature.name))
+			(!matches || matches(feature.name)) &&
+			(!found || time > found.time)
 		)
-			return { id, name: feature.name, resume: true };
+			found = { id, name: feature.name, time };
 	}
+	if (found) return { id: found.id, name: found.name, resume: true };
 }
 
 export function nextBacklogFeature(root: string, closedId?: string) {
