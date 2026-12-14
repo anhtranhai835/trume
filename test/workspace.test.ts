@@ -276,7 +276,9 @@ test("Bug 10a: work committed on main between Stops follows the feature branch",
 	expect(syncRepoBranches(root)).toBeUndefined();
 	const backend = readState(stateFilePath(root)).feature?.repos?.backend;
 	expect(backend?.branch).toBe("feat/F001-login");
-	expect(git("backend", "branch", "--show-current")).toBe(backend?.branch ?? "");
+	expect(git("backend", "branch", "--show-current")).toBe(
+		backend?.branch ?? "",
+	);
 	expect(backend?.lastCommit).toBe(committed);
 	expect(backend?.base).not.toBe(backend?.lastCommit);
 
