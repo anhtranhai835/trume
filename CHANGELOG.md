@@ -2,6 +2,12 @@
 
 Each section lists what changed in one release, newest first. `trume upgrade` prints the sections between the project's old version and the new one.
 
+## Unreleased
+
+### Fixed
+
+- RED accepts a Bun module-load error that names the new test, even under a file heading.
+
 ## 1.0.1
 
 ### New

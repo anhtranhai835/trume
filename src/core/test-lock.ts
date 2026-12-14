@@ -232,8 +232,8 @@ export function classifyRedRun(
 	// Separate repo runs must have evidence in the test's own repo output.
 	// A line that reports the new test as passing does not make it red.
 	const { repoResults } = result;
-	const passLine = /^\s*(?:pass\b|ok\b|✓|√|✔)|\bpassed\b/;
-	const fileHeading = /^(\S.*\.[\w.-]+):\s*$/;
+	const passLine = /^\s*(?:\(pass\)|pass\b|ok\b|✓|√|✔)|\bpassed\b/;
+	const fileHeading = /^(\S+\.[\w.-]+):\s*$/;
 	// The path written before a name must fit the test's own path, so
 	// "api/login.test.ts" does not count for "web/login.test.ts".
 	const namesPath = (line: string, path: string, name: string) => {
@@ -271,8 +271,9 @@ export function classifyRedRun(
 			}
 			// Bun lists both green and red files. Its result lines belong to
 			// the preceding file header, which is not itself a result.
-			if (section !== undefined)
-				return /^\s*\(fail\)\s/.test(line) && namesTest(section);
+			if (section !== undefined && /^\s*\(fail\)\s/.test(line))
+				return namesTest(section);
+			// A module-load failure names the test without a (fail) result.
 			return namesTest(line) && !passLine.test(line);
 		});
 	});
