@@ -148,16 +148,17 @@ export function featureMentionedReqs(
 		for (const req of evidence?.byFile.get(file) ?? []) ids.add(req);
 		const owned =
 			scoped && Object.hasOwn(scoped, file) ? scoped[file] : undefined;
-		if (scoped && !owned && ids.size && config.repos && !config.commands.test) {
-			const { repo } = repoOf(projectRoot, config, file);
-			if (!repo?.commands.test) {
-				runnerProblems.push(
-					repo
-						? `${file} has no configured test runner in ${repo.key}.`
-						: rootTestProblem(file),
-				);
-				continue;
-			}
+		// A repair test must belong to a repo whose runner executes it.
+		const unowned =
+			scoped && !owned && ids.size && config.repos && !config.commands.test;
+		const repo = unowned ? repoOf(projectRoot, config, file).repo : undefined;
+		if (unowned && !repo?.commands.test) {
+			runnerProblems.push(
+				repo
+					? `${file} has no configured test runner in ${repo.key}.`
+					: rootTestProblem(file),
+			);
+			continue;
 		}
 		byFile.set(file, owned ? owned.filter((id) => ids.has(id)) : [...ids]);
 	}
