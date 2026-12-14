@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { gitOutput } from "./git.ts";
+import { gitOutput, parseRemoteUrl } from "./git.ts";
 
 export function pullRequestProof(
 	root: string,
@@ -32,9 +32,12 @@ export function deliveryRepository(root: string, configured?: string): string {
 	const remote = gitOutput(root, ["remote", "get-url", "origin"])
 		?.toString()
 		.trim();
-	const parts =
-		/^(?:https:\/\/|ssh:\/\/git@|git@)([^/:]+)[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/i.exec(
-			remote ?? configured ?? "",
-		);
-	return parts ? `${parts[1]}/${parts[2]}`.toLowerCase() : "";
+	const url = parseRemoteUrl(
+		(remote ?? configured ?? "").replace(/^git@([^/:]+):/i, "ssh://git@$1/"),
+	);
+	if (!url || !["https:", "ssh:"].includes(url.protocol)) return "";
+	const path = url.pathname.replace(/\/$/, "").replace(/\.git$/i, "");
+	return /^\/[\w.-]+\/[\w.-]+$/.test(path)
+		? `${url.hostname}${path}`.toLowerCase()
+		: "";
 }

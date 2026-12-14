@@ -212,13 +212,14 @@ test("delivery evidence rejects a pull request from another repository", () => {
 	]);
 });
 
-test("a delivery pull request must have passing checks for the recorded head", () => {
+test("REQ-5 delivery verifies backticked GitHub proof against HTTPS and SSH origins", () => {
 	commitAll(root);
 	setDeliveryRemote(root);
 	const old = headCommit(root);
 	commitAll(root);
 	const head = headCommit(root);
-	const report = `## Delivery\n\n| Repository | Commit | Branch | PR | CI |\n| --- | --- | --- | --- | --- |${deliveryRow(head)}`;
+	const row = deliveryRow(head).replace(/\| (\S+) (?=\|)/g, "| `$1` ");
+	const report = `## Delivery\n\n| Repository | Commit | Branch | PR | CI |\n| --- | --- | --- | --- | --- |${row}`;
 	const original = childProcess.spawnSync;
 	let proof = `${old}\tfeat/login\ttrue\n`;
 	let status = 0;
@@ -244,7 +245,15 @@ test("a delivery pull request must have passing checks for the recorded head", (
 		proof = `${head}\tfeat/login\tfalse\n`;
 		expect(problems()).toEqual([expect.stringContaining("verified green CI")]);
 		proof = `${head}\tfeat/login\ttrue\n`;
-		expect(problems()).toEqual([]);
+		for (const remote of [
+			"https://user@github.com/example/app.git",
+			"https://x-access-token:T@github.com/example/app.git",
+			"ssh://git@github.com:22/example/app.git",
+			"git@github.com:example/app.git",
+		]) {
+			git(root, "remote", "set-url", "origin", remote);
+			expect(problems()).toEqual([]);
+		}
 		status = 1;
 		expect(problems()).toEqual([
 			expect.stringContaining("gh could not verify the pull request"),
