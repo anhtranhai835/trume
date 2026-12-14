@@ -38,7 +38,12 @@ import {
 	readLocks,
 	withWorkspaceWorktrees,
 } from "./task-locks.ts";
-import { relockTests, snapshotTestFiles, testReqCounts } from "./test-lock.ts";
+import {
+	carryTestBaseline,
+	recordTestPaths,
+	relockTests,
+	snapshotTestFiles,
+} from "./test-lock.ts";
 import { documentOrder as docOrder, type StopDecision } from "./workflow.ts";
 
 export function slugify(name: string): string {
@@ -231,21 +236,13 @@ function refreshPausedTestBaseline(
 	const pending = new Set(changes);
 	const snapshots = snapshotTestFiles(projectRoot, paths.tests, paths.ignore);
 	for (const file of pending) delete snapshots[file];
-	task.baseTestSnapshots = {
-		...snapshots,
-		...Object.fromEntries(
-			Object.entries(task.baseTestSnapshots).filter(([file]) =>
-				pending.has(file),
-			),
-		),
-	};
-	if (!task.baseTestReqs) return;
-	task.baseTestReqs = {
-		...testReqCounts(projectRoot, Object.keys(snapshots)),
-		...Object.fromEntries(
-			Object.entries(task.baseTestReqs).filter(([file]) => pending.has(file)),
-		),
-	};
+	for (const file of Object.keys(task.baseTestSnapshots)) {
+		if (pending.has(file)) continue;
+		delete task.baseTestSnapshots[file];
+		delete task.baseTestReqs?.[file];
+		delete task.baseTestCases?.[file];
+	}
+	Object.assign(task, carryTestBaseline(projectRoot, task, snapshots));
 }
 
 function pausedTestFiles(
@@ -312,6 +309,15 @@ function openNewFeature(
 			}
 			if (config.mode === "migration")
 				feature = refreshMigrationUnits(projectRoot, feature);
+			if (paused?.feature?.phase === "evaluate" && feature.testPathsRecorded) {
+				const repairs = new Set(paused.pausedRepairTests);
+				const { tests, ignore } = config.paths;
+				const files = snapshotTestFiles(projectRoot, tests, ignore);
+				recordTestPaths(
+					feature,
+					Object.keys(files).filter((file) => !repairs.has(file)),
+				);
+			}
 			if (paused?.task && paused.pausedTestChanges)
 				refreshPausedTestBaseline(
 					projectRoot,
@@ -439,6 +445,13 @@ function closeOpenWork(projectRoot: string, current: Feature): string {
 					return snapshots;
 				};
 				const pausedTestChanges = pausedTestFiles(task, snapshot);
+				// Only new paths already present at pause are this feature's repairs.
+				const pausedRepairTests =
+					current.phase === "evaluate" && current.testPathsRecorded
+						? Object.keys(snapshot()).filter(
+								(file) => !Object.hasOwn(current.testReqs ?? {}, file),
+							)
+						: undefined;
 				const pausedBlockedTestChanges = Object.fromEntries(
 					(state.feature?.tasks ?? []).flatMap(({ id, blockedTask }) => {
 						const changes = pausedTestFiles(blockedTask, snapshot);
@@ -447,7 +460,7 @@ function closeOpenWork(projectRoot: string, current: Feature): string {
 				);
 				writeAtomic(
 					pausedFeaturePath(projectRoot, current.id),
-					`${JSON.stringify({ feature: state.feature, task, pausedTestChanges, pausedBlockedTestChanges })}\n`,
+					`${JSON.stringify({ feature: state.feature, task, pausedTestChanges, pausedRepairTests, pausedBlockedTestChanges })}\n`,
 				);
 				paused = true;
 				pauseWorktrees(projectRoot, current.id);

@@ -875,6 +875,17 @@ export function copyTaskBlock(
 	let block = source.slice(...from);
 	if (base !== undefined) {
 		const original = range(base);
+		// Substitution keeps the parent's surrounding text. Never throw away
+		// a task edit there, even when its own checklist merges cleanly.
+		const outside = (text: string, [start, end]: [number, number]) =>
+			text.slice(0, start) + "\0" + text.slice(end);
+		const childRest = outside(source, from);
+		const parentRest = outside(target, to);
+		// Two newly added plans may differ by other tasks' completed boxes.
+		const prior = original
+			? outside(base, original)
+			: parentRest.replace(/^([ \t]*-\s*)\[[xX]\]/gm, "$1[ ]");
+		if (childRest !== prior && childRest !== parentRest) return undefined;
 		const before = original && base.slice(...original);
 		const parent = target.slice(...to);
 		if (parent !== before && parent !== block) {

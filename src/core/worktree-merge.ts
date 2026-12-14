@@ -31,12 +31,18 @@ import {
 	updateLocks,
 	withWorkspaceWorktrees,
 } from "./task-locks.ts";
-import { featureTestReqs, recordTestPaths } from "./test-lock.ts";
+import { featureTestEvidence, recordTestPaths } from "./test-lock.ts";
 import { testConfiguration } from "./test-runner.ts";
 import { specReviewVersion } from "./user-turn.ts";
-import { agentPaths, catalog, catalogBase } from "./worktree-paths.ts";
+import {
+	agentPaths,
+	catalog,
+	catalogBase,
+	planBase,
+} from "./worktree-paths.ts";
 import {
 	mergeWorkspaceRootFiles,
+	workspaceMergeInputs,
 	workspaceRootFiles,
 	workspaceRootInput,
 } from "./worktree-root.ts";
@@ -131,10 +137,12 @@ export function mergeTaskWorktree(
 				const main = readState(stateFilePath(parent.root)).feature;
 				if (lock?.branch !== branch || main?.id !== feature.id)
 					return `${task.id} no longer has an active lock for ${feature.id}`;
-				const inputs = workspaceRootFiles(
+				const copies = state.workspaceRootCopies ?? {};
+				const inputs = workspaceMergeInputs(
 					projectRoot,
 					config,
 					projectRepos(projectRoot, config),
+					copies,
 				);
 				const stale = taskEvidenceProblem(
 					projectRoot,
@@ -153,13 +161,18 @@ export function mergeTaskWorktree(
 				const read = (file: string) =>
 					existsSync(file) ? readFileSync(file, "utf8") : "";
 				const taskText = read(taskPlan);
-				const plan = copyTaskBlock(read(parentPlan), taskText, task.id);
+				const plan = copyTaskBlock(
+					read(parentPlan),
+					taskText,
+					task.id,
+					read(join(projectRoot, planBase)),
+				);
 				// copyTaskBlock(x, x) only asks whether the task copy has the block.
 				if (
 					plan === undefined &&
 					copyTaskBlock(taskText, taskText, task.id) !== undefined
 				)
-					return `${task.id} is missing from ${planFile} in the main checkout; restore it so the task's checklist is not lost`;
+					return `merge conflict: ${planFile}. Restore or reconcile ${task.id} with the main checkout and repeat verification and review.`;
 				// Every report of the task: a resumed task numbers them past the
 				// first attempts, and a failed one keeps its earlier reports.
 				const first = taskReview(feature, `${feature.id}-${task.id}`, 1);
@@ -181,7 +194,7 @@ export function mergeTaskWorktree(
 					task,
 					branch,
 					mergedHeads,
-					state.workspaceRootCopies ?? {},
+					copies,
 					inputs,
 					(mergedCopies) => {
 						for (const name of reports.filter(isReport)) {
@@ -458,7 +471,8 @@ function mergeTaskDocs(
 			if (failure) return failure;
 		} else {
 			const merged = copyTaskBlock(parent, child, id, stage(1) ?? "");
-			if (merged === undefined) return mergeFailure(root, output);
+			if (merged === undefined)
+				return `merge conflict: ${plan}. Reconcile the plan with the main checkout and repeat verification and review.`;
 			writeAtomic(join(root, plan), merged);
 		}
 	}
@@ -662,11 +676,10 @@ function markTaskMerged(
 				? { ...planTask, ...taskRevision(completed ?? task), done: true }
 				: planTask,
 		);
-		const testReqs = featureTestReqs(main.feature, child.task);
 		main.feature = {
 			...main.feature,
 			tasks,
-			...(testReqs !== undefined && { testReqs }),
+			...featureTestEvidence(main.feature, child.task),
 			phase: tasks.every((planTask) => planTask.done)
 				? "evaluate"
 				: main.feature.phase,

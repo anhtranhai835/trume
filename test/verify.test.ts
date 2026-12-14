@@ -8,6 +8,7 @@ import {
 	startBacklogFeature,
 	startFix,
 } from "../src/core/feature.ts";
+import { featureMentionedReqs } from "../src/core/feature-evaluation.ts";
 import { inputBacklog } from "../src/core/inputs.ts";
 import { stagePath } from "../src/core/layout.ts";
 import { defaultTestGlobs, readProjectConfig } from "../src/core/project.ts";
@@ -316,6 +317,44 @@ describe("verifyStop", () => {
 		);
 		await verifyStop(event, root);
 		expect(readState(state).task?.phase).toBe("code");
+	});
+
+	test("REQ-1 reopened TEST and EVALUATE require runners for retained evidence", async () => {
+		const repos =
+			"repos:\n  api:\n    path: api\n    commands:\n      test: node red.test.cjs\n  web:\n    path: web\n";
+		writeFileSync(config, `${repos}commands:\n  test: node root.test.cjs\n`);
+		for (const repo of ["api", "web"]) mkdirSync(join(root, repo));
+		startTask(root, { id: "T01", reqs: ["REQ-1"] });
+		const files = ["root.test.cjs", "web/login.test.cjs"];
+		for (const file of files)
+			writeFileSync(join(root, file), "// REQ-1\nprocess.exit(1);\n");
+		await verifyStop(event, root);
+		const locked = readState(state).task;
+		expect(locked?.phase).toBe("code");
+		writeFileSync(config, repos);
+		reopenTest(root, "add an API test");
+		writeFileSync(
+			join(root, "api/red.test.cjs"),
+			'console.log("FAIL red.test.cjs"); process.exit(1);',
+		);
+		expect(await verifyStop(event, root)).toMatchObject({
+			reason: expect.stringContaining("root commands.test"),
+		});
+		const feature = {
+			id: "F001",
+			name: "Login",
+			route: "feature",
+			phase: "evaluate",
+			testReqs: locked?.testReqs,
+		} as const;
+		const result = featureMentionedReqs(root, feature, readProjectConfig(root));
+		expect(result.mentioned.has("REQ-1")).toBe(false);
+		expect(result.runnerProblems).toEqual([
+			expect.stringContaining("root.test.cjs is outside"),
+			expect.stringContaining(
+				"web/login.test.cjs has no configured test runner",
+			),
+		]);
 	});
 
 	test("TEST drops a baseline file from the lock when it is excluded but still exists", async () => {
@@ -1102,6 +1141,82 @@ describe("verifyStop", () => {
 		expect(decision.type === "continue" ? decision.reason : "").not.toContain(
 			"changed without permission",
 		);
+	});
+
+	function startLoginCase(id: string, tc: string, shared = false) {
+		writeFileSync(config, "commands:\n  test: node login.test.cjs\n");
+		const feature = { id: "F001", name: "Login" };
+		mkdirSync(join(root, "trume/03-specs"));
+		mkdirSync(join(root, "trume/05-plans"));
+		writeFileSync(
+			join(root, stagePath(feature, "spec")),
+			"## Requirements\n- REQ-1: Login.\n",
+		);
+		writeFileSync(
+			join(root, stagePath(feature, "plan")),
+			layeredLoginPlan.replace(
+				"\n\n## Tasks",
+				"\n| TC-2 | REQ-1 | Login | retry | session | T02 |\n\n## Tasks",
+			),
+		);
+		const reqs = ["REQ-1"];
+		startTask(root, { id: `F001-${id}`, reqs });
+		updateState(state, (latest) => {
+			latest.feature = {
+				...feature,
+				route: "feature",
+				phase: "implement",
+				layeredPlan: true,
+				testReqs: shared ? { "login.test.cjs": reqs } : {},
+				testCases: shared ? { "login.test.cjs": ["TC-1"] } : {},
+				tasks: [
+					{
+						id,
+						title: "Login",
+						reqs,
+						tests: [tc],
+						files: [],
+						depends: [],
+						done: false,
+					},
+				],
+			};
+		});
+	}
+
+	test("REQ-1 TC-1 an unrelated assertion edit cannot claim an existing case", async () => {
+		const file = join(root, "login.test.cjs");
+		writeFileSync(file, "// TC-1\nprocess.exit(0);\n");
+		startLoginCase("T01", "TC-1");
+		writeFileSync(file, "// TC-1\nprocess.exit(1);\n");
+		for (const [legacy, owned, expected] of [
+			[false, false, "TC-1 is not mentioned"],
+			[true, false, "TC-1 is not mentioned"],
+			[true, true, "CODE step"],
+		] as const) {
+			updateState(state, (current) => {
+				if (legacy && current.task) delete current.task.baseTestCases;
+				if (owned && current.feature)
+					current.feature.testCases = { "login.test.cjs": ["TC-1"] };
+			});
+			expect(await verifyStop(event, root)).toMatchObject({
+				reason: expect.stringContaining(expected),
+			});
+		}
+	});
+
+	test("REQ-1 TC-2 a shared file can reuse TC-1's feature-owned REQ marker", async () => {
+		const file = join(root, "login.test.cjs");
+		const previous = "// REQ-1 TC-1\n";
+		writeFileSync(file, previous);
+		startLoginCase("T02", "TC-2", true);
+		writeFileSync(file, `${previous}// TC-2\nprocess.exit(1);\n`);
+		expect(await verifyStop(event, root)).toMatchObject({
+			reason: expect.stringContaining("CODE step"),
+		});
+		expect(readState(state).task?.testCases).toEqual({
+			"login.test.cjs": ["TC-2"],
+		});
 	});
 
 	test("REQ-1 TC-1 REQ-2 TC-2 TEST rejects swapped requirement markers", async () => {

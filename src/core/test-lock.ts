@@ -12,8 +12,9 @@ import {
 	specReqs,
 	taskRevision,
 } from "./plan.ts";
-import { readProjectConfig } from "./project.ts";
+import { type ProjectConfig, readProjectConfig } from "./project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
+import { repoOf } from "./repos.ts";
 import { skillSignalContext } from "./skill-signals.ts";
 import {
 	adviceFilePath,
@@ -126,16 +127,21 @@ export function carryTestBaseline(
 	task: TaskState,
 	completedTests: Record<string, string>,
 ): TaskState {
-	const baseTestReqs = task.baseTestReqs && { ...task.baseTestReqs };
-	if (baseTestReqs) {
-		const files = Object.keys(completedTests);
-		for (const file of files) delete baseTestReqs[file];
-		Object.assign(baseTestReqs, testReqCounts(root, files));
-	}
+	const files = Object.keys(completedTests);
+	const refresh = (
+		base: TaskState["baseTestReqs"],
+		count: typeof testReqCounts,
+	) => {
+		if (!base) return undefined;
+		const next = { ...base };
+		for (const file of files) delete next[file];
+		return Object.assign(next, count(root, files));
+	};
 	return {
 		...task,
 		baseTestSnapshots: { ...task.baseTestSnapshots, ...completedTests },
-		baseTestReqs,
+		baseTestReqs: refresh(task.baseTestReqs, testReqCounts),
+		baseTestCases: refresh(task.baseTestCases, testCaseCounts),
 	};
 }
 
@@ -165,23 +171,30 @@ export function recordTestPaths(feature: Feature, files: string[]): void {
 	feature.testPathsRecorded = true;
 }
 
-export function featureTestReqs(
+export function featureTestEvidence(
 	feature: Feature,
 	...tasks: (TaskState | undefined)[]
-): Feature["testReqs"] {
-	if (feature.testReqs === undefined) return undefined;
-	const byFile = new Map(Object.entries(feature.testReqs));
+): Pick<Feature, "testReqs" | "testCases"> {
+	if (feature.testReqs === undefined) return {};
+	const reqs = new Map(Object.entries(feature.testReqs));
+	const cases = new Map(Object.entries(feature.testCases ?? {}));
 	for (const task of tasks) {
 		if (
 			!task ||
 			!feature.tasks?.some(({ id }) => task.id === `${feature.id}-${id}`)
 		)
 			continue;
-		for (const [file, ids] of Object.entries(task.testReqs ?? {})) {
-			byFile.set(file, [...new Set([...(byFile.get(file) ?? []), ...ids])]);
-		}
+		for (const [byFile, markers] of [
+			[reqs, task.testReqs],
+			[cases, task.testCases],
+		] as const)
+			for (const [file, ids] of Object.entries(markers ?? {}))
+				byFile.set(file, [...new Set([...(byFile.get(file) ?? []), ...ids])]);
 	}
-	return Object.fromEntries(byFile);
+	return {
+		testReqs: Object.fromEntries(reqs),
+		...(cases.size && { testCases: Object.fromEntries(cases) }),
+	};
 }
 
 export function testRequirements(
@@ -216,15 +229,23 @@ export function unknownTestRequirements(
 export const rootTestProblem = (file: string) =>
 	`${file} is outside the configured repositories. Set a root commands.test in trume/project.yaml or move the test into a repository.`;
 
+export function testRunnerProblem(
+	root: string,
+	config: ProjectConfig,
+	file: string,
+): string | undefined {
+	if (!config.repos || config.commands.test) return undefined;
+	const { repo } = repoOf(root, config, file);
+	if (!repo) return rootTestProblem(file);
+	if (!repo.commands.test)
+		return `${file} has no configured test runner in ${repo.key}.`;
+}
+
 export function classifyRedRun(
 	result: SuiteResult,
 	newTests: readonly string[] = [],
 	repoForTest?: (file: string) => string | undefined,
 ): { ok: true } | { ok: false; reason: string } {
-	if (result.repoResults) {
-		const outside = newTests.find((file) => !repoForTest?.(file));
-		if (outside) return { ok: false, reason: rootTestProblem(outside) };
-	}
 	if (result.problem) return { ok: false, reason: result.problem };
 	if (result.passed) {
 		return {
@@ -251,6 +272,10 @@ export function classifyRedRun(
 	const fileHeading = /^(.+\.[a-z]\w*):\s*$/;
 	// The path written before a name must fit the test's own path, so
 	// "api/login.test.ts" does not count for "web/login.test.ts".
+	const matchesPath = (path: string, reported: string) => {
+		const name = reported.replaceAll("\\", "/").replace(/^\.\//, "");
+		return `/${path}`.endsWith(`/${name}`) || name.endsWith(`/${path}`);
+	};
 	const namesPath = (line: string, path: string, name: string) => {
 		for (
 			let at = line.indexOf(name);
@@ -259,8 +284,7 @@ export function classifyRedRun(
 		) {
 			const before = line.slice(0, at);
 			const prefix = /[^\s'"`()[\]:]*$/.exec(before)?.[0] ?? "";
-			const lead = (prefix + name).replaceAll("\\", "/").replace(/^\.\//, "");
-			if (path.endsWith(lead) || lead.endsWith(`/${path}`)) return true;
+			if (matchesPath(path, prefix + name)) return true;
 		}
 		return false;
 	};
@@ -276,19 +300,22 @@ export function classifyRedRun(
 		const namesTest = (line: string) =>
 			namesPath(line, path, file) ||
 			(stem.length > 2 && namesPath(line, pathStem, stem));
-		let section: string | undefined;
+		let section: boolean | undefined;
 		return lines.some((line) => {
 			const heading = fileHeading.exec(line)?.[1];
 			if (heading) {
-				section = heading;
+				section = matchesPath(path, heading.trim());
 				return false;
 			}
 			// Bun lists both green and red files. Its result lines belong to
 			// the preceding file header, which is not itself a result.
 			if (section !== undefined) {
-				if (/^\s*\(fail\)\s/.test(line)) return namesTest(section);
+				if (/^\s*\(fail\)\s/.test(line)) return section;
 				// Bun can fail to load a module before printing a (fail) result.
-				if (!namesTest(section) || !/^\s*\w*error:/.test(line)) return false;
+				if (!section || !/^\s*\w*error:/.test(line)) return false;
+				return [...line.matchAll(/(["'])(.*?)\1/g)].some(([, source]) =>
+					matchesPath(path, source ?? ""),
+				);
 			}
 			return namesTest(line) && !passLine.test(line);
 		});
@@ -468,6 +495,7 @@ export function reopenTest(projectRoot: string, reason: string): TaskState {
 					baseChanges: state.task.baseChanges,
 				}),
 				baseTestSnapshots: task.baseTestSnapshots,
+				baseTestCases: task.baseTestCases,
 				testScope: { tests, ignore },
 				reopenedTestSnapshots: snapshotTestFiles(projectRoot, tests, ignore),
 				...(task.baseTestReqs !== undefined && {

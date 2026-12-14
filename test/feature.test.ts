@@ -2287,6 +2287,25 @@ describe("tasks from the plan", () => {
 		expect(report).not.toContain("REQ-99");
 	});
 
+	test("REQ-1 TC-1 resumed evaluation keeps its repair and ignores intervening tests", () => {
+		const login = startFeature(root, "Login");
+		mkdirSync(dirname(doc("plan")), { recursive: true });
+		writeFileSync(doc("plan"), layeredLoginPlan);
+		featureState.setFeature(root, {
+			...login,
+			phase: "evaluate",
+			testPathsRecorded: true,
+		});
+		writeFileSync(join(root, "repair.test.ts"), "// TC-1\n");
+		expect(closeWork(root)).toContain("paused feature F001");
+		writeFileSync(join(root, "other.test.ts"), "// REQ-99 REQ-1 TC-1\n");
+		const resumed = startFeature(root, "Login");
+		const config = readProjectConfig(root);
+		expect(featureMentionedReqs(root, resumed, config).mentioned).toEqual(
+			new Map([["REQ-1", ["repair.test.ts"]]]),
+		);
+	});
+
 	test("Bug 15: TEST checks TC-1 for REQ-1 before locking and EVALUATE accepts a later TC-2 repair", async () => {
 		toImplement();
 		const plan = layeredLoginPlan.replace(

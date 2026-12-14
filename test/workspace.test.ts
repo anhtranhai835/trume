@@ -263,6 +263,19 @@ test("a repo gets the feature branch when it first changes, and drift is reporte
 	expect(syncRepoBranches(root)).toBeUndefined();
 });
 
+test("REQ-4 resetting watched main reports history loss without branching", () => {
+	git("backend", "commit", "--allow-empty", "-qm", "watched");
+	const watched = git("backend", "rev-parse", "HEAD");
+	startFeature(root, "Login");
+	expect(syncRepoBranches(root)).toBeUndefined();
+	git("backend", "reset", "-q", "--hard", "HEAD~1");
+	expect(syncRepoBranches(root)).toContain(
+		`commit ${watched.slice(0, 7)} that F001 built on is no longer in main's history`,
+	);
+	expect(git("backend", "branch", "--show-current")).toBe("main");
+	expect(syncRepoBranches(root)).toBeUndefined();
+});
+
 test("Bug 10a: work committed on main between Stops follows the feature branch", () => {
 	startFeature(root, "Login");
 	expect(syncRepoBranches(root)).toBeUndefined();

@@ -6,6 +6,7 @@ import { carryCharacterizationProofs } from "./characterize.ts";
 import { git, isDefaultBranch } from "./git.ts";
 import { plannedFilesOverlap } from "./globs.ts";
 import { isInstallAsset } from "./install-paths.ts";
+import { stagePath } from "./layout.ts";
 import type { PlanTask } from "./plan.ts";
 import { type ProjectConfig, readProjectConfig } from "./project.ts";
 import { appendTaskAudit } from "./raw-log.ts";
@@ -32,6 +33,7 @@ import {
 	checkWorkspaceRepoPaths,
 	copiedDirs,
 	generatedExcludes,
+	planBase,
 	workspaceDirectory,
 } from "./worktree-paths.ts";
 import { removeWorkspaceCopies } from "./worktree-prune.ts";
@@ -393,8 +395,10 @@ function addWorkspaceWorktrees(
 			filter: (source) =>
 				!isInstallAsset(relative(root, source).replaceAll("\\", "/")),
 		});
-		// The catalog the task started from, to merge its entries back.
+		// Keep the versions copied into this workspace for three-way merges.
 		mkdirSync(join(path, ".trume"), { recursive: true });
+		const plan = join(path, stagePath(feature, "plan"));
+		if (existsSync(plan)) cpSync(plan, join(path, planBase));
 		const catalogFile = join(root, catalog);
 		if (existsSync(catalogFile)) cpSync(catalogFile, join(path, catalogBase));
 		if (!reopening) setupTaskWorkspaceInstall(path, config);

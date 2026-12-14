@@ -51,6 +51,11 @@ const sessionMap = <T extends z.ZodType>(value: T) =>
 			),
 	);
 
+const markerCounts = z
+	.record(z.string(), z.record(z.string(), z.number().int().positive()))
+	.optional();
+const testMarkers = z.record(z.string(), z.array(z.string().min(1))).optional();
+
 const taskSchema = z.strictObject({
 	id: z.string().min(1),
 	phase: z.enum(["test", "code", "refactor", "review", "done", "blocked"]),
@@ -69,10 +74,10 @@ const taskSchema = z.strictObject({
 		.strictObject({ tests: z.array(z.string()), ignore: z.array(z.string()) })
 		.optional(),
 	reopenedTestSnapshots: z.record(z.string(), fingerprintSchema).optional(),
-	baseTestReqs: z
-		.record(z.string(), z.record(z.string(), z.number().int().positive()))
-		.optional(),
-	testReqs: z.record(z.string(), z.array(z.string().min(1))).optional(),
+	baseTestReqs: markerCounts,
+	baseTestCases: markerCounts,
+	testReqs: testMarkers,
+	testCases: testMarkers,
 	characterizationSnapshots: z.record(z.string(), fingerprintSchema).optional(),
 	lockedTests: z.record(z.string(), fingerprintSchema),
 	reviewStatus: z.enum(["pending", "approved", "failed"]).optional(),
@@ -161,6 +166,7 @@ const stateSchema = z.strictObject({
 	workspaceRootCopies: z.record(z.string(), fingerprintSchema).optional(),
 	// Only in paused feature state. These paths keep the task's original test base.
 	pausedTestChanges: z.array(z.string()).optional(),
+	pausedRepairTests: z.array(z.string()).optional(),
 	pausedBlockedTestChanges: z
 		.record(z.string(), z.array(z.string()))
 		.optional(),
@@ -298,7 +304,8 @@ const stateSchema = z.strictObject({
 				})
 				.optional(),
 			// Added REQ IDs by locked test file. Absent on legacy features.
-			testReqs: z.record(z.string(), z.array(z.string().min(1))).optional(),
+			testReqs: testMarkers,
+			testCases: testMarkers,
 			// Tasks parsed from the validated feature plan.
 			tasks: z
 				.array(
@@ -465,12 +472,15 @@ export function writeAtomic(
 	path: string,
 	content: string | Uint8Array,
 	createOnly = false,
+	executeBits?: number,
 ): void {
 	const temp = `${path}.${randomUUID()}.tmp`;
 	try {
 		writeFileSync(temp, content, { encoding: "utf8", flag: "wx" });
 		// Keep the replaced file's permissions, such as a user's 0600.
-		const mode = statSync(path, { throwIfNoEntry: false })?.mode;
+		let mode = statSync(path, { throwIfNoEntry: false })?.mode;
+		if (executeBits !== undefined)
+			mode = ((mode ?? statSync(temp).mode) & ~0o111) | (executeBits & 0o111);
 		if (mode !== undefined && process.platform !== "win32")
 			chmodSync(temp, mode & 0o7777);
 		// A hard link publishes the complete file without replacing a new target.

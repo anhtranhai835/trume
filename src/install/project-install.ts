@@ -67,7 +67,7 @@ function agyHooks(command: string) {
 	};
 }
 
-function taskInstallFiles(root: string) {
+export function taskInstallFiles(root: string) {
 	return readInstallInventory(
 		root,
 		taskInventory,

@@ -250,6 +250,23 @@ export function syncRepoBranches(root: string): string | undefined {
 	for (const repo of projectRepos(root, config)) {
 		const known = recorded[repo.key];
 		const changed = hasChanges(repo);
+		const reportHistoryLoss = (head: string) => {
+			if (
+				!known?.lastCommit ||
+				gitOutput(repo.dir, [
+					"merge-base",
+					"--is-ancestor",
+					known.lastCommit,
+					head,
+				])
+			)
+				return false;
+			warnings.push(
+				`${repo.key}: commit ${known.lastCommit.slice(0, 7)} that ${feature.id} built on is no longer in ${known.branch}'s history (reset, rebase or force-pull). Check that no work was lost`,
+			);
+			recorded[repo.key] = { ...known, lastCommit: head };
+			return true;
+		};
 		// A watched repo still on its main branch (or detached HEAD) moves with
 		// its first change or follows a branch switch before Stop.
 		if (
@@ -266,6 +283,7 @@ export function syncRepoBranches(root: string): string | undefined {
 				known && current === known.branch && head !== known.lastCommit
 					? head
 					: undefined;
+			if (committed && reportHistoryLoss(committed)) continue;
 			if (changed || committed) {
 				const branch = featureBranch(repo, feature, current, committed);
 				if (!branch) {
@@ -327,19 +345,8 @@ export function syncRepoBranches(root: string): string | undefined {
 		const ref = known.branch === "HEAD" ? "HEAD" : `refs/heads/${known.branch}`;
 		const head = text(gitOutput(repo.dir, ["rev-parse", ref])) ?? "";
 		if (!head || head === known.lastCommit) continue;
-		const kept =
-			!known.lastCommit ||
-			gitOutput(repo.dir, [
-				"merge-base",
-				"--is-ancestor",
-				known.lastCommit,
-				head,
-			]) !== undefined;
-		if (!kept)
-			warnings.push(
-				`${repo.key}: commit ${known.lastCommit.slice(0, 7)} that ${feature.id} built on is no longer in ${known.branch}'s history (reset, rebase or force-pull). Check that no work was lost`,
-			);
-		recorded[repo.key] = { ...known, lastCommit: head };
+		if (!reportHistoryLoss(head))
+			recorded[repo.key] = { ...known, lastCommit: head };
 	}
 	updateState(stateFilePath(root), (state) => {
 		if (state.feature?.id !== feature.id) return;

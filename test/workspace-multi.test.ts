@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import {
+	chmodSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
 	renameSync,
 	rmSync,
+	statSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -156,6 +158,29 @@ test("starts a workspace with every child repo and records the feature branches"
 	});
 }, 30_000);
 
+test("REQ-4 a workspace cannot replace a revised parent checklist", () => {
+	const plan = "trume/05-plans/F001-login.md";
+	const base = "## Tasks\n### T01 Login\n- [ ] check A\n- [ ] check C\n";
+	writeFileSync(join(root, plan), base);
+	startTaskWorktree(root, "T01");
+	writeFileSync(
+		join(workspace, plan),
+		base.replace("[ ] check A", "[x] check A"),
+	);
+	const revised = base.replace("check A", "check B");
+	writeFileSync(join(root, plan), revised);
+	const merge = () =>
+		mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), task);
+	expect(merge()).toContain("merge conflict");
+	expect(readFileSync(join(root, plan), "utf8")).toBe(revised);
+	expect(readLocks(root).T01?.merged).toBeUndefined();
+	writeFileSync(join(root, plan), base.replace("[ ] check C", "[x] check C"));
+	expect(merge()).toBeUndefined();
+	expect(readFileSync(join(root, plan), "utf8")).toBe(
+		base.replaceAll("[ ]", "[x]"),
+	);
+}, 30_000);
+
 test("REQ-4 TC-1 EVALUATE rejects repairs outside every repo runner", async () => {
 	const feature = readState(stateFilePath(root)).feature;
 	if (!feature) throw new Error("missing feature");
@@ -176,6 +201,30 @@ test("REQ-4 TC-1 EVALUATE rejects repairs outside every repo runner", async () =
 		expect.stringContaining("tests/repair.test.ts is outside"),
 	);
 	expect(result.requirements.get("REQ-1")).toEqual([]);
+}, 30_000);
+
+test("REQ-4 per-repo runners cannot silently leave a shared script behind", () => {
+	const project = join(root, "trume/project.yaml");
+	const config = readFileSync(project, "utf8").replace(
+		"node test.cjs",
+		"node ../scripts/check.js",
+	);
+	writeFileSync(project, `install: link\n${config}`);
+	const script = "scripts/check.js";
+	mkdirSync(join(root, "scripts"));
+	writeFileSync(join(root, script), "original\n");
+	startTaskWorktree(root, "T01");
+	writeFileSync(join(workspace, script), "changed\n");
+	expect(
+		mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), task),
+	).toContain("unsupported workspace root edit: scripts/check.js");
+	expect(readFileSync(join(root, script), "utf8")).toBe("original\n");
+	expect(readLocks(root).T01?.merged).toBeUndefined();
+	// The workspace install generated its own .gitignore.
+	writeFileSync(join(workspace, script), "original\n");
+	expect(
+		mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), task),
+	).toBeUndefined();
 }, 30_000);
 
 test("REQ-4 review covers root scripts until the workspace merges", () => {
@@ -200,6 +249,39 @@ test("REQ-4 review covers root scripts until the workspace merges", () => {
 		"code changed after review",
 	);
 	expect(readFileSync(join(root, script), "utf8")).toBe("original\n");
+}, 30_000);
+
+test("REQ-4 root script delivery preserves the reviewed executable bits", () => {
+	if (process.platform === "win32") return;
+	writeFileSync(
+		join(root, "trume/project.yaml"),
+		"commands:\n  test: ./scripts/check.sh\n",
+		{ flag: "a" },
+	);
+	const existing = "scripts/bootstrap.sh";
+	mkdirSync(join(root, "scripts"));
+	writeFileSync(join(root, existing), "#!/bin/sh\n", { mode: 0o644 });
+	startTaskWorktree(root, "T01");
+	const state = readState(stateFilePath(workspace));
+	if (!state.task) throw new Error("missing task");
+	const file = "scripts/check.sh";
+	const script = join(workspace, file);
+	chmodSync(join(workspace, existing), 0o755);
+	writeFileSync(script, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+	state.task.reviewedProduct = productSnapshot(workspace, state.task);
+	chmodSync(script, 0o644);
+	expect(mergeTaskWorktree(workspace, state, task)).toContain(
+		"code changed after review",
+	);
+	chmodSync(script, 0o755);
+	const collision = join(root, file);
+	mkdirSync(collision);
+	expect(mergeTaskWorktree(workspace, state, task)).toContain(file);
+	expect(statSync(join(root, existing)).mode & 0o111).toBe(0);
+	rmSync(collision, { recursive: true });
+	expect(mergeTaskWorktree(workspace, state, task)).toBeUndefined();
+	expect(statSync(join(root, existing)).mode & 0o111).toBe(0o111);
+	expect(statSync(join(root, file)).mode & 0o111).toBe(0o111);
 }, 30_000);
 
 test("REQ-4 a renamed workspace root input cannot silently survive delivery", () => {

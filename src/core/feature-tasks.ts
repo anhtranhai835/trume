@@ -40,7 +40,7 @@ import { multiTaskLine, readLocks } from "./task-locks.ts";
 import {
 	carryTestBaseline,
 	changedLockedTests,
-	featureTestReqs,
+	featureTestEvidence,
 	recordTestPaths,
 	snapshotTestFiles,
 	verifyLockedTestHashes,
@@ -309,7 +309,6 @@ export async function featureTaskStop(
 			};
 		}
 		const remaining = tasks.find((task) => !task.done);
-		const testReqs = featureTestReqs(feature, state.task);
 		const completedTests = changedLockedTests(state.task);
 		for (const task of tasks) {
 			const parked = task.blockedTask;
@@ -330,7 +329,7 @@ export async function featureTaskStop(
 		const next: Feature = {
 			...feature,
 			tasks,
-			...(testReqs !== undefined && { testReqs }),
+			...featureTestEvidence(feature, state.task),
 			lastSession: sessionId,
 			phase: remaining ? "implement" : "evaluate",
 		};

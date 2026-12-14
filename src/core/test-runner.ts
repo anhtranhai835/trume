@@ -22,7 +22,11 @@ import {
 	stateFilePath,
 	updateState,
 } from "./state.ts";
-import { changedFiles, snapshotFiles } from "./task-changes.ts";
+import {
+	changedFiles,
+	snapshotFiles,
+	workspaceFileHash,
+} from "./task-changes.ts";
 
 const maxCapturedOutput = 16 * 1024 * 1024;
 
@@ -143,6 +147,7 @@ function rootInputs(
 			(config.commands.test !== undefined || matchesAnyGlob(path, tests)),
 		false,
 		true,
+		workspaceFileHash,
 	);
 	const inputs = testInputs(config);
 	const ignored = listIgnoredTestInputs(
@@ -159,7 +164,8 @@ function rootInputs(
 			const entry = lstatSync(absolute, { throwIfNoEntry: false });
 			if (entry?.isSymbolicLink())
 				files[file] = `link:${readlinkSync(absolute)}`;
-			else if (entry?.isFile()) files[file] = sha256(readFileSync(absolute));
+			else if (entry?.isFile())
+				files[file] = workspaceFileHash(absolute, entry.mode);
 		}
 	}
 	const sorted: Record<string, string | undefined> = {};

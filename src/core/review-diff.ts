@@ -37,7 +37,7 @@ function baseRef(repo: Repo, task?: TaskState): string {
 }
 
 // Independent tasks cannot share planned files. Diff the parked task's
-// committed files from its original start, and everything else from resume.
+// own files from its original start, and everything else from resume.
 function reviewDiff(repo: Repo, task: TaskState | undefined, args: string[]) {
 	const base = baseRef(repo, task);
 	const parked = task?.parkedReview;

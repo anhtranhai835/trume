@@ -148,6 +148,13 @@ describe("resume", () => {
 		writeFileSync(join(root, "helper.ts"), "committed helper\n");
 		git(root, "add", "src", "helper.ts");
 		git(root, "commit", "-qm", "T01");
+		const patch = resumedPatch(task);
+		expect(patch).toContain("+rejected implementation");
+		expect(patch).toContain("+committed helper");
+		expect(patch).not.toContain("other.ts");
+	});
+
+	function resumedPatch(task: runtimeState.TaskState, ...pending: string[]) {
 		runtimeState.updateState(stateFilePath(root), (state) => {
 			state.task = {
 				...task,
@@ -163,14 +170,14 @@ describe("resume", () => {
 				route: "feature",
 				phase: "implement",
 				tasks: [
-					{ ...plan, id: "T01", files },
+					{ ...plan, id: "T01", files: task.files ?? [] },
 					{ ...plan, id: "T02", files: ["other.ts"] },
 				],
 			};
 		});
 		expect(startNextTask(root, "s2")).toContain("starting task T02");
 		writeFileSync(join(root, "other.ts"), "independent work\n");
-		git(root, "add", "other.ts");
+		git(root, "add", "other.ts", ...pending);
 		git(root, "commit", "-qm", "T02");
 		runtimeState.updateState(stateFilePath(root), (state) => {
 			if (state.task) state.task.phase = "done";
@@ -180,9 +187,17 @@ describe("resume", () => {
 		resume(root, "T01");
 		const restored = readState(stateFilePath(root)).task;
 		expect(writeReviewDiff(root, restored)).toBeUndefined();
-		const patch = readFileSync(join(root, reviewDiffFile), "utf8");
-		expect(patch).toContain("+rejected implementation");
-		expect(patch).toContain("+committed helper");
+		return readFileSync(join(root, reviewDiffFile), "utf8");
+	}
+
+	test("REQ-4 resume reviews pending helpers committed by the next task", () => {
+		commitAll(root);
+		writeFileSync(join(root, "prior.ts"), "pre-existing change\n");
+		const task = newTask(root, { id: "F001-T01", files: ["src/"] });
+		writeFileSync(join(root, "helper.ts"), "pending helper\n");
+		const patch = resumedPatch(task, "helper.ts", "prior.ts");
+		expect(patch).toContain("+pending helper");
+		expect(patch).not.toContain("prior.ts");
 		expect(patch).not.toContain("other.ts");
 	});
 

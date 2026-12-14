@@ -34,12 +34,13 @@ import {
 	writeAtomic,
 } from "./state.ts";
 import {
-	featureTestReqs,
+	featureTestEvidence,
 	rootTestProblem,
 	snapshotTestFiles,
 	testCaseCounts,
 	testReqCounts,
 	testRequirements,
+	testRunnerProblem,
 	unknownTestRequirements,
 	verifyLockedTestHashes,
 } from "./test-lock.ts";
@@ -121,7 +122,7 @@ export function featureMentionedReqs(
 	config: ProjectConfig,
 	active?: TaskState,
 ) {
-	const scoped = featureTestReqs(
+	const { testReqs: scoped, testCases } = featureTestEvidence(
 		feature,
 		active?.phase === "done" ? active : undefined,
 		...(feature.tasks ?? []).map((task) => task.blockedTask),
@@ -139,7 +140,7 @@ export function featureMentionedReqs(
 	});
 	const reqs = testReqCounts(projectRoot, files);
 	const evidence = feature.layeredPlan
-		? testCaseEvidence(projectRoot, feature, files, undefined, reqs)
+		? testCaseEvidence(projectRoot, feature, files, reqs, testCases)
 		: undefined;
 	const byFile = new Map<string, string[]>();
 	const runnerProblems: string[] = [];
@@ -148,19 +149,14 @@ export function featureMentionedReqs(
 		for (const req of evidence?.byFile.get(file) ?? []) ids.add(req);
 		const owned =
 			scoped && Object.hasOwn(scoped, file) ? scoped[file] : undefined;
-		// A repair test must belong to a repo whose runner executes it.
-		const unowned =
-			scoped && !owned && ids.size && config.repos && !config.commands.test;
-		const repo = unowned ? repoOf(projectRoot, config, file).repo : undefined;
-		if (unowned && !repo?.commands.test) {
-			runnerProblems.push(
-				repo
-					? `${file} has no configured test runner in ${repo.key}.`
-					: rootTestProblem(file),
-			);
+		const covered = owned ? owned.filter((id) => ids.has(id)) : [...ids];
+		const problem =
+			covered.length && testRunnerProblem(projectRoot, config, file);
+		if (problem) {
+			runnerProblems.push(problem);
 			continue;
 		}
-		byFile.set(file, owned ? owned.filter((id) => ids.has(id)) : [...ids]);
+		byFile.set(file, covered);
 	}
 	return {
 		scoped,
@@ -174,9 +170,11 @@ export function testCaseEvidence(
 	projectRoot: string,
 	feature: Feature,
 	files: string[],
-	taskIds?: string[],
-	explicit = testReqCounts(projectRoot, files),
+	explicit: ReturnType<typeof testReqCounts>,
+	recorded: Feature["testCases"],
+	scope?: { task: TaskState; tests: string[] },
 ) {
+	const taskIds = scope?.tests;
 	const approvedIds = new Set(
 		taskIds ?? feature.tasks?.flatMap(({ tests }) => tests ?? []),
 	);
@@ -187,6 +185,22 @@ export function testCaseEvidence(
 	const casesByFile = testCaseCounts(projectRoot, files);
 	const byFile = new Map<string, string[]>();
 	for (const [file, counts] of Object.entries(casesByFile)) {
+		// TEST can claim only an increase over its baseline or a case already
+		// owned here. EVALUATE also accepts repair files and legacy records.
+		const owned = recorded?.[file];
+		// Older tasks recorded only file hashes. For them, only a new file
+		// can prove a new marker.
+		const baseline = scope?.task.baseTestCases;
+		const unknown =
+			scope && !baseline && Object.hasOwn(scope.task.baseTestSnapshots, file);
+		for (const [id, count] of Object.entries(counts)) {
+			const eligible = taskIds
+				? approvedIds.has(id) &&
+					(owned?.includes(id) ||
+						(!unknown && count > (baseline?.[file]?.[id] ?? 0)))
+				: !owned || owned.includes(id);
+			if (!eligible) delete counts[id];
+		}
 		// Infer ownership only for files without explicit REQ markers.
 		if (Object.hasOwn(explicit, file)) continue;
 		const reqs = new Set<string>();

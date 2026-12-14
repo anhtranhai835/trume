@@ -501,6 +501,32 @@ test("a late worktree of a closed feature cannot finish the next feature's T01",
 	expect(readState(stateFilePath(root)).feature?.tasks?.[0]?.done).toBe(false);
 }, 30_000);
 
+test("REQ-4 TC-1 refuses conflicting Test Plan rows outside the checklist", () => {
+	const feature = readState(stateFilePath(root)).feature;
+	if (!feature) throw new Error("missing feature");
+	const plan = stagePath(feature, "plan");
+	mkdirSync(dirname(join(root, plan)), { recursive: true });
+	writeFileSync(join(root, plan), layeredLoginPlan);
+	git(root, "add", plan);
+	git(root, "commit", "-qm", "plan");
+	const { path } = startTaskWorktree(root, "T01");
+	const parent = layeredLoginPlan.replace("first login", "parent input");
+	writeFileSync(join(root, plan), parent);
+	git(root, "commit", "-qam", "revise TC-1");
+	writeFileSync(
+		join(path, plan),
+		layeredLoginPlan
+			.replace("first login", "task input")
+			.replaceAll("[ ]", "[x]"),
+	);
+	const child = readState(stateFilePath(path));
+	expect(mergeTaskWorktree(path, child, task("T01", ["src/a.js"]))).toContain(
+		"merge conflict",
+	);
+	expect(readFileSync(join(root, plan), "utf8")).toBe(parent);
+	expect(readLocks(root).T01?.merged).toBeUndefined();
+}, 30_000);
+
 test("REQ-4 refuses a stale checklist tick over a revised parent task", () => {
 	const feature = readState(stateFilePath(root)).feature;
 	if (!feature) throw new Error("missing feature");
