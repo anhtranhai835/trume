@@ -6,6 +6,7 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 
 ### Fixed
 
+- Characterization markers recognize relative paths, backslashes, backticks and Windows casing while preserving the inventory path.
 - Pausing an unfinished feature preserves its task, test locks and worktrees even without a backlog entry. Resume by name or with “continue”.
 - Delivery checks recognize GitHub origins with credentials or SSH ports and Markdown code spans in the delivery table.
 - Single-repository task merges reconcile shared catalogs and checklists and roll back if recording the merge fails.

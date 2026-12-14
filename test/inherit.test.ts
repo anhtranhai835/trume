@@ -358,6 +358,20 @@ test("revision does not approve a concurrent edit to baseline design evidence", 
 	expect(() => startBacklogFeature(root)).toThrow("approve baseline");
 });
 
+test("REQ-7 characterization markers resolve to the guarded inventory path", async () => {
+	startFix(root, "Normalize input");
+	for (const marker of [
+		`./${source}`,
+		"`lib\\legacy.cjs`",
+		...(process.platform === "win32" ? [source.toUpperCase()] : []),
+	]) {
+		write(testFile, originalTest.replace(source, marker));
+		expect(editTarget(source).type).toBe("block");
+		await characterizationStop(root, config(), runTest);
+		expect(editTarget(source).type).toBe("allow");
+	}
+});
+
 test("Quick Fix permits new files and requires genuinely passing linked tests for legacy files", async () => {
 	startFix(root, "Normalize input");
 	expect(editTarget(source)).toMatchObject({
