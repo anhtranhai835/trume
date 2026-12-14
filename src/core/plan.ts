@@ -311,6 +311,12 @@ type TaskBlock = PlanTask & {
 	invalidDependencies: string[];
 };
 
+// Fields refreshed when reopening TEST and carried back on a worktree merge.
+export function taskRevision(task: PlanTask) {
+	const { reqs, checkItems, tests, path, interfaces, testCaseVersion } = task;
+	return { reqs, checkItems, tests, path, interfaces, testCaseVersion };
+}
+
 export function sameTaskScope(previous: PlanTask, current: PlanTask): boolean {
 	const scope = (task: PlanTask) => [
 		task.title,

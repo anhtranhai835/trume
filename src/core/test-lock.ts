@@ -10,6 +10,7 @@ import {
 	parsePlan,
 	sameTaskScope,
 	specReqs,
+	taskRevision,
 } from "./plan.ts";
 import { readProjectConfig } from "./project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
@@ -366,7 +367,10 @@ function reopenedReqs(
 	const revised = plan.tasks.find(({ id }) => id === entry.id);
 	if (
 		task.reqs.every((id) => ids.includes(id)) &&
-		(!revised || JSON.stringify(revised.reqs) === JSON.stringify(task.reqs))
+		revised &&
+		JSON.stringify(revised.reqs) === JSON.stringify(task.reqs) &&
+		JSON.stringify(taskRevision(revised)) ===
+			JSON.stringify(taskRevision(entry))
 	)
 		return task.reqs;
 	const local = parent
@@ -394,16 +398,7 @@ function reopenedReqs(
 		throw new Error(
 			`Update the plan for ${entry.id} to match the approved spec in ${ownerRoot} and refresh the task checkout before reopening TEST. If its files or dependencies changed, replan the task.`,
 		);
-	Object.assign(entry, {
-		reqs: revised.reqs,
-		checkItems: revised.checkItems,
-		...(feature.layeredPlan && {
-			tests: revised.tests,
-			path: revised.path,
-			interfaces: revised.interfaces,
-			testCaseVersion: revised.testCaseVersion,
-		}),
-	});
+	Object.assign(entry, taskRevision(revised));
 	return revised.reqs;
 }
 

@@ -12,7 +12,7 @@ import { git, gitOutput, isDefaultBranch } from "./git.ts";
 import { sha256 } from "./hash.ts";
 import { skillIgnores, vendorDir } from "./install-paths.ts";
 import { stagePath, taskReview } from "./layout.ts";
-import { copyTaskBlock, type PlanTask } from "./plan.ts";
+import { copyTaskBlock, type PlanTask, taskRevision } from "./plan.ts";
 import { type ProjectConfig, readProjectConfig } from "./project.ts";
 import { appendTaskAudit } from "./raw-log.ts";
 import { projectRepos, type Repo } from "./repos.ts";
@@ -539,8 +539,11 @@ function markTaskMerged(
 			]);
 			if (head.ok) recorded.lastCommit = head.out;
 		}
+		const completed = child.feature?.tasks?.find(({ id }) => id === task.id);
 		const tasks = main.feature.tasks.map((planTask) =>
-			planTask.id === task.id ? { ...planTask, done: true } : planTask,
+			planTask.id === task.id
+				? { ...planTask, ...taskRevision(completed ?? task), done: true }
+				: planTask,
 		);
 		const testReqs = featureTestReqs(main.feature, child.task);
 		main.feature = {

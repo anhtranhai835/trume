@@ -17,6 +17,7 @@ import { featureTaskStop, startNextTask } from "../src/core/feature-tasks.ts";
 import * as gitCommands from "../src/core/git.ts";
 import { inputBacklog } from "../src/core/inputs.ts";
 import { stagePath } from "../src/core/layout.ts";
+import { parsePlan } from "../src/core/plan.ts";
 import { readProjectConfig } from "../src/core/project.ts";
 import { resume, statusReport } from "../src/core/project-commands.ts";
 import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
@@ -40,6 +41,7 @@ import { pruneMergedWorktrees } from "../src/core/worktree-prune.ts";
 import { initProject } from "../src/install/init.ts";
 import { runCli } from "./fixtures/cli.ts";
 import { git } from "./fixtures/git.ts";
+import { layeredLoginPlan } from "./fixtures/plan.ts";
 
 const {
 	existsSync,
@@ -214,6 +216,40 @@ test.each(["done", "feature", "next", "fix"] as const)(
 	},
 	30_000,
 );
+
+test("REQ-3 reopening TEST carries a revised TC and checklist for the same REQ into the parent", () => {
+	const feature = readState(stateFilePath(root)).feature;
+	if (!feature) throw new Error("missing feature");
+	const spec = join(root, stagePath(feature, "spec"));
+	const plan = join(root, stagePath(feature, "plan"));
+	mkdirSync(dirname(spec), { recursive: true });
+	mkdirSync(dirname(plan), { recursive: true });
+	writeFileSync(spec, "## Requirements\n- REQ-1: Login\n");
+	writeFileSync(plan, layeredLoginPlan.replaceAll("TC-1", "TC-2"));
+	git(root, "add", "trume");
+	git(root, "commit", "-qm", "revise login test case");
+	const [original] = parsePlan(layeredLoginPlan, ["REQ-1"], true).tasks;
+	if (!original) throw new Error("missing login task");
+	updateState(stateFilePath(root), (state) => {
+		state.feature = {
+			...feature,
+			layeredPlan: true,
+			approvals: { spec: hashFile(spec) },
+			tasks: [{ ...original, done: false }],
+		};
+	});
+	const { path } = startTaskWorktree(root, "T01");
+	updateState(stateFilePath(path), (state) => {
+		if (state.task) state.task.phase = "code";
+	});
+	reopenTest(path, "use the revised login case");
+	const child = readState(stateFilePath(path));
+	expect(mergeTaskWorktree(path, child, original)).toBeUndefined();
+	const merged = readState(stateFilePath(root)).feature?.tasks?.[0];
+	expect(merged?.tests).toEqual(["TC-2"]);
+	expect(merged?.checkItems).toContain("Tests: TC-2 in test/login.test.ts");
+	expect(merged?.testCaseVersion).not.toBe(original.testCaseVersion);
+}, 30_000);
 
 test("runs tasks in locked worktrees and keeps review approval on a merge retry", async () => {
 	const featurePlan = readState(stateFilePath(root)).feature;
