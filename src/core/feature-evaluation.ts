@@ -35,6 +35,7 @@ import {
 } from "./state.ts";
 import {
 	featureTestReqs,
+	rootTestProblem,
 	snapshotTestFiles,
 	testCaseCounts,
 	testReqCounts,
@@ -201,6 +202,10 @@ export async function evaluationProblems(
 			);
 			for (const file of parityTests) {
 				const key = repoOf(projectRoot, config, file).repo?.key ?? "";
+				if (result.repoResults && !key) {
+					problems.push(rootTestProblem(file));
+					continue;
+				}
 				const output = result.repoResults
 					? (result.repoResults.get(key)?.output ?? "")
 					: result.output;

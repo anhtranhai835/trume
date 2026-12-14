@@ -32,7 +32,7 @@ import {
 	stateFilePath,
 	updateState,
 } from "./state.ts";
-import { formatTaskStatus } from "./task.ts";
+import { formatTaskStatus, taskBaseline } from "./task.ts";
 import {
 	blockedWorktrees,
 	parallelResumeProblem,
@@ -117,10 +117,19 @@ function resumeHere(projectRoot: string, taskId?: string): string {
 				(task) => task.blockedTask && (!taskId || task.id === taskId),
 			);
 			if (parked?.blockedTask) {
+				const restored = {
+					...parked.blockedTask,
+					...taskBaseline(
+						projectRoot,
+						readProjectConfig(projectRoot),
+						parked.blockedTask.files,
+						parked.blockedTask.baseChanges,
+					),
+				};
 				const completedTests =
 					current?.phase === "done" ? changedLockedTests(current) : undefined;
-				if (parked.blockedTask.blockedFrom === "test") {
-					state.task = { ...parked.blockedTask, lockedTests: {} };
+				if (restored.blockedFrom === "test") {
+					state.task = { ...restored, lockedTests: {} };
 					if (completedTests) {
 						state.task = carryTestBaseline(
 							projectRoot,
@@ -133,11 +142,8 @@ function resumeHere(projectRoot: string, taskId?: string): string {
 					// at their newer hashes; a test only this parked task locked stays
 					// locked too.
 					state.task = {
-						...parked.blockedTask,
-						lockedTests: {
-							...parked.blockedTask.lockedTests,
-							...(completedTests ?? current?.lockedTests),
-						},
+						...restored,
+						lockedTests: { ...restored.lockedTests, ...completedTests },
 					};
 				}
 				delete parked.blockedTask;

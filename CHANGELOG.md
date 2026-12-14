@@ -6,6 +6,16 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 
 ### Fixed
 
+- Resuming a blocked task keeps its test locks separate from those of another blocked task.
+- Resumed tasks exclude intervening commits from scope warnings and review patches while keeping their own pending edits visible.
+- Cleanup removes numbered replacement workspaces, their child worktrees, task branches and locks.
+- Reopened task branches can follow a squash or rebase merge. New locks record the delivered commits so later work stays protected.
+- Workspace commits made on a default branch between Stops move onto the feature branch or produce a warning if switching would leave them behind.
+- TEST and migration evaluation explain how to run workspace tests outside the configured repositories.
+- Literal `- changed:` and `- skipped:` fields in checklist descriptions no longer truncate edge cases or complete unticked items.
+- Plans approved in Claude Code keep a single trume frontmatter block.
+- Claude Code plan approval checks the same foundation, input mapping and migration evidence as Stop.
+- Specs accept numbered, bold, ID-headed and multiline user stories and distinguish malformed sentences from missing acceptance criteria.
 - Characterization markers recognize relative paths, backslashes, backticks and Windows casing while preserving the inventory path.
 - Pausing an unfinished feature preserves its task, test locks and worktrees even without a backlog entry. Resume by name or with “continue”.
 - Delivery checks recognize GitHub origins with credentials or SSH ports and Markdown code spans in the delivery table.
@@ -13,6 +23,11 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 - Reopening TEST refreshes revised checklists and test cases even when REQ IDs stay the same, and merging preserves them in the parent.
 - Plan and branch reviews can finish without approving a pending spec, baseline or overlay.
 - RED accepts a Bun module-load error that names the new test, even under a file heading.
+
+### Tests
+
+- The unlisted-feature resume scenario keeps its test command so PLAN can create the plan directory.
+- Delivery and resume scenarios cover invalid repository paths, paused-feature discovery and the status hint.
 
 ## 1.0.1
 

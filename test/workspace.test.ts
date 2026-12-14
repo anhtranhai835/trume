@@ -263,15 +263,21 @@ test("a repo gets the feature branch when it first changes, and drift is reporte
 	expect(syncRepoBranches(root)).toBeUndefined();
 });
 
-test("work committed between Stops and a later branch switch keep their record", () => {
+test("Bug 10a: work committed on main between Stops follows the feature branch", () => {
 	startFeature(root, "Login");
 	expect(syncRepoBranches(root)).toBeUndefined();
 	// backend is changed and committed before the next Stop sees it.
+	git("backend", "branch", "feat/F001-login");
 	write("backend/src/app.js", "export const b = 2;\n");
 	git("backend", "commit", "-qam", "feat: backend");
+	const committed = git("backend", "rev-parse", "HEAD");
+	expect(syncRepoBranches(root)).toContain("the changes stay on main");
+	git("backend", "branch", "-m", "feat/F001-login", "old");
 	expect(syncRepoBranches(root)).toBeUndefined();
 	const backend = readState(stateFilePath(root)).feature?.repos?.backend;
-	expect(backend?.lastCommit).toBe(git("backend", "rev-parse", "HEAD"));
+	expect(backend?.branch).toBe("feat/F001-login");
+	expect(git("backend", "branch", "--show-current")).toBe(backend?.branch);
+	expect(backend?.lastCommit).toBe(committed);
 	expect(backend?.base).not.toBe(backend?.lastCommit);
 
 	write("frontend/src/app.js", "export const login = 1;\n");

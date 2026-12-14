@@ -7,6 +7,7 @@ import {
 	planDesignCurrent,
 	planSpecCurrent,
 } from "../core/feature-documents.ts";
+import { planEntryProblem, planLegacyEvidence } from "../core/feature-stop.ts";
 import { sha256 } from "../core/hash.ts";
 import { stagePath } from "../core/layout.ts";
 import { appendTaskAudit } from "../core/raw-log.ts";
@@ -47,7 +48,9 @@ export function claudePlanExit(
 		return { type: "allow" };
 
 	const rejection = (reason: string): HookDecision => {
-		const message = `trume: PLAN — ${reason}`;
+		const message = reason.startsWith("trume:")
+			? reason
+			: `trume: PLAN — ${reason}`;
 		return event.kind === "tool-pre"
 			? { type: "block", reason: message }
 			: {
@@ -55,6 +58,8 @@ export function claudePlanExit(
 					text: `${message} Submit the current plan again for approval.`,
 				};
 	};
+	const issue = planEntryProblem(root, feature);
+	if (issue) return rejection(issue);
 	const proof = {
 		sessionId: event.sessionId,
 		toolUseId: tool.toolUseId,
@@ -77,7 +82,11 @@ export function claudePlanExit(
 				).data?.plan;
 	if (!plan?.trim())
 		return rejection("Claude did not provide the plan text for validation.");
-	const content = featureDocFrontmatter("plan", feature.id) + plan;
+	const body = plan.replace(
+		/^---\r?\n(?:[^\n]*\n)*?---(?:\r?\n|$)(?:[ \t]*\r?\n)*/,
+		"",
+	);
+	const content = featureDocFrontmatter("plan", feature.id) + body;
 	if (feature.planToRevise === sha256(content))
 		return rejection("Update the plan to match the current spec and design.");
 	const problems = docProblems(root, feature, "plan", content);
@@ -85,6 +94,9 @@ export function claudePlanExit(
 		return rejection(
 			`Fix the plan before submitting it: ${problems.join("; ")}.`,
 		);
+
+	const legacy = planLegacyEvidence(root, feature);
+	if (legacy?.problem) return rejection(legacy.problem);
 
 	if (event.kind === "tool-pre") {
 		return setFeature(root, { ...feature, nativePlanReview: proof }, feature)

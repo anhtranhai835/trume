@@ -206,11 +206,18 @@ export function unknownTestRequirements(
 	return problems;
 }
 
+export const rootTestProblem = (file: string) =>
+	`${file} is outside the configured repositories. Set a root commands.test in trume/project.yaml or move the test into a repository.`;
+
 export function classifyRedRun(
 	result: SuiteResult,
 	newTests: readonly string[] = [],
 	repoForTest?: (file: string) => string | undefined,
 ): { ok: true } | { ok: false; reason: string } {
+	if (result.repoResults) {
+		const outside = newTests.find((file) => !repoForTest?.(file));
+		if (outside) return { ok: false, reason: rootTestProblem(outside) };
+	}
 	if (result.problem) return { ok: false, reason: result.problem };
 	if (result.passed) {
 		return {

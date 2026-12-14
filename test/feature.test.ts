@@ -33,7 +33,7 @@ import {
 } from "../src/core/inputs.ts";
 import { designPath, stagedFeature, stagePath } from "../src/core/layout.ts";
 import { readProjectConfig } from "../src/core/project.ts";
-import { resume } from "../src/core/project-commands.ts";
+import { resume, statusReport } from "../src/core/project-commands.ts";
 import { appendTaskAudit } from "../src/core/raw-log.ts";
 import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
 import { productSnapshot } from "../src/core/review-diff.ts";
@@ -1187,7 +1187,7 @@ describe("spec and plan validation", () => {
 		expect(featureStop(root)).toBeUndefined();
 	});
 
-	test("REQ-3: Claude validates before its dialog and only saves the successful approved response", async () => {
+	test("REQ-3, Bug 12: Claude applies PLAN gates and saves the approved response with one header", async () => {
 		toSpec();
 		fill(doc("spec"));
 		approveDoc(root, "F001", "spec");
@@ -1218,6 +1218,12 @@ describe("spec and plan validation", () => {
 			reason: expect.stringContaining("Call EnterPlanMode"),
 		});
 		const draft = readFileSync(doc("plan"), "utf8");
+		const architecture = join(root, "trume/architecture.md");
+		rmSync(architecture);
+		expect((await hook("PreToolUse", {})).stdout).toContain(
+			"cannot enter PLAN because the foundation or inputs are incomplete",
+		);
+		writeFileSync(architecture, completedArchitecture);
 		const spec = readFileSync(doc("spec"), "utf8");
 		writeFileSync(doc("spec"), `${spec}\nUnapproved edit.\n`);
 		expect((await hook("PreToolUse", {})).stdout).toContain(
@@ -1255,7 +1261,8 @@ describe("spec and plan validation", () => {
 		expect(feature()?.approvals?.plan).toBeUndefined();
 		expect(readFileSync(doc("plan"), "utf8")).toBe(draft);
 
-		writeFileSync(filePath, layeredLoginPlan);
+		const header = "---\r\ntemplate: draft\r\n---\r\n\r\n";
+		writeFileSync(filePath, header + layeredLoginPlan);
 		expect(
 			await hook("PreToolUse", { tool_input: { planFilePath: filePath } }),
 		).toMatchObject({ code: 0, stdout: "" });
@@ -1271,8 +1278,18 @@ describe("spec and plan validation", () => {
 			"Reuse the existing writer.",
 		);
 		const response = {
-			tool_response: { plan: approved, isAgent: false, filePath },
+			tool_response: { plan: header + approved, isAgent: false, filePath },
 		};
+		updateState(stateFilePath(root), (state) => {
+			if (state.feature) state.feature.migrationUnits = ["login"];
+		});
+		expect((await hook("PostToolUse", response)).stdout).toContain(
+			"legacy behavior evidence is incomplete",
+		);
+		expect(feature()?.approvals?.plan).toBeUndefined();
+		updateState(stateFilePath(root), (state) => {
+			if (state.feature) delete state.feature.migrationUnits;
+		});
 		expect(
 			(
 				await hook("PostToolUse", {
@@ -1448,7 +1465,6 @@ describe("tasks from the plan", () => {
 	});
 
 	test("REQ-6 an unlisted feature resumes its locked task by name or continue", () => {
-		writeFileSync(join(root, "trume/project.yaml"), "mode: idea\n");
 		toImplement();
 		startNextTask(root, "s2");
 		const path = stateFilePath(root);
@@ -1464,6 +1480,7 @@ describe("tasks from the plan", () => {
 		]) {
 			expect(closeWork(root)).toContain("paused feature F001");
 			expect(readState(path).task).toBeUndefined();
+			expect(statusReport(root)).toContain("resume paused feature F001 Login");
 			expect(resume()).toMatchObject({ id: "F001", phase: "implement" });
 			expect(readState(path).task).toEqual(task);
 		}

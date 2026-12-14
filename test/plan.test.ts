@@ -39,6 +39,30 @@ describe("spec validator", () => {
 		expect(specProblems(text)).toEqual([]);
 	});
 
+	test("Bug 13: Markdown stories distinguish malformed sentences from missing criteria", () => {
+		const text = spec("- REQ-1: x");
+		const sentence = "Write each user story as “As a …, I want … so that …”.";
+		for (const [story, problems] of [
+			["1. As a user, I want access so that I can work.", []],
+			["- **As a user**, I want access so that I can work.", []],
+			["### US-1: As an editor, I want access so that I can work.", []],
+			["As a user,\nI want access,\nso that I can work.", []],
+			["As a user, I want access.", [sentence]],
+			["As a user, I need access so that I can work.", [sentence]],
+		] as const) {
+			const input = text.replace(/^- As a user,.*$/m, story);
+			expect(specProblems(input)).toEqual([...problems]);
+		}
+		const extra = "As a user,\nI want REQ-1 so that I can work.";
+		const input = text.replace(
+			"## Interface Contracts",
+			`${extra}\n\n## Interface Contracts`,
+		);
+		expect(specProblems(input)).toEqual([
+			"Each user story needs acceptance criteria citing a requirement ID",
+		]);
+	});
+
 	test("reports missing REQ ids, duplicates and open questions", () => {
 		expect(specProblems(spec("- Users can log in."))).toEqual([
 			"Requirements has no line with a REQ-n id",
@@ -382,6 +406,22 @@ describe("plan parser", () => {
 });
 
 describe("task checklist", () => {
+	test("Bug 11: literal skipped and changed fields stay in unticked edge cases", () => {
+		for (const item of [
+			"Edge REQ-2 [state] payload flag - skipped: true => return 204",
+			"Edge REQ-2 [state] payload flag — skipped: true => return 204",
+			"Edge REQ-2 [CLI] dry-run summary => prints - skipped: 0",
+			"Edge REQ-2 [CLI] dry-run summary => prints - changed: 1",
+		]) {
+			const text = plan.replace("return clear errors", item);
+			const parsed = parsePlan(text, ["REQ-1", "REQ-2"]);
+			expect(parsed.tasks[1]?.checkItems).toEqual([item]);
+			expect(parsed.checkedTaskIds.has("T02")).toBe(false);
+			const explained = `${text.trim()} -- skipped: reused`;
+			expect(checklistProblems(explained, "T02", [item])).toEqual([]);
+		}
+	});
+
 	test("needs every item ticked or explained before the task is done", () => {
 		expect(checklistProblems(plan, "T01")).toEqual([]);
 		expect(checklistProblems(plan, "T02")).toEqual([

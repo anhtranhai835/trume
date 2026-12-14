@@ -276,7 +276,7 @@ describe("verifyStop", () => {
 		).toBeString();
 	});
 
-	test("workspace TEST takes red evidence only from the repo running a changed test", async () => {
+	test("Bug 10b: workspace TEST needs a runner for each changed test", async () => {
 		writeFileSync(
 			config,
 			"repos:\n  api:\n    path: api\n    commands:\n      test: node check.cjs\n  web:\n    path: web\n    commands:\n      test: node check.cjs\n",
@@ -289,6 +289,13 @@ describe("verifyStop", () => {
 		);
 		const runner = join(root, "web/check.cjs");
 		writeFileSync(runner, 'console.log("PASS test/auth.test.cjs");');
+		startTask(root, { id: "T01", reqs: ["REQ-1"] });
+		const outside = join(root, "auth.test.cjs");
+		writeFileSync(outside, "// REQ-1\n");
+		expect(await verifyStop(event, root)).toMatchObject({
+			reason: expect.stringContaining("root commands.test"),
+		});
+		rmSync(outside);
 		startTask(root, { id: "T01", reqs: ["REQ-1"] });
 		writeFileSync(join(root, "web/test/auth.test.cjs"), "// REQ-1\n");
 		expect(await verifyStop(event, root)).toMatchObject({

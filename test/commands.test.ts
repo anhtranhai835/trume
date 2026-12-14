@@ -14,6 +14,7 @@ import { type SkillLesson, skillLessonReport } from "../src/core/feedback.ts";
 import { setOverride } from "../src/core/gates.ts";
 import { inputBacklog } from "../src/core/inputs.ts";
 import { taskEscalation } from "../src/core/layout.ts";
+import { readProjectConfig } from "../src/core/project.ts";
 import {
 	doctor,
 	resume,
@@ -21,10 +22,14 @@ import {
 	statusReport,
 } from "../src/core/project-commands.ts";
 import { appendLog } from "../src/core/raw-log.ts";
+import { reviewDiffFile, writeReviewDiff } from "../src/core/review-diff.ts";
 import * as runtimeState from "../src/core/state.ts";
+import { newTask } from "../src/core/task.ts";
+import { filesOutsideScope } from "../src/core/task-changes.ts";
 import { hashFile } from "../src/core/test-lock.ts";
 import { installMissingAgents } from "../src/install/agents.ts";
 import { runCli } from "./fixtures/cli.ts";
+import { commitAll, git } from "./fixtures/git.ts";
 
 const { readState, stateFilePath, writeAtomic } = runtimeState;
 let root: string;
@@ -80,14 +85,14 @@ describe("resume", () => {
 		expect(JSON.parse(audit.trim()).action).toBe("resume");
 	});
 
-	test("resumes the named parked task, parking the other blocked one", () => {
+	test("Bug 8a: swapping blocked tasks keeps their RED locks separate", () => {
 		const blocked = (id: string) => ({
 			id,
 			phase: "blocked",
 			blockedFrom: "code",
 			reqs: [],
 			baseTestSnapshots: {},
-			lockedTests: {},
+			lockedTests: { [`${id}.test.ts`]: "a".repeat(64) },
 			reviewAttempts: 3,
 		});
 		const planTask = (id: string) => ({
@@ -128,8 +133,55 @@ describe("resume", () => {
 		const state = readState(stateFilePath(root));
 		expect(state.task?.id).toBe("F001-T01");
 		expect(state.task?.phase).toBe("code");
+		expect(state.task?.lockedTests).toEqual(blocked("F001-T01").lockedTests);
 		expect(state.feature?.tasks?.[1]?.blockedTask?.id).toBe("F001-T02");
 		expect(state.feature?.tasks?.[0]?.blockedTask).toBeUndefined();
+	});
+
+	test("Bug 8b: resume excludes intervening commits from scope and review but keeps local task edits", () => {
+		writeFileSync(join(root, "a.ts"), "original\n");
+		commitAll(root);
+		writeFileSync(join(root, "draft.ts"), "prior\n");
+		const files = ["a.ts", "draft.ts"];
+		const task = newTask(root, { id: "F001-T01", files });
+		writeFileSync(join(root, "draft.ts"), "revised\n");
+		writeFileSync(join(root, "a.ts"), "unfinished\n");
+		writeFileSync(join(root, "b.ts"), "other task\n");
+		git(root, "add", "b.ts");
+		git(root, "commit", "-qm", "T02");
+		writeFileSync(join(root, "c.ts"), "in progress\n");
+		runtimeState.updateState(stateFilePath(root), (state) => {
+			state.feature = {
+				id: "F001",
+				name: "Demo",
+				route: "feature",
+				phase: "implement",
+				tasks: [
+					{
+						id: "T01",
+						title: "First",
+						reqs: [],
+						files,
+						depends: [],
+						done: false,
+						blockedTask: { ...task, phase: "blocked", blockedFrom: "code" },
+					},
+				],
+			};
+		});
+		resume(root, "T01");
+		const restored = readState(stateFilePath(root)).task;
+		if (!restored) throw new Error("missing task");
+		const { paths } = readProjectConfig(root);
+		expect(filesOutsideScope(root, restored, paths)).toEqual([]);
+		expect(restored.baseChanges).toEqual({
+			...task.baseChanges,
+			"c.ts": hashFile(join(root, "c.ts")),
+		});
+		expect(writeReviewDiff(root, restored)).toBeUndefined();
+		const patch = readFileSync(join(root, reviewDiffFile), "utf8");
+		expect(patch).toContain("+unfinished");
+		expect(patch).not.toContain("b.ts");
 	});
 
 	test("status and doctor report the escalation of a parked task", () => {
