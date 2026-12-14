@@ -4,7 +4,12 @@ import { requireBaseline } from "./baseline.ts";
 import { ensureDoc } from "./feature-documents.ts";
 import { expireTaskOverrides } from "./gates.ts";
 import { sha256 } from "./hash.ts";
-import { backlogItems, nextBacklogFeature, pendingInputs } from "./inputs.ts";
+import {
+	backlogItems,
+	nextBacklogFeature,
+	pendingInputs,
+	unlistedPause,
+} from "./inputs.ts";
 import {
 	designGrill,
 	designPath,
@@ -93,6 +98,12 @@ function nextNamedFeature(
 				? `${listed.id} ${listed.name} was already started.`
 				: `"${name.trim()}" is not in the migration backlog. Open one of: ${items.map((item) => `${item.id} ${item.name}`).join(", ")}.`,
 		);
+	const paused = unlistedPause(
+		projectRoot,
+		new Set(items.map((item) => item.id)),
+		matches,
+	);
+	if (paused) return paused;
 	const max = Math.max(
 		0,
 		...used,
@@ -337,6 +348,8 @@ function openNewFeature(
 
 export function backlogCloseLine(root: string, closedId?: string): string {
 	const item = nextBacklogFeature(root, closedId);
+	if (item && "resume" in item)
+		return `Say "continue" to resume ${item.id} ${item.name}.`;
 	return item
 		? `Next in the backlog: ${item.id} ${item.name}. Say "continue" to start it.`
 		: "Say what to build next.";
@@ -407,12 +420,7 @@ function closeOpenWork(projectRoot: string, current: Feature): string {
 	if (
 		!setFeature(projectRoot, undefined, current, (state) => {
 			const ownsTask = state.task?.id.startsWith(`${current.id}-`);
-			if (
-				current.route === "feature" &&
-				backlogItems(projectRoot).some(
-					({ id, done }) => id === current.id && !done,
-				)
-			) {
+			if (current.route === "feature") {
 				expireTaskOverrides(projectRoot, state);
 				if (state.overrides?.lock) relockTests(projectRoot, state);
 				// Use the runtime state format so task and feature snapshots are

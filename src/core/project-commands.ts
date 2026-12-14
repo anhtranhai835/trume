@@ -240,7 +240,11 @@ export function statusReport(projectRoot: string): string {
 	if (feature) lines.push(feature);
 	if (!state.feature || state.feature.phase === "closed") {
 		const item = nextBacklogFeature(projectRoot, state.feature?.id);
-		if (item)
+		if (item && "resume" in item)
+			lines.push(
+				`Use trume next to resume paused feature ${item.id} ${item.name}.`,
+			);
+		else if (item)
 			lines.push(
 				`Next backlog feature: ${item.id} ${item.name}. Use trume next to start Research.`,
 			);

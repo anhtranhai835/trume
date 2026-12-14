@@ -151,7 +151,7 @@ The orchestrator starts a session in the printed folder for each independent rea
 
 Trume closes the feature after evaluation passes and the agent records delivery under `trume/07-evaluation/`. The report includes what was built, the test command and exit code, assumptions to check, input coverage, and the shipped commit, branch, PR and green CI. Its `REQ | Tests` table lists matching test files for each requirement and shows — for any gap. Evaluation checks the `REQ-n` mentions added by this feature's tasks that still exist in its locked test files. A missing test or an unknown ID in that evidence blocks evaluation. Features started before the upgrade keep their repository-wide requirement scan. The PR stays open until you say “merge”. The agent then merges it, deletes its branch and updates the default branch. After a confirmed merge, `docs-manager` checks docs, README variants and CHANGELOG and reports gaps without editing the default branch. Release covers merges made outside Ship. After closing, say “continue” to start the next unfinished feature in `trume/00-baseline/backlog.md`. To overrule a decision, say what should change. The agent revises the spec and Changelog first, then the tests and code.
 
-Say “pause this feature” to pause unfinished work. Its backlog entry stays open and “continue” can pick it up again.
+Say “pause this feature” to save unfinished work, including the active task and its test locks. Use `trume feature <same name>` to resume it. “Continue” picks up the most recently paused feature outside the backlog first, then follows the open backlog entries.
 
 In multi execution, each step has a fresh role agent and the orchestrator carries the plan and verdicts. Say “continue” in a new chat to resume open work.
 
