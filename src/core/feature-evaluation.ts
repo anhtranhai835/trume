@@ -131,21 +131,42 @@ export function featureMentionedReqs(
 	).filter((file) => {
 		if (!scoped) return true;
 		if (Object.hasOwn(scoped, file)) return scoped[file]?.length;
-		return feature.layeredPlan && feature.phase === "evaluate";
+		return (
+			feature.layeredPlan &&
+			feature.phase === "evaluate" &&
+			feature.testPathsRecorded
+		);
 	});
 	const reqs = testReqCounts(projectRoot, files);
 	const evidence = feature.layeredPlan
-		? testCaseEvidence(projectRoot, feature, files)
+		? testCaseEvidence(projectRoot, feature, files, undefined, reqs)
 		: undefined;
 	const byFile = new Map<string, string[]>();
+	const runnerProblems: string[] = [];
 	for (const file of files) {
 		const ids = new Set(Object.keys(reqs[file] ?? {}));
 		for (const req of evidence?.byFile.get(file) ?? []) ids.add(req);
 		const owned =
 			scoped && Object.hasOwn(scoped, file) ? scoped[file] : undefined;
+		if (scoped && !owned && ids.size && config.repos && !config.commands.test) {
+			const { repo } = repoOf(projectRoot, config, file);
+			if (!repo?.commands.test) {
+				runnerProblems.push(
+					repo
+						? `${file} has no configured test runner in ${repo.key}.`
+						: rootTestProblem(file),
+				);
+				continue;
+			}
+		}
 		byFile.set(file, owned ? owned.filter((id) => ids.has(id)) : [...ids]);
 	}
-	return { scoped, mentioned: testRequirements(byFile), evidence };
+	return {
+		scoped,
+		mentioned: testRequirements(byFile),
+		evidence,
+		runnerProblems,
+	};
 }
 
 export function testCaseEvidence(
@@ -153,6 +174,7 @@ export function testCaseEvidence(
 	feature: Feature,
 	files: string[],
 	taskIds?: string[],
+	explicit = testReqCounts(projectRoot, files),
 ) {
 	const approvedIds = new Set(
 		taskIds ?? feature.tasks?.flatMap(({ tests }) => tests ?? []),
@@ -164,6 +186,8 @@ export function testCaseEvidence(
 	const casesByFile = testCaseCounts(projectRoot, files);
 	const byFile = new Map<string, string[]>();
 	for (const [file, counts] of Object.entries(casesByFile)) {
+		// Infer ownership only for files without explicit REQ markers.
+		if (Object.hasOwn(explicit, file)) continue;
 		const reqs = new Set<string>();
 		for (const id of Object.keys(counts)) {
 			const req = owners.get(id);
@@ -256,12 +280,13 @@ export async function evaluationProblems(
 			`${stagePath(feature, "spec")} or its supporting documents have changed since approval. Restore the approved versions or have the independent reviewer review the current versions, then run trume approve spec after a pass`,
 		);
 	const reqs = specReqs(spec);
-	const { scoped, mentioned, evidence } = featureMentionedReqs(
+	const { scoped, mentioned, evidence, runnerProblems } = featureMentionedReqs(
 		projectRoot,
 		feature,
 		config,
 		readState(stateFilePath(projectRoot)).task,
 	);
+	problems.push(...runnerProblems);
 	const scope = scoped ? "this feature's tests" : "any test";
 	const requirements = new Map<string, string[]>();
 	for (const id of reqs) {

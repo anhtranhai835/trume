@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import {
 	evaluationProblems,
 	evaluationReportProblems,
+	featureMentionedReqs,
 } from "../src/core/feature-evaluation.ts";
 import { stagePath } from "../src/core/layout.ts";
 import { parseProjectConfig } from "../src/core/project.ts";
@@ -60,6 +61,28 @@ test("workspace Delivery needs a real row for each changed repo only", () => {
 			workspace,
 		),
 	).toEqual([]);
+});
+
+test("REQ-4 TC-1 upgrades keep unrecorded tests out of evaluation coverage", () => {
+	const root = mkdtempSync(join(tmpdir(), "trume-evaluation-"));
+	try {
+		const feature: Feature = {
+			id: "F001",
+			name: "Login",
+			route: "feature",
+			phase: "evaluate",
+			layeredPlan: true,
+			testReqs: { "login.test.ts": ["REQ-1"] },
+		};
+		writeFileSync(join(root, "login.test.ts"), "// REQ-1");
+		writeFileSync(join(root, "old.test.ts"), "// REQ-2 TC-1 REQ-99");
+		const config = parseProjectConfig("schemaVersion: 1\nmode: docs\n");
+		expect(featureMentionedReqs(root, feature, config).mentioned).toEqual(
+			new Map([["REQ-1", ["login.test.ts"]]]),
+		);
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
 });
 
 test("REQ-4: Evaluate finds planned TCs in feature-locked tests for their REQs", async () => {

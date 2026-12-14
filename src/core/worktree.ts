@@ -251,9 +251,7 @@ function reattachTaskWorktree(
 	// after delivery. Older locks recorded only the merged flag.
 	if (
 		!ancestor &&
-		(!merged ||
-			(merged.mergedHeads &&
-				merged.mergedHeads[key] !== git(root, ["rev-parse", branch]).out))
+		merged?.mergedHeads?.[key] !== git(root, ["rev-parse", branch]).out
 	)
 		throw new Error(
 			`${branch} has commits that are not in ${parentBranch}. Merge or delete it, then run this again.`,

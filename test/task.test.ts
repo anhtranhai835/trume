@@ -157,6 +157,19 @@ describe("task lifecycle and test locking", () => {
 		});
 	});
 
+	test("REQ-1 Bun headings with spaces require a failure in the new test", () => {
+		const file = "test/login flow.test.ts";
+		for (const [line, ok] of [
+			["(pass) login", false],
+			["(pass) login\nloaded test/login flow.test.ts", false],
+			["(fail) login", true],
+			[`error: Cannot find module './login' from '${file}'`, true],
+		] as const) {
+			const output = `${file}:\n${line}\ntest/other.test.ts:\n(fail) old`;
+			expect(classifyRedRun({ output, passed: false }, [file]).ok).toBe(ok);
+		}
+	});
+
 	test("REQ-1 recognizes RED when Bun cannot load the new test's module", () => {
 		for (const output of [
 			"bun test v1.3.0\n\ntest/calc.test.ts:\nerror: Cannot find module '../src/calc.ts' from '/app/test/calc.test.ts'",

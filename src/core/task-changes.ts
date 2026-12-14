@@ -286,6 +286,29 @@ export function filesOutsideScope(
 		.sort();
 }
 
+// Capture commits before handing the checkout to another task, including
+// changes outside Files. On resume only assigned paths and the task's tests
+// can be attributed to it among commits made while it waited (or on upgrade).
+export function withParkedReview(
+	root: string,
+	task: TaskState,
+	resuming = false,
+): TaskState {
+	const commits = task.parkedReview?.commits ?? task.baseCommits;
+	if (!commits) return task;
+	const files = new Set(task.parkedReview?.files);
+	for (const path of committedSince(root, task.baseCommits)) {
+		if (
+			!resuming ||
+			!task.files?.length ||
+			plannedFile(path, task.files) ||
+			Object.hasOwn(task.testReqs ?? {}, path)
+		)
+			files.add(path);
+	}
+	return { ...task, parkedReview: { commits, files: [...files] } };
+}
+
 // Files committed since the task's starting commits, named from the project
 // root (workspace repos with their prefix).
 function committedSince(

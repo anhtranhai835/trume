@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
+	evaluationProblems,
 	shippedRepos,
 	staleDeliveryRows,
 } from "../src/core/feature-evaluation.ts";
@@ -19,7 +20,12 @@ import * as gitCommands from "../src/core/git.ts";
 import { stagedFeature, stagePath } from "../src/core/layout.ts";
 import { readProjectConfig } from "../src/core/project.ts";
 import { syncRepoBranches } from "../src/core/repos.ts";
-import { reviewContract, reviewDiffFile } from "../src/core/review-diff.ts";
+import {
+	productSnapshot,
+	reviewContract,
+	reviewDiffFile,
+	writeReviewDiff,
+} from "../src/core/review-diff.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import { changedFiles } from "../src/core/task-changes.ts";
 import * as locks from "../src/core/task-locks.ts";
@@ -33,6 +39,7 @@ import { checkWorkspaceRepoPaths } from "../src/core/worktree-paths.ts";
 import { pruneMergedWorktrees } from "../src/core/worktree-prune.ts";
 import { runCli } from "./fixtures/cli.ts";
 import { git } from "./fixtures/git.ts";
+import { layeredLoginPlan } from "./fixtures/plan.ts";
 import { specSections } from "./fixtures/spec.ts";
 
 const { readLocks } = locks;
@@ -147,6 +154,69 @@ test("starts a workspace with every child repo and records the feature branches"
 	expect(readLocks(root)).toEqual({
 		T01: { files: task.files, worktree: workspace, branch: taskBranch },
 	});
+}, 30_000);
+
+test("REQ-4 TC-1 EVALUATE rejects repairs outside every repo runner", async () => {
+	const feature = readState(stateFilePath(root)).feature;
+	if (!feature) throw new Error("missing feature");
+	feature.phase = "evaluate";
+	feature.layeredPlan = true;
+	feature.testPathsRecorded = true;
+	mkdirSync(join(root, "trume/03-specs"));
+	writeFileSync(
+		join(root, stagePath(feature, "spec")),
+		"## Requirements\n- REQ-1: Login.\n",
+	);
+	writeFileSync(join(root, stagePath(feature, "plan")), layeredLoginPlan);
+	mkdirSync(join(root, "tests"));
+	writeFileSync(join(root, "tests/repair.test.ts"), "// REQ-1 TC-1");
+	const config = readProjectConfig(root);
+	const result = await evaluationProblems(root, feature, config);
+	expect(result.problems).toContainEqual(
+		expect.stringContaining("tests/repair.test.ts is outside"),
+	);
+	expect(result.requirements.get("REQ-1")).toEqual([]);
+}, 30_000);
+
+test("REQ-4 review covers root scripts until the workspace merges", () => {
+	writeFileSync(
+		join(root, "trume/project.yaml"),
+		"commands:\n  test: node scripts/test.js\n",
+		{ flag: "a" },
+	);
+	const script = "scripts/test.js";
+	mkdirSync(join(root, "scripts"));
+	writeFileSync(join(root, script), "original\n");
+	startTaskWorktree(root, "T01");
+	const state = readState(stateFilePath(workspace));
+	if (!state.task) throw new Error("missing task");
+	writeFileSync(join(workspace, script), "reviewed\n");
+	expect(writeReviewDiff(workspace, state.task)).toBeUndefined();
+	const patch = readFileSync(join(workspace, reviewDiffFile), "utf8");
+	expect(patch).toContain(script);
+	state.task.reviewedProduct = productSnapshot(workspace, state.task);
+	writeFileSync(join(workspace, script), "unreviewed\n");
+	expect(mergeTaskWorktree(workspace, state, task)).toContain(
+		"code changed after review",
+	);
+	expect(readFileSync(join(root, script), "utf8")).toBe("original\n");
+}, 30_000);
+
+test("REQ-4 a renamed workspace root input cannot silently survive delivery", () => {
+	writeFileSync(
+		join(root, "trume/project.yaml"),
+		"commands:\n  test: node suite.js\n",
+		{ flag: "a" },
+	);
+	writeFileSync(join(root, "suite.js"), "original\n");
+	startTaskWorktree(root, "T01");
+	renameSync(join(workspace, "suite.js"), join(workspace, "replacement.js"));
+	expect(
+		mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), task),
+	).toContain("deleted or renamed workspace root input: suite.js");
+	expect(readFileSync(join(root, "suite.js"), "utf8")).toBe("original\n");
+	expect(existsSync(join(root, "replacement.js"))).toBe(false);
+	expect(readLocks(root).T01?.merged).toBeUndefined();
 }, 30_000);
 
 test("a task workspace runs a suite declared at the workspace root", async () => {

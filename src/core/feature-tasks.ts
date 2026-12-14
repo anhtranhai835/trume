@@ -35,11 +35,14 @@ import {
 	writeAtomic,
 } from "./state.ts";
 import { newTask, openTask } from "./task.ts";
+import { withParkedReview } from "./task-changes.ts";
 import { multiTaskLine, readLocks } from "./task-locks.ts";
 import {
 	carryTestBaseline,
 	changedLockedTests,
 	featureTestReqs,
+	recordTestPaths,
+	snapshotTestFiles,
 	verifyLockedTestHashes,
 } from "./test-lock.ts";
 import { evaluationFingerprint, suiteFingerprint } from "./test-runner.ts";
@@ -125,7 +128,7 @@ export function startNextTask(
 	if (blocked) {
 		const parked = tasks.map((task) =>
 			blocked.id === `${feature.id}-${task.id}`
-				? { ...task, blockedTask: blocked }
+				? { ...task, blockedTask: withParkedReview(projectRoot, blocked) }
 				: task,
 		);
 		if (
@@ -341,6 +344,16 @@ export async function featureTaskStop(
 		}
 	}
 	if (feature.phase !== "evaluate") return undefined;
+	// An upgrade can reach EVALUATE without a complete test-path baseline.
+	// Only files added after this snapshot can be new repair tests.
+	if (feature.layeredPlan && feature.testReqs && !feature.testPathsRecorded) {
+		const next = { ...feature, testReqs: { ...feature.testReqs } };
+		const { tests, ignore } = config.paths;
+		const baseline = snapshotTestFiles(projectRoot, tests, ignore);
+		recordTestPaths(next, Object.keys(baseline));
+		if (!setFeature(projectRoot, next, feature)) return undefined;
+		feature = next;
+	}
 	// Every task is merged: drop the task worktrees (multi mode) first.
 	const left: string[] = [];
 	if (!state.parent) pruneMergedWorktrees(projectRoot, left);

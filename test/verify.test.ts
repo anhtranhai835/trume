@@ -25,6 +25,7 @@ import {
 import { recordSessionBaseline, verifyStop } from "../src/core/verify.ts";
 import type { HookEvent } from "../src/hooks/event.ts";
 import { git } from "./fixtures/git.ts";
+import { layeredLoginPlan } from "./fixtures/plan.ts";
 
 const { ChildProcess } = childProcess;
 const {
@@ -1101,6 +1102,60 @@ describe("verifyStop", () => {
 		expect(decision.type === "continue" ? decision.reason : "").not.toContain(
 			"changed without permission",
 		);
+	});
+
+	test("REQ-1 TC-1 REQ-2 TC-2 TEST rejects swapped requirement markers", async () => {
+		writeFileSync(config, "commands:\n  test: node login.test.cjs\n");
+		const feature = {
+			id: "F001",
+			name: "Login",
+			route: "feature",
+			phase: "implement",
+		} as const;
+		const reqs = ["REQ-1", "REQ-2"];
+		mkdirSync(join(root, "trume/03-specs"));
+		mkdirSync(join(root, "trume/05-plans"));
+		writeFileSync(
+			join(root, stagePath(feature, "spec")),
+			"## Requirements\n- REQ-1: Login.\n- REQ-2: Error.\n",
+		);
+		writeFileSync(
+			join(root, stagePath(feature, "plan")),
+			layeredLoginPlan.replace(
+				"\n\n## Tasks",
+				"\n| TC-2 | REQ-2 | Login | invalid | error | T01 |\n\n## Tasks",
+			),
+		);
+		startTask(root, { id: "F001-T01", reqs });
+		updateState(state, (latest) => {
+			latest.feature = {
+				...feature,
+				layeredPlan: true,
+				testReqs: {},
+				tasks: [
+					{
+						id: "T01",
+						title: "Login",
+						reqs,
+						tests: ["TC-1", "TC-2"],
+						files: [],
+						depends: [],
+						done: false,
+					},
+				],
+			};
+		});
+		writeFileSync(
+			join(root, "login.test.cjs"),
+			"// REQ-1 TC-2\nprocess.exit(1);",
+		);
+		writeFileSync(join(root, "errors.test.cjs"), "// REQ-2 TC-1\n");
+		expect(await verifyStop(event, root)).toMatchObject({
+			reason: expect.stringMatching(
+				/TC-1 is not mentioned.*TC-2 is not mentioned/,
+			),
+		});
+		expect(readState(state).task?.phase).toBe("test");
 	});
 
 	test("TEST blocks unknown REQs in changed files using the feature spec", async () => {

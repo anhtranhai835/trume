@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { startNextTask } from "../src/core/feature-tasks.ts";
 import { type SkillLesson, skillLessonReport } from "../src/core/feedback.ts";
 import { setOverride } from "../src/core/gates.ts";
 import { inputBacklog } from "../src/core/inputs.ts";
@@ -136,6 +137,53 @@ describe("resume", () => {
 		expect(state.task?.lockedTests).toEqual(blocked("F001-T01").lockedTests);
 		expect(state.feature?.tasks?.[1]?.blockedTask?.id).toBe("F001-T02");
 		expect(state.feature?.tasks?.[0]?.blockedTask).toBeUndefined();
+	});
+
+	test("REQ-4 resume keeps the rejected task's commits in its review patch", () => {
+		commitAll(root);
+		const files = ["src/"];
+		const task = newTask(root, { id: "F001-T01", files });
+		mkdirSync(join(root, "src"));
+		writeFileSync(join(root, "src/login.ts"), "rejected implementation\n");
+		writeFileSync(join(root, "helper.ts"), "committed helper\n");
+		git(root, "add", "src", "helper.ts");
+		git(root, "commit", "-qm", "T01");
+		runtimeState.updateState(stateFilePath(root), (state) => {
+			state.task = {
+				...task,
+				phase: "blocked",
+				blockedFrom: "code",
+				reviewAttempts: 2,
+				reviewStatus: "failed",
+			};
+			const plan = { title: "Login", reqs: [], depends: [], done: false };
+			state.feature = {
+				id: "F001",
+				name: "Login",
+				route: "feature",
+				phase: "implement",
+				tasks: [
+					{ ...plan, id: "T01", files },
+					{ ...plan, id: "T02", files: ["other.ts"] },
+				],
+			};
+		});
+		expect(startNextTask(root, "s2")).toContain("starting task T02");
+		writeFileSync(join(root, "other.ts"), "independent work\n");
+		git(root, "add", "other.ts");
+		git(root, "commit", "-qm", "T02");
+		runtimeState.updateState(stateFilePath(root), (state) => {
+			if (state.task) state.task.phase = "done";
+			const second = state.feature?.tasks?.[1];
+			if (second) second.done = true;
+		});
+		resume(root, "T01");
+		const restored = readState(stateFilePath(root)).task;
+		expect(writeReviewDiff(root, restored)).toBeUndefined();
+		const patch = readFileSync(join(root, reviewDiffFile), "utf8");
+		expect(patch).toContain("+rejected implementation");
+		expect(patch).toContain("+committed helper");
+		expect(patch).not.toContain("other.ts");
 	});
 
 	test("Bug 8b: resume excludes intervening commits from scope and review but keeps local task edits", () => {

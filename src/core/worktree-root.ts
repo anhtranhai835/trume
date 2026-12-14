@@ -92,8 +92,11 @@ export function mergeWorkspaceRootFiles(
 				throw new Error(
 					`workspace root test inputs differ from the parent: ${file}`,
 				);
+			const contents = readFileSync(join(workspace, file));
+			if (sha256(contents) !== hash)
+				throw new Error(`workspace root input changed during merge: ${file}`);
 			mkdirSync(folder, { recursive: true });
-			writeAtomic(target, readFileSync(join(workspace, file)), !original);
+			writeAtomic(target, contents, !original);
 			originals.set(file, original);
 			merged.push([file, hash]);
 		}

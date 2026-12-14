@@ -36,6 +36,7 @@ import {
 	classifyRedRun,
 	findChangedTestFiles,
 	inTestScope,
+	recordTestPaths,
 	refreshTestScope,
 	snapshotTestFiles,
 	testReqCounts,
@@ -373,9 +374,8 @@ export async function verifyStop(
 		const added = new Map<string, string[]>();
 		const reused = new Set<string>();
 		const baseline = activeTask.baseTestReqs;
-		for (const [path, counts] of Object.entries(
-			testReqCounts(projectRoot, changedPaths),
-		)) {
+		const explicit = testReqCounts(projectRoot, changedPaths);
+		for (const [path, counts] of Object.entries(explicit)) {
 			// Beta.2 saved file hashes without REQ counts. Its TEST check
 			// required the task's REQs to appear in the changed tests.
 			const ids = baseline
@@ -391,6 +391,12 @@ export async function verifyStop(
 				if (Object.hasOwn(counts, id)) reused.add(id);
 			}
 		}
+		const tests = taskTestIds(feature, activeTask);
+		const evidence =
+			feature && tests?.length
+				? testCaseEvidence(projectRoot, feature, changedPaths, tests, explicit)
+				: undefined;
+		for (const [file, ids] of evidence?.byFile ?? []) added.set(file, ids);
 		const references = testRequirements(added);
 		const missingReqs = activeTask.reqs.filter(
 			(id) => !references.has(id) && !reused.has(id),
@@ -402,19 +408,9 @@ export async function verifyStop(
 						specReqs(readDoc(projectRoot, feature, "spec")),
 					)
 				: [];
-		const tests = taskTestIds(feature, activeTask);
-		let caseProblems: string[] = [];
-		if (feature && tests?.length) {
-			const evidence = testCaseEvidence(
-				projectRoot,
-				feature,
-				changedPaths,
-				tests,
-			);
-			for (const [file, ids] of evidence.byFile)
-				added.set(file, [...new Set([...(added.get(file) ?? []), ...ids])]);
-			caseProblems = testCaseProblems(evidence, testRequirements(added));
-		}
+		const caseProblems = evidence
+			? testCaseProblems(evidence, references)
+			: [];
 		if (missingReqs.length || unknownReqs.length || caseProblems.length) {
 			const details = [
 				...(missingReqs.length
@@ -526,6 +522,8 @@ export async function verifyStop(
 					reason:
 						"trume: TEST — test files kept changing while the tests ran. Let writes finish and run the tests red again before locking them.",
 				};
+			if (featureTask && state.feature && !state.parent)
+				recordTestPaths(state.feature, lockedKeys);
 			state.task = withTask(state.task, {
 				phase: "code",
 				lockedTests,

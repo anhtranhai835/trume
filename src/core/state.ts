@@ -117,6 +117,13 @@ const taskSchema = z.strictObject({
 			}),
 		)
 		.optional(),
+	// A resumed task's own files still need review from its original start.
+	parkedReview: z
+		.strictObject({
+			commits: z.record(z.string(), z.string()),
+			files: z.array(z.string()),
+		})
+		.optional(),
 });
 
 const savedTaskSchema = z.preprocess((value) => {
@@ -314,6 +321,8 @@ const stateSchema = z.strictObject({
 			// Session that finished the last step; the next task starts in
 			// another one (one task per session).
 			lastSession: z.string().optional(),
+			// testReqs includes empty entries for unrelated tests in the baseline.
+			testPathsRecorded: z.literal(true).optional(),
 		})
 		.optional(),
 	// Set in a task worktree (execution: multi): the main checkout, its

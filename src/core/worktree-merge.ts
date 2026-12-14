@@ -31,7 +31,7 @@ import {
 	updateLocks,
 	withWorkspaceWorktrees,
 } from "./task-locks.ts";
-import { featureTestReqs } from "./test-lock.ts";
+import { featureTestReqs, recordTestPaths } from "./test-lock.ts";
 import { testConfiguration } from "./test-runner.ts";
 import { specReviewVersion } from "./user-turn.ts";
 import { agentPaths, catalog, catalogBase } from "./worktree-paths.ts";
@@ -131,12 +131,18 @@ export function mergeTaskWorktree(
 				const main = readState(stateFilePath(parent.root)).feature;
 				if (lock?.branch !== branch || main?.id !== feature.id)
 					return `${task.id} no longer has an active lock for ${feature.id}`;
+				const inputs = workspaceRootFiles(
+					projectRoot,
+					config,
+					projectRepos(projectRoot, config),
+				);
 				const stale = taskEvidenceProblem(
 					projectRoot,
 					parent.root,
 					state,
 					main,
 					config,
+					inputs,
 				);
 				if (stale) return stale;
 				// The ticks and reasons were written in the task's copy of the plan;
@@ -176,6 +182,7 @@ export function mergeTaskWorktree(
 					branch,
 					mergedHeads,
 					state.workspaceRootCopies ?? {},
+					inputs,
 					(mergedCopies) => {
 						for (const name of reports.filter(isReport)) {
 							const destination = join(parent.root, reportDir, name);
@@ -242,6 +249,7 @@ function taskEvidenceProblem(
 	state: RuntimeState,
 	feature: Feature,
 	config: ProjectConfig,
+	inputs?: Record<string, string>,
 ): string | undefined {
 	if (
 		state.feature &&
@@ -263,8 +271,11 @@ function taskEvidenceProblem(
 			...Object.keys(copies),
 			...Object.keys(mainInputs),
 		])) {
-			if (workspaceRootInput(file, config) && copies[file] !== mainInputs[file])
+			if (!workspaceRootInput(file, config)) continue;
+			if (copies[file] !== mainInputs[file])
 				return `the workspace root test inputs differ from the parent: ${file}; refresh the task and repeat verification and review`;
+			if (inputs && !Object.hasOwn(inputs, file))
+				return `Cannot merge a deleted or renamed workspace root input: ${file}. Restore it before merging.`;
 		}
 	}
 	const task = state.task;
@@ -272,7 +283,7 @@ function taskEvidenceProblem(
 		return "the spec or test command changed after verification; repeat verification and review";
 	if (
 		task?.reviewedProduct &&
-		productSnapshot(root, task) !== task.reviewedProduct
+		productSnapshot(root, task, inputs) !== task.reviewedProduct
 	)
 		return "the task code changed after review; repeat verification and review";
 }
@@ -446,7 +457,7 @@ function mergeTaskDocs(
 			});
 			if (failure) return failure;
 		} else {
-			const merged = copyTaskBlock(parent, child, id);
+			const merged = copyTaskBlock(parent, child, id, stage(1) ?? "");
 			if (merged === undefined) return mergeFailure(root, output);
 			writeAtomic(join(root, plan), merged);
 		}
@@ -482,6 +493,7 @@ function mergeWorkspaceRepos(
 	branch: string,
 	mergedHeads: Record<string, string>,
 	copies: Record<string, string>,
+	inputs: Record<string, string>,
 	recordMerge: (merged: Record<string, string>) => string | undefined,
 ): string | undefined {
 	const targets: {
@@ -570,7 +582,6 @@ function mergeWorkspaceRepos(
 				throw new Error(`${repo.key}: git commit failed: ${commit.out}`);
 			target.committed = git(repo.dir, ["rev-parse", "HEAD"]).out;
 		}
-		const inputs = workspaceRootFiles(path, config, projectRepos(path, config));
 		const failure = mergeWorkspaceRootFiles(
 			root,
 			path,
@@ -660,6 +671,8 @@ function markTaskMerged(
 				? "evaluate"
 				: main.feature.phase,
 		};
+		if (child.task?.phase === "done")
+			recordTestPaths(main.feature, Object.keys(child.task.lockedTests));
 		return true;
 	});
 	if (!recorded)

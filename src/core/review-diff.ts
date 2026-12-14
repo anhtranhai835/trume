@@ -19,6 +19,7 @@ import {
 	testConfiguration,
 } from "./test-runner.ts";
 import { specReviewVersion } from "./user-turn.ts";
+import { workspaceRootFiles } from "./worktree-root.ts";
 
 export const reviewDiffFile = ".trume/review-diff.patch";
 
@@ -35,6 +36,34 @@ function baseRef(repo: Repo, task?: TaskState): string {
 	);
 }
 
+// Independent tasks cannot share planned files. Diff the parked task's
+// committed files from its original start, and everything else from resume.
+function reviewDiff(repo: Repo, task: TaskState | undefined, args: string[]) {
+	const base = baseRef(repo, task);
+	const parked = task?.parkedReview;
+	const original = parked?.commits[repo.key];
+	const diff = (ref: string, paths: string[]) =>
+		gitOutput(repo.dir, [
+			"diff",
+			ref,
+			...args,
+			...paths,
+			":(exclude).trume",
+			...installPathspecs,
+		]);
+	if (!parked || !original || original === base) return diff(base, ["."]);
+	const own = parked.files
+		.filter((file) => file.startsWith(repo.prefix))
+		.map((file) => file.slice(repo.prefix.length));
+	if (!own.length) return diff(base, ["."]);
+	const earlier = diff(original, own.map((file) => `:(literal)${file}`));
+	const later = diff(base, [
+		".",
+		...own.map((file) => `:(exclude,literal)${file}`),
+	]);
+	return earlier && later && Buffer.concat([earlier, later]);
+}
+
 // Returns why the diff is incomplete (Git failed or the diff outgrew the
 // output limit): a task must not reach REVIEW on a partial diff.
 export function writeReviewDiff(
@@ -44,26 +73,27 @@ export function writeReviewDiff(
 	const diffs: string[] = [];
 	const added: string[] = [];
 	const failures: string[] = [];
+	const config = readProjectConfig(projectRoot);
+	const repos = projectRepos(projectRoot, config);
+	if (config.repos) {
+		// Root copies have hashes but no Git history. Review edits in full.
+		const copies = readState(stateFilePath(projectRoot)).workspaceRootCopies;
+		const inputs = workspaceRootFiles(projectRoot, config, repos);
+		for (const [file, hash] of Object.entries(inputs))
+			if (copies?.[file] !== hash) added.push(file);
+	}
 	// Workspace repos prefix their paths with the repo folder.
-	for (const repo of projectRepos(
-		projectRoot,
-		readProjectConfig(projectRoot),
-	)) {
+	for (const repo of repos) {
 		const base = baseRef(repo, task);
 		const where = repo.prefix || ".";
 		// Outside Git there is no diff to give; inside Git a failure is a gap.
 		const inGit = Boolean(gitOutput(repo.dir, ["rev-parse", "--git-dir"]));
-		const diff = gitOutput(repo.dir, [
-			"diff",
-			base,
+		const diff = reviewDiff(repo, task, [
 			"--no-color",
 			"--no-ext-diff",
 			`--src-prefix=a/${repo.prefix}`,
 			`--dst-prefix=b/${repo.prefix}`,
 			"--",
-			".",
-			":(exclude).trume",
-			...installPathspecs,
 		]);
 		if (inGit && !diff) failures.push(`git diff ${base} failed in ${where}`);
 		diffs.push(
@@ -88,7 +118,7 @@ export function writeReviewDiff(
 	const diff = diffs.join("\n");
 	writeAtomic(
 		join(projectRoot, reviewDiffFile),
-		`${diff}\n# New files, not in the diff above (read them in full):\n${added.map((file) => `# ${file}`).join("\n") || "# (none)"}\n`,
+		`${diff}\n# New files and workspace root edits (read them in full):\n${added.map((file) => `# ${file}`).join("\n") || "# (none)"}\n`,
 	);
 	return failures.length ? failures.join("; ") : undefined;
 }
@@ -99,6 +129,7 @@ export function writeReviewDiff(
 export function productSnapshot(
 	projectRoot: string,
 	task: TaskState,
+	rootInputs?: Record<string, string>,
 ): string | undefined {
 	const hash = createHash("sha256");
 	const where = [
@@ -108,19 +139,21 @@ export function productSnapshot(
 		":(exclude)trume",
 		...installPathspecs,
 	];
-	for (const repo of projectRepos(
-		projectRoot,
-		readProjectConfig(projectRoot),
-	)) {
-		const diff = gitOutput(repo.dir, [
-			"diff",
-			baseRef(repo, task),
+	const config = readProjectConfig(projectRoot);
+	const repos = projectRepos(projectRoot, config);
+	if (config.repos) {
+		const inputs = rootInputs ?? workspaceRootFiles(projectRoot, config, repos);
+		hash.update(JSON.stringify(inputs));
+	}
+	for (const repo of repos) {
+		const diff = reviewDiff(repo, task, [
 			"--name-only",
 			"--relative",
 			"--no-ext-diff",
 			"--no-renames",
 			"-z",
-			...where,
+			"--",
+			":(exclude)trume",
 		]);
 		const untracked = gitOutput(repo.dir, [
 			"ls-files",

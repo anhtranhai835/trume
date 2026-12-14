@@ -835,11 +835,12 @@ export function parallelOverlaps(tasks: readonly PlanTask[]): string[] {
 }
 
 // Put one task's block (### Txx … up to the next ## or ### heading) from
-// source into target; undefined when either side lacks it.
+// source into target; undefined if missing or the edits conflict.
 export function copyTaskBlock(
 	target: string,
 	source: string,
 	taskId: string,
+	base?: string,
 ): string | undefined {
 	const range = (text: string): [number, number] | undefined => {
 		// Skip fenced examples and guidance comments, as taskBlocks does.
@@ -871,7 +872,38 @@ export function copyTaskBlock(
 	const from = range(source);
 	const to = range(target);
 	if (!from || !to) return undefined;
-	const block = source.slice(...from);
+	let block = source.slice(...from);
+	if (base !== undefined) {
+		const original = range(base);
+		const before = original && base.slice(...original);
+		const parent = target.slice(...to);
+		if (parent !== before && parent !== block) {
+			// Only independent completions of the same checklist are safe.
+			// With two newly added plans there is no stage 1, so only a
+			// matching unchecked item can stand in for the original line.
+			const lines = block.split("\n");
+			const main = parent.split("\n");
+			const old = before?.split("\n");
+			if (main.length !== lines.length) return undefined;
+			if (old && old.length !== lines.length) return undefined;
+			for (const [i, line] of main.entries()) {
+				const child = lines[i];
+				if (line === child) continue;
+				const item = old?.[i] ?? line.replace(/\[[xX]\]/, "[ ]");
+				if (
+					!child ||
+					!/^\s*-\s*\[[ xX]\]/.test(item) ||
+					checkItem(line) !== checkItem(item) ||
+					checkItem(child) !== checkItem(item) ||
+					(line !== item && child !== item) ||
+					!checklistItemDone(line === item ? child : line)
+				)
+					return undefined;
+				if (child === item) lines[i] = line;
+			}
+			block = lines.join("\n");
+		}
+	}
 	const rest = target.slice(to[1]);
 	const eol = target.includes("\r\n") ? "\r\n" : "\n";
 	const separator = rest && !block.endsWith("\n") ? eol : "";

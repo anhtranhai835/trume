@@ -158,6 +158,13 @@ export function refreshTestScope(
 	return { ...carryTestBaseline(root, task, included), testScope: paths };
 }
 
+export function recordTestPaths(feature: Feature, files: string[]): void {
+	if (!feature.layeredPlan || !feature.testReqs) return;
+	for (const file of files)
+		if (!Object.hasOwn(feature.testReqs, file)) feature.testReqs[file] = [];
+	feature.testPathsRecorded = true;
+}
+
 export function featureTestReqs(
 	feature: Feature,
 	...tasks: (TaskState | undefined)[]
@@ -170,10 +177,6 @@ export function featureTestReqs(
 			!feature.tasks?.some(({ id }) => task.id === `${feature.id}-${id}`)
 		)
 			continue;
-		// Empty entries distinguish pre-existing tests from later EVALUATE fixes.
-		if (feature.layeredPlan && task.phase === "done")
-			for (const file of Object.keys(task.lockedTests))
-				if (!byFile.has(file)) byFile.set(file, []);
 		for (const [file, ids] of Object.entries(task.testReqs ?? {})) {
 			byFile.set(file, [...new Set([...(byFile.get(file) ?? []), ...ids])]);
 		}
@@ -245,7 +248,7 @@ export function classifyRedRun(
 	// A line that reports the new test as passing does not make it red.
 	const { repoResults } = result;
 	const passLine = /^\s*(?:\(pass\)|pass\b|ok\b|✓|√|✔)|\bpassed\b/;
-	const fileHeading = /^(\S+\.[\w.-]+):\s*$/;
+	const fileHeading = /^(.+\.[a-z]\w*):\s*$/;
 	// The path written before a name must fit the test's own path, so
 	// "api/login.test.ts" does not count for "web/login.test.ts".
 	const namesPath = (line: string, path: string, name: string) => {
@@ -254,10 +257,9 @@ export function classifyRedRun(
 			at >= 0;
 			at = line.indexOf(name, at + 1)
 		) {
-			const before = line.slice(0, at + name.length);
-			const lead = (/[^\s'"`()[\]:]*$/.exec(before)?.[0] ?? name)
-				.replaceAll("\\", "/")
-				.replace(/^\.\//, "");
+			const before = line.slice(0, at);
+			const prefix = /[^\s'"`()[\]:]*$/.exec(before)?.[0] ?? "";
+			const lead = (prefix + name).replaceAll("\\", "/").replace(/^\.\//, "");
 			if (path.endsWith(lead) || lead.endsWith(`/${path}`)) return true;
 		}
 		return false;
@@ -283,9 +285,11 @@ export function classifyRedRun(
 			}
 			// Bun lists both green and red files. Its result lines belong to
 			// the preceding file header, which is not itself a result.
-			if (section !== undefined && /^\s*\(fail\)\s/.test(line))
-				return namesTest(section);
-			// A module-load failure names the test without a (fail) result.
+			if (section !== undefined) {
+				if (/^\s*\(fail\)\s/.test(line)) return namesTest(section);
+				// Bun can fail to load a module before printing a (fail) result.
+				if (!namesTest(section) || !/^\s*\w*error:/.test(line)) return false;
+			}
 			return namesTest(line) && !passLine.test(line);
 		});
 	});
@@ -459,6 +463,7 @@ export function reopenTest(projectRoot: string, reason: string): TaskState {
 				...(state.task.baseCommits !== undefined && {
 					baseCommits: state.task.baseCommits,
 				}),
+				parkedReview: task.parkedReview,
 				...(state.task.baseChanges !== undefined && {
 					baseChanges: state.task.baseChanges,
 				}),
