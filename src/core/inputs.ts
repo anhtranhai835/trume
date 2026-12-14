@@ -104,7 +104,7 @@ function readOptional(path: string): string {
 export function unlistedPause(
 	root: string,
 	listed: Set<string>,
-	matches: (name: string) => boolean = () => true,
+	matches?: (name: string) => boolean,
 ) {
 	const dir = join(root, ".trume");
 	const snapshots = readdirSafe(dir).flatMap((entry) => {
@@ -120,7 +120,7 @@ export function unlistedPause(
 			feature?.id === id &&
 			feature.route === "feature" &&
 			feature.phase !== "closed" &&
-			matches(feature.name)
+			(!matches || matches(feature.name))
 		)
 			return { id, name: feature.name, resume: true };
 	}
