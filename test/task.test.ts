@@ -157,6 +157,16 @@ describe("task lifecycle and test locking", () => {
 		});
 	});
 
+	test("REQ-1 recognizes RED when Bun cannot load the new test's module", () => {
+		for (const output of [
+			"bun test v1.3.0\n\ntest/calc.test.ts:\nerror: Cannot find module '../src/calc.ts' from '/app/test/calc.test.ts'",
+			"Runner v1.2:\n(fail) test/calc.test.ts",
+		])
+			expect(
+				classifyRedRun({ output, passed: false }, ["test/calc.test.ts"]),
+			).toEqual({ ok: true });
+	});
+
 	test("classifies RED test runs accurately", () => {
 		expect(classifyRedRun({ output: "all passed", passed: true })).toEqual({
 			ok: false,
@@ -183,13 +193,6 @@ describe("task lifecycle and test locking", () => {
 		expect(
 			classifyRedRun({
 				output: "Expected: 2\nReceived: 1\n(fail) REQ-1 adds numbers",
-				passed: false,
-			}),
-		).toEqual({ ok: true });
-		expect(
-			classifyRedRun({
-				output:
-					"error: Cannot find module '../src/calc.ts' from 'test/calc.test.ts'",
 				passed: false,
 			}),
 		).toEqual({ ok: true });
