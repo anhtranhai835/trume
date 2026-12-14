@@ -1505,6 +1505,51 @@ test("only code-simplifier edits product code in REFACTOR and tests stay locked"
 	}
 });
 
+test("Bug 17: the single main agent can revise its plan before reopening TEST from REVIEW", () => {
+	const root = "C:/proj";
+	const plan = "trume/05-plans/F001-login.md";
+	const options: GuardOptions = {
+		execution: "single",
+		paths: defaultPaths,
+		state: {
+			attempts: {},
+			feature: {
+				id: "F001",
+				name: "Login",
+				dir: "trume/06-implementation/F001-login",
+				route: "feature",
+				phase: "implement",
+			},
+			task: { ...codePhaseTask, id: "F001-T01", phase: "review" },
+		},
+	};
+	const edit = { file_path: `${root}/${plan}`, content: "Updated plan" };
+	const write = mainToolEvent("claude", "Write", edit);
+	for (const [event, expected] of [
+		[write, "allow"],
+		[
+			mainToolEvent("codex", "apply_patch", {
+				command: `*** Begin Patch\n*** Update File: ${plan}\n@@\n-old\n+new\n*** End Patch`,
+			}),
+			"allow",
+		],
+		[mainToolEvent("claude", "Bash", { command: `rm '${plan}'` }), "block"],
+		[subagentToolEvent("claude", "implementer", "Write", edit), "block"],
+		[
+			mainToolEvent("claude", "Write", {
+				...edit,
+				file_path: `${root}/trume/05-plans/F002-other.md`,
+			}),
+			"block",
+		],
+	] as const) {
+		expect(guard(event, root, options).type).toBe(expected);
+	}
+	expect(guard(write, root, { ...options, execution: "multi" }).type).toBe(
+		"block",
+	);
+});
+
 test("review phase freezes workspace writes and enforces read-only reviewer", () => {
 	const root = "C:/proj";
 	const reviewTask: TaskState = {

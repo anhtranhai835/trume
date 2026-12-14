@@ -170,6 +170,10 @@ export function featureTestReqs(
 			!feature.tasks?.some(({ id }) => task.id === `${feature.id}-${id}`)
 		)
 			continue;
+		// Empty entries distinguish pre-existing tests from later EVALUATE fixes.
+		if (feature.layeredPlan && task.phase === "done")
+			for (const file of Object.keys(task.lockedTests))
+				if (!byFile.has(file)) byFile.set(file, []);
 		for (const [file, ids] of Object.entries(task.testReqs ?? {})) {
 			byFile.set(file, [...new Set([...(byFile.get(file) ?? []), ...ids])]);
 		}

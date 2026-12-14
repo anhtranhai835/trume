@@ -38,7 +38,7 @@ import { appendTaskAudit } from "../src/core/raw-log.ts";
 import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
 import { productSnapshot } from "../src/core/review-diff.ts";
 import * as runtimeState from "../src/core/state.ts";
-import { startTask } from "../src/core/task.ts";
+import { startTask, taskContextLine } from "../src/core/task.ts";
 import { hashFile, reopenTest } from "../src/core/test-lock.ts";
 import {
 	documentReviewVersions,
@@ -2285,6 +2285,73 @@ describe("tasks from the plan", () => {
 		]);
 		expect(report).toContain("| REQ-2 | test/another.test.ts |");
 		expect(report).not.toContain("REQ-99");
+	});
+
+	test("Bug 15: TEST checks TC-1 for REQ-1 before locking and EVALUATE accepts a later TC-2 repair", async () => {
+		toImplement();
+		const plan = layeredLoginPlan.replace(
+			"\n\n## Tasks",
+			"\n| TC-2 | REQ-2 | Login | invalid login | error | T02 |\n\n## Tasks",
+		);
+		writeFileSync(doc("plan"), plan);
+		const path = stateFilePath(root);
+		updateState(path, (state) => {
+			if (!state.feature) throw new Error("Expected a feature");
+			state.feature.layeredPlan = true;
+			for (const task of state.feature.tasks ?? [])
+				task.tests = [task.id === "T01" ? "TC-1" : "TC-2"];
+		});
+		mkdirSync(join(root, "test"));
+		writeFileSync(join(root, "test/old.test.js"), "// REQ-2 TC-2\n");
+		commitAll(root);
+		expect(startNextTask(root, "s2")).toContain("TC-1");
+		const opened = readState(path);
+		expect(taskContextLine(opened.task, { feature: opened.feature })).toContain(
+			"TC-1",
+		);
+		const stop = {
+			kind: "stop",
+			cli: "claude",
+			cwd: root,
+			sessionId: "s2",
+			stopHookActive: false,
+		} as const;
+		const login = join(root, "test/login.test.js");
+		writeFileSync(
+			login,
+			'require("node:test")("REQ-1 TC-10", () => { if (!require("node:fs").existsSync("login.js")) throw Error("red"); });\n',
+		);
+		expect(await verifyStop(stop, root)).toMatchObject({
+			reason: expect.stringContaining("TC-1 is not mentioned"),
+		});
+		expect(readState(path).task?.phase).toBe("test");
+		writeFileSync(join(root, "test/session.test.js"), "// TC-1\n");
+		expect(await verifyStop(stop, root)).toMatchObject({
+			reason: expect.stringContaining("fail as expected"),
+		});
+		expect(readState(path).task?.testReqs).toEqual({
+			"test/login.test.js": ["REQ-1"],
+			"test/session.test.js": ["REQ-1"],
+		});
+		updateState(path, (state) => {
+			if (!state.feature || !state.task) throw new Error("Expected a task");
+			state.task.phase = "done";
+			state.feature.phase = "evaluate";
+			for (const task of state.feature.tasks ?? []) task.done = true;
+		});
+		writeFileSync(join(root, "login.js"), "export {};\n");
+		const current = feature();
+		if (!current) throw new Error("Expected a feature");
+		const config = readProjectConfig(root);
+		expect((await evaluationProblems(root, current, config)).problems).toEqual([
+			"REQ-2 is not mentioned by this feature's tests",
+			"TC-2 is not mentioned by this feature's locked tests for REQ-2",
+		]);
+		writeFileSync(join(root, "test/errors.test.js"), "// REQ-2 TC-2\n");
+		commitAll(root);
+		expect((await evaluationProblems(root, current, config)).problems).toEqual(
+			[],
+		);
 	});
 
 	test("shared test files count new references and in-place edits to this feature's tests", async () => {

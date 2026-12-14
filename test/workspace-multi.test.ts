@@ -204,6 +204,65 @@ test("a task workspace runs a suite declared at the workspace root", async () =>
 	);
 }, 30_000);
 
+test.each(["root", "per-repo"])(
+	"Bug 16: %s tests get shared inputs and merge root edits and additions without overwriting parent changes",
+	(mode) => {
+		if (mode === "root")
+			writeFileSync(
+				join(root, "trume/project.yaml"),
+				"commands:\n  test: node --test\n",
+				{
+					flag: "a",
+				},
+			);
+		const helper = "tests/helper.js";
+		const added = "tests/new/f001.e2e.test.ts";
+		const parentHelper = join(root, helper);
+		const parentTest = join(root, added);
+		mkdirSync(dirname(parentHelper));
+		writeFileSync(parentHelper, "original");
+		writeFileSync(join(root, "DESIGN.md"), "UI rules");
+		startTaskWorktree(root, "T01");
+		expect(readFileSync(join(workspace, "DESIGN.md"), "utf8")).toBe("UI rules");
+		expect(readFileSync(join(workspace, helper), "utf8")).toBe("original");
+		writeFileSync(join(workspace, helper), "task");
+		mkdirSync(dirname(join(workspace, added)));
+		writeFileSync(join(workspace, added), "// REQ-1");
+		writeFileSync(join(workspace, "trume/local.js"), "private");
+		const merge = () =>
+			mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), task);
+
+		writeFileSync(parentHelper, "parent");
+		expect(merge()).toContain("workspace root test inputs differ");
+		expect(readFileSync(parentHelper, "utf8")).toBe("parent");
+		writeFileSync(parentHelper, "original");
+		mkdirSync(dirname(parentTest));
+		writeFileSync(parentTest, "parent test");
+		expect(merge()).toContain("workspace root test inputs differ");
+		expect(readFileSync(parentTest, "utf8")).toBe("parent test");
+		rmSync(parentTest);
+
+		// A later destination fails after both a replacement and an addition.
+		writeFileSync(join(workspace, "tests/z.test.js"), "// another test");
+		const collision = join(root, "tests/z.test.js");
+		mkdirSync(collision);
+		expect(merge()).toContain("z.test.js");
+		expect(readFileSync(parentHelper, "utf8")).toBe("original");
+		expect(existsSync(parentTest)).toBe(false);
+		expect(readLocks(root).T01?.merged).toBeUndefined();
+		rmSync(collision, { recursive: true });
+		expect(merge()).toBeUndefined();
+		expect(readFileSync(parentHelper, "utf8")).toBe("task");
+		expect(readFileSync(parentTest, "utf8")).toBe("// REQ-1");
+		expect(existsSync(join(root, "trume/local.js"))).toBe(false);
+		expect(readState(stateFilePath(root)).feature?.phase).toBe("evaluate");
+		rmSync(join(workspace, "trume/local.js"));
+		expect(pruneMergedWorktrees(root)).toEqual(["T01"]);
+		expect(existsSync(workspace)).toBe(false);
+	},
+	30_000,
+);
+
 test("a reviewed spec cannot be approved in a task workspace", async () => {
 	startTaskWorktree(root, "T01");
 	const path = stagePath(stagedFeature("F001", "F001-login"), "spec");

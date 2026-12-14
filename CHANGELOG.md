@@ -6,6 +6,11 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 
 ### Fixed
 
+- Layered tasks list and check their TC IDs before locking tests. EVALUATE recognizes separate TC files and new tests added to fill gaps.
+- Workspace merges compare parent test inputs with their original copies so task edits no longer look like parent changes.
+- Workspace merges bring new and edited root test inputs back to the parent and preserve conflicting parent edits.
+- Task workspaces include shared root files and DESIGN.md even when each repository runs its own tests.
+- In single execution, the main agent can update the active plan alongside the spec during REVIEW before reopening TEST.
 - Resuming a blocked task keeps its test locks separate from those of another blocked task.
 - Resumed tasks exclude intervening commits from scope warnings and review patches while keeping their own pending edits visible.
 - Cleanup removes numbered replacement workspaces, their child worktrees, task branches and locks.

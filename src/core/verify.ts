@@ -4,6 +4,7 @@ import type { HookDecision, HookEvent } from "../hooks/event.ts";
 import { refreshCharacterizationProofs } from "./characterize.ts";
 import { designReference } from "./design.ts";
 import { readDoc } from "./feature-documents.ts";
+import { testCaseEvidence, testCaseProblems } from "./feature-evaluation.ts";
 import { gitOutput } from "./git.ts";
 import { stagePath, taskEscalation } from "./layout.ts";
 import { type AgentRole, subagentCall } from "./models.ts";
@@ -28,7 +29,7 @@ import {
 	withTask,
 	writeAtomic,
 } from "./state.ts";
-import { taskContextLine } from "./task.ts";
+import { taskContextLine, taskTestIds } from "./task.ts";
 import { filesOutsideScope } from "./task-changes.ts";
 import { parallelResumeProblem, withTaskParentLock } from "./task-locks.ts";
 import {
@@ -369,7 +370,7 @@ export async function verifyStop(
 		const ownsTask =
 			featureTask && owner?.route === "feature" && owner.id === feature.id;
 		const recorded = ownsTask ? owner.testReqs : undefined;
-		const added: [string, string[]][] = [];
+		const added = new Map<string, string[]>();
 		const reused = new Set<string>();
 		const baseline = activeTask.baseTestReqs;
 		for (const [path, counts] of Object.entries(
@@ -382,7 +383,7 @@ export async function verifyStop(
 						(id) => (counts[id] ?? 0) > (baseline[path]?.[id] ?? 0),
 					)
 				: activeTask.reqs.filter((id) => Object.hasOwn(counts, id));
-			if (ids.length) added.push([path, ids]);
+			if (ids.length) added.set(path, ids);
 			// Legacy features did not record which task introduced a marker.
 			const reusable =
 				ownsTask && recorded === undefined ? activeTask.reqs : recorded?.[path];
@@ -401,7 +402,20 @@ export async function verifyStop(
 						specReqs(readDoc(projectRoot, feature, "spec")),
 					)
 				: [];
-		if (missingReqs.length || unknownReqs.length) {
+		const tests = taskTestIds(feature, activeTask);
+		let caseProblems: string[] = [];
+		if (feature && tests?.length) {
+			const evidence = testCaseEvidence(
+				projectRoot,
+				feature,
+				changedPaths,
+				tests,
+			);
+			for (const [file, ids] of evidence.byFile)
+				added.set(file, [...new Set([...(added.get(file) ?? []), ...ids])]);
+			caseProblems = testCaseProblems(evidence, testRequirements(added));
+		}
+		if (missingReqs.length || unknownReqs.length || caseProblems.length) {
 			const details = [
 				...(missingReqs.length
 					? [
@@ -409,10 +423,11 @@ export async function verifyStop(
 						]
 					: []),
 				...unknownReqs,
+				...caseProblems,
 			].join("; ");
 			const next = unknownReqs.length
 				? "Match the new tests to the REQ IDs defined in the feature spec and run the tests red."
-				: "Name the missing REQ IDs in their tests and run the tests red.";
+				: "Name the missing IDs in the test files and run the tests red.";
 			return updateState(statePath, (state) => {
 				if (existsSync(escalationPath)) return allow;
 				return recordFailure(
