@@ -313,7 +313,7 @@ export function classifyRedRun(
 				if (/^\s*\(fail\)\s/.test(line)) return section;
 				// Bun can fail to load a module before printing a (fail) result.
 				if (!section || !/^\s*\w*error:/.test(line)) return false;
-				return [...line.matchAll(/(["'])(.*?)\1/g)].some(([, source]) =>
+				return [...line.matchAll(/(["'])(.*?)\1/g)].some(([, , source]) =>
 					matchesPath(path, source ?? ""),
 				);
 			}
