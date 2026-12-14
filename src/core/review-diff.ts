@@ -56,7 +56,10 @@ function reviewDiff(repo: Repo, task: TaskState | undefined, args: string[]) {
 		.filter((file) => file.startsWith(repo.prefix))
 		.map((file) => file.slice(repo.prefix.length));
 	if (!own.length) return diff(base, ["."]);
-	const earlier = diff(original, own.map((file) => `:(literal)${file}`));
+	const earlier = diff(
+		original,
+		own.map((file) => `:(literal)${file}`),
+	);
 	const later = diff(base, [
 		".",
 		...own.map((file) => `:(exclude,literal)${file}`),

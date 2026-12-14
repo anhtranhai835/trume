@@ -408,9 +408,7 @@ export async function verifyStop(
 						specReqs(readDoc(projectRoot, feature, "spec")),
 					)
 				: [];
-		const caseProblems = evidence
-			? testCaseProblems(evidence, references)
-			: [];
+		const caseProblems = evidence ? testCaseProblems(evidence, references) : [];
 		if (missingReqs.length || unknownReqs.length || caseProblems.length) {
 			const details = [
 				...(missingReqs.length
