@@ -205,12 +205,24 @@ function readInventory(root: string): Map<string, string> | undefined {
 const markerPattern =
 	/^\s*(?:\/\/|#|--|;)\s*trume-characterizes:\s*(.+?)\s*$/gm;
 
+const pathKey = (path: string) =>
+	process.platform === "win32" ? path.toLowerCase() : path;
+
+function inventoryPaths(files: Map<string, string>) {
+	return new Map([...files.keys()].map((path) => [pathKey(path), path]));
+}
+
 function characterizedFiles(content: string): Set<string> {
-	return new Set(
-		[...content.matchAll(markerPattern)].flatMap(([, file]) =>
-			file ? [file] : [],
-		),
-	);
+	const files = new Set<string>();
+	for (const [, file] of content.matchAll(markerPattern)) {
+		if (!file) continue;
+		const path = file
+			.replace(/^`|`$/g, "")
+			.replaceAll("\\", "/")
+			.replace(/^\.\//, "");
+		files.add(pathKey(path));
+	}
+	return files;
 }
 
 // A proof holds while each linked test is the verified version, or the
@@ -235,7 +247,9 @@ function proofStillValid(
 					task.characterizationSnapshots?.[test] === hash);
 			return (
 				(fromTest || task.lockedTests[test] === now) &&
-				characterizedFiles(readFileSync(join(root, test), "utf8")).has(file)
+				characterizedFiles(readFileSync(join(root, test), "utf8")).has(
+					pathKey(file),
+				)
 			);
 		})
 	);
@@ -320,20 +334,17 @@ export function characterizationGuard(
 	state: RuntimeState,
 ): (file: string) => boolean {
 	const owner = state.parent?.root ?? root;
-	const key = (path: string) =>
-		process.platform === "win32" ? path.toLowerCase() : path;
 	let paths: Map<string, string> | undefined;
 	let proofs: Proofs | undefined;
 	return (file) => {
 		if (file.startsWith("trume/") || file.startsWith(".trume/")) return false;
 		if (!proofs) {
 			const files = readInventory(owner);
-			paths =
-				files && new Map([...files.keys()].map((path) => [key(path), path]));
+			paths = files && inventoryPaths(files);
 			proofs = currentProofs(state);
 		}
 		if (!paths) return isInheritedSource(file, config);
-		const target = key(file);
+		const target = pathKey(file);
 		const exact = paths.get(target);
 		if (exact)
 			return (
@@ -436,11 +447,12 @@ export async function characterizationStop(
 		? snapshotTestFiles(root, config.paths.tests, config.paths.ignore)
 		: {};
 	const candidates = new Map<string, Record<string, string>>();
+	const paths = inventoryPaths(uncovered);
 	for (const [test, hash] of Object.entries(tests)) {
 		const content = readFileSync(join(root, test), "utf8");
-		for (const file of characterizedFiles(content)) {
-			if (!uncovered.has(file) || current.get(file) !== uncovered.get(file))
-				continue;
+		for (const marker of characterizedFiles(content)) {
+			const file = paths.get(marker);
+			if (!file || current.get(file) !== uncovered.get(file)) continue;
 			const linked = candidates.get(file) ?? {};
 			Object.defineProperty(linked, test, {
 				value: hash,
