@@ -2,6 +2,7 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { expireTaskOverrides } from "./gates.ts";
 import { gitOutput } from "./git.ts";
+import { plannedFile } from "./globs.ts";
 import { runtimeEscalation, taskEscalation } from "./layout.ts";
 import { subagentCall } from "./models.ts";
 import {
@@ -22,28 +23,22 @@ import {
 import { emptyTree, taskChanges } from "./task-changes.ts";
 import { snapshotTestFiles, testReqCounts } from "./test-lock.ts";
 
-// Everything a new task records from the checkout; nothing is saved yet.
-export function newTask(
+export function taskBaseline(
 	projectRoot: string,
-	options: { id: string; reqs?: string[]; files?: string[] },
-): TaskState {
-	const id = options.id.trim();
-	if (!id) throw new Error("The task id must not be empty.");
-	const reqs = (options.reqs ?? []).map((req) => req.trim()).filter(Boolean);
-	const files = options.files?.filter(Boolean) ?? [];
-	const config = readProjectConfig(projectRoot);
+	config: ProjectConfig,
+	files: string[] = [],
+	previous?: TaskState["baseChanges"],
+) {
 	const baseChanges = files.length
 		? taskChanges(projectRoot, files, config.paths)
 		: undefined;
-	const baseTestSnapshots = snapshotTestFiles(
-		projectRoot,
-		config.paths.tests,
-		config.paths.ignore,
-	);
-	const baseTestReqs = testReqCounts(
-		projectRoot,
-		Object.keys(baseTestSnapshots),
-	);
+	// A parked task still owns its pending edits, even new files absent at start.
+	if (baseChanges && previous) {
+		for (const path of Object.keys(baseChanges))
+			if (plannedFile(path, files)) delete baseChanges[path];
+		for (const [path, hash] of Object.entries(previous))
+			if (plannedFile(path, files)) baseChanges[path] = hash;
+	}
 	const baseCommits = Object.fromEntries(
 		projectRepos(projectRoot, config).flatMap((repo) => {
 			const head = gitOutput(repo.dir, ["rev-parse", "--verify", "HEAD"])
@@ -57,12 +52,36 @@ export function newTask(
 		}),
 	);
 	return {
+		...(baseChanges && { baseChanges }),
+		...(Object.keys(baseCommits).length && { baseCommits }),
+	};
+}
+
+// Everything a new task records from the checkout; nothing is saved yet.
+export function newTask(
+	projectRoot: string,
+	options: { id: string; reqs?: string[]; files?: string[] },
+): TaskState {
+	const id = options.id.trim();
+	if (!id) throw new Error("The task id must not be empty.");
+	const reqs = (options.reqs ?? []).map((req) => req.trim()).filter(Boolean);
+	const files = options.files?.filter(Boolean) ?? [];
+	const config = readProjectConfig(projectRoot);
+	const baseTestSnapshots = snapshotTestFiles(
+		projectRoot,
+		config.paths.tests,
+		config.paths.ignore,
+	);
+	const baseTestReqs = testReqCounts(
+		projectRoot,
+		Object.keys(baseTestSnapshots),
+	);
+	return {
 		id,
 		phase: "test",
 		reqs,
 		...(files.length && { files }),
-		...(baseChanges && { baseChanges }),
-		...(Object.keys(baseCommits).length && { baseCommits }),
+		...taskBaseline(projectRoot, config, files),
 		baseTestSnapshots,
 		baseTestReqs,
 		testScope: { tests: config.paths.tests, ignore: config.paths.ignore },

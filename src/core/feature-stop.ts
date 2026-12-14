@@ -173,7 +173,10 @@ function stopDesign(
 	};
 }
 
-function planEntryProblem(root: string, feature: Feature): string | undefined {
+export function planEntryProblem(
+	root: string,
+	feature: Feature,
+): string | undefined {
 	const config = readProjectConfig(root);
 	const missing = foundationProblems(root, config);
 	const unmapped = unmappedHeadings(root, config.mode === "docs");
@@ -204,6 +207,23 @@ function planEntryProblem(root: string, feature: Feature): string | undefined {
 	return problems.length
 		? `trume: cannot enter PLAN because the foundation or inputs are incomplete.\nNext: ${problems.join(" ")}`
 		: undefined;
+}
+
+export function planLegacyEvidence(root: string, feature: Feature) {
+	if (!feature.migrationUnits || !feature.dir) return;
+	const { version, problems } = legacyEvidence(
+		root,
+		feature,
+		feature.migrationUnits,
+	);
+	const missing = problems.join("; ");
+	return {
+		version,
+		missing,
+		problem: missing
+			? `trume: PLAN — legacy behavior evidence is incomplete. ${missing}.\nNext: Test the existing legacy behavior and record the results before implementing.`
+			: undefined,
+	};
 }
 
 // Stop while a feature is in a doc step; undefined hands Stop back to the
@@ -394,17 +414,13 @@ export function featureStop(
 	}
 
 	// A valid plan: store its tasks; the first one starts in a fresh session.
-	const observed =
-		feature.migrationUnits && feature.dir
-			? legacyEvidence(projectRoot, feature, feature.migrationUnits)
-			: undefined;
-	if (observed?.problems.length) {
-		const missing = observed.problems.join("; ");
+	const observed = planLegacyEvidence(projectRoot, feature);
+	if (observed?.problem) {
 		return remindOnce(
 			projectRoot,
 			feature,
-			`legacy:${missing}`,
-			`trume: PLAN — legacy behavior evidence is incomplete. ${missing}.\nNext: Test the existing legacy behavior and record the results before implementing.`,
+			`legacy:${observed.missing}`,
+			observed.problem,
 			explicit,
 		);
 	}

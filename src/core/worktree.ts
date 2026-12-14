@@ -20,6 +20,7 @@ import {
 import { startTask } from "./task.ts";
 import {
 	branchFor,
+	type Locks,
 	readLocks,
 	runningLocks,
 	updateLocks,
@@ -93,8 +94,9 @@ function startWorktree(
 		`${basename(repoRoot)}.${feature.id}-${taskId}`,
 	);
 	const kept = readLocks(root)[taskId];
+	const merged = kept?.merged && kept.branch === branch ? kept : undefined;
 	if (repos) {
-		if (kept?.merged && kept.branch === branch) checkout = kept.worktree;
+		if (merged) checkout = merged.worktree;
 		if (state.retainedWorkspaces?.includes(checkout) && existsSync(checkout)) {
 			const original = checkout;
 			for (
@@ -145,13 +147,13 @@ function startWorktree(
 	});
 	try {
 		if (repos) {
-			addWorkspaceWorktrees(path, repos, branch, feature, task, root);
+			addWorkspaceWorktrees(path, repos, branch, feature, task, root, merged);
 		} else if (
 			git(root, ["show-ref", "--verify", "--quiet", `refs/heads/${branch}`]).ok
 		) {
 			// A reopened task: its merged branch (and maybe its worktree, kept for
 			// an ignored file) is still there, so reattach and catch it up.
-			reattachTaskWorktree(root, checkout, branch, parentBranch ?? "");
+			reattachTaskWorktree(root, checkout, branch, parentBranch ?? "", merged);
 			seedTaskWorktree(path, feature, task, root, parentBranch ?? "");
 		} else {
 			const added = git(root, ["worktree", "add", "-b", branch, checkout]);
@@ -224,6 +226,8 @@ function reattachTaskWorktree(
 	path: string,
 	branch: string,
 	parentBranch: string,
+	merged: Locks[string] | undefined,
+	key = "default",
 ): void {
 	if (existsSync(path)) {
 		const current = git(path, ["symbolic-ref", "--short", "HEAD"]);
@@ -237,7 +241,20 @@ function reattachTaskWorktree(
 				`${path} is not on ${branch}. Move it away, then run this again.`,
 			);
 	}
-	if (!git(root, ["merge-base", "--is-ancestor", branch, parentBranch]).ok)
+	const ancestor = git(root, [
+		"merge-base",
+		"--is-ancestor",
+		branch,
+		parentBranch,
+	]).ok;
+	// Squash and rebase merges lose ancestry. Never discard work added
+	// after delivery. Older locks recorded only the merged flag.
+	if (
+		!ancestor &&
+		(!merged ||
+			(merged.mergedHeads &&
+				merged.mergedHeads[key] !== git(root, ["rev-parse", branch]).out))
+	)
 		throw new Error(
 			`${branch} has commits that are not in ${parentBranch}. Merge or delete it, then run this again.`,
 		);
@@ -245,7 +262,12 @@ function reattachTaskWorktree(
 		const added = git(root, ["worktree", "add", path, branch]);
 		if (!added.ok) throw new Error(`git worktree add failed: ${added.out}`);
 	}
-	const caughtUp = git(path, ["merge", "--ff-only", parentBranch]);
+	const caughtUp = git(
+		path,
+		ancestor
+			? ["merge", "--ff-only", parentBranch]
+			: ["reset", "--keep", parentBranch],
+	);
 	if (!caughtUp.ok)
 		throw new Error(`Could not fast-forward ${branch}: ${caughtUp.out}`);
 }
@@ -307,6 +329,7 @@ function addWorkspaceWorktrees(
 	feature: Feature,
 	task: PlanTask,
 	root: string,
+	merged: Locks[string] | undefined,
 ): void {
 	const workspace = resolve(path);
 	const reopening = existsSync(workspace);
@@ -339,7 +362,7 @@ function addWorkspaceWorktrees(
 			const childExists = existsSync(child);
 			if (!childExists) added.push({ repo, hadBranch });
 			if (hadBranch || childExists) {
-				reattachTaskWorktree(repo.dir, child, branch, base);
+				reattachTaskWorktree(repo.dir, child, branch, base, merged, repo.key);
 				continue;
 			}
 			const result = git(repo.dir, [

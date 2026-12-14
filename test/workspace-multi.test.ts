@@ -783,7 +783,7 @@ test.each([false, true])(
 	30_000,
 );
 
-test("prune keeps the task's trume/ files that the merge did not carry back", () => {
+test("Bug 9a: prune keeps user files and removes the numbered replacement workspace", () => {
 	writeFileSync(join(root, "trume", "guide.md"), "# Guide\n");
 	startTaskWorktree(root, "T01");
 	writeFileSync(join(workspace, "api", "app.js"), "export const login = 1;\n");
@@ -820,7 +820,21 @@ test("prune keeps the task's trume/ files that the merge did not carry back", ()
 		reopened.done = false;
 	});
 	const reopened = startTaskWorktree(root, "T01");
-	expect(readState(stateFilePath(reopened.path)).task?.phase).toBe("test");
+	expect(reopened.path).toBe(`${workspace}.2`);
+	const state = readState(stateFilePath(reopened.path));
+	expect(state.task?.phase).toBe("test");
+	expect(mergeTaskWorktree(reopened.path, state, task)).toBeUndefined();
+	for (const suffix of [".1", ".2.old", ".2"]) {
+		locks.updateLocks(root, (all) => {
+			if (all.T01) all.T01.worktree = workspace + suffix;
+		});
+		if (suffix !== ".2") expect(pruneMergedWorktrees(root)).toEqual([]);
+	}
+	expect(pruneMergedWorktrees(root)).toEqual(["T01"]);
+	expect(readLocks(root).T01).toBeUndefined();
+	expect(existsSync(reopened.path)).toBe(false);
+	for (const repo of repos)
+		expect(git(join(root, repo), "branch", "--list", taskBranch)).toBe("");
 	expect(readFileSync(notes, "utf8")).toBe("task notes\n");
 }, 30_000);
 

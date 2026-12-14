@@ -223,22 +223,33 @@ export function specProblems(
 		)
 			problems.push("Changelog needs a Date | Change | Reason table");
 		const stories = sections.get("User Stories") ?? "";
+		// Indented criteria can start with "As a result" inside a story.
 		const blocks = stories
-			.split(/^\s*(?:[-*]\s+|###\s+)?As an?\s+(?=[^\n]*,\s*I want)/im)
-			.slice(1);
-		if (
-			!blocks.length ||
-			blocks.some(
-				(story) =>
-					!/^.+,\s*I want .+ so that .+/im.test(story) ||
-					!story
-						.split(/\r?\n/)
-						.slice(1)
-						.join("\n")
-						.match(reqPattern)
-						?.some((id) => seen.has(id)),
+			.replaceAll("**", "")
+			.split(
+				/^(?:[ \t]+(?=[^\n]*,\s*I\s+want\b))?(?:(?:[-*+]|\d+[.)])\s+|###\s+(?:[\w-]+:\s*)?)?As an?\s+/im,
 			)
-		)
+			.slice(1);
+		let malformed = !blocks.length;
+		let missingCriteria = false;
+		for (const story of blocks) {
+			const [prose = ""] = story.split(
+				/\r?\n[ \t]*(?=(?:[-*+]|\d+[.)])\s+|Acceptance criteria\b)/i,
+				1,
+			);
+			const sentence =
+				/^\S.*?,\s*I\s+want\s+\S.*?\s+so\s+that\s+\S[^\n]*/is.exec(prose);
+			if (!sentence) {
+				malformed = true;
+				continue;
+			}
+			const criteria = story.slice(sentence[0].length);
+			if (!criteria.match(reqPattern)?.some((id) => seen.has(id)))
+				missingCriteria = true;
+		}
+		if (malformed)
+			problems.push("Write each user story as “As a …, I want … so that …”.");
+		if (missingCriteria)
 			problems.push(
 				"Each user story needs acceptance criteria citing a requirement ID",
 			);
@@ -293,15 +304,24 @@ export type PlanTask = {
 };
 
 // An item's text without its box and its "— changed/skipped: …" reason.
+function checklistNoteStart(line: string) {
+	// An Edge trigger can itself describe a changed or skipped field.
+	const outcome = /\]\s+Edge\s+REQ-/i.test(line) ? line.indexOf(" => ") : -1;
+	const start = Math.max(0, outcome);
+	const note = line
+		.slice(start)
+		.search(/\s+(?:—|--)\s+(?:changed|skipped):\s*\S.*$/i);
+	return note < 0 ? undefined : start + note;
+}
+
 const checkItem = (line: string) =>
 	line
+		.slice(0, checklistNoteStart(line))
 		.replace(/^\s*-\s*\[[ xX]\]\s*/, "")
-		.replace(/\s*(?:—|--|-)\s*(?:changed|skipped)\s*:.*$/i, "")
 		.trim();
 
 const checklistItemDone = (line: string) =>
-	/^\s*-\s*\[[xX]\]/.test(line) ||
-	/(?:—|--|-)\s*(?:changed|skipped)\s*:\s*\S/i.test(line);
+	/^\s*-\s*\[[xX]\]/.test(line) || checklistNoteStart(line) !== undefined;
 
 type TaskBlock = PlanTask & {
 	hasReq: boolean;

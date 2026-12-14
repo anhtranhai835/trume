@@ -299,9 +299,12 @@ function pruneWorkspace(
 ): boolean {
 	const workspace = resolve(lock.worktree);
 	const suffix = /^trume\/([^/\\]+)$/.exec(lock.branch)?.[1];
+	if (!suffix) return false;
+	const expected = resolve(dirname(root), `${basename(root)}.${suffix}`);
 	if (
-		!suffix ||
-		workspace !== resolve(dirname(root), `${basename(root)}.${suffix}`)
+		workspace !== expected &&
+		(!workspace.startsWith(expected) ||
+			!/^\.(?:[2-9]|[1-9]\d+)$/.test(workspace.slice(expected.length)))
 	)
 		return false;
 	if (!workspaceDirectory(workspace, workspace)) return false;

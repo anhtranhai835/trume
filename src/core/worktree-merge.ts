@@ -162,6 +162,7 @@ export function mergeTaskWorktree(
 				const source = join(projectRoot, reportDir);
 				const reports = existsSync(source) ? readdirSync(source) : [];
 				const taskCatalog = read(join(projectRoot, catalog));
+				const mergedHeads: Record<string, string> = {};
 				const failure = mergeWorkspaceRepos(
 					projectRoot,
 					parent.root,
@@ -169,6 +170,7 @@ export function mergeTaskWorktree(
 					feature,
 					task,
 					branch,
+					mergedHeads,
 					() => {
 						for (const name of reports.filter(isReport)) {
 							const destination = join(parent.root, reportDir, name);
@@ -202,6 +204,7 @@ export function mergeTaskWorktree(
 					task,
 					branch,
 					"the workspace feature branches",
+					mergedHeads,
 				);
 				return undefined;
 			});
@@ -393,7 +396,9 @@ function mergeIntoParent(
 		if (!undo.ok) return `${reason}\ncould not undo the merge: ${undo.out}`;
 		return reason;
 	}
-	publishMerged(parent.root, feature, task, branch, parent.branch);
+	publishMerged(parent.root, feature, task, branch, parent.branch, {
+		default: head,
+	});
 	return undefined;
 }
 
@@ -472,6 +477,7 @@ function mergeWorkspaceRepos(
 	feature: Feature,
 	task: PlanTask,
 	branch: string,
+	mergedHeads: Record<string, string>,
 	recordMerge: () => string | undefined,
 ): string | undefined {
 	const targets: {
@@ -489,6 +495,7 @@ function mergeWorkspaceRepos(
 		const childHead = git(child, ["rev-parse", "HEAD"]);
 		if (!childHead.ok)
 			return `${repo.key}: could not read task HEAD: ${childHead.out}`;
+		mergedHeads[repo.key] = childHead.out;
 		if (childHead.out === recorded.lastCommit) continue;
 
 		const base = recorded.branch;
@@ -654,10 +661,11 @@ function publishMerged(
 	task: PlanTask,
 	branch: string,
 	target: string,
+	mergedHeads: Record<string, string>,
 ): void {
 	updateLocks(root, (locks) => {
 		const lock = locks[task.id];
-		if (lock) locks[task.id] = { ...lock, merged: true };
+		if (lock) locks[task.id] = { ...lock, merged: true, mergedHeads };
 	});
 	appendTaskAudit(root, {
 		action: "worktree-merge",

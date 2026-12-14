@@ -90,6 +90,7 @@ function featureBranch(
 	repo: Repo,
 	feature: Feature,
 	current: string | undefined,
+	committed?: string,
 ): string | undefined {
 	if (
 		current !== undefined &&
@@ -100,7 +101,9 @@ function featureBranch(
 	// switch -c keeps uncommitted changes on the new branch for single mode.
 	if (
 		!git(repo.dir, ["switch", "-c", branch]).ok &&
-		!git(repo.dir, ["switch", branch]).ok
+		((committed &&
+			!git(repo.dir, ["merge-base", "--is-ancestor", committed, branch]).ok) ||
+			!git(repo.dir, ["switch", branch]).ok)
 	)
 		return undefined;
 	return branch;
@@ -259,13 +262,19 @@ export function syncRepoBranches(root: string): string | undefined {
 			const current = text(
 				gitOutput(repo.dir, ["symbolic-ref", "--short", "HEAD"]),
 			);
-			if (changed) {
-				const branch = featureBranch(repo, feature, current);
+			const committed =
+				known && current === known.branch && head !== known.lastCommit
+					? head
+					: undefined;
+			if (changed || committed) {
+				const branch = featureBranch(repo, feature, current, committed);
 				if (!branch) {
 					const expected = featureBranchName(feature);
 					warnings.push(
 						`${repo.key}: could not switch to ${expected}; the changes stay on ${current ?? "detached HEAD"}`,
 					);
+					// Retry a clean commit on the next Stop until the switch succeeds.
+					if (committed) continue;
 					recorded[repo.key] = {
 						branch: current ?? "HEAD",
 						lastCommit: head,

@@ -22,6 +22,7 @@ const locksSchema = z.record(
 		worktree: z.string().min(1),
 		branch: z.string().min(1),
 		merged: z.boolean().optional(),
+		mergedHeads: z.record(z.string(), z.string()).optional(),
 	}),
 );
 

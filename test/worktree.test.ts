@@ -767,7 +767,8 @@ test("cleanup keeps tracking a task branch that gained a commit after the merge"
 	}
 }, 30_000);
 
-test("a reopened task reattaches its kept worktree and branch", () => {
+test("Bug 9b: a reopened task follows the squash-merged parent but preserves later task commits", () => {
+	const base = git(root, "rev-parse", "HEAD");
 	const t01 = startTaskWorktree(root, "T01");
 	const inside = readState(stateFilePath(t01.path));
 	const planT01 = inside.feature?.tasks?.[0];
@@ -800,6 +801,9 @@ test("a reopened task reattaches its kept worktree and branch", () => {
 	);
 	expect(readFileSync(local, "utf8")).toBe("export const b = 'local';\n");
 	git(t01.path, "restore", "--", "src/b.js");
+	git(root, "switch", "-qc", "feat-v2", base);
+	git(root, "merge", "--squash", "feat");
+	git(root, "commit", "-qm", "squash feature");
 	expect(startTaskWorktree(root, "T01").path).toBe(t01.path);
 	expect(existsSync(join(t01.path, ".env.local"))).toBe(true);
 	expect(git(t01.path, "rev-parse", "HEAD")).toBe(

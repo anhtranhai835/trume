@@ -245,6 +245,8 @@ test("REQ-5 delivery verifies backticked GitHub proof against HTTPS and SSH orig
 		proof = `${head}\tfeat/login\tfalse\n`;
 		expect(problems()).toEqual([expect.stringContaining("verified green CI")]);
 		proof = `${head}\tfeat/login\ttrue\n`;
+		git(root, "remote", "set-url", "origin", "https://github.com/example");
+		expect(problems()).toEqual([expect.stringContaining("must belong")]);
 		for (const remote of [
 			"https://user@github.com/example/app.git",
 			"https://x-access-token:T@github.com/example/app.git",
@@ -597,9 +599,13 @@ test("with cutover confirmation off, a cited deviation still waits for the user"
 	expect(feature()?.phase).toBe("evaluate");
 });
 
-test.each([true, false])(
-	"with confirmation off, matching parity needs executed tests (executed: %s)",
-	async (executed) => {
+test.each([
+	["executed", "Approved by configuration"],
+	["skipped", "parity test did not run"],
+	["workspace", "root commands.test"],
+])(
+	"Bug 10b: matching parity needs executed tests (%s)",
+	async (runner, expected) => {
 		write(
 			"trume/project.yaml",
 			read("trume/project.yaml").replace(
@@ -618,7 +624,15 @@ test.each([true, false])(
 			"test/bill.test.js",
 			'// REQ-1\nrequire("node:test")("invoice parity", () => console.log("TRUME_PARITY_PASS test/bill.test.js"));\n',
 		);
-		if (!executed)
+		if (runner === "workspace") {
+			write("api/check.cjs", "process.exit(0);\n");
+			commitAll(join(root, "api"));
+			write(
+				"trume/project.yaml",
+				"mode: migration\napprovals:\n  migrationCutover: false\nrepos:\n  api:\n    path: api\n    commands:\n      test: node check.cjs\n",
+			);
+		}
+		if (runner === "skipped")
 			write(
 				"trume/project.yaml",
 				read("trume/project.yaml").replace(
@@ -661,8 +675,6 @@ test.each([true, false])(
 		const decision = await featureTaskStop(root, "s1", readProjectConfig(root));
 		expect(JSON.stringify(decision)).not.toContain("approve F001 cutover");
 		const report = read(stagePath(started, "evaluation"));
-		expect(report).toContain(
-			executed ? "Approved by configuration" : "parity test did not run",
-		);
+		expect(report).toContain(expected);
 	},
 );
