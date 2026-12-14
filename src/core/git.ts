@@ -34,6 +34,14 @@ export function git(cwd: string, args: string[]): { ok: boolean; out: string } {
 	};
 }
 
+export function parseRemoteUrl(remote: string): URL | undefined {
+	try {
+		return new URL(remote);
+	} catch {
+		return undefined;
+	}
+}
+
 export function currentBranch(dir: string): string | undefined {
 	const branch = gitOutput(dir, ["symbolic-ref", "--short", "HEAD"])
 		?.toString("utf8")

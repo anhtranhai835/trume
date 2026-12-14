@@ -440,6 +440,10 @@ function targetSource(root: string, config: ProjectConfig): string {
 	);
 }
 
+function deliveryRows(section = "") {
+	return section.replaceAll("`", "").split(/\r?\n/).map(tableCells);
+}
+
 // Each row's commit must hold the code in the checkout now: CI on an older
 // commit, or a checkout with later edits, does not cover what closes.
 export function staleDeliveryRows(
@@ -448,12 +452,8 @@ export function staleDeliveryRows(
 	report: string,
 ): string[] {
 	const repos = projectRepos(root, config);
-	const rows = (sectionBodies(report).get("Delivery") ?? "")
-		.split(/\r?\n/)
-		.map(tableCells)
-		.slice(2);
-	return rows.flatMap(([name = "", commit = "", branch, pr]) => {
-		const key = name.replaceAll("`", "");
+	const rows = deliveryRows(sectionBodies(report).get("Delivery")).slice(2);
+	return rows.flatMap(([key = "", commit = "", branch, pr]) => {
 		const repo = config.repos
 			? repos.find((candidate) => candidate.key === key)
 			: repos[0];
@@ -527,7 +527,7 @@ export function evaluationReportProblems(
 		!/^- Exit code: 0$/m.test(tests)
 	)
 		problems.push("Tests needs the actual passing command and exit code");
-	const rows = (sections.get("Delivery") ?? "").split(/\r?\n/).map(tableCells);
+	const rows = deliveryRows(sections.get("Delivery"));
 	const [header, separator, ...entries] = rows;
 	if (
 		header?.join("|") !== "Repository|Commit|Branch|PR|CI" ||
@@ -550,7 +550,7 @@ export function evaluationReportProblems(
 			"Delivery needs a Repository | Commit | Branch | PR | CI table with a row for each shipped repository",
 		);
 	if (!workspace) return problems;
-	const listed = entries.map(([repo]) => repo?.replaceAll("`", "") ?? "");
+	const listed = entries.map(([repo]) => repo ?? "");
 	const unknown = listed.filter((repo) => !workspace.repos.includes(repo));
 	if (unknown.length)
 		problems.push(

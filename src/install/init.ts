@@ -8,7 +8,7 @@ import {
 	renderInheritInventory,
 } from "../core/characterize.ts";
 import { ensureFeedbackFile, feedbackFile } from "../core/feedback.ts";
-import { currentBranch, gitOutput } from "../core/git.ts";
+import { currentBranch, gitOutput, parseRemoteUrl } from "../core/git.ts";
 import { sha256 } from "../core/hash.ts";
 import { appliedVersionFile, vendorDir } from "../core/install-paths.ts";
 import { migrationTemplates } from "../core/migration-baseline.ts";
@@ -186,19 +186,16 @@ export function originUrl(dir: string): string | undefined {
 		.trim();
 	if (!url || url.startsWith("-")) return undefined;
 	if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(url)) return url;
-	try {
-		const parsed = new URL(url);
-		if (/^https?:$/.test(parsed.protocol)) {
-			parsed.username = "";
-			parsed.password = "";
-			parsed.search = "";
-			parsed.hash = "";
-			return parsed.toString();
-		}
-		return parsed.password ? undefined : url;
-	} catch {
-		return undefined;
+	const parsed = parseRemoteUrl(url);
+	if (!parsed) return undefined;
+	if (/^https?:$/.test(parsed.protocol)) {
+		parsed.username = "";
+		parsed.password = "";
+		parsed.search = "";
+		parsed.hash = "";
+		return parsed.toString();
 	}
+	return parsed.password ? undefined : url;
 }
 
 // Clones a workspace repo a teammate does not have yet. "--" ends the options

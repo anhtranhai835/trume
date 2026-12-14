@@ -6,6 +6,7 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 
 ### Fixed
 
+- Delivery checks recognize GitHub origins with credentials or SSH ports and Markdown code spans in the delivery table.
 - Single-repository task merges reconcile shared catalogs and checklists and roll back if recording the merge fails.
 - Reopening TEST refreshes revised checklists and test cases even when REQ IDs stay the same, and merging preserves them in the parent.
 - Plan and branch reviews can finish without approving a pending spec, baseline or overlay.
