@@ -6,6 +6,7 @@ import { carryCharacterizationProofs } from "./characterize.ts";
 import { git, isDefaultBranch } from "./git.ts";
 import { plannedFilesOverlap } from "./globs.ts";
 import { isInstallAsset } from "./install-paths.ts";
+import { stagePath } from "./layout.ts";
 import type { PlanTask } from "./plan.ts";
 import { type ProjectConfig, readProjectConfig } from "./project.ts";
 import { appendTaskAudit } from "./raw-log.ts";
@@ -27,11 +28,14 @@ import {
 	withWorkspaceWorktrees,
 } from "./task-locks.ts";
 import {
+	architecture,
+	architectureBase,
 	catalog,
 	catalogBase,
 	checkWorkspaceRepoPaths,
 	copiedDirs,
 	generatedExcludes,
+	planBase,
 	workspaceDirectory,
 } from "./worktree-paths.ts";
 import { removeWorkspaceCopies } from "./worktree-prune.ts";
@@ -251,9 +255,7 @@ function reattachTaskWorktree(
 	// after delivery. Older locks recorded only the merged flag.
 	if (
 		!ancestor &&
-		(!merged ||
-			(merged.mergedHeads &&
-				merged.mergedHeads[key] !== git(root, ["rev-parse", branch]).out))
+		merged?.mergedHeads?.[key] !== git(root, ["rev-parse", branch]).out
 	)
 		throw new Error(
 			`${branch} has commits that are not in ${parentBranch}. Merge or delete it, then run this again.`,
@@ -305,7 +307,8 @@ function seedTaskWorktree(
 			tasks: feature.tasks,
 		},
 		parent: { root, branch: parentBranch, task: task.id },
-		...(workspaceRootCopies && { workspaceRootCopies }),
+		workspaceRootCopies,
+		workspaceRootModes: workspaceRootCopies ? true : undefined,
 	};
 	carryCharacterizationProofs(
 		path,
@@ -382,6 +385,7 @@ function addWorkspaceWorktrees(
 				workspace,
 				previous.workspaceRootCopies ?? {},
 				previous.mergedWorktreeDocs,
+				previous.workspaceRootModes ? undefined : root,
 			);
 		}
 		copyWorkspaceRootFiles(
@@ -395,8 +399,13 @@ function addWorkspaceWorktrees(
 			filter: (source) =>
 				!isInstallAsset(relative(root, source).replaceAll("\\", "/")),
 		});
-		// The catalog the task started from, to merge its entries back.
+		// Keep the versions copied into this workspace for three-way merges.
 		mkdirSync(join(path, ".trume"), { recursive: true });
+		const plan = join(path, stagePath(feature, "plan"));
+		if (existsSync(plan)) cpSync(plan, join(path, planBase));
+		const architectureFile = join(path, architecture);
+		if (existsSync(architectureFile))
+			cpSync(architectureFile, join(path, architectureBase));
 		const catalogFile = join(root, catalog);
 		if (existsSync(catalogFile)) cpSync(catalogFile, join(path, catalogBase));
 		if (!reopening) setupTaskWorkspaceInstall(path, config);

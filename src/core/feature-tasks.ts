@@ -19,7 +19,7 @@ import {
 import { plannedFilesOverlap } from "./globs.ts";
 import { stagePath, taskEscalation } from "./layout.ts";
 import { agentFilePath } from "./models.ts";
-import { checklistProblems } from "./plan.ts";
+import { checklistProblems, parsePlan, specReqs } from "./plan.ts";
 import { type ProjectConfig, readProjectConfig } from "./project.ts";
 import { appendTaskAudit } from "./raw-log.ts";
 import { syncRepoBranches } from "./repos.ts";
@@ -27,19 +27,23 @@ import { productSnapshot, reviewContractChanged } from "./review-diff.ts";
 import { skillName } from "./skill-names.ts";
 import {
 	type Feature,
+	featureSchema,
+	invalidateTaskReview,
 	isReviewBlocked,
 	readState,
 	stateFilePath,
 	updateState,
-	withTask,
 	writeAtomic,
 } from "./state.ts";
 import { newTask, openTask } from "./task.ts";
+import { withParkedReview } from "./task-changes.ts";
 import { multiTaskLine, readLocks } from "./task-locks.ts";
 import {
 	carryTestBaseline,
 	changedLockedTests,
-	featureTestReqs,
+	featureTestEvidence,
+	recordTestPaths,
+	snapshotTestFiles,
 	verifyLockedTestHashes,
 } from "./test-lock.ts";
 import { evaluationFingerprint, suiteFingerprint } from "./test-runner.ts";
@@ -125,7 +129,7 @@ export function startNextTask(
 	if (blocked) {
 		const parked = tasks.map((task) =>
 			blocked.id === `${feature.id}-${task.id}`
-				? { ...task, blockedTask: blocked }
+				? { ...task, blockedTask: withParkedReview(projectRoot, blocked) }
 				: task,
 		);
 		if (
@@ -242,28 +246,38 @@ export async function featureTaskStop(
 			(approved !== undefined &&
 				productSnapshot(projectRoot, state.task) !== approved)
 		) {
-			const reviewedId = state.task.id;
 			const changed = changedContract
 				? "the spec or test configuration"
 				: "the code";
-			updateState(stateFilePath(projectRoot), (latest) => {
-				if (latest.task?.id === reviewedId && latest.task.phase === "done")
-					latest.task = withTask(latest.task, {
-						phase: "code",
-						reviewStatus: "pending",
-						reviewAttempts: 0,
-						reviewFingerprint: undefined,
-						reviewContract: undefined,
-						reviewedProduct: undefined,
-						reviewRejectedReason: `${changed} changed after the review passed`,
-					});
-			});
+			invalidateTaskReview(
+				projectRoot,
+				state.task.id,
+				`${changed} changed after the review passed`,
+			);
 			return {
 				type: "continue",
 				reason: `trume: IMPLEMENT — task ${planTask.id} passed review, but ${changed} changed afterwards, so the pass does not cover it.\nNext: Stop again to rerun the tests, then have the reviewer review the new diff.`,
 			};
 		}
 		const planText = readDoc(projectRoot, feature, "plan");
+		if (planTask.testCaseVersion) {
+			const current = parsePlan(
+				planText,
+				specReqs(readDoc(projectRoot, feature, "spec")),
+				feature.layeredPlan,
+			).tasks.find(({ id }) => id === planTask.id);
+			if (
+				current?.testCaseVersion &&
+				current.testCaseVersion !== planTask.testCaseVersion
+			)
+				return remindOnce(
+					projectRoot,
+					feature,
+					`test-plan:${planTask.id}:${current.testCaseVersion}`,
+					`trume: IMPLEMENT — task ${planTask.id} passed review, but its Test Plan cases changed afterwards.\nNext: Ask the user to run trume task reopen-test --reason "<why>" in their terminal to reopen TEST.`,
+					explicit,
+				);
+		}
 		const problems = checklistProblems(
 			planText,
 			planTask.id,
@@ -306,7 +320,6 @@ export async function featureTaskStop(
 			};
 		}
 		const remaining = tasks.find((task) => !task.done);
-		const testReqs = featureTestReqs(feature, state.task);
 		const completedTests = changedLockedTests(state.task);
 		for (const task of tasks) {
 			const parked = task.blockedTask;
@@ -327,12 +340,13 @@ export async function featureTaskStop(
 		const next: Feature = {
 			...feature,
 			tasks,
-			...(testReqs !== undefined && { testReqs }),
+			...featureTestEvidence(projectRoot, feature, state.task),
 			lastSession: sessionId,
 			phase: remaining ? "implement" : "evaluate",
 		};
 		if (!setFeature(projectRoot, next, feature)) return undefined;
-		feature = next;
+		// Compare the same schema-ordered snapshot on subsequent state updates.
+		feature = featureSchema.parse(next);
 		if (remaining) {
 			return {
 				type: "continue",
@@ -341,6 +355,16 @@ export async function featureTaskStop(
 		}
 	}
 	if (feature.phase !== "evaluate") return undefined;
+	// An upgrade can reach EVALUATE without a complete test-path baseline.
+	// Only files added after this snapshot can be new repair tests.
+	if (feature.layeredPlan && feature.testReqs && !feature.testPathsRecorded) {
+		const next = { ...feature, testReqs: { ...feature.testReqs } };
+		const { tests, ignore } = config.paths;
+		const baseline = snapshotTestFiles(projectRoot, tests, ignore);
+		recordTestPaths(next, Object.keys(baseline));
+		if (!setFeature(projectRoot, next, feature)) return undefined;
+		feature = featureSchema.parse(next);
+	}
 	// Every task is merged: drop the task worktrees (multi mode) first.
 	const left: string[] = [];
 	if (!state.parent) pruneMergedWorktrees(projectRoot, left);

@@ -36,10 +36,12 @@ import {
 	classifyRedRun,
 	findChangedTestFiles,
 	inTestScope,
+	recordTestPaths,
 	refreshTestScope,
 	snapshotTestFiles,
 	testReqCounts,
 	testRequirements,
+	testRunnerProblem,
 	unknownTestRequirements,
 	verifyLockedTestHashes,
 } from "./test-lock.ts";
@@ -371,11 +373,10 @@ export async function verifyStop(
 			featureTask && owner?.route === "feature" && owner.id === feature.id;
 		const recorded = ownsTask ? owner.testReqs : undefined;
 		const added = new Map<string, string[]>();
-		const reused = new Set<string>();
+		const reused = new Map<string, string[]>();
 		const baseline = activeTask.baseTestReqs;
-		for (const [path, counts] of Object.entries(
-			testReqCounts(projectRoot, changedPaths),
-		)) {
+		const explicit = testReqCounts(projectRoot, changedPaths);
+		for (const [path, counts] of Object.entries(explicit)) {
 			// Beta.2 saved file hashes without REQ counts. Its TEST check
 			// required the task's REQs to appear in the changed tests.
 			const ids = baseline
@@ -387,35 +388,43 @@ export async function verifyStop(
 			// Legacy features did not record which task introduced a marker.
 			const reusable =
 				ownsTask && recorded === undefined ? activeTask.reqs : recorded?.[path];
-			for (const id of reusable ?? []) {
-				if (Object.hasOwn(counts, id)) reused.add(id);
-			}
+			const present = reusable?.filter((id) => Object.hasOwn(counts, id));
+			if (present?.length) reused.set(path, present);
 		}
-		const references = testRequirements(added);
-		const missingReqs = activeTask.reqs.filter(
-			(id) => !references.has(id) && !reused.has(id),
-		);
+		const tests = taskTestIds(feature, activeTask);
+		const evidence =
+			feature && tests?.length
+				? testCaseEvidence(
+						projectRoot,
+						feature,
+						changedPaths,
+						explicit,
+						ownsTask ? owner.testCases : undefined,
+						{ task: activeTask, tests },
+					)
+				: undefined;
+		for (const [file, ids] of evidence?.byFile ?? []) added.set(file, ids);
+		const references = testRequirements([...added, ...reused]);
+		const missingReqs = activeTask.reqs.filter((id) => !references.has(id));
 		const unknownReqs =
 			baseline && featureTask
 				? unknownTestRequirements(
-						references,
+						testRequirements(added),
 						specReqs(readDoc(projectRoot, feature, "spec")),
 					)
 				: [];
-		const tests = taskTestIds(feature, activeTask);
-		let caseProblems: string[] = [];
-		if (feature && tests?.length) {
-			const evidence = testCaseEvidence(
-				projectRoot,
-				feature,
-				changedPaths,
-				tests,
-			);
-			for (const [file, ids] of evidence.byFile)
-				added.set(file, [...new Set([...(added.get(file) ?? []), ...ids])]);
-			caseProblems = testCaseProblems(evidence, testRequirements(added));
-		}
-		if (missingReqs.length || unknownReqs.length || caseProblems.length) {
+		const caseProblems = evidence ? testCaseProblems(evidence, references) : [];
+		// Reopened tests still contribute evidence even if only a different
+		// file can demonstrate the fresh failure.
+		const runnerProblems = changedPaths
+			.map((file) => testRunnerProblem(projectRoot, config, file))
+			.filter(Boolean);
+		if (
+			missingReqs.length ||
+			unknownReqs.length ||
+			caseProblems.length ||
+			runnerProblems.length
+		) {
 			const details = [
 				...(missingReqs.length
 					? [
@@ -424,10 +433,13 @@ export async function verifyStop(
 					: []),
 				...unknownReqs,
 				...caseProblems,
+				...runnerProblems,
 			].join("; ");
-			const next = unknownReqs.length
-				? "Match the new tests to the REQ IDs defined in the feature spec and run the tests red."
-				: "Name the missing IDs in the test files and run the tests red.";
+			const next = runnerProblems.length
+				? "Configure a runner for each test file and run the tests red."
+				: unknownReqs.length
+					? "Match the new tests to the REQ IDs defined in the feature spec and run the tests red."
+					: "Name the missing IDs in the test files and run the tests red.";
 			return updateState(statePath, (state) => {
 				if (existsSync(escalationPath)) return allow;
 				return recordFailure(
@@ -526,11 +538,21 @@ export async function verifyStop(
 					reason:
 						"trume: TEST — test files kept changing while the tests ran. Let writes finish and run the tests red again before locking them.",
 				};
+			if (featureTask && state.feature && !state.parent)
+				recordTestPaths(state.feature, lockedKeys);
 			state.task = withTask(state.task, {
 				phase: "code",
 				lockedTests,
 				reopenedTestSnapshots: undefined,
 				testReqs: Object.fromEntries(added),
+				testCases:
+					evidence &&
+					Object.fromEntries(
+						changedPaths.map((file) => [
+							file,
+							Object.keys(evidence.casesByFile[file] ?? {}),
+						]),
+					),
 				reviewStatus: "pending",
 				reviewAttempts: 0,
 				codeVerifiedBy: undefined,

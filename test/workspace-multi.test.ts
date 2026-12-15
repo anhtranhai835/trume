@@ -1,16 +1,19 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import {
+	chmodSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
 	renameSync,
 	rmSync,
+	statSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
+	evaluationProblems,
 	shippedRepos,
 	staleDeliveryRows,
 } from "../src/core/feature-evaluation.ts";
@@ -19,7 +22,12 @@ import * as gitCommands from "../src/core/git.ts";
 import { stagedFeature, stagePath } from "../src/core/layout.ts";
 import { readProjectConfig } from "../src/core/project.ts";
 import { syncRepoBranches } from "../src/core/repos.ts";
-import { reviewContract, reviewDiffFile } from "../src/core/review-diff.ts";
+import {
+	productSnapshot,
+	reviewContract,
+	reviewDiffFile,
+	writeReviewDiff,
+} from "../src/core/review-diff.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import { changedFiles } from "../src/core/task-changes.ts";
 import * as locks from "../src/core/task-locks.ts";
@@ -33,6 +41,7 @@ import { checkWorkspaceRepoPaths } from "../src/core/worktree-paths.ts";
 import { pruneMergedWorktrees } from "../src/core/worktree-prune.ts";
 import { runCli } from "./fixtures/cli.ts";
 import { git } from "./fixtures/git.ts";
+import { layeredLoginPlan } from "./fixtures/plan.ts";
 import { specSections } from "./fixtures/spec.ts";
 
 const { readLocks } = locks;
@@ -147,6 +156,280 @@ test("starts a workspace with every child repo and records the feature branches"
 	expect(readLocks(root)).toEqual({
 		T01: { files: task.files, worktree: workspace, branch: taskBranch },
 	});
+}, 30_000);
+
+test("REQ-4 a workspace cannot replace a revised parent checklist", () => {
+	const plan = "trume/05-plans/F001-login.md";
+	const base = "## Tasks\n### T01 Login\n- [ ] check A\n- [ ] check C\n";
+	writeFileSync(join(root, plan), base);
+	startTaskWorktree(root, "T01");
+	writeFileSync(
+		join(workspace, plan),
+		base.replace("[ ] check A", "[x] check A"),
+	);
+	const revised = base.replace("check A", "check B");
+	writeFileSync(join(root, plan), revised);
+	const merge = () =>
+		mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), task);
+	expect(merge()).toContain("merge conflict");
+	expect(readFileSync(join(root, plan), "utf8")).toBe(revised);
+	expect(readLocks(root).T01?.merged).toBeUndefined();
+	writeFileSync(join(root, plan), base.replace("[ ] check C", "[x] check C"));
+	expect(merge()).toBeUndefined();
+	expect(readFileSync(join(root, plan), "utf8")).toBe(
+		base.replaceAll("[ ]", "[x]"),
+	);
+}, 30_000);
+
+test("REQ-4 TC-1 EVALUATE rejects repairs outside every repo runner", async () => {
+	const feature = readState(stateFilePath(root)).feature;
+	if (!feature) throw new Error("missing feature");
+	feature.phase = "evaluate";
+	feature.layeredPlan = true;
+	feature.testPathsRecorded = true;
+	mkdirSync(join(root, "trume/03-specs"));
+	writeFileSync(
+		join(root, stagePath(feature, "spec")),
+		"## Requirements\n- REQ-1: Login.\n",
+	);
+	writeFileSync(join(root, stagePath(feature, "plan")), layeredLoginPlan);
+	mkdirSync(join(root, "tests"));
+	writeFileSync(join(root, "tests/repair.test.ts"), "// REQ-1 TC-1");
+	const config = readProjectConfig(root);
+	const result = await evaluationProblems(root, feature, config);
+	expect(result.problems).toContainEqual(
+		expect.stringContaining("tests/repair.test.ts is outside"),
+	);
+	expect(result.requirements.get("REQ-1")).toEqual([]);
+}, 30_000);
+
+test("REQ-4 legacy evaluation ignores unrelated root fixtures without runners", async () => {
+	const feature = readState(stateFilePath(root)).feature;
+	if (!feature) throw new Error("missing feature");
+	feature.phase = "evaluate";
+	delete feature.testReqs;
+	mkdirSync(join(root, "trume/03-specs"));
+	writeFileSync(
+		join(root, stagePath(feature, "spec")),
+		"## Requirements\n- REQ-1: Login.\n",
+	);
+	writeFileSync(join(root, "api/login.test.js"), "// REQ-1");
+	writeFileSync(join(root, "fixture.test.js"), "// REQ-99");
+	const config = readProjectConfig(root);
+	const result = await evaluationProblems(root, feature, config);
+	expect(result.problems).toEqual([]);
+	expect(result.requirements.get("REQ-1")).toEqual(["api/login.test.js"]);
+}, 30_000);
+
+test("REQ-4 per-repo runners reject parent script drift and allow generated files", () => {
+	const project = join(root, "trume/project.yaml");
+	const config = readFileSync(project, "utf8").replace(
+		"node test.cjs",
+		"node ../scripts/check.js",
+	);
+	writeFileSync(project, `install: link\n${config}`);
+	const script = "scripts/check.js";
+	mkdirSync(join(root, "scripts"));
+	writeFileSync(join(root, script), "original\n");
+	startTaskWorktree(root, "T01");
+	writeFileSync(join(root, script), "parent edit\n");
+	expect(
+		mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), task),
+	).toContain(
+		"workspace root test inputs differ from the parent: scripts/check.js",
+	);
+	// The workspace install generated its own .gitignore.
+	writeFileSync(join(root, script), "original\n");
+	expect(
+		mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), task),
+	).toBeUndefined();
+}, 30_000);
+
+test("REQ-4 restoring a shared runner requires fresh verification and review", async () => {
+	const project = join(root, "trume/project.yaml");
+	writeFileSync(
+		project,
+		readFileSync(project, "utf8").replace("node test.cjs", "node ../check.js"),
+	);
+	writeFileSync(join(root, "check.js"), "process.exit(1);");
+	startTaskWorktree(root, "T01");
+	const script = join(workspace, "check.js");
+	writeFileSync(script, "process.exit(0);");
+	const config = readProjectConfig(workspace);
+	expect((await runSuite(workspace, config)).passed).toBe(true);
+	const path = stateFilePath(workspace);
+	updateState(path, (state) => {
+		if (!state.task) throw new Error("missing task");
+		state.task.phase = "done";
+		state.task.reviewStatus = "approved";
+		state.task.reviewedProduct = productSnapshot(workspace, state.task);
+		state.task.reviewFingerprint = suiteFingerprint(workspace, config, true);
+		state.lastPassFingerprint = suiteFingerprint(workspace, config);
+	});
+	writeFileSync(script, "process.exit(1);");
+	expect(mergeTaskWorktree(workspace, readState(path), task)).toContain(
+		"code changed after review",
+	);
+	expect((await runSuite(workspace, config)).passed).toBe(false);
+	writeFileSync(script, "process.exit(0);");
+	expect(mergeTaskWorktree(workspace, readState(path), task)).toContain(
+		"unsupported workspace root edit",
+	);
+	expect(readFileSync(join(root, "check.js"), "utf8")).toContain("exit(1)");
+	expect(readLocks(root).T01?.merged).toBeUndefined();
+	const retry = readState(path);
+	expect(retry.task).toMatchObject({ phase: "code", reviewStatus: "pending" });
+	expect(retry.task?.reviewedProduct).toBeUndefined();
+	expect(retry.lastPassFingerprint).toBeUndefined();
+}, 30_000);
+
+test("R6-03: merge leaves a reconciled root input untouched", () => {
+	writeFileSync(
+		join(root, "trume/project.yaml"),
+		"commands:\n  test: node scripts/check.js\n",
+		{ flag: "a" },
+	);
+	const file = "scripts/check.js";
+	const parent = join(root, file);
+	mkdirSync(dirname(parent));
+	writeFileSync(parent, "// original\n");
+	startTaskWorktree(root, "T01");
+	const state = readState(stateFilePath(workspace));
+	if (!state.task) throw new Error("missing task");
+	state.task.reviewedProduct = productSnapshot(workspace, state.task);
+	writeFileSync(parent, "// updated\n");
+	const before = statSync(parent).ino;
+	writeFileSync(join(workspace, file), readFileSync(parent));
+	expect(mergeTaskWorktree(workspace, state, task)).toContain(
+		"code changed after review",
+	);
+	state.task.reviewedProduct = productSnapshot(workspace, state.task);
+	expect(mergeTaskWorktree(workspace, state, task)).toBeUndefined();
+	expect(statSync(parent).ino).toBe(before);
+	expect(pruneMergedWorktrees(root)).toEqual(["T01"]);
+	expect(existsSync(workspace)).toBe(false);
+}, 30_000);
+
+test("REQ-4 review covers root scripts until the workspace merges", () => {
+	writeFileSync(
+		join(root, "trume/project.yaml"),
+		"commands:\n  test: node scripts/test.js\n",
+		{ flag: "a" },
+	);
+	const script = "scripts/test.js";
+	mkdirSync(join(root, "scripts"));
+	writeFileSync(join(root, script), "original\n");
+	startTaskWorktree(root, "T01");
+	const state = readState(stateFilePath(workspace));
+	if (!state.task) throw new Error("missing task");
+	writeFileSync(join(workspace, script), "reviewed\n");
+	expect(writeReviewDiff(workspace, state.task)).toBeUndefined();
+	const patch = readFileSync(join(workspace, reviewDiffFile), "utf8");
+	expect(patch).toContain(script);
+	state.task.reviewedProduct = productSnapshot(workspace, state.task);
+	writeFileSync(join(workspace, script), "unreviewed\n");
+	expect(mergeTaskWorktree(workspace, state, task)).toContain(
+		"code changed after review",
+	);
+	expect(readFileSync(join(root, script), "utf8")).toBe("original\n");
+}, 30_000);
+
+test("REQ-4 legacy executable copies merge only with matching execute bits", () => {
+	if (process.platform === "win32") return;
+	const scripts = ["check.sh", "check.test.sh"];
+	for (const file of scripts)
+		writeFileSync(join(root, file), "#!/bin/sh\n", { mode: 0o755 });
+	startTaskWorktree(root, "T01");
+	const path = stateFilePath(workspace);
+	updateState(path, (state) => {
+		delete state.workspaceRootModes;
+		state.workspaceRootCopies = Object.fromEntries(
+			scripts.map((file) => [file, hashFile(join(root, file))]),
+		);
+	});
+	const merge = () => mergeTaskWorktree(workspace, readState(path), task);
+	for (const file of scripts) {
+		chmodSync(join(workspace, file), 0o644);
+		expect(merge()).toContain(file);
+		chmodSync(join(workspace, file), 0o755);
+	}
+	expect(merge()).toBeUndefined();
+	expect(pruneMergedWorktrees(root)).toEqual(["T01"]);
+	expect(existsSync(workspace)).toBe(false);
+}, 30_000);
+
+test("REQ-4 reopening a legacy workspace refreshes copied and delivered executables", () => {
+	if (process.platform === "win32") return;
+	const copied = "check.sh";
+	const delivered = "check.test.js";
+	writeFileSync(join(root, copied), "#!/bin/sh\n", { mode: 0o755 });
+	startTaskWorktree(root, "T01");
+	writeFileSync(join(workspace, delivered), "// test\n", { mode: 0o755 });
+	const path = stateFilePath(workspace);
+	expect(mergeTaskWorktree(workspace, readState(path), task)).toBeUndefined();
+	updateState(path, (state) => {
+		delete state.workspaceRootModes;
+		state.workspaceRootCopies = { [copied]: hashFile(join(root, copied)) };
+		state.mergedWorktreeDocs = { [delivered]: hashFile(join(root, delivered)) };
+	});
+	updateState(stateFilePath(root), (state) => {
+		if (!state.feature?.tasks?.[0]) throw new Error("Expected T01");
+		state.feature.phase = "implement";
+		state.feature.tasks[0].done = false;
+	});
+	expect(startTaskWorktree(root, "T01").path).toBe(workspace);
+	for (const file of [copied, delivered])
+		expect(statSync(join(workspace, file)).mode & 0o111).toBe(0o111);
+}, 30_000);
+
+test("REQ-4 root script delivery preserves the reviewed executable bits", () => {
+	if (process.platform === "win32") return;
+	writeFileSync(
+		join(root, "trume/project.yaml"),
+		"commands:\n  test: ./scripts/check.sh\n",
+		{ flag: "a" },
+	);
+	const existing = "scripts/bootstrap.sh";
+	mkdirSync(join(root, "scripts"));
+	writeFileSync(join(root, existing), "#!/bin/sh\n", { mode: 0o644 });
+	startTaskWorktree(root, "T01");
+	const state = readState(stateFilePath(workspace));
+	if (!state.task) throw new Error("missing task");
+	const file = "scripts/check.sh";
+	const script = join(workspace, file);
+	chmodSync(join(workspace, existing), 0o755);
+	writeFileSync(script, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+	state.task.reviewedProduct = productSnapshot(workspace, state.task);
+	chmodSync(script, 0o644);
+	expect(mergeTaskWorktree(workspace, state, task)).toContain(
+		"code changed after review",
+	);
+	chmodSync(script, 0o755);
+	const collision = join(root, file);
+	mkdirSync(collision);
+	expect(mergeTaskWorktree(workspace, state, task)).toContain(file);
+	expect(statSync(join(root, existing)).mode & 0o111).toBe(0);
+	rmSync(collision, { recursive: true });
+	expect(mergeTaskWorktree(workspace, state, task)).toBeUndefined();
+	expect(statSync(join(root, existing)).mode & 0o111).toBe(0o111);
+	expect(statSync(join(root, file)).mode & 0o111).toBe(0o111);
+}, 30_000);
+
+test("REQ-4 a renamed workspace root input cannot silently survive delivery", () => {
+	writeFileSync(
+		join(root, "trume/project.yaml"),
+		"commands:\n  test: node suite.js\n",
+		{ flag: "a" },
+	);
+	writeFileSync(join(root, "suite.js"), "original\n");
+	startTaskWorktree(root, "T01");
+	renameSync(join(workspace, "suite.js"), join(workspace, "replacement.js"));
+	expect(
+		mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), task),
+	).toContain("deleted or renamed workspace root input: suite.js");
+	expect(readFileSync(join(root, "suite.js"), "utf8")).toBe("original\n");
+	expect(existsSync(join(root, "replacement.js"))).toBe(false);
+	expect(readLocks(root).T01?.merged).toBeUndefined();
 }, 30_000);
 
 test("a task workspace runs a suite declared at the workspace root", async () => {
@@ -482,6 +765,24 @@ test("changed files, the review diff and Stop use the child repos in the task wo
 	);
 }, 30_000);
 
+test("R5-06: a shared root script change invalidates a repo pass", async () => {
+	const project = join(root, "trume/project.yaml");
+	writeFileSync(
+		project,
+		readFileSync(project, "utf8").replace(
+			"node test.cjs",
+			"node ../scripts/check.js",
+		),
+	);
+	mkdirSync(join(root, "scripts"));
+	const script = join(root, "scripts/check.js");
+	const config = readProjectConfig(root);
+	writeFileSync(script, "process.exit(0);");
+	expect((await runSuite(root, config)).passed).toBe(true);
+	writeFileSync(script, "process.exit(1);");
+	expect((await runSuite(root, config)).passed).toBe(false);
+}, 30_000);
+
 test("a repo's pass holds until its own files or a shared root fixture change", async () => {
 	const marker = join(temp, "marker.txt");
 	for (const repo of repos)
@@ -495,8 +796,9 @@ test("a repo's pass holds until its own files or a shared root fixture change", 
 	expect(runs()).toBe(2);
 	await runSuite(root, config);
 	expect(runs()).toBe(2);
-	// Other root files are no test input.
-	writeFileSync(join(root, "notes.txt"), "x");
+	// Reserved host files are not shared test inputs.
+	mkdirSync(join(root, ".cursor"));
+	writeFileSync(join(root, ".cursor/notes.txt"), "x");
 	await runSuite(root, config);
 	expect(runs()).toBe(2);
 	// A fixture at the workspace root feeds every repo's tests.
@@ -615,6 +917,64 @@ test("ignored files that match paths.tests feed the repo they sit in", () => {
 	writeFileSync(join(root, "api", "local", "data.json"), "b");
 	expect(suiteFingerprint(root, config, true)).not.toBe(first);
 });
+
+test("R5-09: a failed workspace merge restores parent reports, plan and catalog", () => {
+	const plan = "trume/05-plans/F001-login.md";
+	const original = "## Tasks\n### T01 Login\n- [ ] Login\n";
+	const catalog = "trume/component-catalog.md";
+	const reports = "trume/06-implementation/F001-login";
+	writeFileSync(join(root, plan), original);
+	writeFileSync(join(root, catalog), "Existing\n");
+	startTaskWorktree(root, "T01");
+	writeFileSync(join(workspace, plan), original.replace("[ ]", "[x]"));
+	writeFileSync(join(workspace, catalog), "Updated\n");
+	for (const dir of [root, workspace])
+		mkdirSync(join(dir, reports), { recursive: true });
+	writeFileSync(join(root, reports, "T01-review.md"), "Original\n");
+	writeFileSync(join(workspace, reports, "T01-review.md"), "Revised\n");
+	writeFileSync(join(workspace, reports, "T01-review-2.md"), "New\n");
+	updateState(stateFilePath(root), (state) => {
+		if (state.feature) delete state.feature.tasks;
+	});
+	expect(
+		mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), task),
+	).toContain("no longer tracks F001");
+	expect(readFileSync(join(root, reports, "T01-review.md"), "utf8")).toBe(
+		"Original\n",
+	);
+	expect(existsSync(join(root, reports, "T01-review-2.md"))).toBe(false);
+	expect(readFileSync(join(root, plan), "utf8")).toBe(original);
+	expect(readFileSync(join(root, catalog), "utf8")).toBe("Existing\n");
+}, 30_000);
+
+test("R6-06: workspace architecture edits merge only against their base", () => {
+	const file = "trume/architecture.md";
+	const parent = join(root, file);
+	const planned = { ...task, files: [...task.files, file] };
+	const setTasks = (tasks: (typeof task)[]) =>
+		updateState(stateFilePath(root), (state) => {
+			if (state.feature) state.feature.tasks = tasks;
+		});
+	setTasks([planned]);
+	writeFileSync(parent, "Original\n");
+	startTaskWorktree(root, "T01");
+	writeFileSync(join(workspace, file), "Login component\n");
+	const merge = () =>
+		mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), planned);
+
+	writeFileSync(parent, "Concurrent edit\n");
+	expect(merge()).toContain(`merge conflict: ${file}`);
+	expect(readFileSync(parent, "utf8")).toBe("Concurrent edit\n");
+
+	writeFileSync(parent, "Original\n");
+	setTasks([]);
+	expect(merge()).toContain("no longer tracks F001");
+	expect(readFileSync(parent, "utf8")).toBe("Original\n");
+
+	setTasks([planned]);
+	expect(merge()).toBeUndefined();
+	expect(readFileSync(parent, "utf8")).toBe("Login component\n");
+}, 30_000);
 
 test("keeps the catalog entries a workspace task added, next to entries merged since", () => {
 	const catalog = "trume/component-catalog.md";

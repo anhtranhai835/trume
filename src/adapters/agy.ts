@@ -122,6 +122,22 @@ export function agyToEvent(raw: unknown): HookEvent {
 				tool: agyTool(payload.toolCall.name, payload.toolCall.args),
 			};
 		case "PostToolUse": {
+			// agy has no subagent start event. invoke_subagent names the agent
+			// type and its result the new conversation (seen in agy 1.5.31).
+			if (payload.toolCall.name === "invoke_subagent") {
+				const type = Object(payload.toolCall.args).TypeName;
+				const child =
+					typeof payload.result === "string"
+						? /"conversationId":\s*"([^"]+)"/.exec(payload.result)?.[1]
+						: undefined;
+				if (typeof type === "string" && child)
+					return {
+						...metadata,
+						kind: "subagent-start",
+						agentId: child,
+						agentType: type,
+					};
+			}
 			const tool = agyTool(payload.toolCall.name, payload.toolCall.args);
 			return {
 				...metadata,

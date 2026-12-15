@@ -1,9 +1,11 @@
 import { spawnSync } from "node:child_process";
 import {
 	existsSync,
+	lstatSync,
 	mkdirSync,
 	readdirSync,
 	readFileSync,
+	rmSync,
 	writeFileSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -19,6 +21,7 @@ import { projectRepos, type Repo } from "./repos.ts";
 import { productSnapshot, reviewContractChanged } from "./review-diff.ts";
 import {
 	type Feature,
+	invalidateTaskReview,
 	type RuntimeState,
 	readState,
 	stateFilePath,
@@ -31,12 +34,20 @@ import {
 	updateLocks,
 	withWorkspaceWorktrees,
 } from "./task-locks.ts";
-import { featureTestReqs } from "./test-lock.ts";
+import { featureTestEvidence, recordTestPaths } from "./test-lock.ts";
 import { testConfiguration } from "./test-runner.ts";
 import { specReviewVersion } from "./user-turn.ts";
-import { agentPaths, catalog, catalogBase } from "./worktree-paths.ts";
+import {
+	agentPaths,
+	architecture,
+	architectureBase,
+	catalog,
+	catalogBase,
+	planBase,
+} from "./worktree-paths.ts";
 import {
 	mergeWorkspaceRootFiles,
+	workspaceMergeInputs,
 	workspaceRootFiles,
 	workspaceRootInput,
 } from "./worktree-root.ts";
@@ -131,29 +142,50 @@ export function mergeTaskWorktree(
 				const main = readState(stateFilePath(parent.root)).feature;
 				if (lock?.branch !== branch || main?.id !== feature.id)
 					return `${task.id} no longer has an active lock for ${feature.id}`;
+				const copies = state.workspaceRootCopies ?? {};
+				const inputs = workspaceMergeInputs(
+					projectRoot,
+					config,
+					projectRepos(projectRoot, config),
+					copies,
+					state.workspaceRootModes ? undefined : parent.root,
+				);
+				if (typeof inputs === "string") {
+					invalidateTaskReview(projectRoot, `${feature.id}-${task.id}`, inputs);
+					return inputs;
+				}
 				const stale = taskEvidenceProblem(
 					projectRoot,
 					parent.root,
 					state,
 					main,
 					config,
+					inputs,
 				);
 				if (stale) return stale;
+				// Shared copies are evidence only. Never deliver install-generated edits.
+				for (const file of Object.keys(inputs))
+					if (!workspaceRootInput(file, config)) delete inputs[file];
 				// The ticks and reasons were written in the task's copy of the plan;
 				// without a place for them in the parent, cleanup would lose them.
 				const planFile = stagePath(feature, "plan");
 				const parentPlan = join(parent.root, planFile);
 				const taskPlan = join(projectRoot, planFile);
 				const read = (file: string) =>
-					existsSync(file) ? readFileSync(file, "utf8") : "";
-				const taskText = read(taskPlan);
-				const plan = copyTaskBlock(read(parentPlan), taskText, task.id);
+					existsSync(file) ? readFileSync(file, "utf8") : undefined;
+				const taskText = read(taskPlan) ?? "";
+				const plan = copyTaskBlock(
+					read(parentPlan) ?? "",
+					taskText,
+					task.id,
+					read(join(projectRoot, planBase)) ?? "",
+				);
 				// copyTaskBlock(x, x) only asks whether the task copy has the block.
 				if (
 					plan === undefined &&
 					copyTaskBlock(taskText, taskText, task.id) !== undefined
 				)
-					return `${task.id} is missing from ${planFile} in the main checkout; restore it so the task's checklist is not lost`;
+					return `merge conflict: ${planFile}. Restore or reconcile ${task.id} with the main checkout and repeat verification and review.`;
 				// Every report of the task: a resumed task numbers them past the
 				// first attempts, and a failed one keeps its earlier reports.
 				const first = taskReview(feature, `${feature.id}-${task.id}`, 1);
@@ -165,7 +197,12 @@ export function mergeTaskWorktree(
 					/^(?:-\d+)?\.md$/.test(file.slice(stem.length));
 				const source = join(projectRoot, reportDir);
 				const reports = existsSync(source) ? readdirSync(source) : [];
-				const taskCatalog = read(join(projectRoot, catalog));
+				const taskCatalog = read(join(projectRoot, catalog)) ?? "";
+				const parentArchitecture = join(parent.root, architecture);
+				const taskArchitecture = read(join(projectRoot, architecture));
+				const base = read(join(projectRoot, architectureBase));
+				// Undefined unless the task changed the architecture document.
+				const update = taskArchitecture !== base ? taskArchitecture : undefined;
 				const mergedHeads: Record<string, string> = {};
 				const failure = mergeWorkspaceRepos(
 					projectRoot,
@@ -175,32 +212,69 @@ export function mergeTaskWorktree(
 					task,
 					branch,
 					mergedHeads,
-					state.workspaceRootCopies ?? {},
+					copies,
+					inputs,
 					(mergedCopies) => {
-						for (const name of reports.filter(isReport)) {
-							const destination = join(parent.root, reportDir, name);
-							mkdirSync(dirname(destination), { recursive: true });
-							writeAtomic(destination, readFileSync(join(source, name)));
+						const names = reports.filter(isReport);
+						const originals = new Map<string, Buffer | undefined>();
+						for (const file of [
+							...names.map((name) => join(parent.root, reportDir, name)),
+							parentPlan,
+							join(parent.root, catalog),
+							...(update !== undefined ? [parentArchitecture] : []),
+						]) {
+							const entry = lstatSync(file, { throwIfNoEntry: false });
+							// A folder in the way fails the write below; leave it alone.
+							if (entry && !entry.isFile()) continue;
+							originals.set(file, entry ? readFileSync(file) : undefined);
 						}
-						if (plan !== undefined) writeAtomic(parentPlan, plan);
-						const catalogFailure = mergeCatalog(
-							projectRoot,
-							parent.root,
-							taskCatalog,
-						);
-						if (catalogFailure) return catalogFailure;
-						return markTaskMerged(
-							projectRoot,
-							parent,
-							feature,
-							task,
-							sessionId,
-							{
-								...mergedCopies,
-								[planFile]: sha256(taskText),
-								[catalog]: sha256(taskCatalog),
-							},
-						);
+						const parentText = originals.get(parentArchitecture)?.toString();
+						if (
+							update !== undefined &&
+							(!originals.has(parentArchitecture) || parentText !== base)
+						)
+							return `merge conflict: ${architecture}`;
+						let complete = false;
+						try {
+							for (const name of names) {
+								const destination = join(parent.root, reportDir, name);
+								mkdirSync(dirname(destination), { recursive: true });
+								writeAtomic(destination, readFileSync(join(source, name)));
+							}
+							if (plan !== undefined) writeAtomic(parentPlan, plan);
+							if (update !== undefined) writeAtomic(parentArchitecture, update);
+							const catalogFailure = mergeCatalog(
+								projectRoot,
+								parent.root,
+								taskCatalog,
+							);
+							if (catalogFailure) return catalogFailure;
+							const failure = markTaskMerged(
+								projectRoot,
+								parent,
+								feature,
+								task,
+								sessionId,
+								{
+									...mergedCopies,
+									[planFile]: sha256(taskText),
+									[catalog]: sha256(taskCatalog),
+									...(update !== undefined && {
+										[architecture]: sha256(update),
+									}),
+								},
+								copies,
+							);
+							complete = !failure;
+							return failure;
+						} finally {
+							if (!complete) {
+								for (const [file, original] of originals) {
+									if (original === undefined) rmSync(file, { force: true });
+									else writeAtomic(file, original);
+								}
+							}
+						}
 					},
 				);
 				if (failure) return failure;
@@ -242,6 +316,7 @@ function taskEvidenceProblem(
 	state: RuntimeState,
 	feature: Feature,
 	config: ProjectConfig,
+	inputs?: Record<string, string>,
 ): string | undefined {
 	if (
 		state.feature &&
@@ -258,13 +333,23 @@ function taskEvidenceProblem(
 			parent,
 			parentConfig,
 			projectRepos(parent, parentConfig),
+			copies,
 		);
 		for (const file of new Set([
 			...Object.keys(copies),
 			...Object.keys(mainInputs),
 		])) {
-			if (workspaceRootInput(file, config) && copies[file] !== mainInputs[file])
+			// Only verified installation output can differ from a shared copy.
+			if (!workspaceRootInput(file, config) && inputs?.[file] !== copies[file])
+				continue;
+			if (
+				copies[file] !== mainInputs[file] &&
+				// A task copy that already matches the parent is reconciled.
+				(inputs === undefined || inputs[file] !== mainInputs[file])
+			)
 				return `the workspace root test inputs differ from the parent: ${file}; refresh the task and repeat verification and review`;
+			if (inputs && !Object.hasOwn(inputs, file))
+				return `Cannot merge a deleted or renamed workspace root input: ${file}. Restore it before merging.`;
 		}
 	}
 	const task = state.task;
@@ -272,7 +357,7 @@ function taskEvidenceProblem(
 		return "the spec or test command changed after verification; repeat verification and review";
 	if (
 		task?.reviewedProduct &&
-		productSnapshot(root, task) !== task.reviewedProduct
+		productSnapshot(root, task, inputs) !== task.reviewedProduct
 	)
 		return "the task code changed after review; repeat verification and review";
 }
@@ -446,8 +531,9 @@ function mergeTaskDocs(
 			});
 			if (failure) return failure;
 		} else {
-			const merged = copyTaskBlock(parent, child, id);
-			if (merged === undefined) return mergeFailure(root, output);
+			const merged = copyTaskBlock(parent, child, id, stage(1) ?? "");
+			if (merged === undefined)
+				return `merge conflict: ${plan}. Reconcile the plan with the main checkout and repeat verification and review.`;
 			writeAtomic(join(root, plan), merged);
 		}
 	}
@@ -482,6 +568,7 @@ function mergeWorkspaceRepos(
 	branch: string,
 	mergedHeads: Record<string, string>,
 	copies: Record<string, string>,
+	inputs: Record<string, string>,
 	recordMerge: (merged: Record<string, string>) => string | undefined,
 ): string | undefined {
 	const targets: {
@@ -570,7 +657,6 @@ function mergeWorkspaceRepos(
 				throw new Error(`${repo.key}: git commit failed: ${commit.out}`);
 			target.committed = git(repo.dir, ["rev-parse", "HEAD"]).out;
 		}
-		const inputs = workspaceRootFiles(path, config, projectRepos(path, config));
 		const failure = mergeWorkspaceRootFiles(
 			root,
 			path,
@@ -608,6 +694,7 @@ function markTaskMerged(
 	task: PlanTask,
 	sessionId?: string,
 	mergedWorktreeDocs?: RuntimeState["mergedWorktreeDocs"],
+	copies?: RuntimeState["workspaceRootCopies"],
 ): string | undefined {
 	// The merge moved each workspace repo's feature branch: record its new
 	// head, so the next Stop does not read the merge as someone else's work.
@@ -621,6 +708,10 @@ function markTaskMerged(
 			child.feature.lastSession = sessionId;
 		}
 		child.mergedWorktreeDocs = mergedWorktreeDocs;
+		if (copies && !child.workspaceRootModes) {
+			child.workspaceRootCopies = copies;
+			child.workspaceRootModes = true;
+		}
 		return child;
 	});
 	const recorded = updateState(stateFilePath(parent.root), (main) => {
@@ -651,15 +742,16 @@ function markTaskMerged(
 				? { ...planTask, ...taskRevision(completed ?? task), done: true }
 				: planTask,
 		);
-		const testReqs = featureTestReqs(main.feature, child.task);
 		main.feature = {
 			...main.feature,
 			tasks,
-			...(testReqs !== undefined && { testReqs }),
+			...featureTestEvidence(parent.root, main.feature, child.task),
 			phase: tasks.every((planTask) => planTask.done)
 				? "evaluate"
 				: main.feature.phase,
 		};
+		if (child.task?.phase === "done")
+			recordTestPaths(main.feature, Object.keys(child.task.lockedTests));
 		return true;
 	});
 	if (!recorded)

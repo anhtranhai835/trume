@@ -22,7 +22,11 @@ import {
 	updateState,
 } from "./state.ts";
 import { emptyTree, taskChanges } from "./task-changes.ts";
-import { snapshotTestFiles, testReqCounts } from "./test-lock.ts";
+import {
+	snapshotTestFiles,
+	testCaseCounts,
+	testReqCounts,
+} from "./test-lock.ts";
 
 export function taskBaseline(
 	projectRoot: string,
@@ -73,10 +77,7 @@ export function newTask(
 		config.paths.tests,
 		config.paths.ignore,
 	);
-	const baseTestReqs = testReqCounts(
-		projectRoot,
-		Object.keys(baseTestSnapshots),
-	);
+	const testFiles = Object.keys(baseTestSnapshots);
 	return {
 		id,
 		phase: "test",
@@ -84,7 +85,8 @@ export function newTask(
 		...(files.length && { files }),
 		...taskBaseline(projectRoot, config, files),
 		baseTestSnapshots,
-		baseTestReqs,
+		baseTestReqs: testReqCounts(projectRoot, testFiles),
+		baseTestCases: testCaseCounts(projectRoot, testFiles),
 		testScope: { tests: config.paths.tests, ignore: config.paths.ignore },
 		lockedTests: {},
 		reviewStatus: "pending",

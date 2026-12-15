@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { requireBaseline } from "./baseline.ts";
 import { deliveryRepository, pullRequestProof } from "./delivery.ts";
 import { readDoc, specStillApproved } from "./feature-documents.ts";
-import { gitOutput } from "./git.ts";
+import { gitOutput, parseRemoteUrl } from "./git.ts";
 import { sha256 } from "./hash.ts";
 import {
 	baselineDocument,
@@ -34,12 +34,13 @@ import {
 	writeAtomic,
 } from "./state.ts";
 import {
-	featureTestReqs,
+	featureTestEvidence,
 	rootTestProblem,
 	snapshotTestFiles,
 	testCaseCounts,
 	testReqCounts,
 	testRequirements,
+	testRunnerProblem,
 	unknownTestRequirements,
 	verifyLockedTestHashes,
 } from "./test-lock.ts";
@@ -120,8 +121,10 @@ export function featureMentionedReqs(
 	feature: Feature,
 	config: ProjectConfig,
 	active?: TaskState,
+	requirements?: readonly string[],
 ) {
-	const scoped = featureTestReqs(
+	const { testReqs: scoped, testCases } = featureTestEvidence(
+		projectRoot,
 		feature,
 		active?.phase === "done" ? active : undefined,
 		...(feature.tasks ?? []).map((task) => task.blockedTask),
@@ -131,29 +134,53 @@ export function featureMentionedReqs(
 	).filter((file) => {
 		if (!scoped) return true;
 		if (Object.hasOwn(scoped, file)) return scoped[file]?.length;
-		return feature.layeredPlan && feature.phase === "evaluate";
+		return (
+			feature.layeredPlan &&
+			feature.phase === "evaluate" &&
+			feature.testPathsRecorded
+		);
 	});
 	const reqs = testReqCounts(projectRoot, files);
 	const evidence = feature.layeredPlan
-		? testCaseEvidence(projectRoot, feature, files)
+		? testCaseEvidence(projectRoot, feature, files, reqs, testCases)
 		: undefined;
 	const byFile = new Map<string, string[]>();
+	const runnerProblems: string[] = [];
+	const relevant = scoped
+		? undefined
+		: new Set(requirements ?? specReqs(readDoc(projectRoot, feature, "spec")));
 	for (const file of files) {
 		const ids = new Set(Object.keys(reqs[file] ?? {}));
 		for (const req of evidence?.byFile.get(file) ?? []) ids.add(req);
 		const owned =
 			scoped && Object.hasOwn(scoped, file) ? scoped[file] : undefined;
-		byFile.set(file, owned ? owned.filter((id) => ids.has(id)) : [...ids]);
+		const covered = owned ? owned.filter((id) => ids.has(id)) : [...ids];
+		const problem =
+			covered.length && testRunnerProblem(projectRoot, config, file);
+		if (problem) {
+			if (!relevant || covered.some((id) => relevant.has(id)))
+				runnerProblems.push(problem);
+			continue;
+		}
+		byFile.set(file, covered);
 	}
-	return { scoped, mentioned: testRequirements(byFile), evidence };
+	return {
+		scoped,
+		mentioned: testRequirements(byFile),
+		evidence,
+		runnerProblems,
+	};
 }
 
 export function testCaseEvidence(
 	projectRoot: string,
 	feature: Feature,
 	files: string[],
-	taskIds?: string[],
+	explicit: ReturnType<typeof testReqCounts>,
+	recorded: Feature["testCases"],
+	scope?: { task: TaskState; tests: string[] },
 ) {
+	const taskIds = scope?.tests;
 	const approvedIds = new Set(
 		taskIds ?? feature.tasks?.flatMap(({ tests }) => tests ?? []),
 	);
@@ -164,6 +191,24 @@ export function testCaseEvidence(
 	const casesByFile = testCaseCounts(projectRoot, files);
 	const byFile = new Map<string, string[]>();
 	for (const [file, counts] of Object.entries(casesByFile)) {
+		// TEST can claim only an increase over its baseline or a case already
+		// owned here. EVALUATE also accepts repair files and legacy records.
+		const owned = recorded?.[file];
+		// Older tasks recorded only file hashes. For them, only a new file
+		// can prove a new marker.
+		const baseline = scope?.task.baseTestCases;
+		const unknown =
+			scope && !baseline && Object.hasOwn(scope.task.baseTestSnapshots, file);
+		for (const [id, count] of Object.entries(counts)) {
+			const eligible = taskIds
+				? approvedIds.has(id) &&
+					(owned?.includes(id) ||
+						(!unknown && count > (baseline?.[file]?.[id] ?? 0)))
+				: !owned || owned.includes(id);
+			if (!eligible) delete counts[id];
+		}
+		// Infer ownership only for files without explicit REQ markers.
+		if (Object.hasOwn(explicit, file)) continue;
 		const reqs = new Set<string>();
 		for (const id of Object.keys(counts)) {
 			const req = owners.get(id);
@@ -256,12 +301,14 @@ export async function evaluationProblems(
 			`${stagePath(feature, "spec")} or its supporting documents have changed since approval. Restore the approved versions or have the independent reviewer review the current versions, then run trume approve spec after a pass`,
 		);
 	const reqs = specReqs(spec);
-	const { scoped, mentioned, evidence } = featureMentionedReqs(
+	const { scoped, mentioned, evidence, runnerProblems } = featureMentionedReqs(
 		projectRoot,
 		feature,
 		config,
 		readState(stateFilePath(projectRoot)).task,
+		reqs,
 	);
+	problems.push(...runnerProblems);
 	const scope = scoped ? "this feature's tests" : "any test";
 	const requirements = new Map<string, string[]>();
 	for (const id of reqs) {
@@ -510,10 +557,13 @@ export function staleDeliveryRows(
 				`Delivery commit ${commit} for ${key} does not hold the current code; commit and push every change, then record the commit CI passed on`,
 			];
 		if (!branch || !pr) return [];
-		const prRepo = /^https:\/\/([^\s/]+\/[\w.-]+\/[\w.-]+)\/pull\/\d+$/.exec(
-			pr,
-		)?.[1];
-		if (!prRepo) return [];
+		const url = parseRemoteUrl(pr);
+		if (url?.protocol !== "https:") return [];
+		const pull = /^\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)(?:\/|$)/.exec(
+			url.pathname,
+		);
+		if (!pull) return [];
+		const prRepo = `${url.host}/${pull[1]}`;
 		if (
 			prRepo.toLowerCase() !==
 			deliveryRepository(repo.dir, config.repos?.[key]?.remote)
@@ -521,7 +571,10 @@ export function staleDeliveryRows(
 			return [
 				`Delivery pull request for ${key} must belong to its GitHub repository`,
 			];
-		const proof = pullRequestProof(repo.dir, pr);
+		const proof = pullRequestProof(
+			repo.dir,
+			`https://${prRepo}/pull/${pull[2]}`,
+		);
 		if (proof === undefined)
 			return [
 				`gh could not verify the pull request for ${key}. Install gh if needed, authenticate with gh auth login, and retry when GitHub is reachable`,

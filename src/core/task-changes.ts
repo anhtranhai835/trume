@@ -1,7 +1,14 @@
-import { existsSync, lstatSync, readdirSync, readlinkSync } from "node:fs";
+import {
+	existsSync,
+	lstatSync,
+	readdirSync,
+	readFileSync,
+	readlinkSync,
+} from "node:fs";
 import { join } from "node:path";
 import { gitOutput } from "./git.ts";
 import { matchesAnyGlob, plannedFile } from "./globs.ts";
+import { sha256 } from "./hash.ts";
 import { installPathspecs, isInstallAsset } from "./install-paths.ts";
 import { type ProjectConfig, readProjectConfig } from "./project.ts";
 import { projectRepos } from "./repos.ts";
@@ -21,16 +28,30 @@ function declaredRepos(root: string): string[] {
 	}
 }
 
+// Root copies have no Git mode in their diff. Keep existing fingerprints
+// for non-executables while binding executable files to their execute bits.
+export function workspaceFileHash(
+	path: string,
+	mode = lstatSync(path).mode,
+	contents: Buffer = readFileSync(path),
+) {
+	const hash = sha256(contents);
+	const bits = mode & 0o111;
+	return bits ? sha256(`${bits}:${hash}`) : hash;
+}
+
 export function snapshotFiles(
 	projectRoot: string,
 	include: (path: string) => boolean,
 	skipHidden = false,
 	includeLinks = false,
+	fileHash: (path: string, mode: number) => string = hashFile,
 ): Record<string, string> {
 	const results: [string, string][] = [];
 	const record = (relative: string, absolute: string) => {
 		const entry = lstatSync(absolute, { throwIfNoEntry: false });
-		if (entry?.isFile()) results.push([relative, hashFile(absolute)]);
+		if (entry?.isFile())
+			results.push([relative, fileHash(absolute, entry.mode)]);
 		else if (includeLinks && entry?.isSymbolicLink())
 			results.push([relative, `link:${readlinkSync(absolute)}`]);
 	};
@@ -284,6 +305,37 @@ export function filesOutsideScope(
 				!matchesAnyGlob(path, allowed),
 		)
 		.sort();
+}
+
+// Capture commits and pending edits before handing off the checkout, including
+// changes outside Files. On resume only assigned paths and the task's tests
+// can be attributed to it among commits made while it waited (or on upgrade).
+export function withParkedReview(
+	root: string,
+	task: TaskState,
+	resuming = false,
+): TaskState {
+	const parked = task.parkedReview;
+	const commits = resuming && parked ? parked.commits : task.baseCommits;
+	if (!commits) return task;
+	const earlier = [...(parked?.earlier ?? [])];
+	if (!resuming && parked)
+		earlier.push({ commits: parked.commits, files: parked.files });
+	const files = new Set(resuming ? parked?.files : undefined);
+	if (!resuming && task.baseChanges) {
+		for (const [path, hash] of Object.entries(changedFiles(root) ?? {}))
+			if (hash !== task.baseChanges[path]) files.add(path);
+	}
+	for (const path of committedSince(root, task.baseCommits)) {
+		if (
+			!resuming ||
+			!task.files?.length ||
+			plannedFile(path, task.files) ||
+			Object.hasOwn(task.testReqs ?? {}, path)
+		)
+			files.add(path);
+	}
+	return { ...task, parkedReview: { commits, files: [...files], earlier } };
 }
 
 // Files committed since the task's starting commits, named from the project

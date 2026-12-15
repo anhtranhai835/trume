@@ -234,6 +234,12 @@ describe("plan parser", () => {
 		);
 	});
 
+	test("R6-09: task IDs must end at a word boundary", () => {
+		const content = plan.replace("T01 Login", "T01_Login");
+		const { tasks } = parsePlan(content, ["REQ-1", "REQ-2"]);
+		expect(tasks.map(({ id }) => id)).toEqual(["T02"]);
+	});
+
 	test("reads tasks with REQ, files, dependencies and checklist", () => {
 		const parsed = parsePlan(plan, ["REQ-1", "REQ-2"]);
 		expect(parsed.problems).toEqual([]);

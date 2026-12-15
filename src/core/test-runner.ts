@@ -22,7 +22,12 @@ import {
 	stateFilePath,
 	updateState,
 } from "./state.ts";
-import { changedFiles, snapshotFiles } from "./task-changes.ts";
+import {
+	changedFiles,
+	snapshotFiles,
+	workspaceFileHash,
+} from "./task-changes.ts";
+import { reserved as reservedWorkspacePath } from "./worktree-root.ts";
 
 const maxCapturedOutput = 16 * 1024 * 1024;
 
@@ -120,10 +125,8 @@ export function suiteFingerprint(
 	return sha256(JSON.stringify(parts));
 }
 
-// The root files outside the repos that a run reads. A root command covers
-// them all; otherwise the repos share only the root files that match
-// paths.tests, so output a repo's test writes into the root does not move the
-// fingerprint during its own run.
+// Per-repo commands can read shared scripts outside paths.tests even in
+// the parent checkout, where there is no record of copied files.
 // ponytail: walks every root file outside the repos on each check.
 function rootInputs(
 	projectRoot: string,
@@ -132,6 +135,8 @@ function rootInputs(
 	excludedFile?: string,
 ): string {
 	const { tests, ignore } = config.paths;
+	const { workspaceRootCopies = {} } = readState(stateFilePath(projectRoot));
+	const shared = repos.some((repo) => repo.commands.test);
 	const outsideRepos = (path: string) =>
 		path !== excludedFile &&
 		!repos.some((repo) => path.startsWith(repo.prefix));
@@ -140,9 +145,13 @@ function rootInputs(
 		(path) =>
 			outsideRepos(path) &&
 			!matchesAnyGlob(path, ignore) &&
-			(config.commands.test !== undefined || matchesAnyGlob(path, tests)),
+			(config.commands.test !== undefined ||
+				(shared && !reservedWorkspacePath.test(path)) ||
+				Object.hasOwn(workspaceRootCopies, path) ||
+				matchesAnyGlob(path, tests)),
 		false,
 		true,
+		workspaceFileHash,
 	);
 	const inputs = testInputs(config);
 	const ignored = listIgnoredTestInputs(
@@ -159,7 +168,8 @@ function rootInputs(
 			const entry = lstatSync(absolute, { throwIfNoEntry: false });
 			if (entry?.isSymbolicLink())
 				files[file] = `link:${readlinkSync(absolute)}`;
-			else if (entry?.isFile()) files[file] = sha256(readFileSync(absolute));
+			else if (entry?.isFile())
+				files[file] = workspaceFileHash(absolute, entry.mode);
 		}
 	}
 	const sorted: Record<string, string | undefined> = {};

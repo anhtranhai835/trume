@@ -274,9 +274,10 @@ export function reviewedDocument(
 	message: string | undefined,
 ): string | undefined {
 	if (!message) return undefined;
-	// Like the verdict, a quoted earlier review only counts without a plain line.
+	let plainVerdict = false;
 	let quotedPath: string | undefined;
 	for (const { line, quoted } of reviewLines(message)) {
+		if (!quoted && verdictLine.test(line)) plainVerdict = true;
 		const path = /^Reviewed:\s*(.+)$/i
 			.exec(line)?.[1]
 			?.trim()
@@ -285,7 +286,7 @@ export function reviewedDocument(
 		if (!quoted) return path;
 		quotedPath ??= path;
 	}
-	return quotedPath;
+	return plainVerdict ? undefined : quotedPath;
 }
 
 function finishDocumentReview(
@@ -357,7 +358,44 @@ function finishDocumentReview(
 
 // A Claude subagent that reports through SubagentHandback ends with closing
 // text after the report. Only use handback calls from the latest turn.
+// agy's Stop has no last message: read the subagent's own transcript. Its
+// final reply, or the report it sent to its parent with send_message.
+function agyReport(transcriptPath: string): string | undefined {
+	const text = (value: unknown) => {
+		const unquoted =
+			typeof value === "string" && value.startsWith('"')
+				? JSON.parse(value)
+				: value;
+		return typeof unquoted === "string" && unquoted.trim()
+			? unquoted
+			: undefined;
+	};
+	if (!existsSync(transcriptPath)) return undefined;
+	return readFileSync(transcriptPath, "utf8")
+		.split("\n")
+		.reverse()
+		.map((line) => {
+			try {
+				const step = JSON.parse(line);
+				if (step?.type !== "PLANNER_RESPONSE") return undefined;
+				const sent = (Array.isArray(step.tool_calls) ? step.tool_calls : [])
+					.filter((call: { name?: unknown }) => call?.name === "send_message")
+					.map((call: { args?: { Message?: unknown } }) =>
+						text(call.args?.Message),
+					)
+					.findLast(Boolean);
+				return text(step.content) ?? sent;
+			} catch {
+				// A line that is not a transcript entry cannot hold the report.
+				return undefined;
+			}
+		})
+		.find(Boolean);
+}
+
 function handbackReport(event: SubagentStopEvent): string | undefined {
+	if (event.cli === "agy")
+		return event.transcriptPath ? agyReport(event.transcriptPath) : undefined;
 	if (event.cli !== "claude" || !event.agentTranscriptPath) return undefined;
 	let lines: string[];
 	try {

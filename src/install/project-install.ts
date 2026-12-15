@@ -62,12 +62,12 @@ function agyHooks(command: string) {
 		SessionStart: hook(),
 		PreInvocation: hook(),
 		PreToolUse: [{ matcher: agyToolMatcher, hooks: hook() }],
-		PostToolUse: [{ matcher: "ask_question", hooks: hook() }],
+		PostToolUse: [{ matcher: "ask_question|invoke_subagent", hooks: hook() }],
 		Stop: hook(600),
 	};
 }
 
-function taskInstallFiles(root: string) {
+export function taskInstallFiles(root: string) {
 	return readInstallInventory(
 		root,
 		taskInventory,

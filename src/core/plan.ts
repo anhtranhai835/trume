@@ -388,7 +388,7 @@ function taskBlocks(tasks: string, layered = false): TaskBlock[] {
 		const [header = "", ...body] = block.split(/\r?\n/);
 		// An example field in a fenced block is not the task's own.
 		const lines = unfencedLines(body.join("\n"));
-		const match = /^(T\d+)\s*(.*)$/.exec(header.trim());
+		const match = /^(T\d+)\b\s*(.*)$/.exec(header.trim());
 		if (!match?.[1]) return [];
 		const req = field(lines, "REQ");
 		const depends = (field(lines, "Depends") ?? "")
@@ -835,11 +835,12 @@ export function parallelOverlaps(tasks: readonly PlanTask[]): string[] {
 }
 
 // Put one task's block (### Txx … up to the next ## or ### heading) from
-// source into target; undefined when either side lacks it.
+// source into target; undefined if missing or the edits conflict.
 export function copyTaskBlock(
 	target: string,
 	source: string,
 	taskId: string,
+	base?: string,
 ): string | undefined {
 	const range = (text: string): [number, number] | undefined => {
 		// Skip fenced examples and guidance comments, as taskBlocks does.
@@ -871,7 +872,49 @@ export function copyTaskBlock(
 	const from = range(source);
 	const to = range(target);
 	if (!from || !to) return undefined;
-	const block = source.slice(...from);
+	let block = source.slice(...from);
+	if (base !== undefined) {
+		const original = range(base);
+		// Substitution keeps the parent's surrounding text. Never throw away
+		// a task edit there, even when its own checklist merges cleanly.
+		const outside = (text: string, [start, end]: [number, number]) =>
+			text.slice(0, start) + "\0" + text.slice(end);
+		const childRest = outside(source, from);
+		const parentRest = outside(target, to);
+		// Two newly added plans may differ by other tasks' completed boxes.
+		const prior = original
+			? outside(base, original)
+			: parentRest.replace(/^([ \t]*-\s*)\[[xX]\]/gm, "$1[ ]");
+		if (childRest !== prior && childRest !== parentRest) return undefined;
+		const before = original && base.slice(...original);
+		const parent = target.slice(...to);
+		if (parent !== before && parent !== block) {
+			// Only independent completions of the same checklist are safe.
+			// With two newly added plans there is no stage 1, so only a
+			// matching unchecked item can stand in for the original line.
+			const lines = block.split("\n");
+			const main = parent.split("\n");
+			const old = before?.split("\n");
+			if (main.length !== lines.length) return undefined;
+			if (old && old.length !== lines.length) return undefined;
+			for (const [i, line] of main.entries()) {
+				const child = lines[i];
+				if (line === child) continue;
+				const item = old?.[i] ?? line.replace(/\[[xX]\]/, "[ ]");
+				if (
+					!child ||
+					!/^\s*-\s*\[[ xX]\]/.test(item) ||
+					checkItem(line) !== checkItem(item) ||
+					checkItem(child) !== checkItem(item) ||
+					(line !== item && child !== item) ||
+					!checklistItemDone(line === item ? child : line)
+				)
+					return undefined;
+				if (child === item) lines[i] = line;
+			}
+			block = lines.join("\n");
+		}
+	}
 	const rest = target.slice(to[1]);
 	const eol = target.includes("\r\n") ? "\r\n" : "\n";
 	const separator = rest && !block.endsWith("\n") ? eol : "";

@@ -8,12 +8,14 @@ import { taskEscalation } from "./layout.ts";
 import {
 	edgeCaseProblems,
 	parsePlan,
+	planTestCases,
 	sameTaskScope,
 	specReqs,
 	taskRevision,
 } from "./plan.ts";
-import { readProjectConfig } from "./project.ts";
+import { type ProjectConfig, readProjectConfig } from "./project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
+import { repoOf } from "./repos.ts";
 import { skillSignalContext } from "./skill-signals.ts";
 import {
 	adviceFilePath,
@@ -126,16 +128,21 @@ export function carryTestBaseline(
 	task: TaskState,
 	completedTests: Record<string, string>,
 ): TaskState {
-	const baseTestReqs = task.baseTestReqs && { ...task.baseTestReqs };
-	if (baseTestReqs) {
-		const files = Object.keys(completedTests);
-		for (const file of files) delete baseTestReqs[file];
-		Object.assign(baseTestReqs, testReqCounts(root, files));
-	}
+	const files = Object.keys(completedTests);
+	const refresh = (
+		base: TaskState["baseTestReqs"],
+		count: typeof testReqCounts,
+	) => {
+		if (!base) return undefined;
+		const next = { ...base };
+		for (const file of files) delete next[file];
+		return Object.assign(next, count(root, files));
+	};
 	return {
 		...task,
 		baseTestSnapshots: { ...task.baseTestSnapshots, ...completedTests },
-		baseTestReqs,
+		baseTestReqs: refresh(task.baseTestReqs, testReqCounts),
+		baseTestCases: refresh(task.baseTestCases, testCaseCounts),
 	};
 }
 
@@ -158,27 +165,65 @@ export function refreshTestScope(
 	return { ...carryTestBaseline(root, task, included), testScope: paths };
 }
 
-export function featureTestReqs(
+export function recordTestPaths(feature: Feature, files: string[]): void {
+	if (!feature.layeredPlan || !feature.testReqs) return;
+	for (const file of files)
+		if (!Object.hasOwn(feature.testReqs, file)) feature.testReqs[file] = [];
+	feature.testPathsRecorded = true;
+}
+
+export function featureTestEvidence(
+	root: string,
 	feature: Feature,
 	...tasks: (TaskState | undefined)[]
-): Feature["testReqs"] {
-	if (feature.testReqs === undefined) return undefined;
-	const byFile = new Map(Object.entries(feature.testReqs));
+): Pick<Feature, "testReqs" | "testCases"> {
+	if (feature.testReqs === undefined) return {};
+	const reqs = new Map(Object.entries(feature.testReqs));
+	const cases = new Map(Object.entries(feature.testCases ?? {}));
+	let plan: ReturnType<typeof planTestCases> | undefined;
 	for (const task of tasks) {
 		if (
 			!task ||
 			!feature.tasks?.some(({ id }) => task.id === `${feature.id}-${id}`)
 		)
 			continue;
-		// Empty entries distinguish pre-existing tests from later EVALUATE fixes.
-		if (feature.layeredPlan && task.phase === "done")
-			for (const file of Object.keys(task.lockedTests))
-				if (!byFile.has(file)) byFile.set(file, []);
-		for (const [file, ids] of Object.entries(task.testReqs ?? {})) {
-			byFile.set(file, [...new Set([...(byFile.get(file) ?? []), ...ids])]);
+		// Before the first ownership list replaces legacy evidence, retain
+		// completed cases already present in this task's test baseline.
+		const taskCases = { ...task.testCases };
+		for (const file of Object.keys(taskCases)) {
+			const owned = feature.testReqs[file];
+			if (cases.has(file) || !owned?.length) continue;
+			if (!task.baseTestCases) {
+				// An older task cannot replace unknown ownership with an empty list.
+				delete taskCases[file];
+				continue;
+			}
+			const baseline = task.baseTestCases[file];
+			if (!baseline) continue;
+			plan ??= planTestCases(readDoc(root, feature, "plan"));
+			cases.set(
+				file,
+				plan
+					.filter(
+						({ id, req, task }) =>
+							baseline[id] &&
+							owned.includes(req) &&
+							feature.tasks?.some((entry) => entry.done && entry.id === task),
+					)
+					.map(({ id }) => id),
+			);
 		}
+		for (const [byFile, markers] of [
+			[reqs, task.testReqs],
+			[cases, taskCases],
+		] as const)
+			for (const [file, ids] of Object.entries(markers ?? {}))
+				byFile.set(file, [...new Set([...(byFile.get(file) ?? []), ...ids])]);
 	}
-	return Object.fromEntries(byFile);
+	return {
+		testReqs: Object.fromEntries(reqs),
+		...(cases.size && { testCases: Object.fromEntries(cases) }),
+	};
 }
 
 export function testRequirements(
@@ -213,15 +258,23 @@ export function unknownTestRequirements(
 export const rootTestProblem = (file: string) =>
 	`${file} is outside the configured repositories. Set a root commands.test in trume/project.yaml or move the test into a repository.`;
 
+export function testRunnerProblem(
+	root: string,
+	config: ProjectConfig,
+	file: string,
+): string | undefined {
+	if (!config.repos || config.commands.test) return undefined;
+	const { repo } = repoOf(root, config, file);
+	if (!repo) return rootTestProblem(file);
+	if (!repo.commands.test)
+		return `${file} has no configured test runner in ${repo.key}.`;
+}
+
 export function classifyRedRun(
 	result: SuiteResult,
 	newTests: readonly string[] = [],
 	repoForTest?: (file: string) => string | undefined,
 ): { ok: true } | { ok: false; reason: string } {
-	if (result.repoResults) {
-		const outside = newTests.find((file) => !repoForTest?.(file));
-		if (outside) return { ok: false, reason: rootTestProblem(outside) };
-	}
 	if (result.problem) return { ok: false, reason: result.problem };
 	if (result.passed) {
 		return {
@@ -245,20 +298,23 @@ export function classifyRedRun(
 	// A line that reports the new test as passing does not make it red.
 	const { repoResults } = result;
 	const passLine = /^\s*(?:\(pass\)|pass\b|ok\b|✓|√|✔)|\bpassed\b/;
-	const fileHeading = /^(\S+\.[\w.-]+):\s*$/;
+	const fileHeading = /^(.+\.[a-z]\w*):\s*$/;
 	// The path written before a name must fit the test's own path, so
 	// "api/login.test.ts" does not count for "web/login.test.ts".
+	const matchesPath = (path: string, reported: string) => {
+		const name = reported.replaceAll("\\", "/").replace(/^\.\//, "");
+		return `/${path}`.endsWith(`/${name}`) || name.endsWith(`/${path}`);
+	};
 	const namesPath = (line: string, path: string, name: string) => {
 		for (
 			let at = line.indexOf(name);
 			at >= 0;
 			at = line.indexOf(name, at + 1)
 		) {
-			const before = line.slice(0, at + name.length);
-			const lead = (/[^\s'"`()[\]:]*$/.exec(before)?.[0] ?? name)
-				.replaceAll("\\", "/")
-				.replace(/^\.\//, "");
-			if (path.endsWith(lead) || lead.endsWith(`/${path}`)) return true;
+			if (/^(?:[\w-]|\.\w)/.test(line.slice(at + name.length))) continue;
+			const before = line.slice(0, at);
+			const prefix = /[^\s'"`()[\]:]*$/.exec(before)?.[0] ?? "";
+			if (matchesPath(path, prefix + name)) return true;
 		}
 		return false;
 	};
@@ -274,18 +330,26 @@ export function classifyRedRun(
 		const namesTest = (line: string) =>
 			namesPath(line, path, file) ||
 			(stem.length > 2 && namesPath(line, pathStem, stem));
-		let section: string | undefined;
+		let section: boolean | undefined;
 		return lines.some((line) => {
+			const result = /^\s*(fail|pass)(?:ed)?\s+/.exec(line);
+			if (result) return result[1] === "fail" && namesTest(line);
+			const bun = /^\s*\((fail|pass)\)\s/.exec(line);
+			if (bun) return bun[1] === "fail" && (section ?? namesTest(line));
 			const heading = fileHeading.exec(line)?.[1];
 			if (heading) {
-				section = heading;
+				section = matchesPath(path, heading.trim());
 				return false;
 			}
 			// Bun lists both green and red files. Its result lines belong to
 			// the preceding file header, which is not itself a result.
-			if (section !== undefined && /^\s*\(fail\)\s/.test(line))
-				return namesTest(section);
-			// A module-load failure names the test without a (fail) result.
+			if (section !== undefined) {
+				// Bun can fail to load a module before printing a (fail) result.
+				if (!section || !/^\s*\w*error:/.test(line)) return false;
+				return [...line.matchAll(/(["'])(.*?)\1/g)].some(([, , source]) =>
+					matchesPath(path, source ?? ""),
+				);
+			}
 			return namesTest(line) && !passLine.test(line);
 		});
 	});
@@ -369,6 +433,18 @@ function reopenedReqs(
 		: feature;
 	const ownerRoot = parent?.root ?? root;
 	const spec = readDoc(ownerRoot, feature, "spec");
+	const problem =
+		`Update the plan for ${entry.id} to match the approved spec` +
+		` in ${ownerRoot} and refresh the task checkout before reopening TEST.` +
+		" If its files or dependencies changed, replan the task.";
+	if (
+		!owner ||
+		owner.id !== feature.id ||
+		!specStillApproved(ownerRoot, owner, spec) ||
+		(parent &&
+			specReviewVersion(root, feature) !== specReviewVersion(ownerRoot, owner))
+	)
+		throw new Error(problem);
 	const ids = specReqs(spec);
 	const plan = parsePlan(
 		readDoc(ownerRoot, feature, "plan"),
@@ -392,23 +468,15 @@ function reopenedReqs(
 			).tasks.find(({ id }) => id === entry.id)
 		: revised;
 	if (
-		!owner ||
-		owner.id !== feature.id ||
-		!specStillApproved(ownerRoot, owner, spec) ||
 		!revised ||
 		!local ||
 		!sameTaskScope(revised, local) ||
 		plan.problems.length ||
 		edgeCaseProblems(plan.tasks, owner.tasks).length ||
-		(parent &&
-			specReviewVersion(root, feature) !==
-				specReviewVersion(ownerRoot, owner)) ||
 		JSON.stringify([entry.files, entry.depends]) !==
 			JSON.stringify([revised.files, revised.depends])
 	)
-		throw new Error(
-			`Update the plan for ${entry.id} to match the approved spec in ${ownerRoot} and refresh the task checkout before reopening TEST. If its files or dependencies changed, replan the task.`,
-		);
+		throw new Error(problem);
 	Object.assign(entry, taskRevision(revised));
 	return revised.reqs;
 }
@@ -459,10 +527,12 @@ export function reopenTest(projectRoot: string, reason: string): TaskState {
 				...(state.task.baseCommits !== undefined && {
 					baseCommits: state.task.baseCommits,
 				}),
+				parkedReview: task.parkedReview,
 				...(state.task.baseChanges !== undefined && {
 					baseChanges: state.task.baseChanges,
 				}),
 				baseTestSnapshots: task.baseTestSnapshots,
+				baseTestCases: task.baseTestCases,
 				testScope: { tests, ignore },
 				reopenedTestSnapshots: snapshotTestFiles(projectRoot, tests, ignore),
 				...(task.baseTestReqs !== undefined && {
@@ -476,6 +546,14 @@ export function reopenTest(projectRoot: string, reason: string): TaskState {
 				reviewAttempts: 0,
 				reopenLog,
 			};
+			const owned = Object.keys(changedLockedTests(task));
+			for (const { blockedTask } of state.feature?.tasks ?? []) {
+				if (!blockedTask || blockedTask.id === task.id) continue;
+				const { lockedTests, baseTestSnapshots } = blockedTask;
+				for (const file of owned)
+					if (lockedTests[file] === baseTestSnapshots[file])
+						delete lockedTests[file];
+			}
 			state.task = reopened;
 			state.attempts = {};
 			delete state.lastPassFingerprint;

@@ -501,6 +501,61 @@ test("a late worktree of a closed feature cannot finish the next feature's T01",
 	expect(readState(stateFilePath(root)).feature?.tasks?.[0]?.done).toBe(false);
 }, 30_000);
 
+test("REQ-4 TC-1 refuses conflicting Test Plan rows outside the checklist", () => {
+	const feature = readState(stateFilePath(root)).feature;
+	if (!feature) throw new Error("missing feature");
+	const plan = stagePath(feature, "plan");
+	mkdirSync(dirname(join(root, plan)), { recursive: true });
+	writeFileSync(join(root, plan), layeredLoginPlan);
+	git(root, "add", plan);
+	git(root, "commit", "-qm", "plan");
+	const { path } = startTaskWorktree(root, "T01");
+	const parent = layeredLoginPlan.replace("first login", "parent input");
+	writeFileSync(join(root, plan), parent);
+	git(root, "commit", "-qam", "revise TC-1");
+	writeFileSync(
+		join(path, plan),
+		layeredLoginPlan
+			.replace("first login", "task input")
+			.replaceAll("[ ]", "[x]"),
+	);
+	const child = readState(stateFilePath(path));
+	expect(mergeTaskWorktree(path, child, task("T01", ["src/a.js"]))).toContain(
+		"merge conflict",
+	);
+	expect(readFileSync(join(root, plan), "utf8")).toBe(parent);
+	expect(readLocks(root).T01?.merged).toBeUndefined();
+}, 30_000);
+
+test("REQ-4 refuses a stale checklist tick over a revised parent task", () => {
+	const feature = readState(stateFilePath(root)).feature;
+	if (!feature) throw new Error("missing feature");
+	const plan = stagePath(feature, "plan");
+	const base = "## Tasks\n### T01 A\n- [ ] check A\n- [ ] check B\n";
+	mkdirSync(dirname(join(root, plan)), { recursive: true });
+	writeFileSync(join(root, plan), base);
+	git(root, "add", plan);
+	git(root, "commit", "-qm", "plan");
+	const { path } = startTaskWorktree(root, "T01");
+	const child = readState(stateFilePath(path));
+	const parent = base.replace("check A", "check revised A");
+	writeFileSync(join(root, plan), parent);
+	git(root, "commit", "-qam", "revise T01");
+	writeFileSync(join(path, plan), base.replace("[ ] check A", "[x] check A"));
+	const planned = task("T01", ["src/a.js"]);
+	const merge = () => mergeTaskWorktree(path, child, planned);
+	expect(merge()).toContain("merge conflict");
+	expect(readFileSync(join(root, plan), "utf8")).toBe(parent);
+	expect(readLocks(root).T01?.merged).toBeUndefined();
+
+	writeFileSync(join(root, plan), base.replace("[ ] check B", "[x] check B"));
+	git(root, "commit", "-qam", "tick the independent item");
+	expect(merge()).toBeUndefined();
+	expect(readFileSync(join(root, plan), "utf8")).toBe(
+		base.replaceAll("[ ]", "[x]"),
+	);
+}, 30_000);
+
 test("REQ-4 a failed merge record rolls back and retries with both tasks' shared docs", () => {
 	const t01 = startTaskWorktree(root, "T01");
 	const child = readState(stateFilePath(t01.path));
@@ -765,6 +820,28 @@ test("cleanup keeps tracking a task branch that gained a commit after the merge"
 	} finally {
 		failRemove.mockRestore();
 	}
+}, 30_000);
+
+test("REQ-4 reopening a legacy merged lock preserves unmerged task commits", () => {
+	const { path, branch } = startTaskWorktree(root, "T01");
+	const child = readState(stateFilePath(path));
+	writeFileSync(join(path, "src/a.js"), "delivered\n");
+	const planned = task("T01", ["src/a.js"]);
+	expect(mergeTaskWorktree(path, child, planned)).toBeUndefined();
+	updateLocks(root, (locks) => {
+		if (locks.T01) delete locks.T01.mergedHeads;
+	});
+	updateState(stateFilePath(root), (state) => {
+		const first = state.feature?.tasks?.[0];
+		if (first) first.done = false;
+	});
+	writeFileSync(join(path, "src/a.js"), "late change\n");
+	git(path, "commit", "-qam", "after delivery");
+	const tip = git(root, "rev-parse", branch);
+	expect(() => startTaskWorktree(root, "T01")).toThrow(
+		"has commits that are not in feat",
+	);
+	expect(git(root, "rev-parse", branch)).toBe(tip);
 }, 30_000);
 
 test("Bug 9b: a reopened task follows the squash-merged parent but preserves later task commits", () => {

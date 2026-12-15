@@ -157,17 +157,49 @@ describe("task lifecycle and test locking", () => {
 		});
 	});
 
-	test("REQ-1 recognizes RED when Bun cannot load the new test's module", () => {
-		for (const output of [
-			"bun test v1.3.0\n\ntest/calc.test.ts:\nerror: Cannot find module '../src/calc.ts' from '/app/test/calc.test.ts'",
-			"Runner v1.2:\n(fail) test/calc.test.ts",
-		])
-			expect(
-				classifyRedRun({ output, passed: false }, ["test/calc.test.ts"]),
-			).toEqual({ ok: true });
+	test("REQ-1 explicit runner results ending in a colon identify the failing test", () => {
+		const file = "tests/login.test.ts";
+		for (const [line, ok] of [
+			[`FAIL ${file}:`, true],
+			[`FAILED ${file}:`, true],
+			[`PASS ${file}:`, false],
+			["FAIL other/login.test.ts:", false],
+		] as const) {
+			const output = `${line}\nAssertionError: missing session`;
+			expect(classifyRedRun({ output, passed: false }, [file]).ok).toBe(ok);
+		}
 	});
 
-	test("classifies RED test runs accurately", () => {
+	test("REQ-1 Bun headings with spaces require a failure in the new test", () => {
+		const file = "test/login flow.test.ts";
+		for (const [line, ok] of [
+			["(pass) login", false],
+			["(pass) login\nloaded test/login flow.test.ts", false],
+			["(fail) login", true],
+			["(fail) REQ-1 reads config.json:", true],
+			["(pass) reads config.json:\n(fail) login", true],
+		] as const) {
+			const output = `${file}:\n${line}\ntest/other.test.ts:\n(fail) old`;
+			expect(classifyRedRun({ output, passed: false }, [file]).ok).toBe(ok);
+		}
+	});
+
+	test("REQ-1 Bun load errors match complete paths including spaces", () => {
+		const file = "test/login flow.test.ts";
+		const other = "test/admin login flow.test.ts";
+		for (const [heading, source, ok] of [
+			[other, other, false],
+			[other, file, false],
+			[file, other, false],
+			[file, `/app/${file}`, true],
+			["./test/login flow.test.ts", "C:\\app\\test\\login flow.test.ts", true],
+		] as const) {
+			const output = `${file}:\n(pass) login\n${heading}:\nerror: Cannot find module './auth' from "${source}"`;
+			expect(classifyRedRun({ output, passed: false }, [file]).ok).toBe(ok);
+		}
+	});
+
+	test("REQ-1 classifies RED test runs accurately", () => {
 		expect(classifyRedRun({ output: "all passed", passed: true })).toEqual({
 			ok: false,
 			reason: expect.stringContaining("already pass"),
@@ -212,12 +244,6 @@ describe("task lifecycle and test locking", () => {
 			ok: false,
 			reason: expect.stringContaining("does not name the new tests"),
 		});
-		expect(
-			classifyRedRun(
-				{ output: "test/login.test.ts:\n(fail) REQ-1 login", passed: false },
-				["test/login.test.ts"],
-			),
-		).toEqual({ ok: true });
 		// The same file name in another folder is not the new test.
 		expect(
 			classifyRedRun(
@@ -233,6 +259,7 @@ describe("task lifecycle and test locking", () => {
 			"FAIL ./web/login.test.ts > logs in",
 			"FAIL C:\\work\\app\\packages\\web\\login.test.ts",
 			"(fail) login.test > logs in",
+			"Runner v1.2:\n(fail) packages/web/login.test.ts",
 		])
 			expect(
 				classifyRedRun({ output, passed: false }, [
@@ -275,6 +302,22 @@ describe("task lifecycle and test locking", () => {
 			"(fail) REQ-3 reports Unexpected token in config",
 		])
 			expect(classifyRedRun({ output, passed: false })).toEqual({ ok: true });
+	});
+
+	test("R5-07: a longer test filename cannot prove the new test failed", () => {
+		for (const [name, ok] of [
+			["login.test.tsx", false],
+			["login.test.ts.old", false],
+			["login.test-other", false],
+			["login.test.ts:10", true],
+			["login.test.", true],
+		] as const) {
+			expect(
+				classifyRedRun({ output: `FAIL ${name}`, passed: false }, [
+					"login.test.ts",
+				]).ok,
+			).toBe(ok);
+		}
 	});
 
 	test("detects tampered or deleted locked test files", () => {

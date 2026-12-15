@@ -124,6 +124,63 @@ test("init writes the Cursor and agy hooks, agents and guide", () => {
 	expect(read("AGENTS.md").match(/<!-- BEGIN trume -->/g)).toHaveLength(1);
 });
 
+test("R5-04: an agy reviewer's verdict finishes the task it reviews", async () => {
+	initProject(root, {
+		mode: "idea",
+		language: "English",
+		force: false,
+		clis: ["agy"],
+	});
+	mkdirSync(join(root, ".trume"), { recursive: true });
+	writeFileSync(
+		join(root, ".trume", "state.json"),
+		`${JSON.stringify({
+			attempts: {},
+			task: {
+				id: "T01",
+				phase: "review",
+				reqs: ["REQ-1"],
+				baseTestSnapshots: {},
+				lockedTests: {},
+				reviewStatus: "pending",
+				reviewAttempts: 0,
+				reviewFingerprint: null,
+			},
+		})}\n`,
+	);
+	const parent = { conversationId: "root", rootConversationId: "root" };
+	await hook("agy", {
+		...parent,
+		hookEventName: "PostToolUse",
+		toolCall: { name: "invoke_subagent", args: { TypeName: "reviewer" } },
+		result:
+			'Created the following subagent:\n{\n  "conversationId":  "child"\n}',
+	});
+	// The reviewer sends its report to the parent, then ends its turn.
+	const transcript = join(root, "child.jsonl");
+	const report = "## Summary\nGood.\n\nReviewed: task T01\nVERDICT: pass";
+	writeFileSync(
+		transcript,
+		`${JSON.stringify({
+			type: "PLANNER_RESPONSE",
+			tool_calls: [
+				{
+					name: "send_message",
+					args: { Message: JSON.stringify(report), Recipient: '"root"' },
+				},
+			],
+		})}\n`,
+	);
+	await hook("agy", {
+		conversationId: "child",
+		rootConversationId: "root",
+		hookEventName: "Stop",
+		transcriptPath: transcript,
+	});
+	const state = JSON.parse(read(".trume/state.json"));
+	expect(state.task.phase).toBe("done");
+});
+
 test("dropping Codex and Cursor keeps the .agents/skills copies agy still reads", () => {
 	const options = { mode: "idea", language: "English", force: false } as const;
 	initProject(root, { ...options, clis: ["codex", "cursor", "agy"] });
@@ -313,6 +370,17 @@ test.each([
 			error: "boom",
 		},
 		{ tool: { kind: "other" }, result: { ok: false, error: "boom" } },
+	],
+	[
+		agyToEvent,
+		{
+			...agy,
+			hookEventName: "PostToolUse",
+			toolCall: { name: "invoke_subagent", args: { TypeName: "reviewer" } },
+			result:
+				'Created the following subagent:\n{\n  "conversationId":  "child"\n}',
+		},
+		{ kind: "subagent-start", agentId: "child", agentType: "reviewer" },
 	],
 	[
 		agyToEvent,

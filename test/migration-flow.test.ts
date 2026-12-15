@@ -212,6 +212,45 @@ test("delivery evidence rejects a pull request from another repository", () => {
 	]);
 });
 
+test("R5-02: PR URL suffixes preserve ownership and CI checks", () => {
+	commitAll(root);
+	setDeliveryRemote(root);
+	const config = readProjectConfig(root);
+	const row = deliveryRow(headCommit(root));
+	const url = "https://github.com/example/app/pull/1";
+	const original = childProcess.spawnSync;
+	const gh = spyOn(childProcess, "spawnSync").mockImplementation(((
+		command: string,
+		args: readonly string[],
+		options: childProcess.SpawnSyncOptions,
+	) =>
+		command === "gh"
+			? {
+					status: args[2] === url ? 0 : 1,
+					stdout: Buffer.from("stale\tfeat/login\tfalse\n"),
+					stderr: Buffer.alloc(0),
+					pid: 1,
+					signal: null,
+					output: [],
+				}
+			: original(command, args, options)) as typeof original);
+	try {
+		for (const [pr, problem] of [
+			[`${url}?view=files`, "verified green CI"],
+			[`${url}/files`, "verified green CI"],
+			[`${url}#x`, "verified green CI"],
+			[`${url.replace("/app/", "/other/")}/files`, "must belong"],
+		] as const) {
+			const report = `## Delivery\n\n| Repository | Commit | Branch | PR | CI |\n| --- | --- | --- | --- | --- |${row.replace(url, pr)}`;
+			expect(staleDeliveryRows(root, config, report)).toEqual([
+				expect.stringContaining(problem),
+			]);
+		}
+	} finally {
+		gh.mockRestore();
+	}
+});
+
 test("REQ-5 delivery verifies backticked GitHub proof against HTTPS and SSH origins", () => {
 	commitAll(root);
 	setDeliveryRemote(root);

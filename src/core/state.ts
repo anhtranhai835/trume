@@ -51,6 +51,16 @@ const sessionMap = <T extends z.ZodType>(value: T) =>
 			),
 	);
 
+const markerCounts = z
+	.record(z.string(), z.record(z.string(), z.number().int().positive()))
+	.optional();
+const testMarkers = z.record(z.string(), z.array(z.string().min(1))).optional();
+
+const reviewInterval = z.strictObject({
+	commits: z.record(z.string(), z.string()),
+	files: z.array(z.string()),
+});
+
 const taskSchema = z.strictObject({
 	id: z.string().min(1),
 	phase: z.enum(["test", "code", "refactor", "review", "done", "blocked"]),
@@ -69,10 +79,10 @@ const taskSchema = z.strictObject({
 		.strictObject({ tests: z.array(z.string()), ignore: z.array(z.string()) })
 		.optional(),
 	reopenedTestSnapshots: z.record(z.string(), fingerprintSchema).optional(),
-	baseTestReqs: z
-		.record(z.string(), z.record(z.string(), z.number().int().positive()))
-		.optional(),
-	testReqs: z.record(z.string(), z.array(z.string().min(1))).optional(),
+	baseTestReqs: markerCounts,
+	baseTestCases: markerCounts,
+	testReqs: testMarkers,
+	testCases: testMarkers,
 	characterizationSnapshots: z.record(z.string(), fingerprintSchema).optional(),
 	lockedTests: z.record(z.string(), fingerprintSchema),
 	reviewStatus: z.enum(["pending", "approved", "failed"]).optional(),
@@ -117,6 +127,10 @@ const taskSchema = z.strictObject({
 			}),
 		)
 		.optional(),
+	// Each interval ends at the next resume, even when later edits cancel it.
+	parkedReview: reviewInterval
+		.extend({ earlier: z.array(reviewInterval).optional() })
+		.optional(),
 });
 
 const savedTaskSchema = z.preprocess((value) => {
@@ -152,13 +166,17 @@ const savedTaskSchema = z.preprocess((value) => {
 const stateSchema = z.strictObject({
 	mergedWorktreeDocs: z.record(z.string(), fingerprintSchema).optional(),
 	workspaceRootCopies: z.record(z.string(), fingerprintSchema).optional(),
+	workspaceRootModes: z.literal(true).optional(),
 	// Only in paused feature state. These paths keep the task's original test base.
 	pausedTestChanges: z.array(z.string()).optional(),
+	pausedRepairTests: z.array(z.string()).optional(),
 	pausedBlockedTestChanges: z
 		.record(z.string(), z.array(z.string()))
 		.optional(),
 	retainedWorkspaces: z.array(z.string()).optional(),
 	userPrompts: sessionMap(userPromptSchema).optional(),
+	// agy names a subagent's type only in the parent's invoke_subagent call.
+	agySubagents: z.record(z.string(), z.string()).optional(),
 	promptCommands: sessionMap(z.array(z.string())).optional(),
 	inputDigestSession: z.string().optional(),
 	documentReviews: z.record(z.string(), fingerprintSchema).optional(),
@@ -291,7 +309,8 @@ const stateSchema = z.strictObject({
 				})
 				.optional(),
 			// Added REQ IDs by locked test file. Absent on legacy features.
-			testReqs: z.record(z.string(), z.array(z.string().min(1))).optional(),
+			testReqs: testMarkers,
+			testCases: testMarkers,
 			// Tasks parsed from the validated feature plan.
 			tasks: z
 				.array(
@@ -314,6 +333,8 @@ const stateSchema = z.strictObject({
 			// Session that finished the last step; the next task starts in
 			// another one (one task per session).
 			lastSession: z.string().optional(),
+			// testReqs includes empty entries for unrelated tests in the baseline.
+			testPathsRecorded: z.literal(true).optional(),
 		})
 		.optional(),
 	// Set in a task worktree (execution: multi): the main checkout, its
@@ -328,6 +349,7 @@ const stateSchema = z.strictObject({
 	task: savedTaskSchema.optional(),
 });
 
+export const featureSchema = stateSchema.shape.feature.unwrap();
 export type TaskState = z.infer<typeof taskSchema>;
 export type TaskPhase = TaskState["phase"];
 export type RuntimeState = z.infer<typeof stateSchema>;
@@ -372,6 +394,23 @@ export function withTask(task: TaskState, changes: TaskChanges): TaskState {
 		if (next[key] === undefined) delete next[key];
 	}
 	return next as TaskState;
+}
+
+export function invalidateTaskReview(root: string, id: string, reason: string) {
+	updateState(stateFilePath(root), (state) => {
+		if (state.task?.id !== id || state.task.phase !== "done") return;
+		delete state.lastPassFingerprint;
+		delete state.repoPasses;
+		state.task = withTask(state.task, {
+			phase: "code",
+			reviewStatus: "pending",
+			reviewAttempts: 0,
+			reviewFingerprint: undefined,
+			reviewContract: undefined,
+			reviewedProduct: undefined,
+			reviewRejectedReason: reason,
+		});
+	});
 }
 
 // Latest read-only debugger report, read by the next fix attempt.
@@ -456,12 +495,15 @@ export function writeAtomic(
 	path: string,
 	content: string | Uint8Array,
 	createOnly = false,
+	executeBits?: number,
 ): void {
 	const temp = `${path}.${randomUUID()}.tmp`;
 	try {
 		writeFileSync(temp, content, { encoding: "utf8", flag: "wx" });
 		// Keep the replaced file's permissions, such as a user's 0600.
-		const mode = statSync(path, { throwIfNoEntry: false })?.mode;
+		let mode = statSync(path, { throwIfNoEntry: false })?.mode;
+		if (executeBits !== undefined)
+			mode = ((mode ?? statSync(temp).mode) & ~0o111) | (executeBits & 0o111);
 		if (mode !== undefined && process.platform !== "win32")
 			chmodSync(temp, mode & 0o7777);
 		// A hard link publishes the complete file without replacing a new target.
