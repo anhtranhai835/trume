@@ -2028,6 +2028,75 @@ describe("tasks from the plan", () => {
 		expect(startNextTask(root, session, true)).toContain("T02");
 	});
 
+	test("R6-05: parked tasks release inherited locks until resume", () => {
+		toImplement(planText.replace("- Depends: T01\n", ""));
+		const path = stateFilePath(root);
+		const login = "login.test.ts";
+		const shared = "shared.test.ts";
+		const base = "base.test.ts";
+		const writeTest = (file: string, text: string) => {
+			writeFileSync(join(root, file), text);
+			return hashFile(join(root, file));
+		};
+		const baseline = writeTest(base, "// baseline");
+		startNextTask(root, "s2");
+		const lockedTests = {
+			[base]: baseline,
+			[login]: writeTest(login, "// REQ-1"),
+			[shared]: writeTest(shared, "// REQ-1"),
+		};
+		updateState(path, (state) => {
+			const second = state.feature?.tasks?.[1];
+			if (!state.task || !second) throw new Error("missing tasks");
+			state.task.phase = "code";
+			state.task.lockedTests = lockedTests;
+			second.blockedTask = {
+				id: "F001-T02",
+				phase: "blocked",
+				blockedFrom: "code",
+				reqs: second.reqs,
+				baseTestSnapshots: lockedTests,
+				lockedTests: {
+					...lockedTests,
+					[shared]: writeTest(shared, "// REQ-1 and REQ-2"),
+				},
+			};
+		});
+		reopenTest(root, "revise login");
+		const edit = (file: string) =>
+			guard(
+				{
+					cli: "claude",
+					kind: "tool-pre",
+					cwd: root,
+					sessionId: "s2",
+					tool: { name: "Edit", kind: "edit", input: {}, writes: [file] },
+				},
+				root,
+				{ state: readState(path), execution: "single" },
+			);
+		for (const [file, type] of [
+			[login, "allow"],
+			[shared, "block"],
+			[base, "block"],
+		] as const) {
+			expect(edit(file).type).toBe(type);
+		}
+
+		const revised = writeTest(login, "// REQ-1 revised");
+		updateState(path, (state) => {
+			if (!state.task) throw new Error("missing task");
+			state.task.phase = "blocked";
+			state.task.blockedFrom = "test";
+		});
+		resume(root, "T02");
+		expect(readState(path).task).toMatchObject({
+			baseTestSnapshots: { [login]: revised },
+			lockedTests: { [login]: revised },
+		});
+		expect(edit(login)).toMatchObject({ category: "locked-test" });
+	});
+
 	test("closing a task carries its tests to tasks parked in CODE and TEST", async () => {
 		const plan = planText.replace("- Depends: T01\n", "");
 		toImplement(

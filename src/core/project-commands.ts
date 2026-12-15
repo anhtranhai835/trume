@@ -39,7 +39,11 @@ import {
 	parallelResumeProblem,
 	withTaskParentLock,
 } from "./task-locks.ts";
-import { carryTestBaseline, changedLockedTests } from "./test-lock.ts";
+import {
+	carryTestBaseline,
+	changedLockedTests,
+	snapshotTestFiles,
+} from "./test-lock.ts";
 
 // No state update takes this long, so an older lock was left by a dead hook.
 export const staleLockMs = 60_000;
@@ -118,11 +122,12 @@ function resumeHere(projectRoot: string, taskId?: string): string {
 				(task) => task.blockedTask && (!taskId || task.id === taskId),
 			);
 			if (parked?.blockedTask) {
+				const config = readProjectConfig(projectRoot);
 				const restored = {
 					...withParkedReview(projectRoot, parked.blockedTask, true),
 					...taskBaseline(
 						projectRoot,
-						readProjectConfig(projectRoot),
+						config,
 						parked.blockedTask.files,
 						parked.blockedTask.baseChanges,
 					),
@@ -151,11 +156,21 @@ function resumeHere(projectRoot: string, taskId?: string): string {
 									),
 								)
 							: undefined;
+					// Reopening TEST can release an inherited lock while we wait.
+					const { tests, ignore } = config.paths;
+					const missing = snapshotTestFiles(projectRoot, tests, ignore);
+					for (const file of Object.keys(missing))
+						if (
+							!Object.hasOwn(restored.baseTestSnapshots, file) ||
+							Object.hasOwn(restored.lockedTests, file)
+						)
+							delete missing[file];
 					state.task = {
-						...restored,
+						...carryTestBaseline(projectRoot, restored, missing),
 						lockedTests: {
 							...restored.lockedTests,
 							...(completedTests ?? inherited),
+							...missing,
 						},
 					};
 				}

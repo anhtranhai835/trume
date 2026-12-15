@@ -110,19 +110,37 @@ const mergeRequest = /\bmerge\b(?![\s-]+(?:conflicts?|commits?)\b)/i;
 const mergeRefusal =
 	/\b(?:not|never|without|don'?t|dont)\b[^.!?\n]{0,20}\bmerge\b(?![\s-]+(?:conflicts?|commits?)\b)/i;
 
-// The user's message must ask for the merge, and may not name another PR.
+// The user's message must ask for the merge. When it names PRs, the merged
+// one must sit in a sentence that asks for a merge and keeps nothing open.
+const keepOpen = /\b(?:leave|keep|skip|except|hold)\b/i;
+const prNumber = /(?:#|\bpulls?\/|\bPR\s*)(\d+)/gi;
+
 function asksForMerge(
 	prompt: string,
 	mergeOperands: readonly string[],
 ): boolean {
-	if (!mergeRequest.test(prompt) || mergeRefusal.test(prompt)) return false;
-	const named = [...prompt.matchAll(/(?:#|\bpulls?\/|\bPR\s*)(\d+)/gi)].map(
-		(match) => match[1],
-	);
+	if (!prompt.match(prNumber))
+		return mergeRequest.test(prompt) && !mergeRefusal.test(prompt);
 	const merged = mergeOperands
 		.map((operand) => /^(?:\S*\/pull\/|#)?(\d+)(?:\/.*)?$/i.exec(operand)?.[1])
 		.find((number): number is string => number !== undefined);
-	return !named.length || (merged !== undefined && named.includes(merged));
+	if (merged === undefined) return false;
+	// Dots in a PR URL do not end the sentence containing the request.
+	const text = prompt.replace(
+		/https?:\/\/[\w.-]+\/[\w.-]+\/[\w.-]+\/pull\//gi,
+		"pull/",
+	);
+	for (const sentence of text.split(/[.!?;\r\n]/)) {
+		if (
+			!mergeRequest.test(sentence) ||
+			mergeRefusal.test(sentence) ||
+			keepOpen.test(sentence)
+		)
+			continue;
+		for (const [, number] of sentence.matchAll(prNumber))
+			if (number === merged) return true;
+	}
+	return false;
 }
 
 function cleanInline(text: string): string {

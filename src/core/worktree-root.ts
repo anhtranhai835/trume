@@ -153,10 +153,11 @@ export function mergeWorkspaceRootFiles(
 				entry && entry.isFile()
 					? { contents: readFileSync(target), mode: entry.mode }
 					: undefined;
+			const current =
+				original && workspaceFileHash(target, original.mode, original.contents);
 			if (
 				(entry !== undefined && !original) ||
-				(original &&
-					workspaceFileHash(target, original.mode, original.contents)) !== base
+				(current !== base && current !== hash)
 			)
 				throw new Error(
 					`workspace root test inputs differ from the parent: ${file}`,
@@ -166,10 +167,12 @@ export function mergeWorkspaceRootFiles(
 			const mode = lstatSync(source).mode;
 			if (workspaceFileHash(source, mode, contents) !== hash)
 				throw new Error(`workspace root input changed during merge: ${file}`);
+			// Record reconciled copies for cleanup without rewriting the parent.
+			merged.push([file, hash]);
+			if (current === hash) continue;
 			mkdirSync(folder, { recursive: true });
 			writeAtomic(target, contents, !original, mode);
 			originals.set(file, original);
-			merged.push([file, hash]);
 		}
 		const failure = record(Object.fromEntries(merged));
 		complete = !failure;

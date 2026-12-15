@@ -546,6 +546,14 @@ export function reopenTest(projectRoot: string, reason: string): TaskState {
 				reviewAttempts: 0,
 				reopenLog,
 			};
+			const owned = Object.keys(changedLockedTests(task));
+			for (const { blockedTask } of state.feature?.tasks ?? []) {
+				if (!blockedTask || blockedTask.id === task.id) continue;
+				const { lockedTests, baseTestSnapshots } = blockedTask;
+				for (const file of owned)
+					if (lockedTests[file] === baseTestSnapshots[file])
+						delete lockedTests[file];
+			}
 			state.task = reopened;
 			state.attempts = {};
 			delete state.lastPassFingerprint;

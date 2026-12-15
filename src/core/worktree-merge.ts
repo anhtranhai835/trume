@@ -342,7 +342,11 @@ function taskEvidenceProblem(
 			// Only verified installation output can differ from a shared copy.
 			if (!workspaceRootInput(file, config) && inputs?.[file] !== copies[file])
 				continue;
-			if (copies[file] !== mainInputs[file])
+			if (
+				copies[file] !== mainInputs[file] &&
+				// A task copy that already matches the parent is reconciled.
+				(inputs === undefined || inputs[file] !== mainInputs[file])
+			)
 				return `the workspace root test inputs differ from the parent: ${file}; refresh the task and repeat verification and review`;
 			if (inputs && !Object.hasOwn(inputs, file))
 				return `Cannot merge a deleted or renamed workspace root input: ${file}. Restore it before merging.`;

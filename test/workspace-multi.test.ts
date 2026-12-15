@@ -283,6 +283,33 @@ test("REQ-4 restoring a shared runner requires fresh verification and review", a
 	expect(retry.lastPassFingerprint).toBeUndefined();
 }, 30_000);
 
+test("R6-03: merge leaves a reconciled root input untouched", () => {
+	writeFileSync(
+		join(root, "trume/project.yaml"),
+		"commands:\n  test: node scripts/check.js\n",
+		{ flag: "a" },
+	);
+	const file = "scripts/check.js";
+	const parent = join(root, file);
+	mkdirSync(dirname(parent));
+	writeFileSync(parent, "// original\n");
+	startTaskWorktree(root, "T01");
+	const state = readState(stateFilePath(workspace));
+	if (!state.task) throw new Error("missing task");
+	state.task.reviewedProduct = productSnapshot(workspace, state.task);
+	writeFileSync(parent, "// updated\n");
+	const before = statSync(parent).ino;
+	writeFileSync(join(workspace, file), readFileSync(parent));
+	expect(mergeTaskWorktree(workspace, state, task)).toContain(
+		"code changed after review",
+	);
+	state.task.reviewedProduct = productSnapshot(workspace, state.task);
+	expect(mergeTaskWorktree(workspace, state, task)).toBeUndefined();
+	expect(statSync(parent).ino).toBe(before);
+	expect(pruneMergedWorktrees(root)).toEqual(["T01"]);
+	expect(existsSync(workspace)).toBe(false);
+}, 30_000);
+
 test("REQ-4 review covers root scripts until the workspace merges", () => {
 	writeFileSync(
 		join(root, "trume/project.yaml"),
