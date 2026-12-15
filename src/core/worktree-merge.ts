@@ -4,6 +4,7 @@ import {
 	mkdirSync,
 	readdirSync,
 	readFileSync,
+	rmSync,
 	writeFileSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -206,31 +207,55 @@ export function mergeTaskWorktree(
 					copies,
 					inputs,
 					(mergedCopies) => {
-						for (const name of reports.filter(isReport)) {
-							const destination = join(parent.root, reportDir, name);
-							mkdirSync(dirname(destination), { recursive: true });
-							writeAtomic(destination, readFileSync(join(source, name)));
+						const names = reports.filter(isReport);
+						const originals = new Map<string, Buffer | undefined>();
+						for (const file of [
+							...names.map((name) => join(parent.root, reportDir, name)),
+							parentPlan,
+							join(parent.root, catalog),
+						]) {
+							const original = existsSync(file)
+								? readFileSync(file)
+								: undefined;
+							originals.set(file, original);
 						}
-						if (plan !== undefined) writeAtomic(parentPlan, plan);
-						const catalogFailure = mergeCatalog(
-							projectRoot,
-							parent.root,
-							taskCatalog,
-						);
-						if (catalogFailure) return catalogFailure;
-						return markTaskMerged(
-							projectRoot,
-							parent,
-							feature,
-							task,
-							sessionId,
-							{
-								...mergedCopies,
-								[planFile]: sha256(taskText),
-								[catalog]: sha256(taskCatalog),
-							},
-							copies,
-						);
+						let complete = false;
+						try {
+							for (const name of names) {
+								const destination = join(parent.root, reportDir, name);
+								mkdirSync(dirname(destination), { recursive: true });
+								writeAtomic(destination, readFileSync(join(source, name)));
+							}
+							if (plan !== undefined) writeAtomic(parentPlan, plan);
+							const catalogFailure = mergeCatalog(
+								projectRoot,
+								parent.root,
+								taskCatalog,
+							);
+							if (catalogFailure) return catalogFailure;
+							const failure = markTaskMerged(
+								projectRoot,
+								parent,
+								feature,
+								task,
+								sessionId,
+								{
+									...mergedCopies,
+									[planFile]: sha256(taskText),
+									[catalog]: sha256(taskCatalog),
+								},
+								copies,
+							);
+							complete = !failure;
+							return failure;
+						} finally {
+							if (!complete) {
+								for (const [file, original] of originals) {
+									if (original === undefined) rmSync(file, { force: true });
+									else writeAtomic(file, original);
+								}
+							}
+						}
 					},
 				);
 				if (failure) return failure;

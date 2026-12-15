@@ -122,7 +122,7 @@ function asksForMerge(
 	const merged = mergeOperands
 		.map((operand) => /^(?:\S*\/pull\/|#)?(\d+)(?:\/.*)?$/i.exec(operand)?.[1])
 		.find((number): number is string => number !== undefined);
-	return !named.length || !merged || named.includes(merged);
+	return !named.length || (merged !== undefined && named.includes(merged));
 }
 
 function cleanInline(text: string): string {
@@ -209,7 +209,7 @@ export function guard(
 		})),
 	);
 
-	const patchDeletes = tool.kind === "patch" ? (tool.deletes ?? []) : [];
+	const patchDeletes = tool.deletes ?? [];
 	// A blocked task still guards its locked tests until the user resumes it.
 	const activeTask = task?.phase === "done" ? undefined : task;
 	const invocations = command === undefined ? [] : trumeInvocations(command);

@@ -19,7 +19,7 @@ import {
 import { plannedFilesOverlap } from "./globs.ts";
 import { stagePath, taskEscalation } from "./layout.ts";
 import { agentFilePath } from "./models.ts";
-import { checklistProblems } from "./plan.ts";
+import { checklistProblems, parsePlan, specReqs } from "./plan.ts";
 import { type ProjectConfig, readProjectConfig } from "./project.ts";
 import { appendTaskAudit } from "./raw-log.ts";
 import { syncRepoBranches } from "./repos.ts";
@@ -260,6 +260,24 @@ export async function featureTaskStop(
 			};
 		}
 		const planText = readDoc(projectRoot, feature, "plan");
+		if (planTask.testCaseVersion) {
+			const current = parsePlan(
+				planText,
+				specReqs(readDoc(projectRoot, feature, "spec")),
+				feature.layeredPlan,
+			).tasks.find(({ id }) => id === planTask.id);
+			if (
+				current?.testCaseVersion &&
+				current.testCaseVersion !== planTask.testCaseVersion
+			)
+				return remindOnce(
+					projectRoot,
+					feature,
+					`test-plan:${planTask.id}:${current.testCaseVersion}`,
+					`trume: IMPLEMENT — task ${planTask.id} passed review, but its Test Plan cases changed afterwards.\nNext: Ask the user to run trume task reopen-test --reason "<why>" in their terminal to reopen TEST.`,
+					explicit,
+				);
+		}
 		const problems = checklistProblems(
 			planText,
 			planTask.id,

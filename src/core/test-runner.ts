@@ -27,6 +27,7 @@ import {
 	snapshotFiles,
 	workspaceFileHash,
 } from "./task-changes.ts";
+import { reserved as reservedWorkspacePath } from "./worktree-root.ts";
 
 const maxCapturedOutput = 16 * 1024 * 1024;
 
@@ -124,9 +125,8 @@ export function suiteFingerprint(
 	return sha256(JSON.stringify(parts));
 }
 
-// The root files outside the repos that a run reads. A root command covers
-// them all. Per-repo runners can also read shared scripts copied into the
-// task workspace. Leave new output files outside paths.tests out of the run.
+// Per-repo commands can read shared scripts outside paths.tests even in
+// the parent checkout, where there is no record of copied files.
 // ponytail: walks every root file outside the repos on each check.
 function rootInputs(
 	projectRoot: string,
@@ -136,6 +136,7 @@ function rootInputs(
 ): string {
 	const { tests, ignore } = config.paths;
 	const { workspaceRootCopies = {} } = readState(stateFilePath(projectRoot));
+	const shared = repos.some((repo) => repo.commands.test);
 	const outsideRepos = (path: string) =>
 		path !== excludedFile &&
 		!repos.some((repo) => path.startsWith(repo.prefix));
@@ -145,6 +146,7 @@ function rootInputs(
 			outsideRepos(path) &&
 			!matchesAnyGlob(path, ignore) &&
 			(config.commands.test !== undefined ||
+				(shared && !reservedWorkspacePath.test(path)) ||
 				Object.hasOwn(workspaceRootCopies, path) ||
 				matchesAnyGlob(path, tests)),
 		false,

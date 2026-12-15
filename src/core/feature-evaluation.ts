@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { requireBaseline } from "./baseline.ts";
 import { deliveryRepository, pullRequestProof } from "./delivery.ts";
 import { readDoc, specStillApproved } from "./feature-documents.ts";
-import { gitOutput } from "./git.ts";
+import { gitOutput, parseRemoteUrl } from "./git.ts";
 import { sha256 } from "./hash.ts";
 import {
 	baselineDocument,
@@ -557,10 +557,13 @@ export function staleDeliveryRows(
 				`Delivery commit ${commit} for ${key} does not hold the current code; commit and push every change, then record the commit CI passed on`,
 			];
 		if (!branch || !pr) return [];
-		const prRepo = /^https:\/\/([^\s/]+\/[\w.-]+\/[\w.-]+)\/pull\/\d+$/.exec(
-			pr,
-		)?.[1];
-		if (!prRepo) return [];
+		const url = parseRemoteUrl(pr);
+		if (url?.protocol !== "https:") return [];
+		const pull = /^\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)(?:\/|$)/.exec(
+			url.pathname,
+		);
+		if (!pull) return [];
+		const prRepo = `${url.host}/${pull[1]}`;
 		if (
 			prRepo.toLowerCase() !==
 			deliveryRepository(repo.dir, config.repos?.[key]?.remote)
@@ -568,7 +571,10 @@ export function staleDeliveryRows(
 			return [
 				`Delivery pull request for ${key} must belong to its GitHub repository`,
 			];
-		const proof = pullRequestProof(repo.dir, pr);
+		const proof = pullRequestProof(
+			repo.dir,
+			`https://${prRepo}/pull/${pull[2]}`,
+		);
 		if (proof === undefined)
 			return [
 				`gh could not verify the pull request for ${key}. Install gh if needed, authenticate with gh auth login, and retry when GitHub is reachable`,

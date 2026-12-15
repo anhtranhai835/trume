@@ -48,10 +48,10 @@ const write = (path: string, content: string) => {
 };
 const git = (repo: string, ...args: string[]) =>
 	gitIn(join(root, repo), ...args);
-// Each repo's test appends its name to ../runs.txt, so the test sees which ran.
+// Keep the run counter outside the shared test inputs.
 const recorder = (name: string) =>
-	`require("node:fs").appendFileSync("../runs.txt", "${name} ");`;
-const runs = () => readFileSync(join(root, "runs.txt"), "utf8").trim();
+	`require("node:fs").appendFileSync("../.trume/runs.txt", "${name} ");`;
+const runs = () => readFileSync(join(root, ".trume/runs.txt"), "utf8").trim();
 const stop = {
 	cli: "claude",
 	sessionId: "s1",
@@ -84,7 +84,7 @@ beforeEach(() => {
 		git(repo, "commit", "-qm", "seed");
 	}
 	deliveryProof = mockPassingDelivery();
-	write("runs.txt", "");
+	write(".trume/runs.txt", "");
 	write(
 		"trume/project.yaml",
 		[
@@ -807,12 +807,12 @@ test("Stop reruns a child repo when an ignored root fixture declared in paths.te
 		"frontend/check.cjs",
 		[
 			'const fs = require("node:fs");',
-			'fs.appendFileSync("../runs.txt", "frontend ");',
+			'fs.appendFileSync("../.trume/runs.txt", "frontend ");',
 			'if (JSON.parse(fs.readFileSync("../fixtures/local.json", "utf8")).ok !== true) process.exit(1);',
 			"",
 		].join("\n"),
 	);
-	write(".gitignore", "/frontend/\n/backend/\nfixtures/\nruns.txt\n.trume/\n");
+	write(".gitignore", "/frontend/\n/backend/\nfixtures/\n.trume/\n");
 	write("fixtures/local.json", '{"ok":true}\n');
 	write("fixtures/notes.md", "v1\n");
 	write("frontend/.gitignore", "fixtures/\n");

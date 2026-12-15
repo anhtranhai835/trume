@@ -311,6 +311,7 @@ export function classifyRedRun(
 			at >= 0;
 			at = line.indexOf(name, at + 1)
 		) {
+			if (/^(?:[\w-]|\.\w)/.test(line.slice(at + name.length))) continue;
 			const before = line.slice(0, at);
 			const prefix = /[^\s'"`()[\]:]*$/.exec(before)?.[0] ?? "";
 			if (matchesPath(path, prefix + name)) return true;

@@ -806,6 +806,16 @@ test("workflow checks name a next action without a command for the user", () => 
 	expect(check("gh pr merge 42").type).toBe("block");
 });
 
+test("R5-03: a named PR cannot authorize an implicit merge", () => {
+	for (const [text, type] of [
+		["merge #42", "block"],
+		["merge the current PR", "allow"],
+	] as const) {
+		recordUserPrompt(root, sessionId, text);
+		expect(check("gh pr merge --squash").type).toBe(type);
+	}
+});
+
 test("gh pr merge needs a user message that asks for that merge", () => {
 	for (const text of [
 		"Looks good, thanks.",

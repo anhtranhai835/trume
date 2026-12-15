@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { claudeResponse, claudeToEvent } from "../src/adapters/claude.ts";
 import { codexResponse, codexToEvent } from "../src/adapters/codex.ts";
+import { cursorToEvent } from "../src/adapters/cursor.ts";
 import { applyGateLevel, type GuardCategory } from "../src/core/gates.ts";
 import { defaultIgnoreGlobs, defaultTestGlobs } from "../src/core/project.ts";
 import type { TaskState } from "../src/core/state.ts";
@@ -1501,6 +1502,39 @@ test("only code-simplifier edits product code in REFACTOR and tests stay locked"
 		});
 		expect(edit("src/calc.ts", "docs-manager")).toMatchObject({
 			category: "reviewer-readonly",
+		});
+	}
+});
+
+test("R5-08: Cursor Delete cannot remove the active plan or spec during review", () => {
+	const root = "C:/proj";
+	const options: GuardOptions = {
+		execution: "single",
+		state: {
+			attempts: {},
+			feature: {
+				id: "F001",
+				name: "Login",
+				dir: "trume/06-implementation/F001-login",
+				route: "feature",
+				phase: "implement",
+			},
+			task: { ...codePhaseTask, id: "F001-T01", phase: "review" },
+		},
+	};
+	for (const folder of ["05-plans", "03-specs"]) {
+		const path = `trume/${folder}/F001-login.md`;
+		const event = cursorToEvent({
+			hook_event_name: "preToolUse",
+			conversation_id: "s1",
+			cwd: root,
+			tool_name: "Delete",
+			tool_input: { path },
+		});
+		expect(guard(event, root, options)).toMatchObject({
+			type: "block",
+			category: "task-guard",
+			targets: [path],
 		});
 	}
 });

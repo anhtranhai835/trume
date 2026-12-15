@@ -18,7 +18,7 @@ import { writeAtomic } from "./state.ts";
 import { snapshotFiles, workspaceFileHash } from "./task-changes.ts";
 import { workspaceDirectory } from "./worktree-paths.ts";
 
-const reserved =
+export const reserved =
 	/^(?:trume|\.trume|\.claude|\.codex|\.cursor|\.agents)(?:\/|$)/i;
 
 export function workspaceRootInput(file: string, config: ProjectConfig) {

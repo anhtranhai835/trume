@@ -304,6 +304,22 @@ describe("task lifecycle and test locking", () => {
 			expect(classifyRedRun({ output, passed: false })).toEqual({ ok: true });
 	});
 
+	test("R5-07: a longer test filename cannot prove the new test failed", () => {
+		for (const [name, ok] of [
+			["login.test.tsx", false],
+			["login.test.ts.old", false],
+			["login.test-other", false],
+			["login.test.ts:10", true],
+			["login.test.", true],
+		] as const) {
+			expect(
+				classifyRedRun({ output: `FAIL ${name}`, passed: false }, [
+					"login.test.ts",
+				]).ok,
+			).toBe(ok);
+		}
+	});
+
 	test("detects tampered or deleted locked test files", () => {
 		mkdirSync(join(root, "test"), { recursive: true });
 		const fileA = join(root, "test", "a.test.ts");

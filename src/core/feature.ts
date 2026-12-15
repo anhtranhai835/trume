@@ -109,11 +109,17 @@ function nextNamedFeature(
 		matches,
 	);
 	if (paused) return paused;
-	const max = Math.max(
+	let max = Math.max(
 		0,
 		...used,
 		...items.map((item) => Number(item.id.slice(1))),
 	);
+	for (const entry of readdirSync(join(projectRoot, ".trume"), {
+		withFileTypes: true,
+	})) {
+		const match = /^paused-F(\d+)\.json$/.exec(entry.name);
+		if (match && entry.isFile()) max = Math.max(max, Number(match[1]));
+	}
 	return { id: `F${String(max + 1).padStart(3, "0")}`, name, resume: false };
 }
 

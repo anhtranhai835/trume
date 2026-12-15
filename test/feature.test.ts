@@ -32,6 +32,7 @@ import {
 	sourceMap,
 } from "../src/core/inputs.ts";
 import { designPath, stagedFeature, stagePath } from "../src/core/layout.ts";
+import { parsePlan } from "../src/core/plan.ts";
 import { readProjectConfig } from "../src/core/project.ts";
 import { resume, statusReport } from "../src/core/project-commands.ts";
 import { appendTaskAudit } from "../src/core/raw-log.ts";
@@ -1464,6 +1465,13 @@ describe("tasks from the plan", () => {
 		expect(refused.stderr).toContain("still open");
 	});
 
+	test("R5-01: a paused feature keeps its ID without documents", () => {
+		startFeature(root, "Login");
+		expect(closeWork(root)).toContain("paused feature F001");
+		rmSync(doc("research"));
+		expect(startFeature(root, "Search").id).toBe("F002");
+	});
+
 	test("REQ-6 an unlisted feature resumes its locked task by name or continue", () => {
 		toImplement();
 		startNextTask(root, "s2");
@@ -1797,6 +1805,37 @@ describe("tasks from the plan", () => {
 			expect(reopenTest(root, "the requirement needs another test").phase).toBe(
 				"test",
 			);
+			expect(feature()?.tasks?.[0]?.done).toBe(false);
+		});
+
+		test("R5-05: changing TC-1 Expected for REQ-1 requires reopening TEST", async () => {
+			const login = startFeature(root, "Login");
+			for (const stage of ["spec", "plan"] as const)
+				mkdirSync(dirname(doc(stage)), { recursive: true });
+			writeFileSync(doc("spec"), "## Requirements\n- REQ-1: Login.\n");
+			writeFileSync(doc("plan"), layeredLoginPlan);
+			const { tasks } = parsePlan(layeredLoginPlan, ["REQ-1"], true);
+			featureState.setFeature(root, {
+				...login,
+				phase: "implement",
+				tasks: tasks.map((task) => ({ ...task, done: false })),
+			});
+			startNextTask(root, "s1");
+			updateState(stateFilePath(root), (state) => {
+				if (!state.task) throw new Error("missing task");
+				state.task.phase = "done";
+				state.task.reviewStatus = "approved";
+			});
+			writeFileSync(
+				doc("plan"),
+				layeredLoginPlan
+					.replaceAll("[ ]", "[x]")
+					.replace("| create session |", "| deny login |"),
+			);
+			expect(await featureTaskStop(root, "s1", config())).toMatchObject({
+				type: "continue",
+				reason: expect.stringContaining("trume task reopen-test"),
+			});
 			expect(feature()?.tasks?.[0]?.done).toBe(false);
 		});
 

@@ -738,6 +738,24 @@ test("changed files, the review diff and Stop use the child repos in the task wo
 	);
 }, 30_000);
 
+test("R5-06: a shared root script change invalidates a repo pass", async () => {
+	const project = join(root, "trume/project.yaml");
+	writeFileSync(
+		project,
+		readFileSync(project, "utf8").replace(
+			"node test.cjs",
+			"node ../scripts/check.js",
+		),
+	);
+	mkdirSync(join(root, "scripts"));
+	const script = join(root, "scripts/check.js");
+	const config = readProjectConfig(root);
+	writeFileSync(script, "process.exit(0);");
+	expect((await runSuite(root, config)).passed).toBe(true);
+	writeFileSync(script, "process.exit(1);");
+	expect((await runSuite(root, config)).passed).toBe(false);
+}, 30_000);
+
 test("a repo's pass holds until its own files or a shared root fixture change", async () => {
 	const marker = join(temp, "marker.txt");
 	for (const repo of repos)
@@ -751,8 +769,9 @@ test("a repo's pass holds until its own files or a shared root fixture change", 
 	expect(runs()).toBe(2);
 	await runSuite(root, config);
 	expect(runs()).toBe(2);
-	// Other root files are no test input.
-	writeFileSync(join(root, "notes.txt"), "x");
+	// Reserved host files are not shared test inputs.
+	mkdirSync(join(root, ".cursor"));
+	writeFileSync(join(root, ".cursor/notes.txt"), "x");
 	await runSuite(root, config);
 	expect(runs()).toBe(2);
 	// A fixture at the workspace root feeds every repo's tests.
@@ -871,6 +890,35 @@ test("ignored files that match paths.tests feed the repo they sit in", () => {
 	writeFileSync(join(root, "api", "local", "data.json"), "b");
 	expect(suiteFingerprint(root, config, true)).not.toBe(first);
 });
+
+test("R5-09: a failed workspace merge restores parent reports, plan and catalog", () => {
+	const plan = "trume/05-plans/F001-login.md";
+	const original = "## Tasks\n### T01 Login\n- [ ] Login\n";
+	const catalog = "trume/component-catalog.md";
+	const reports = "trume/06-implementation/F001-login";
+	writeFileSync(join(root, plan), original);
+	writeFileSync(join(root, catalog), "Existing\n");
+	startTaskWorktree(root, "T01");
+	writeFileSync(join(workspace, plan), original.replace("[ ]", "[x]"));
+	writeFileSync(join(workspace, catalog), "Updated\n");
+	for (const dir of [root, workspace])
+		mkdirSync(join(dir, reports), { recursive: true });
+	writeFileSync(join(root, reports, "T01-review.md"), "Original\n");
+	writeFileSync(join(workspace, reports, "T01-review.md"), "Revised\n");
+	writeFileSync(join(workspace, reports, "T01-review-2.md"), "New\n");
+	updateState(stateFilePath(root), (state) => {
+		if (state.feature) delete state.feature.tasks;
+	});
+	expect(
+		mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), task),
+	).toContain("no longer tracks F001");
+	expect(readFileSync(join(root, reports, "T01-review.md"), "utf8")).toBe(
+		"Original\n",
+	);
+	expect(existsSync(join(root, reports, "T01-review-2.md"))).toBe(false);
+	expect(readFileSync(join(root, plan), "utf8")).toBe(original);
+	expect(readFileSync(join(root, catalog), "utf8")).toBe("Existing\n");
+}, 30_000);
 
 test("keeps the catalog entries a workspace task added, next to entries merged since", () => {
 	const catalog = "trume/component-catalog.md";
