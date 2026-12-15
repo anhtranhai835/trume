@@ -175,6 +175,8 @@ const stateSchema = z.strictObject({
 		.optional(),
 	retainedWorkspaces: z.array(z.string()).optional(),
 	userPrompts: sessionMap(userPromptSchema).optional(),
+	// agy names a subagent's type only in the parent's invoke_subagent call.
+	agySubagents: z.record(z.string(), z.string()).optional(),
 	promptCommands: sessionMap(z.array(z.string())).optional(),
 	inputDigestSession: z.string().optional(),
 	documentReviews: z.record(z.string(), fingerprintSchema).optional(),

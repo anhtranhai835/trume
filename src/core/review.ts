@@ -357,7 +357,48 @@ function finishDocumentReview(
 
 // A Claude subagent that reports through SubagentHandback ends with closing
 // text after the report. Only use handback calls from the latest turn.
+// agy's Stop has no last message: read the subagent's own transcript. Its
+// final reply, or the report it sent to its parent with send_message.
+function agyReport(transcriptPath: string): string | undefined {
+	let lines: string[];
+	try {
+		lines = readFileSync(transcriptPath, "utf8").split("\n");
+	} catch {
+		return undefined;
+	}
+	const text = (value: unknown) => {
+		if (typeof value !== "string") return undefined;
+		try {
+			const unquoted = value.startsWith('"') ? JSON.parse(value) : value;
+			return typeof unquoted === "string" && unquoted.trim()
+				? unquoted
+				: undefined;
+		} catch {
+			return value.trim() ? value : undefined;
+		}
+	};
+	for (const line of lines.reverse()) {
+		try {
+			const step = JSON.parse(line);
+			if (step?.type !== "PLANNER_RESPONSE") continue;
+			const sent = (Array.isArray(step.tool_calls) ? step.tool_calls : [])
+				.filter((call: { name?: unknown }) => call?.name === "send_message")
+				.map((call: { args?: { Message?: unknown } }) =>
+					text(call.args?.Message),
+				)
+				.findLast(Boolean);
+			const report = text(step.content) ?? sent;
+			if (report) return report;
+		} catch {
+			// A line that is not a transcript entry cannot hold the report.
+		}
+	}
+	return undefined;
+}
+
 function handbackReport(event: SubagentStopEvent): string | undefined {
+	if (event.cli === "agy")
+		return event.transcriptPath ? agyReport(event.transcriptPath) : undefined;
 	if (event.cli !== "claude" || !event.agentTranscriptPath) return undefined;
 	let lines: string[];
 	try {

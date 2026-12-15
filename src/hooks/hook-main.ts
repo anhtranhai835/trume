@@ -24,6 +24,7 @@ import { readProjectConfig } from "../core/project.ts";
 import {
 	appendGuardAudit,
 	appendHookError,
+	ensureRuntimeDir,
 	findProjectRoot,
 } from "../core/raw-log.ts";
 import { syncRepoBranches } from "../core/repos.ts";
@@ -41,7 +42,12 @@ import {
 	recordSkillSession,
 	skillSignalContext,
 } from "../core/skill-signals.ts";
-import { type Feature, readState, stateFilePath } from "../core/state.ts";
+import {
+	type Feature,
+	readState,
+	stateFilePath,
+	updateState,
+} from "../core/state.ts";
 import { taskContextLine } from "../core/task.ts";
 import { filesOfOtherTasks } from "../core/task-locks.ts";
 import { runTest } from "../core/test-runner.ts";
@@ -210,6 +216,31 @@ export async function runHook(
 				?.prompt === event.prompt.trim().slice(0, 300)
 		)
 			event = { ...event, kind: "ignored", event: "PreInvocation" };
+		// agy's subagent Stop carries no agent type: keep the type its
+		// invoke_subagent call named for the conversation it created.
+		if (source === "agy" && event.kind === "subagent-start" && event.agentId) {
+			const agentId = event.agentId;
+			const agentType = event.agentType;
+			ensureRuntimeDir(projectRoot);
+			updateState(stateFilePath(projectRoot), (state) => {
+				const kept = Object.entries(state.agySubagents ?? {}).filter(
+					([id]) => id !== agentId,
+				);
+				kept.push([agentId, agentType]);
+				// ponytail: keeps the last 50 subagents; a run older than that
+				// stops unrecognised.
+				state.agySubagents = Object.fromEntries(kept.slice(-50));
+			});
+		}
+		if (
+			source === "agy" &&
+			event.kind === "subagent-stop" &&
+			event.agentId &&
+			!event.agentType
+		) {
+			const types = readState(stateFilePath(projectRoot)).agySubagents;
+			event = { ...event, agentType: types?.[event.agentId] ?? "" };
+		}
 		if (event.kind === "session-start")
 			recordSessionBaseline(event, projectRoot);
 		if (event.kind === "prompt" && !event.agentId)
