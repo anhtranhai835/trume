@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import {
 	existsSync,
+	lstatSync,
 	mkdirSync,
 	readdirSync,
 	readFileSync,
@@ -214,10 +215,10 @@ export function mergeTaskWorktree(
 							parentPlan,
 							join(parent.root, catalog),
 						]) {
-							const original = existsSync(file)
-								? readFileSync(file)
-								: undefined;
-							originals.set(file, original);
+							const entry = lstatSync(file, { throwIfNoEntry: false });
+							// A folder in the way fails the write below; leave it alone.
+							if (entry && !entry.isFile()) continue;
+							originals.set(file, entry ? readFileSync(file) : undefined);
 						}
 						let complete = false;
 						try {
