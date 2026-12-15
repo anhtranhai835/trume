@@ -223,13 +223,15 @@ export async function runHook(
 			const agentType = event.agentType;
 			ensureRuntimeDir(projectRoot);
 			updateState(stateFilePath(projectRoot), (state) => {
-				const kept = Object.entries(state.agySubagents ?? {}).filter(
-					([id]) => id !== agentId,
-				);
-				kept.push([agentId, agentType]);
+				const types = { ...state.agySubagents };
+				// Re-add the conversation so it counts as the newest.
+				delete types[agentId];
+				types[agentId] = agentType;
 				// ponytail: keeps the last 50 subagents; a run older than that
 				// stops unrecognised.
-				state.agySubagents = Object.fromEntries(kept.slice(-50));
+				state.agySubagents = Object.fromEntries(
+					Object.entries(types).slice(-50),
+				);
 			});
 		}
 		if (

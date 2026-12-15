@@ -360,40 +360,36 @@ function finishDocumentReview(
 // agy's Stop has no last message: read the subagent's own transcript. Its
 // final reply, or the report it sent to its parent with send_message.
 function agyReport(transcriptPath: string): string | undefined {
-	let lines: string[];
-	try {
-		lines = readFileSync(transcriptPath, "utf8").split("\n");
-	} catch {
-		return undefined;
-	}
 	const text = (value: unknown) => {
-		if (typeof value !== "string") return undefined;
-		try {
-			const unquoted = value.startsWith('"') ? JSON.parse(value) : value;
-			return typeof unquoted === "string" && unquoted.trim()
-				? unquoted
-				: undefined;
-		} catch {
-			return value.trim() ? value : undefined;
-		}
+		const unquoted =
+			typeof value === "string" && value.startsWith('"')
+				? JSON.parse(value)
+				: value;
+		return typeof unquoted === "string" && unquoted.trim()
+			? unquoted
+			: undefined;
 	};
-	for (const line of lines.reverse()) {
-		try {
-			const step = JSON.parse(line);
-			if (step?.type !== "PLANNER_RESPONSE") continue;
-			const sent = (Array.isArray(step.tool_calls) ? step.tool_calls : [])
-				.filter((call: { name?: unknown }) => call?.name === "send_message")
-				.map((call: { args?: { Message?: unknown } }) =>
-					text(call.args?.Message),
-				)
-				.findLast(Boolean);
-			const report = text(step.content) ?? sent;
-			if (report) return report;
-		} catch {
-			// A line that is not a transcript entry cannot hold the report.
-		}
-	}
-	return undefined;
+	if (!existsSync(transcriptPath)) return undefined;
+	return readFileSync(transcriptPath, "utf8")
+		.split("\n")
+		.reverse()
+		.map((line) => {
+			try {
+				const step = JSON.parse(line);
+				if (step?.type !== "PLANNER_RESPONSE") return undefined;
+				const sent = (Array.isArray(step.tool_calls) ? step.tool_calls : [])
+					.filter((call: { name?: unknown }) => call?.name === "send_message")
+					.map((call: { args?: { Message?: unknown } }) =>
+						text(call.args?.Message),
+					)
+					.findLast(Boolean);
+				return text(step.content) ?? sent;
+			} catch {
+				// A line that is not a transcript entry cannot hold the report.
+				return undefined;
+			}
+		})
+		.find(Boolean);
 }
 
 function handbackReport(event: SubagentStopEvent): string | undefined {
