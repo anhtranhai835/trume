@@ -39,6 +39,8 @@ import { testConfiguration } from "./test-runner.ts";
 import { specReviewVersion } from "./user-turn.ts";
 import {
 	agentPaths,
+	architecture,
+	architectureBase,
 	catalog,
 	catalogBase,
 	planBase,
@@ -170,13 +172,13 @@ export function mergeTaskWorktree(
 				const parentPlan = join(parent.root, planFile);
 				const taskPlan = join(projectRoot, planFile);
 				const read = (file: string) =>
-					existsSync(file) ? readFileSync(file, "utf8") : "";
-				const taskText = read(taskPlan);
+					existsSync(file) ? readFileSync(file, "utf8") : undefined;
+				const taskText = read(taskPlan) ?? "";
 				const plan = copyTaskBlock(
-					read(parentPlan),
+					read(parentPlan) ?? "",
 					taskText,
 					task.id,
-					read(join(projectRoot, planBase)),
+					read(join(projectRoot, planBase)) ?? "",
 				);
 				// copyTaskBlock(x, x) only asks whether the task copy has the block.
 				if (
@@ -195,7 +197,12 @@ export function mergeTaskWorktree(
 					/^(?:-\d+)?\.md$/.test(file.slice(stem.length));
 				const source = join(projectRoot, reportDir);
 				const reports = existsSync(source) ? readdirSync(source) : [];
-				const taskCatalog = read(join(projectRoot, catalog));
+				const taskCatalog = read(join(projectRoot, catalog)) ?? "";
+				const parentArchitecture = join(parent.root, architecture);
+				const taskArchitecture = read(join(projectRoot, architecture));
+				const base = read(join(projectRoot, architectureBase));
+				// Undefined unless the task changed the architecture document.
+				const update = taskArchitecture !== base ? taskArchitecture : undefined;
 				const mergedHeads: Record<string, string> = {};
 				const failure = mergeWorkspaceRepos(
 					projectRoot,
@@ -214,12 +221,19 @@ export function mergeTaskWorktree(
 							...names.map((name) => join(parent.root, reportDir, name)),
 							parentPlan,
 							join(parent.root, catalog),
+							...(update !== undefined ? [parentArchitecture] : []),
 						]) {
 							const entry = lstatSync(file, { throwIfNoEntry: false });
 							// A folder in the way fails the write below; leave it alone.
 							if (entry && !entry.isFile()) continue;
 							originals.set(file, entry ? readFileSync(file) : undefined);
 						}
+						const parentText = originals.get(parentArchitecture)?.toString();
+						if (
+							update !== undefined &&
+							(!originals.has(parentArchitecture) || parentText !== base)
+						)
+							return `merge conflict: ${architecture}`;
 						let complete = false;
 						try {
 							for (const name of names) {
@@ -228,6 +242,7 @@ export function mergeTaskWorktree(
 								writeAtomic(destination, readFileSync(join(source, name)));
 							}
 							if (plan !== undefined) writeAtomic(parentPlan, plan);
+							if (update !== undefined) writeAtomic(parentArchitecture, update);
 							const catalogFailure = mergeCatalog(
 								projectRoot,
 								parent.root,
@@ -244,6 +259,9 @@ export function mergeTaskWorktree(
 									...mergedCopies,
 									[planFile]: sha256(taskText),
 									[catalog]: sha256(taskCatalog),
+									...(update !== undefined && {
+										[architecture]: sha256(update),
+									}),
 								},
 								copies,
 							);

@@ -1553,7 +1553,7 @@ describe("tasks from the plan", () => {
 		expect(feature()?.phase).not.toBe("implement");
 	});
 
-	test("reopening TEST takes its REQ IDs from the updated plan and approved spec", () => {
+	function taskCheckout() {
 		toImplement();
 		startNextTask(root, "s2");
 		updateState(stateFilePath(root), (state) => {
@@ -1571,6 +1571,22 @@ describe("tasks from the plan", () => {
 				parent: { root, task: "T01", branch: "feature" },
 			}),
 		);
+		return worktree;
+	}
+
+	test("R6-04: reopening TEST still needs approval on an unchanged plan", () => {
+		const worktree = taskCheckout();
+		const spec = relative(root, doc("spec"));
+		for (const checkout of [worktree, root]) {
+			fs.appendFileSync(join(checkout, spec), revisionRow);
+			expect(() => reopenTest(checkout, "adjust login tests")).toThrow(
+				"Update the plan for T01 to match the approved spec",
+			);
+		}
+	});
+
+	test("reopening TEST takes its REQ IDs from the updated plan and approved spec", () => {
+		const worktree = taskCheckout();
 		writeFileSync(
 			doc("spec"),
 			readFileSync(doc("spec"), "utf8").replaceAll("REQ-1", "REQ-3") +

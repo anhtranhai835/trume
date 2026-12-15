@@ -7,8 +7,10 @@ import { agentFilePath, agentMarker, agentRoles } from "./models.ts";
 import type { ProjectConfig } from "./project.ts";
 import type { Repo } from "./repos.ts";
 
+export const architecture = "trume/architecture.md";
 export const catalog = "trume/component-catalog.md";
 
+export const architectureBase = ".trume/architecture-base.md";
 export const catalogBase = ".trume/catalog-base.md";
 export const planBase = ".trume/plan-base.md";
 

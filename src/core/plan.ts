@@ -388,7 +388,7 @@ function taskBlocks(tasks: string, layered = false): TaskBlock[] {
 		const [header = "", ...body] = block.split(/\r?\n/);
 		// An example field in a fenced block is not the task's own.
 		const lines = unfencedLines(body.join("\n"));
-		const match = /^(T\d+)\s*(.*)$/.exec(header.trim());
+		const match = /^(T\d+)\b\s*(.*)$/.exec(header.trim());
 		if (!match?.[1]) return [];
 		const req = field(lines, "REQ");
 		const depends = (field(lines, "Depends") ?? "")

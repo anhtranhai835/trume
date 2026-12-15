@@ -73,10 +73,22 @@ describe("reviewedDocument", () => {
 			`Reviewed: ${path}`,
 			`**Reviewed:** \`${path}\``,
 			`- Reviewed: ${path}`,
-			`> Reviewed: "${path}"`,
+			`Reviewed: "${path}"`,
 		])
 			expect(reviewedDocument(`${line}\nVERDICT: pass`)).toBe(path);
 		expect(reviewedDocument("```\nReviewed: x.md\n```")).toBeUndefined();
+	});
+
+	test("R6-01: a plain verdict cannot use a quoted document", () => {
+		const path = "trume/03-specs/F001-login.md";
+		const quote = `> Reviewed: ${path}\n> VERDICT: fail`;
+		for (const [message, verdict, document] of [
+			[quote, "fail", path],
+			[`${quote}\nVERDICT: pass`, "pass", undefined],
+		] as const) {
+			expect(parseReviewVerdict(message)).toBe(verdict);
+			expect(reviewedDocument(message)).toBe(document);
+		}
 	});
 
 	test("prefers the reviewer's own line over a quoted earlier review", () => {

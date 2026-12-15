@@ -28,6 +28,8 @@ import {
 	withWorkspaceWorktrees,
 } from "./task-locks.ts";
 import {
+	architecture,
+	architectureBase,
 	catalog,
 	catalogBase,
 	checkWorkspaceRepoPaths,
@@ -401,6 +403,9 @@ function addWorkspaceWorktrees(
 		mkdirSync(join(path, ".trume"), { recursive: true });
 		const plan = join(path, stagePath(feature, "plan"));
 		if (existsSync(plan)) cpSync(plan, join(path, planBase));
+		const architectureFile = join(path, architecture);
+		if (existsSync(architectureFile))
+			cpSync(architectureFile, join(path, architectureBase));
 		const catalogFile = join(root, catalog);
 		if (existsSync(catalogFile)) cpSync(catalogFile, join(path, catalogBase));
 		if (!reopening) setupTaskWorkspaceInstall(path, config);

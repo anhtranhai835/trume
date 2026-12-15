@@ -279,7 +279,9 @@ export function syncRepoBranches(root: string): string | undefined {
 				gitOutput(repo.dir, ["symbolic-ref", "--short", "HEAD"]),
 			);
 			let committed =
-				known && current === known.branch && head !== known.lastCommit
+				known &&
+				(current ?? "HEAD") === known.branch &&
+				head !== known.lastCommit
 					? head
 					: undefined;
 			if (

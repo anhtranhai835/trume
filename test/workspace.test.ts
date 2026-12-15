@@ -335,6 +335,23 @@ test("REQ-4 commits on watched main follow the feature branch even after reset",
 	).toBe(head);
 });
 
+test("R6-08: a commit on watched detached HEAD gets a feature branch", () => {
+	git("backend", "switch", "-q", "--detach", "HEAD");
+	const base = git("backend", "rev-parse", "HEAD");
+	startFeature(root, "Login");
+	expect(syncRepoBranches(root)).toBeUndefined();
+	write("backend/src/app.js", "export const login = 1;\n");
+	git("backend", "commit", "-qam", "feat: login");
+	const lastCommit = git("backend", "rev-parse", "HEAD");
+	expect(syncRepoBranches(root)).toBeUndefined();
+	expect(git("backend", "branch", "--show-current")).toBe("feat/F001-login");
+	expect(readState(stateFilePath(root)).feature?.repos?.backend).toEqual({
+		branch: "feat/F001-login",
+		lastCommit,
+		base,
+	});
+});
+
 test("tracks feature-branch commits between Stops, detached HEAD, and pre-existing feature branches", () => {
 	startFeature(root, "Login");
 	expect(syncRepoBranches(root)).toBeUndefined();

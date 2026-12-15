@@ -433,6 +433,18 @@ function reopenedReqs(
 		: feature;
 	const ownerRoot = parent?.root ?? root;
 	const spec = readDoc(ownerRoot, feature, "spec");
+	const problem =
+		`Update the plan for ${entry.id} to match the approved spec` +
+		` in ${ownerRoot} and refresh the task checkout before reopening TEST.` +
+		" If its files or dependencies changed, replan the task.";
+	if (
+		!owner ||
+		owner.id !== feature.id ||
+		!specStillApproved(ownerRoot, owner, spec) ||
+		(parent &&
+			specReviewVersion(root, feature) !== specReviewVersion(ownerRoot, owner))
+	)
+		throw new Error(problem);
 	const ids = specReqs(spec);
 	const plan = parsePlan(
 		readDoc(ownerRoot, feature, "plan"),
@@ -456,23 +468,15 @@ function reopenedReqs(
 			).tasks.find(({ id }) => id === entry.id)
 		: revised;
 	if (
-		!owner ||
-		owner.id !== feature.id ||
-		!specStillApproved(ownerRoot, owner, spec) ||
 		!revised ||
 		!local ||
 		!sameTaskScope(revised, local) ||
 		plan.problems.length ||
 		edgeCaseProblems(plan.tasks, owner.tasks).length ||
-		(parent &&
-			specReviewVersion(root, feature) !==
-				specReviewVersion(ownerRoot, owner)) ||
 		JSON.stringify([entry.files, entry.depends]) !==
 			JSON.stringify([revised.files, revised.depends])
 	)
-		throw new Error(
-			`Update the plan for ${entry.id} to match the approved spec in ${ownerRoot} and refresh the task checkout before reopening TEST. If its files or dependencies changed, replan the task.`,
-		);
+		throw new Error(problem);
 	Object.assign(entry, taskRevision(revised));
 	return revised.reqs;
 }

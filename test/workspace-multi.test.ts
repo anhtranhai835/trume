@@ -920,6 +920,35 @@ test("R5-09: a failed workspace merge restores parent reports, plan and catalog"
 	expect(readFileSync(join(root, catalog), "utf8")).toBe("Existing\n");
 }, 30_000);
 
+test("R6-06: workspace architecture edits merge only against their base", () => {
+	const file = "trume/architecture.md";
+	const parent = join(root, file);
+	const planned = { ...task, files: [...task.files, file] };
+	const setTasks = (tasks: (typeof task)[]) =>
+		updateState(stateFilePath(root), (state) => {
+			if (state.feature) state.feature.tasks = tasks;
+		});
+	setTasks([planned]);
+	writeFileSync(parent, "Original\n");
+	startTaskWorktree(root, "T01");
+	writeFileSync(join(workspace, file), "Login component\n");
+	const merge = () =>
+		mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), planned);
+
+	writeFileSync(parent, "Concurrent edit\n");
+	expect(merge()).toContain(`merge conflict: ${file}`);
+	expect(readFileSync(parent, "utf8")).toBe("Concurrent edit\n");
+
+	writeFileSync(parent, "Original\n");
+	setTasks([]);
+	expect(merge()).toContain("no longer tracks F001");
+	expect(readFileSync(parent, "utf8")).toBe("Original\n");
+
+	setTasks([planned]);
+	expect(merge()).toBeUndefined();
+	expect(readFileSync(parent, "utf8")).toBe("Login component\n");
+}, 30_000);
+
 test("keeps the catalog entries a workspace task added, next to entries merged since", () => {
 	const catalog = "trume/component-catalog.md";
 	writeFileSync(join(root, catalog), "# Catalog\n\n### Button\n\nUI.\n");
