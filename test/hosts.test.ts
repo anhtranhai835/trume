@@ -153,7 +153,8 @@ test("R5-04: an agy reviewer's verdict finishes the task it reviews", async () =
 		...parent,
 		hookEventName: "PostToolUse",
 		toolCall: { name: "invoke_subagent", args: { TypeName: "reviewer" } },
-		result: 'Created the following subagent:\n{\n  "conversationId":  "child"\n}',
+		result:
+			'Created the following subagent:\n{\n  "conversationId":  "child"\n}',
 	});
 	// The reviewer sends its report to the parent, then ends its turn.
 	const transcript = join(root, "child.jsonl");
@@ -376,7 +377,8 @@ test.each([
 			...agy,
 			hookEventName: "PostToolUse",
 			toolCall: { name: "invoke_subagent", args: { TypeName: "reviewer" } },
-			result: 'Created the following subagent:\n{\n  "conversationId":  "child"\n}',
+			result:
+				'Created the following subagent:\n{\n  "conversationId":  "child"\n}',
 		},
 		{ kind: "subagent-start", agentId: "child", agentType: "reviewer" },
 	],
