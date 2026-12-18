@@ -562,6 +562,33 @@ test("a failed task setup leaves no lock or worktree, so a retry starts clean", 
 	expect(startTaskWorktree(root, "T01").branch).toBe("trume/F001-T01");
 }, 30_000);
 
+test("B13 REQ-1: single execution cannot reserve a task worktree", () => {
+	writeFileSync(join(root, "trume/project.yaml"), "execution: single\n");
+	git(root, "commit", "-qam", "single execution");
+	expect(() => startTaskWorktree(root, "T01")).toThrow("execution: multi");
+	expect(readLocks(root)).toEqual({});
+	expect(git(root, "branch", "--list", "trume/F001-T01")).toBe("");
+});
+
+test("B12 REQ-1: worktree merge accepts CRLF copies of LF review documents", () => {
+	const feature = readState(stateFilePath(root)).feature;
+	if (!feature) throw new Error("Expected a feature");
+	const spec = stagePath(feature, "spec");
+	git(root, "config", "core.autocrlf", "true");
+	for (const file of [spec, stagePath(feature, "research")]) {
+		mkdirSync(dirname(join(root, file)), { recursive: true });
+		writeFileSync(join(root, file), "Login\n");
+	}
+	git(root, "add", "trume");
+	git(root, "commit", "-qm", "review documents");
+	const { path } = startTaskWorktree(root, "T01");
+	const child = readState(stateFilePath(path));
+	const entry = child.feature?.tasks?.[0];
+	if (!entry) throw new Error("Expected T01");
+	expect(readFileSync(join(path, spec), "utf8")).toBe("Login\r\n");
+	expect(mergeTaskWorktree(path, child, entry)).toBeUndefined();
+}, 30_000);
+
 test("refuses a worktree from the main branch, so tasks never merge into it", () => {
 	git(root, "branch", "-m", "main");
 	expect(() => startTaskWorktree(root, "T01")).toThrow("never into main");

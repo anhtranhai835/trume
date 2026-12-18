@@ -6,6 +6,7 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 
 ### Fixed
 
+- Single execution refuses task worktrees before reserving files. Worktree merges and TEST revisions accept LF and CRLF copies of the same spec and supporting documents.
 - TEST, task completion and Evaluate compare planned test cases with the approved outcomes, including edits that keep the same TC IDs.
 - RED matches whole test filenames and stems. Task verification and Evaluate require a root test command or a command for every workspace repository.
 - Merge requests that name a PR apply only to that target. Git checkout checks the first path for protected files and locked tests.

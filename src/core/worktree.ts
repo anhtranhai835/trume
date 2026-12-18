@@ -49,6 +49,8 @@ export function startTaskWorktree(
 	const config = readProjectConfig(root);
 	if (!existsSync(stateFilePath(root)))
 		throw new Error("No feature is at the Implement step.");
+	if (config.execution !== "multi")
+		throw new Error("Task worktrees require execution: multi.");
 	return withWorkspaceWorktrees(root, () =>
 		startWorktree(root, taskId, config),
 	);

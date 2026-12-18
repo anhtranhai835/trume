@@ -217,13 +217,30 @@ function readReviewDoc(path: string): string | undefined {
 	}
 }
 
+const reviewDocs = ["spec", "research", "grill", "brainstorm"] as const;
+
+// Git can check out the same documents with different line endings. Keep
+// saved approval hashes byte-for-byte compatible within each checkout.
+export function sameSpecDocuments(
+	root: string,
+	feature: Feature,
+	parent: string,
+	owner: Feature,
+) {
+	return reviewDocs.every((doc) => {
+		const local = readReviewDoc(join(root, stagePath(feature, doc)));
+		const main = readReviewDoc(join(parent, stagePath(owner, doc)));
+		return local?.replaceAll("\r\n", "\n") === main?.replaceAll("\r\n", "\n");
+	});
+}
+
 export function specReviewVersion(
 	root: string,
 	feature: NonNullable<RuntimeState["feature"]>,
 	content?: string,
 ): string {
 	const hash = createHash("sha256");
-	for (const doc of ["spec", "research", "grill", "brainstorm"] as const) {
+	for (const doc of reviewDocs) {
 		const text =
 			doc === "spec" && content !== undefined
 				? content

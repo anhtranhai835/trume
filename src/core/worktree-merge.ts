@@ -40,7 +40,7 @@ import {
 } from "./task-locks.ts";
 import { featureTestReqs } from "./test-lock.ts";
 import { testConfiguration } from "./test-runner.ts";
-import { specReviewVersion } from "./user-turn.ts";
+import { sameSpecDocuments } from "./user-turn.ts";
 import { agentPaths, catalog, catalogBase } from "./worktree-paths.ts";
 import {
 	mergeWorkspaceRootFiles,
@@ -261,11 +261,7 @@ function taskEvidenceProblem(
 			testCaseChange(approved, planTestCases(main));
 		if (change) return change;
 	}
-	if (
-		state.feature &&
-		specReviewVersion(root, state.feature) !==
-			specReviewVersion(parent, feature)
-	)
+	if (state.feature && !sameSpecDocuments(root, state.feature, parent, feature))
 		return "the parent spec or its supporting documents changed; refresh the task and repeat verification and review";
 	const parentConfig = readProjectConfig(parent);
 	if (testConfiguration(config) !== testConfiguration(parentConfig))

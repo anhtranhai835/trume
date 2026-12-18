@@ -28,7 +28,7 @@ import {
 import { snapshotFiles } from "./task-changes.ts";
 import { parallelResumeProblem, withTaskParentLock } from "./task-locks.ts";
 import type { SuiteResult } from "./test-runner.ts";
-import { specReviewVersion } from "./user-turn.ts";
+import { sameSpecDocuments } from "./user-turn.ts";
 
 // Only an error line counts: a test named "rejects SyntaxError" or an
 // assertion message quoting one is a normal failure.
@@ -404,9 +404,7 @@ function reopenedReqs(
 		!sameTaskScope(revised, local) ||
 		plan.problems.length ||
 		edgeCaseProblems(plan.tasks, owner.tasks).length ||
-		(parent &&
-			specReviewVersion(root, feature) !==
-				specReviewVersion(ownerRoot, owner)) ||
+		(parent && !sameSpecDocuments(root, feature, ownerRoot, owner)) ||
 		JSON.stringify([entry.files, entry.depends]) !==
 			JSON.stringify([revised.files, revised.depends])
 	)
