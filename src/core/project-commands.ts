@@ -117,14 +117,16 @@ function resumeHere(projectRoot: string, taskId?: string): string {
 				(task) => task.blockedTask && (!taskId || task.id === taskId),
 			);
 			if (parked?.blockedTask) {
+				const baseline = taskBaseline(
+					projectRoot,
+					readProjectConfig(projectRoot),
+					parked.blockedTask.files,
+					parked.blockedTask.baseChanges,
+				);
 				const restored = {
 					...parked.blockedTask,
-					...taskBaseline(
-						projectRoot,
-						readProjectConfig(projectRoot),
-						parked.blockedTask.files,
-						parked.blockedTask.baseChanges,
-					),
+					baseChanges: baseline.baseChanges,
+					resumeCommits: baseline.baseCommits,
 				};
 				const completedTests =
 					current?.phase === "done" ? changedLockedTests(current) : undefined;

@@ -16,7 +16,7 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 - Task workspaces include shared root files and DESIGN.md even when each repository runs its own tests.
 - In single execution, the main agent can update the active plan alongside the spec during REVIEW before reopening TEST.
 - Resuming a blocked task keeps its test locks separate from those of another blocked task.
-- Resumed tasks exclude intervening commits from scope warnings and review patches while keeping their own pending edits visible.
+- Resumed tasks keep their own commits and pending edits in review while excluding intervening work from other tasks.
 - Cleanup removes numbered replacement workspaces, their child worktrees, task branches and locks.
 - Reopened task branches can follow a squash or rebase merge. New locks record the delivered commits so later work stays protected.
 - Workspace commits made on a default branch between Stops move onto the feature branch or produce a warning if switching would leave them behind.

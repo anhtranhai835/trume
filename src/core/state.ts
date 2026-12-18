@@ -64,6 +64,8 @@ const taskSchema = z.strictObject({
 	// Repo key -> commit when the task started: REVIEW diffs against it, so
 	// commits made during CODE stay in the reviewed diff.
 	baseCommits: z.record(z.string(), z.string()).optional(),
+	// Unrelated work committed while parked is already present at resume.
+	resumeCommits: z.record(z.string(), z.string()).optional(),
 	baseTestSnapshots: z.record(z.string(), fingerprintSchema),
 	testScope: z
 		.strictObject({ tests: z.array(z.string()), ignore: z.array(z.string()) })

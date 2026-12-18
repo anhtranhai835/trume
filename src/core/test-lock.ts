@@ -463,6 +463,7 @@ export function reopenTest(projectRoot: string, reason: string): TaskState {
 				...(state.task.baseCommits !== undefined && {
 					baseCommits: state.task.baseCommits,
 				}),
+				...(task.resumeCommits && { resumeCommits: task.resumeCommits }),
 				...(state.task.baseChanges !== undefined && {
 					baseChanges: state.task.baseChanges,
 				}),

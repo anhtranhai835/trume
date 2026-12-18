@@ -138,6 +138,46 @@ describe("resume", () => {
 		expect(state.feature?.tasks?.[0]?.blockedTask).toBeUndefined();
 	});
 
+	function resumeParked(task: runtimeState.TaskState) {
+		runtimeState.updateState(stateFilePath(root), (state) => {
+			state.feature = {
+				id: "F001",
+				name: "Demo",
+				route: "feature",
+				phase: "implement",
+				tasks: [
+					{
+						id: "T01",
+						title: "First",
+						reqs: ["REQ-1"],
+						files: task.files ?? [],
+						depends: [],
+						done: false,
+						blockedTask: { ...task, phase: "blocked", blockedFrom: "code" },
+					},
+				],
+			};
+		});
+		resume(root, "T01");
+		const restored = readState(stateFilePath(root)).task;
+		if (!restored) throw new Error("missing task");
+		return restored;
+	}
+
+	test("B4 REQ-1: resuming preserves rejected commits in the review diff", () => {
+		writeFileSync(join(root, "a.ts"), "original\n");
+		commitAll(root);
+		const task = newTask(root, { id: "F001-T01", files: ["a.ts"] });
+		writeFileSync(join(root, "a.ts"), "rejected\n");
+		commitAll(root);
+		writeFileSync(join(root, "b.ts"), "independent\n");
+		commitAll(root);
+		expect(writeReviewDiff(root, resumeParked(task))).toBeUndefined();
+		const patch = readFileSync(join(root, reviewDiffFile), "utf8");
+		expect(patch).toContain("+rejected");
+		expect(patch).not.toContain("independent");
+	});
+
 	test("Bug 8b: resume excludes intervening commits from scope and review but keeps local task edits", () => {
 		writeFileSync(join(root, "a.ts"), "original\n");
 		commitAll(root);
@@ -150,28 +190,7 @@ describe("resume", () => {
 		git(root, "add", "b.ts");
 		git(root, "commit", "-qm", "T02");
 		writeFileSync(join(root, "c.ts"), "in progress\n");
-		runtimeState.updateState(stateFilePath(root), (state) => {
-			state.feature = {
-				id: "F001",
-				name: "Demo",
-				route: "feature",
-				phase: "implement",
-				tasks: [
-					{
-						id: "T01",
-						title: "First",
-						reqs: [],
-						files,
-						depends: [],
-						done: false,
-						blockedTask: { ...task, phase: "blocked", blockedFrom: "code" },
-					},
-				],
-			};
-		});
-		resume(root, "T01");
-		const restored = readState(stateFilePath(root)).task;
-		if (!restored) throw new Error("missing task");
+		const restored = resumeParked(task);
 		const { paths } = readProjectConfig(root);
 		expect(filesOutsideScope(root, restored, paths)).toEqual([]);
 		expect(restored.baseChanges).toEqual({

@@ -265,7 +265,10 @@ export function filesOutsideScope(
 	const allowed = [...paths.tests, ...paths.ignore];
 	// A change committed during the task leaves the checkout clean again:
 	// count what moved since the commit the task started from too.
-	const committed = committedSince(projectRoot, task.baseCommits);
+	const committed = committedSince(
+		projectRoot,
+		task.resumeCommits ?? task.baseCommits,
+	);
 	return [
 		...new Set([
 			...Object.keys(now),

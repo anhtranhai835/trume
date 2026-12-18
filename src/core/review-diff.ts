@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readlinkSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { gitOutput } from "./git.ts";
+import { plannedFile } from "./globs.ts";
 import { installPathspecs } from "./install-paths.ts";
 import { type ProjectConfig, readProjectConfig } from "./project.ts";
 import { projectRepos, type Repo } from "./repos.ts";
@@ -53,22 +54,52 @@ export function writeReviewDiff(
 		const where = repo.prefix || ".";
 		// Outside Git there is no diff to give; inside Git a failure is a gap.
 		const inGit = Boolean(gitOutput(repo.dir, ["rev-parse", "--git-dir"]));
-		const diff = gitOutput(repo.dir, [
-			"diff",
-			base,
-			"--no-color",
-			"--no-ext-diff",
-			`--src-prefix=a/${repo.prefix}`,
-			`--dst-prefix=b/${repo.prefix}`,
-			"--",
-			".",
-			":(exclude).trume",
-			...installPathspecs,
-		]);
-		if (inGit && !diff) failures.push(`git diff ${base} failed in ${where}`);
-		diffs.push(
-			diff?.toString("utf8") ?? `(git diff ${base} failed in ${where})\n`,
-		);
+		const appendDiff = (ref: string, paths: string[]) => {
+			const diff = gitOutput(repo.dir, [
+				"diff",
+				ref,
+				"--no-color",
+				"--no-ext-diff",
+				`--src-prefix=a/${repo.prefix}`,
+				`--dst-prefix=b/${repo.prefix}`,
+				"--",
+				...paths,
+				":(exclude).trume",
+				...installPathspecs,
+			]);
+			if (inGit && !diff) failures.push(`git diff ${ref} failed in ${where}`);
+			diffs.push(
+				diff?.toString("utf8") ?? `(git diff ${ref} failed in ${where})\n`,
+			);
+		};
+		const resumed = task?.resumeCommits?.[repo.key];
+		if (resumed && resumed !== base) {
+			const committed = gitOutput(repo.dir, [
+				"diff",
+				"--name-only",
+				"--relative",
+				"--no-renames",
+				"-z",
+				base,
+				resumed,
+				"--",
+				".",
+			]);
+			if (!committed) failures.push(`git diff ${base} failed in ${where}`);
+			const files = [
+				...(task?.files ?? []),
+				...Object.keys(task?.testReqs ?? {}),
+			];
+			const owned = (committed?.toString().split("\0") ?? []).filter(
+				(file) => file && plannedFile(repo.prefix + file, files),
+			);
+			if (owned.length)
+				appendDiff(base, owned.map((file) => `:(literal)${file}`));
+			appendDiff(resumed, [
+				".",
+				...owned.map((file) => `:(exclude,literal)${file}`),
+			]);
+		} else appendDiff(base, ["."]);
 		const untracked = gitOutput(repo.dir, [
 			"ls-files",
 			"--others",
