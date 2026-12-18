@@ -58,6 +58,7 @@ import {
 	writeAtomic,
 } from "./state.ts";
 import { renderFeatureDoc } from "./templates.ts";
+import { completedTestReqs } from "./test-lock.ts";
 import { specReviewVersion, supportingDocsVersion } from "./user-turn.ts";
 import { documentOrder as docOrder, type StopDecision } from "./workflow.ts";
 
@@ -463,7 +464,13 @@ export function featureStop(
 				approvalAsked: undefined,
 				planAskedAt: undefined,
 				nativePlanReview: undefined,
-				...(observed && { legacyVersion: observed.version }),
+				...(observed && {
+					legacyVersion: observed.version,
+					testReqs: completedTestReqs(projectRoot, {
+						...feature,
+						tasks: planned,
+					}),
+				}),
 				planToRevise: undefined,
 				planSpecVersion: undefined,
 				tasks: planned,

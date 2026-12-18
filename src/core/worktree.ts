@@ -5,6 +5,7 @@ import { setupTaskWorkspaceInstall } from "../install/project-install.ts";
 import { carryCharacterizationProofs } from "./characterize.ts";
 import { git, isDefaultBranch } from "./git.ts";
 import { plannedFilesOverlap } from "./globs.ts";
+import { sha256 } from "./hash.ts";
 import { isInstallAsset } from "./install-paths.ts";
 import type { PlanTask } from "./plan.ts";
 import { type ProjectConfig, readProjectConfig } from "./project.ts";
@@ -26,6 +27,7 @@ import {
 	updateLocks,
 	withWorkspaceWorktrees,
 } from "./task-locks.ts";
+import { hashFile } from "./test-lock.ts";
 import {
 	catalog,
 	catalogBase,
@@ -339,9 +341,17 @@ function addWorkspaceWorktrees(
 		const safe = copiedDirs.every((dir) =>
 			workspaceDirectory(workspace, join(path, dir)),
 		);
-		const parent = safe ? readState(stateFilePath(path)).parent : undefined;
+		const previous = safe ? readState(stateFilePath(path)) : undefined;
+		const parent = previous?.parent;
 		if (parent?.root !== root || parent.task !== task.id)
 			throw new Error(`${path} is not a workspace for ${branch}.`);
+		const digest = (file: string) =>
+			existsSync(join(path, file)) ? hashFile(join(path, file)) : sha256("");
+		const base = previous?.mergedWorktreeDocs?.[catalog] ?? digest(catalogBase);
+		if (digest(catalog) !== base)
+			throw new Error(
+				`Save the unmerged edits to ${catalog} in ${path} and restore the workspace copy before restarting ${task.id}.`,
+			);
 	} else {
 		mkdirSync(path);
 	}

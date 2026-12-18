@@ -2406,6 +2406,25 @@ describe("tasks from the plan", () => {
 		}
 	});
 
+	test("E7: REQ-1 TC-2 survives reopening TC-1 in a shared legacy file", () => {
+		const plan = planText.replace("- REQ: REQ-2", "- REQ: REQ-1, REQ-2");
+		toImplement(plan);
+		const file = "test/shared.test.js";
+		mkdirSync(join(root, "test"));
+		writeFileSync(join(root, file), "// REQ-1 TC-1 TC-2\n");
+		updateState(stateFilePath(root), (state) => {
+			if (!state.feature) throw new Error("Expected a feature");
+			state.feature.phase = "evaluate";
+			state.feature.testReqs = { [file]: ["REQ-1"] };
+			for (const task of state.feature.tasks ?? []) {
+				task.done = true;
+				task.tests = [task.id === "T01" ? "TC-1" : "TC-2"];
+			}
+		});
+		reopenTest(root, "replace TC-1", "T01");
+		expect(feature()?.testReqs).toEqual({ [file]: ["REQ-1"] });
+	});
+
 	test("D7: REQ-1 TC-1 an edited assertion can go red with unchanged IDs", async () => {
 		toImplement();
 		const file = "test/login.test.js";
@@ -2437,6 +2456,23 @@ describe("tasks from the plan", () => {
 			phase: "code",
 			testReqs: { [file]: ["REQ-1"] },
 		});
+	});
+
+	test("E8: REQ-2 reopening rejects file or dependency changes", () => {
+		toImplement();
+		updateState(stateFilePath(root), (state) => {
+			if (!state.feature) throw new Error("Expected a feature");
+			state.feature.phase = "evaluate";
+			for (const task of state.feature.tasks ?? []) task.done = true;
+		});
+		for (const plan of [
+			planText.replace("src/errors.ts", "src/session.ts"),
+			planText.replace("- Depends: T01\n", ""),
+		]) {
+			writeFileSync(doc("plan"), plan);
+			expect(() => reopenTest(root, "move errors", "T02")).toThrow("replan");
+		}
+		expect(feature()?.phase).toBe("evaluate");
 	});
 
 	test("D8: REQ-1 TC-1 reopening adopts the revised outcome and checklist", () => {

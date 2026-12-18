@@ -7,6 +7,7 @@ import { type ProjectConfig, readProjectConfig } from "./project.ts";
 import { projectRepos } from "./repos.ts";
 import type { TaskState } from "./state.ts";
 import { hashFile } from "./test-lock.ts";
+import { workspaceRootFiles } from "./worktree-root.ts";
 
 const skippedDirs = new Set([".git", "node_modules", ".trume"]);
 
@@ -265,6 +266,18 @@ function taskPaths(projectRoot: string, task: TaskState): string[] {
 	]);
 	for (const path of [...Object.keys(now), ...Object.keys(baseChanges)])
 		if (now[path] !== baseChanges[path]) changed.add(path);
+	const base = task.baseRootFiles;
+	if (base) {
+		const config = readProjectConfig(projectRoot);
+		const files = workspaceRootFiles(
+			projectRoot,
+			config,
+			projectRepos(projectRoot, config),
+			task.files,
+		);
+		for (const path of [...Object.keys(files), ...Object.keys(base)])
+			if (files[path] !== base[path]) changed.add(path);
+	}
 	return [...changed];
 }
 

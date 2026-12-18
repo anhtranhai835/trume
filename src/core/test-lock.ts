@@ -388,9 +388,13 @@ function reopenedReqs(
 		feature.layeredPlan,
 	);
 	const revised = plan.tasks.find(({ id }) => id === entry.id);
+	const sameAssignment =
+		revised !== undefined &&
+		JSON.stringify([entry.files, entry.depends]) ===
+			JSON.stringify([revised.files, revised.depends]);
 	if (
 		task.reqs.every((id) => ids.includes(id)) &&
-		revised &&
+		sameAssignment &&
 		JSON.stringify(revised.reqs) === JSON.stringify(task.reqs) &&
 		JSON.stringify(taskRevision(revised)) ===
 			JSON.stringify(taskRevision(entry))
@@ -407,14 +411,12 @@ function reopenedReqs(
 		!owner ||
 		owner.id !== feature.id ||
 		!specStillApproved(ownerRoot, owner, spec) ||
-		!revised ||
+		!sameAssignment ||
 		!local ||
 		!sameTaskScope(revised, local) ||
 		plan.problems.length ||
 		edgeCaseProblems(plan.tasks, owner.tasks).length ||
-		(parent && !sameSpecDocuments(root, feature, ownerRoot, owner)) ||
-		JSON.stringify([entry.files, entry.depends]) !==
-			JSON.stringify([revised.files, revised.depends])
+		(parent && !sameSpecDocuments(root, feature, ownerRoot, owner))
 	)
 		throw new Error(
 			`Update the plan for ${entry.id} to match the approved spec in ${ownerRoot} and refresh the task checkout before reopening TEST. If its files or dependencies changed, replan the task.`,
@@ -423,20 +425,19 @@ function reopenedReqs(
 	return revised.reqs;
 }
 
-function reopenPlanTask(root: string, state: RuntimeState, taskId: string) {
-	const { feature } = state;
-	const entry = feature?.tasks?.find(({ id }) => id === taskId);
-	if (feature?.phase !== "evaluate" || !entry?.done)
-		throw new Error(
-			`Reopening ${taskId} requires a completed plan task in Evaluate.`,
-		);
-	const id = `${feature.id}-${taskId}`;
-	// Older features only saved the union. Use the old assignment and
-	// recorded files' TC markers before applying a revised Test Plan.
-	if (feature.testReqs && !entry.testReqs) {
-		const cases = testCaseCounts(root, Object.keys(feature.testReqs));
+// Older features only saved the union. Recover every owner's share before
+// removing any evidence, since siblings may share both a file and a REQ.
+function restoreTaskEvidence(
+	root: string,
+	tasks: NonNullable<Feature["tasks"]>,
+	evidence: NonNullable<Feature["testReqs"]>,
+) {
+	const missing = tasks.filter((task) => !task.testReqs);
+	if (!missing.length) return;
+	const cases = testCaseCounts(root, Object.keys(evidence));
+	for (const entry of missing) {
 		entry.testReqs = {};
-		for (const [file, ids] of Object.entries(feature.testReqs)) {
+		for (const [file, ids] of Object.entries(evidence)) {
 			const assigned = entry.tests;
 			if (
 				assigned?.length &&
@@ -448,6 +449,32 @@ function reopenPlanTask(root: string, state: RuntimeState, taskId: string) {
 			if (owned.length) entry.testReqs[file] = owned;
 		}
 	}
+}
+
+export function completedTestReqs(
+	root: string,
+	feature: Feature,
+	reopening?: string,
+) {
+	if (!feature.testReqs) return undefined;
+	const completed = (feature.tasks ?? []).filter((task) => task.done);
+	restoreTaskEvidence(root, completed, feature.testReqs);
+	return mergeTestReqs(
+		...completed
+			.filter((task) => task.id !== reopening)
+			.map((task) => task.testReqs),
+	);
+}
+
+function reopenPlanTask(root: string, state: RuntimeState, taskId: string) {
+	const { feature } = state;
+	const entry = feature?.tasks?.find(({ id }) => id === taskId);
+	if (feature?.phase !== "evaluate" || !entry?.done)
+		throw new Error(
+			`Reopening ${taskId} requires a completed plan task in Evaluate.`,
+		);
+	const id = `${feature.id}-${taskId}`;
+	const siblings = completedTestReqs(root, feature, taskId);
 	reopenedReqs(root, state, { id, reqs: entry.reqs });
 	feature.phase = "implement";
 	entry.done = false;
@@ -458,12 +485,7 @@ function reopenPlanTask(root: string, state: RuntimeState, taskId: string) {
 			else delete feature.testReqs[file];
 		}
 		// A file and even a single REQ marker can belong to multiple tasks.
-		feature.testReqs = mergeTestReqs(
-			feature.testReqs,
-			...(feature.tasks ?? [])
-				.filter((task) => task.done)
-				.map((task) => task.testReqs),
-		);
+		feature.testReqs = mergeTestReqs(feature.testReqs, siblings);
 	}
 	if (readProjectConfig(root).execution === "multi") {
 		discardTask(root, state);

@@ -20,7 +20,8 @@ import {
 import { withProjectClis, withProjectSetting } from "../core/project-yaml.ts";
 import { ensureRuntimeDir } from "../core/raw-log.ts";
 import { projectRepos, repoPath } from "../core/repos.ts";
-import { readState, stateFilePath } from "../core/state.ts";
+import { isClosingTask, readState, stateFilePath } from "../core/state.ts";
+import { hasWorktreeReservations } from "../core/task-locks.ts";
 import { projectTemplate } from "../core/template-assets.ts";
 import { type HookCli, hookClis } from "../hooks/types.ts";
 import projectConfigTemplate from "../templates/project.yaml" with {
@@ -424,6 +425,19 @@ export function initProject(
 						.replace("{sourcePaths}", sourcePaths);
 				}),
 	);
+	if (previous && previous.execution !== config.execution) {
+		const { task, feature, parent } = readState(stateFilePath(root));
+		if (
+			parent ||
+			hasWorktreeReservations(root) ||
+			(task && task.phase !== "done") ||
+			isClosingTask(task, feature) ||
+			feature?.tasks?.some((entry) => entry.blockedTask)
+		)
+			throw new Error(
+				"Finish the active tasks and reserved worktrees before changing execution mode.",
+			);
+	}
 	if (reuseConfig) {
 		if (selectedConfig !== undefined && selectedConfig !== currentConfig) {
 			if (manifest[configPath] === sha256(currentConfig))

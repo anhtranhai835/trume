@@ -58,8 +58,20 @@ function agyTool(name: string, raw: unknown): HookTool {
 	const path = field("TargetFile") ?? field("AbsolutePath") ?? field("Path");
 	if (name === "run_command" && typeof command === "string")
 		return { name, kind: "shell", input: { command }, writes: [] };
+	if (name === "grep_search")
+		return {
+			name,
+			kind: "read",
+			input: { path: field("SearchPath") ?? path },
+			writes: [],
+		};
 	if (agyReadTools.includes(name))
-		return { name, kind: "read", input: raw, writes: [] };
+		return {
+			name,
+			kind: "read",
+			input: { file_path: path ?? field("file_path") },
+			writes: [],
+		};
 	if ((writeTools.has(name) || editTools.has(name)) && typeof path === "string")
 		return {
 			name,

@@ -363,6 +363,48 @@ test.each([
 	}
 });
 
+test("E5: REQ-1 continued PowerShell path arrays protect trume state", () => {
+	for (const command of [
+		"Set-Content -LiteralPath 'scratch.txt', '.trume/state.json' -Value '{}'",
+		"Remove-Item -Path 'a', 'b', '.trume/state.json' -Force",
+		"Add-Content -Path:a , '.trume/state.json' -Value x",
+	])
+		expectDecision(toolEvent("codex", "Bash", { command }), {
+			category: "trume-system",
+			targets: [".trume/state.json"],
+		});
+	expectDecision(
+		toolEvent("codex", "Bash", {
+			command: "Set-Content -Path 'a', 'b' -Value '.trume/state.json'",
+		}),
+		null,
+	);
+});
+
+test("E12: REQ-1 env changes directory only for the wrapped command", () => {
+	for (const [command, type] of [
+		["env -C .trume truncate -s 0 state.json", "block"],
+		["env --chdir .trume rm state.json", "ask"],
+		["env --chdir=.trume sh -c 'rm state.json'", "ask"],
+		["cd src && env -C../.trume sh -c 'echo x > state.json'", "ask"],
+		["env -C .trume env -C . truncate -s 0 state.json", "block"],
+		["env -C src echo x > .trume/state.json", "ask"],
+	] as const)
+		expect(
+			guard(toolEvent("claude", "Bash", { command }), "C:/proj", idleOptions),
+		).toMatchObject({
+			type,
+			category: "trume-system",
+			targets: [".trume/state.json"],
+		});
+	expectDecision(
+		toolEvent("claude", "Bash", {
+			command: "env -C .trume echo ok > state.json; rm state.json",
+		}),
+		null,
+	);
+});
+
 test("blocks a feedback deletion via apply_patch", () => {
 	const event = toolEvent("codex", "apply_patch", {
 		command:

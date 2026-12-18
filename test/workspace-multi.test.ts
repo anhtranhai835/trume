@@ -29,7 +29,7 @@ import {
 	writeReviewDiff,
 } from "../src/core/review-diff.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
-import { changedFiles } from "../src/core/task-changes.ts";
+import { changedFiles, filesOutsideScope } from "../src/core/task-changes.ts";
 import * as locks from "../src/core/task-locks.ts";
 import { hashFile } from "../src/core/test-lock.ts";
 import { runSuite, suiteFingerprint } from "../src/core/test-runner.ts";
@@ -213,6 +213,28 @@ test("D10: REQ-1 single execution reviews planned workspace root files", () => {
 	expect(diff).toContain("# new.js");
 });
 
+test("E3: REQ-1 review and scope warnings include unplanned root code", () => {
+	const config = join(root, "trume/project.yaml");
+	writeFileSync(
+		config,
+		readFileSync(config, "utf8").replace("multi", "single"),
+	);
+	const shared = join(root, "shared.js");
+	writeFileSync(shared, "before");
+	writeFileSync(join(root, "stable.js"), "unchanged");
+	startNextTask(root, "s1");
+	const active = readState(stateFilePath(root)).task;
+	if (!active) throw new Error("missing task");
+	writeFileSync(shared, "after");
+	expect(writeReviewDiff(root, active)).toBeUndefined();
+	const diff = readFileSync(join(root, reviewDiffFile), "utf8");
+	expect(diff).toContain("Modified: shared.js");
+	expect(diff).not.toContain("stable.js");
+	expect(
+		filesOutsideScope(root, active, readProjectConfig(root).paths),
+	).toEqual(["shared.js"]);
+});
+
 test("C1: REQ-1 review lists changed, added and deleted workspace files", () => {
 	const architecture = "trume/architecture.md";
 	updateState(stateFilePath(root), (state) => {
@@ -275,6 +297,28 @@ test.skipIf(process.platform === "win32")(
 			mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), task),
 		).toContain("new.test.js");
 		expect(statSync(script).mode & 0o777).toBe(0o751);
+	},
+	30_000,
+);
+
+test.skipIf(process.platform === "win32")(
+	"E9: REQ-1 legacy executable copies merge only when both sides agree",
+	() => {
+		const file = "run.test.js";
+		const parent = join(root, file);
+		writeFileSync(parent, "#!/usr/bin/env node\n", { mode: 0o755 });
+		startTaskWorktree(root, "T01");
+		const path = stateFilePath(workspace);
+		updateState(path, (state) => {
+			state.workspaceRootCopies = { [file]: hashFile(parent) };
+		});
+		const merge = () => mergeTaskWorktree(workspace, readState(path), task);
+		chmodSync(join(workspace, file), 0o644);
+		expect(merge()).toContain(file);
+		chmodSync(join(workspace, file), statSync(parent).mode);
+		expect(merge()).toBeUndefined();
+		expect(pruneMergedWorktrees(root)).toEqual(["T01"]);
+		expect(existsSync(join(workspace, file))).toBe(false);
 	},
 	30_000,
 );
@@ -831,6 +875,22 @@ test("ignored files that match paths.tests feed the repo they sit in", () => {
 	writeFileSync(join(root, "api", "local", "data.json"), "b");
 	expect(suiteFingerprint(root, config, true)).not.toBe(first);
 });
+
+test("E2: REQ-1 reattaching a workspace protects unmerged catalog edits", () => {
+	const file = "trume/component-catalog.md";
+	writeFileSync(join(root, file), "# Catalog\n");
+	startTaskWorktree(root, "T01");
+	const local = join(workspace, file);
+	writeFileSync(local, "# Catalog\n### Button\n");
+	locks.updateLocks(root, (current) => {
+		delete current.T01;
+	});
+	expect(() => startTaskWorktree(root, "T01")).toThrow(file);
+	expect(readFileSync(local, "utf8")).toContain("### Button");
+	expect(readLocks(root).T01).toBeUndefined();
+	writeFileSync(local, "# Catalog\n");
+	expect(startTaskWorktree(root, "T01").path).toBe(workspace);
+}, 30_000);
 
 test("keeps the catalog entries a workspace task added, next to entries merged since", () => {
 	const catalog = "trume/component-catalog.md";

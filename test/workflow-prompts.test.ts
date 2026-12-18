@@ -550,6 +550,32 @@ test("C9: REQ-1 recursive input searches require a digest refresh", () => {
 	expect(check(`rg customer ${folder}`).type).toBe("allow");
 });
 
+test("E13: REQ-1 recursive searches check paths separately from patterns", () => {
+	const folder = "trume/00-inputs";
+	for (const [command, type] of [
+		[`rg '${folder}' src`, "allow"],
+		[`grep -inR '${input}' src`, "allow"],
+		[`rg --glob '${input}' -e '${folder}' src`, "allow"],
+		[`rg -g '${folder}' --regexp=login trume`, "allow"],
+		[`grep -r --exclude-dir '${folder}' -e login .`, "allow"],
+		[`grep --recursive --regexp '${input}' trume`, "allow"],
+		[`rg -- '${folder}' .`, "allow"],
+		[`rg --glob '*.md' login ${folder}`, "block"],
+		[`grep -rilelogin ${folder}`, "block"],
+		[`rg -e login -- src ${folder}`, "block"],
+		[`rg -i login ${folder}`, "block"],
+		[`grep --color -r login ${folder}`, "block"],
+		[`rg -e --files ${folder}`, "block"],
+		[`rg --file=${input} src`, "block"],
+		[`grep -r --file ${input} src`, "block"],
+		[`rg -f${input} src`, "block"],
+		[`grep -R -f patterns.txt ${folder}`, "block"],
+		[`env -C ${folder} rg -e login`, "block"],
+		[`env -C src rg login < ${input}`, "block"],
+	] as const)
+		expect(check(command).type).toBe(type);
+});
+
 test("C7: REQ-1 replacing repo suites with a root command needs a user turn", async () => {
 	for (const repo of ["api", "web"]) mkdirSync(join(root, repo));
 	write(

@@ -385,13 +385,13 @@ export function guard(
 		tool.kind === "read"
 			? (tool.input as { file_path?: string; path?: string } | null)
 			: undefined;
-	const readPath =
-		tool.name === "Grep" ? (readInput?.path ?? cwd) : readInput?.file_path;
+	const search = tool.name === "Grep" || tool.name === "grep_search";
+	const readPath = search ? (readInput?.path ?? cwd) : readInput?.file_path;
 	const readPaths =
 		command !== undefined
 			? shellArguments(command)
 			: typeof readPath === "string"
-				? [{ target: readPath, recursive: tool.name === "Grep" }]
+				? [{ target: readPath, recursive: search }]
 				: [];
 
 	// Read targets can still name protected originals even when nothing is written.

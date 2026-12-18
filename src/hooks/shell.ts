@@ -243,7 +243,8 @@ function parseCommands(
 		}
 		if (char === '"') {
 			const subs: string[] = [];
-			const name = wrapperName(result.words[commandStart(result.words)]) ?? "";
+			const { start } = commandStart(result.words);
+			const name = wrapperName(result.words[start]);
 			const backslash =
 				defaultBackslash &&
 				!(
@@ -368,7 +369,14 @@ function powerShellArgs(args: string[]) {
 		const colon = arg.indexOf(":");
 		const name = (colon === -1 ? arg : arg.slice(0, colon)).toLowerCase();
 		if (psPaths.test(name) || psValues.test(name) || psCommon.test(name)) {
-			const value = colon === -1 ? (args[++i] ?? "") : arg.slice(colon + 1);
+			let value = colon === -1 ? (args[++i] ?? "") : arg.slice(colon + 1);
+			if (name === "-path" || name === "-literalpath") {
+				while (
+					i + 1 < args.length &&
+					(value.endsWith(",") || args[i + 1]?.startsWith(","))
+				)
+					value += args[++i];
+			}
 			named.set(name, value);
 		}
 	}
@@ -669,7 +677,7 @@ const wrapperName = (word: Word | undefined) =>
 		.replace(/\.(?:exe|cmd|bat|ps1)$/, "");
 // Wrapper options that take the next word as their value.
 const wrapperValues: Record<string, RegExp> = {
-	env: /^-(?:u|-unset|C|-chdir|S|-split-string)$/,
+	env: /^-(?:u|-unset|S|-split-string)$/,
 	exec: /^-a$/,
 	nice: /^-(?:n|-adjustment)$/,
 	timeout: /^-(?:s|-signal|k|-kill-after)$/,
@@ -683,10 +691,14 @@ const wrapperValues: Record<string, RegExp> = {
 // Index of the program a command really runs: past VAR=value prefixes, a
 // `{` group, PowerShell's `&` / `.` call operators and wrappers such as env,
 // nohup, timeout or npx. Wrapping must not hide `trume override` or `rm`.
-function commandStart(words: readonly Word[]): number {
+function commandStart(words: readonly Word[], dir?: string) {
 	let i = 0;
 	for (let word = words[i]; word; word = words[i]) {
-		if (/^[A-Za-z_]\w*=/.test(word.value) || /^[{&.]$/.test(word.value)) {
+		if (
+			/^[A-Za-z_]\w*=/.test(word.value) ||
+			/^[{&.]$/.test(word.value) ||
+			/^(?:if|then|elif|else|while|until|do|!)$/.test(word.raw)
+		) {
 			i++;
 			continue;
 		}
@@ -707,7 +719,7 @@ function commandStart(words: readonly Word[]): number {
 			((name === "poetry" || name === "uv") && next === "run")
 		)
 			skip = 2;
-		else return i;
+		else break;
 		i += skip;
 		// Options, env assignments and timeout's duration before the program.
 		for (let option = words[i]; option; option = words[i]) {
@@ -716,7 +728,11 @@ function commandStart(words: readonly Word[]): number {
 				i++;
 				break;
 			}
-			if (wrapperValues[name]?.test(arg)) i += 2;
+			if (name === "env" && /^(?:-C|--chdir(?:=|$))/.test(arg)) {
+				const path = arg.replace(/^(?:-C|--chdir=?)/, "");
+				dir = within(dir, path || words[++i]?.value || ".");
+				i++;
+			} else if (wrapperValues[name]?.test(arg)) i += 2;
 			else if (
 				(arg.startsWith("-") && arg !== "-") ||
 				(name === "env" && /^[A-Za-z_]\w*=/.test(arg)) ||
@@ -726,7 +742,7 @@ function commandStart(words: readonly Word[]): number {
 			else break;
 		}
 	}
-	return i;
+	return { start: i, dir };
 }
 
 // Delete targets are relative to the directory a previous cd moved to.
@@ -738,11 +754,11 @@ function relocate(action: DeleteAction, dir?: string): DeleteAction {
 
 export function shellDeleteActions(command: string): DeleteAction[] {
 	const actions: DeleteAction[] = [];
-	for (const { words, substitutions, stdin, dir } of located(command)) {
+	for (const entry of located(command)) {
+		const { words, substitutions, stdin, dir, start } = entry;
 		for (const body of substitutions)
 			for (const action of shellDeleteActions(body))
-				actions.push(relocate(action, dir));
-		const start = commandStart(words);
+				actions.push(relocate(action, entry.shellDir));
 		const name = wrapperName(words[start]);
 		if (!name) continue;
 		const args = words.slice(start + 1);
@@ -810,9 +826,7 @@ export function within(dir: string | undefined, target: string): string {
 
 // Commands with the directory a previous cd left them in, relative to the
 // hook cwd. A cd inside subshell parentheses ends with them.
-function* located(
-	command: string,
-): Generator<Command & { dir: string | undefined }> {
+function* located(command: string) {
 	type Location = {
 		dir: string | undefined;
 		previous: string | undefined;
@@ -824,8 +838,10 @@ function* located(
 		while (outer.length > entry.depth) location = outer.pop() ?? location;
 		while (outer.length < entry.depth) outer.push(location);
 		const { dir, previous, stack } = location;
-		yield { ...entry, dir };
-		const start = commandStart(entry.words);
+		const programLocation = commandStart(entry.words, dir);
+		const { start } = programLocation;
+		// env -C affects the program, not shell redirects or substitutions.
+		yield { ...entry, shellDir: dir, ...programLocation };
 		const program = wrapperName(entry.words[start]);
 		if (!cdCommands.test(program)) continue;
 		const args = entry.words.slice(start + 1).map(({ value }) => value);
@@ -953,11 +969,12 @@ export function shellWriteTargets(
 	};
 	for (const entry of located(command)) {
 		const { words, redirects, substitutions, stdin } = entry;
-		dir = entry.dir;
+		dir = entry.shellDir;
 		for (const body of substitutions) pushNested(body);
 		for (const target of redirects) push(target, "redirect");
 
-		const start = commandStart(words);
+		dir = entry.dir;
+		const { start } = entry;
 		const name = wrapperName(words[start]);
 		if (!name) continue;
 		const args = words.slice(start + 1);
@@ -1045,48 +1062,90 @@ function inlineTrumeInvocations(code: string): string[][] {
 
 type ReadArgument = { target: string; recursive: boolean };
 
+// Long options with a separate value. --option=value is already one word.
+const searchValue =
+	/^--(?:regexp|file|glob|iglob|type|type-not|type-add|type-clear|replace|encoding|engine|pre|pre-glob|ignore-file|include|exclude|exclude-from|exclude-dir|directories|devices|binary-files|label|colors|context|before-context|after-context|context-separator|group-separator|max-count|max-depth|max-filesize|max-columns|threads|sort|sortr|path-separator|field-match-separator|field-context-separator)$/;
+
+function searchArguments(name: string, args: Word[]): ReadArgument[] {
+	const rg = name === "rg";
+	const shortValue = rg ? /[defgjmrtABCEMT]/ : /[defmABCD]/;
+	let recursive = rg;
+	let patternOption = false;
+	const paths: string[] = [];
+	// Pattern and ignore files are themselves read, without recursion.
+	const files: ReadArgument[] = [];
+	for (let i = 0; i < args.length; i++) {
+		const arg = args[i]?.value ?? "";
+		if (arg === "--") {
+			paths.push(...args.slice(i + 1).map(({ value }) => value));
+			break;
+		}
+		if (arg.startsWith("--")) {
+			if (rg && arg === "--files") {
+				recursive = false;
+				patternOption = true;
+			}
+			if (/^--(?:regexp|file)(?:=|$)/.test(arg)) patternOption = true;
+			if (/^--(?:dereference-)?recursive$/.test(arg)) recursive = true;
+			if (/^--(?:file|ignore-file|exclude-from)(?:=|$)/.test(arg)) {
+				const target = arg.includes("=")
+					? arg.slice(arg.indexOf("=") + 1)
+					: args[i + 1]?.value;
+				if (target) files.push({ target, recursive: false });
+			}
+			if (searchValue.test(arg) || (rg && arg === "--color")) i++;
+		} else if (arg.startsWith("-") && arg !== "-") {
+			// A short option's value can follow it in the same word (-reTEXT).
+			for (let j = 1; j < arg.length; j++) {
+				const flag = arg.charAt(j);
+				if (!rg && /[rR]/.test(flag)) recursive = true;
+				if (!shortValue.test(flag)) continue;
+				if (flag === "e" || flag === "f") patternOption = true;
+				if (flag === "f") {
+					const target = arg.slice(j + 1) || args[i + 1]?.value;
+					if (target) files.push({ target, recursive: false });
+				}
+				if (j === arg.length - 1) i++;
+				break;
+			}
+		} else paths.push(arg);
+	}
+	if (!patternOption) paths.shift();
+	if (recursive && !paths.length) paths.push(".");
+	return [...files, ...paths.map((target) => ({ target, recursive }))];
+}
+
 export function shellArguments(command: string): ReadArgument[] {
-	return [...located(command)].flatMap(
-		({ words, inputs, substitutions, stdin, dir }) => {
-			const executable = commandStart(words);
-			const name = wrapperName(words[executable]);
-			const args = words.slice(executable + 1);
-			const script = shellScript(name, args, stdin);
-			const recursive =
-				(name === "rg" && !args.some(({ value }) => value === "--files")) ||
-				(name === "grep" &&
-					args.some(({ value }) =>
-						/^(?:-[a-zA-Z]*[rR]|--(?:dereference-)?recursive$)/.test(value),
-					));
-			const own = script
-				? shellArguments(script)
-				: words.map(({ value }, index) => ({
-						target: value.replace(/^-(?:literalpath|path):/i, ""),
-						recursive: recursive && index > executable,
-					}));
-			// Without a path, recursive searches start in the current directory.
-			if (
-				recursive &&
-				args.filter(({ value }) => !value.startsWith("-")).length < 2
-			)
-				own.push({ target: ".", recursive });
-			// Relative arguments name files under the directory a previous cd
-			// moved to; the program and the words before it are not paths.
-			const program = script ? 0 : executable + 1;
-			const operands = [
-				...inputs.map((target) => ({ target, recursive: false })),
-				...substitutions.flatMap(shellArguments),
-				...own.slice(program),
-			];
-			return [
-				...own.slice(0, program),
-				...operands.map(({ target, recursive }) => ({
-					target: target.startsWith("-") ? target : within(dir, target),
-					recursive,
-				})),
-			];
-		},
-	);
+	return [...located(command)].flatMap((entry) => {
+		const { words, inputs, substitutions, stdin, dir, shellDir, start } = entry;
+		const name = wrapperName(words[start]);
+		const args = words.slice(start + 1);
+		const script = shellScript(name, args, stdin);
+		const literal = ({ value }: Word) => ({
+			target: value.replace(/^-(?:literalpath|path):/i, ""),
+			recursive: false,
+		});
+		const own = script
+			? shellArguments(script)
+			: name === "grep" || name === "rg"
+				? searchArguments(name, args)
+				: args.map(literal);
+		const shellInputs = [
+			...inputs.map((target) => ({ target, recursive: false })),
+			...substitutions.flatMap(shellArguments),
+		];
+		const resolve =
+			(cwd?: string) =>
+			({ target, recursive }: ReadArgument) => ({
+				target: target.startsWith("-") ? target : within(cwd, target),
+				recursive,
+			});
+		return [
+			...(script ? [] : words.slice(0, start + 1).map(literal)),
+			...shellInputs.map(resolve(shellDir)),
+			...own.map(resolve(dir)),
+		];
+	});
 }
 
 export function trumeInvocations(command: string): string[][] {
@@ -1094,7 +1153,7 @@ export function trumeInvocations(command: string): string[][] {
 	for (const { words, substitutions, stdin } of commands(command)) {
 		for (const body of substitutions)
 			invocations.push(...trumeInvocations(body));
-		const start = commandStart(words);
+		const { start } = commandStart(words);
 		const name = wrapperName(words[start]);
 		if (!name) continue;
 		const args = words.slice(start + 1);
@@ -1149,7 +1208,7 @@ export function shellGhPrActions(command: string): GhPrAction[] {
 	const actions: GhPrAction[] = [];
 	for (const { words, substitutions, stdin } of commands(command)) {
 		for (const body of substitutions) actions.push(...shellGhPrActions(body));
-		const start = commandStart(words);
+		const { start } = commandStart(words);
 		const name = wrapperName(words[start]);
 		if (!name) continue;
 		const args = words.slice(start + 1);

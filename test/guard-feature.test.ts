@@ -335,6 +335,27 @@ test("the user can open the gate, and quick fixes or Implement are not blocked",
 	).toEqual({ type: "allow" });
 });
 
+test("E4: REQ-1 shell control flow keeps Evaluate reopen operator-only", () => {
+	const options = opts(feature("evaluate"));
+	const reopen = 'trume task reopen-test T01 --reason "adjust assertion"';
+	for (const command of [
+		`if true; then ${reopen}; fi`,
+		`if false; then :; else ${reopen}; fi`,
+		`for i in 1; do ${reopen}; done`,
+		`if ${reopen}; then :; fi`,
+		`if false; then :; elif ${reopen}; then :; fi`,
+		`while ! ${reopen}; do break; done`,
+		`until ${reopen}; do break; done`,
+	])
+		expect(guard(claudeBash(command), root, options)).toMatchObject({
+			type: "block",
+			category: "trume-command",
+		});
+	expect(guard(claudeBash(`echo 'then ${reopen}'`), root, options).type).toBe(
+		"allow",
+	);
+});
+
 test("only the input index can be edited by the agent", () => {
 	const research = opts(feature("research"));
 	for (const event of [

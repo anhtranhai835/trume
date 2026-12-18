@@ -25,7 +25,7 @@ export function workspaceRootInput(
 	file: string,
 	config: ProjectConfig,
 	planned: readonly string[] = [],
-	all = false,
+	all = config.execution === "single",
 ) {
 	if (reserved.test(file))
 		return file === "trume/architecture.md" && plannedFile(file, planned);
@@ -53,7 +53,7 @@ export function workspaceRootFiles(
 	config: ProjectConfig,
 	repos: Repo[],
 	planned: readonly string[] = [],
-	all = false,
+	all?: boolean,
 ) {
 	return snapshotFiles(
 		root,

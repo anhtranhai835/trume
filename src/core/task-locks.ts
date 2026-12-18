@@ -46,6 +46,10 @@ export function runningLocks(locks: Locks) {
 export const runningTaskCount = (root: string) =>
 	runningLocks(readLocks(root)).length;
 
+// Blocked tasks give up their parallel slot but still reserve their files.
+export const hasWorktreeReservations = (root: string) =>
+	Object.values(readLocks(root)).some((lock) => !lock.merged);
+
 // Starting a worktree and reactivating a blocked one share the same parent lock.
 export function withTaskParentLock<T>(root: string, action: () => T): T {
 	const { parent } = readState(stateFilePath(root));

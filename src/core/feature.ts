@@ -312,6 +312,14 @@ function openNewFeature(
 			}
 			if (config.mode === "migration")
 				feature = refreshMigrationUnits(projectRoot, feature);
+			// Reassignment invalidates the running task. PLAN reconciles completed
+			// entries against the new scope before any task can start again.
+			if (
+				paused?.feature &&
+				feature.phase === "plan" &&
+				paused.feature.phase !== "plan"
+			)
+				delete paused.task;
 			if (paused?.task && paused.pausedTestChanges)
 				refreshPausedTestBaseline(
 					projectRoot,

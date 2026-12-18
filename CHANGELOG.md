@@ -6,6 +6,18 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 
 ### Fixed
 
+- Reassigned migrations return revised tasks to TEST and keep evidence only for completed tasks whose scope still matches.
+- Restarting a workspace task stops before overwriting unmerged component catalog edits.
+- Single execution includes unplanned workspace-root code in review and scope warnings.
+- Shell conditionals and loops respect operator-only trume commands.
+- PowerShell writes and deletes check every named path even when spaces follow the commas.
+- Reopening a task from an older feature preserves sibling evidence in shared test files.
+- Reopening TEST rejects changes to planned files or dependencies that require replanning.
+- Older worktrees can merge unchanged executable root files when both copies agree on content and executable bits.
+- Changing execution mode cannot start a reserved task twice. Worktree merges require multi execution in both checkouts.
+- agy file reads and direct searches of digested originals require a digest refresh.
+- Guard resolves wrapped commands from the directory selected by `env -C` or `--chdir`.
+- Recursive `rg` and `grep` searches can mention input paths in patterns and filters without triggering a digest refresh.
 - Workspace review includes root files in single execution and rejects a pass if shared code changed after the diff was prepared.
 - Resuming a parked task keeps its unplanned commits in the review diff and scope warning.
 - RED checks the result under each Bun test heading, including filenames with spaces.

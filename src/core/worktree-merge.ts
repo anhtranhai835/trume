@@ -38,7 +38,7 @@ import {
 	updateLocks,
 	withWorkspaceWorktrees,
 } from "./task-locks.ts";
-import { featureTestReqs } from "./test-lock.ts";
+import { featureTestReqs, hashFile } from "./test-lock.ts";
 import { testConfiguration } from "./test-runner.ts";
 import { sameSpecDocuments } from "./user-turn.ts";
 import { agentPaths, catalog, catalogBase } from "./worktree-paths.ts";
@@ -144,12 +144,14 @@ export function mergeTaskWorktree(
 					projectRepos(projectRoot, config),
 					task.files,
 				);
+				const upgraded: Record<string, string> = {};
 				const stale = taskEvidenceProblem(
 					projectRoot,
 					parent.root,
 					state,
 					main,
 					config,
+					{ inputs, upgraded },
 				);
 				if (stale) return stale;
 				// The ticks and reasons were written in the task's copy of the plan;
@@ -188,7 +190,7 @@ export function mergeTaskWorktree(
 					task,
 					branch,
 					mergedHeads,
-					state.workspaceRootCopies ?? {},
+					{ ...state.workspaceRootCopies, ...upgraded },
 					inputs,
 					(mergedCopies) => {
 						for (const name of reports.filter(isReport)) {
@@ -210,6 +212,7 @@ export function mergeTaskWorktree(
 							task,
 							sessionId,
 							{
+								...upgraded,
 								...mergedCopies,
 								[planFile]: sha256(taskText),
 								[catalog]: sha256(taskCatalog),
@@ -265,6 +268,10 @@ function taskEvidenceProblem(
 	state: RuntimeState,
 	feature: Feature,
 	config: ProjectConfig,
+	workspace?: {
+		inputs: Record<string, string>;
+		upgraded: Record<string, string>;
+	},
 ): string | undefined {
 	if (!currentAssignment(feature, state.feature))
 		return "the parent plan or migration assignment changed; restart the task after planning";
@@ -282,9 +289,11 @@ function taskEvidenceProblem(
 	if (state.feature && !sameSpecDocuments(root, state.feature, parent, feature))
 		return "the parent spec or its supporting documents changed; refresh the task and repeat verification and review";
 	const parentConfig = readProjectConfig(parent);
+	if (parentConfig.execution !== "multi" || config.execution !== "multi")
+		return "task worktrees require execution: multi in both the parent and task checkout";
 	if (testConfiguration(config) !== testConfiguration(parentConfig))
 		return "the parent test command or test scope changed; refresh the task and repeat verification and review";
-	if (config.repos && state.workspaceRootCopies) {
+	if (workspace && state.workspaceRootCopies) {
 		const copies = state.workspaceRootCopies;
 		const mainInputs = workspaceRootFiles(
 			parent,
@@ -296,11 +305,23 @@ function taskEvidenceProblem(
 			...Object.keys(copies),
 			...Object.keys(mainInputs),
 		])) {
+			const current = mainInputs[file];
 			if (
-				workspaceRootInput(file, config, state.task?.files) &&
-				copies[file] !== mainInputs[file]
+				!workspaceRootInput(file, config, state.task?.files) ||
+				copies[file] === current
 			)
-				return `the workspace root test inputs differ from the parent: ${file}; refresh the task and repeat verification and review`;
+				continue;
+			// Older copies hashed only content. Upgrade only when parent and
+			// task agree on both content and executable bits.
+			if (
+				current &&
+				workspace.inputs[file] === current &&
+				copies[file] === hashFile(join(parent, file))
+			) {
+				workspace.upgraded[file] = current;
+				continue;
+			}
+			return `the workspace root test inputs differ from the parent: ${file}; refresh the task and repeat verification and review`;
 		}
 	}
 	const task = state.task;

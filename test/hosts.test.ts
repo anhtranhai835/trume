@@ -88,6 +88,25 @@ test.each([
 	expect(JSON.parse(stdout)).toMatchObject(expected);
 });
 
+test("E11: REQ-1 agy file and search paths protect digested originals", async () => {
+	project("agy");
+	const folder = join(root, "trume/00-inputs");
+	const file = join(folder, "source.md");
+	for (const [name, args, expected] of [
+		["view_file", { AbsolutePath: file }, "deny"],
+		["read_file", { Path: file }, "deny"],
+		["grep_search", { SearchPath: folder, Query: "login" }, "deny"],
+		["grep_search", { SearchPath: root, Query: file }, undefined],
+	] as const) {
+		const { stdout } = await hook("agy", {
+			hookEventName: "PreToolUse",
+			conversationId: "c",
+			toolCall: { name, args },
+		});
+		expect(JSON.parse(stdout).decision).toBe(expected);
+	}
+});
+
 test("the Claude hooks Cursor imports from .claude/settings.json stay silent", async () => {
 	project("claude, cursor");
 	const { code, stdout } = await hook("claude", {

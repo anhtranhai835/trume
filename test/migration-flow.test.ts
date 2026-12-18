@@ -23,9 +23,10 @@ import {
 	staleDeliveryRows,
 } from "../src/core/feature-evaluation.ts";
 import { featureStop } from "../src/core/feature-stop.ts";
-import { featureTaskStop } from "../src/core/feature-tasks.ts";
+import { featureTaskStop, startNextTask } from "../src/core/feature-tasks.ts";
 import { parityDirectory, stagePath } from "../src/core/layout.ts";
 import { legacyEvidence } from "../src/core/migration-parity.ts";
+import { parsePlan } from "../src/core/plan.ts";
 import { readProjectConfig } from "../src/core/project.ts";
 import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
@@ -33,6 +34,7 @@ import { startTask } from "../src/core/task.ts";
 import { initProject } from "../src/install/init.ts";
 import { runCli } from "./fixtures/cli.ts";
 import { commitAll, git, headCommit } from "./fixtures/git.ts";
+import { layeredLoginPlan } from "./fixtures/plan.ts";
 
 import {
 	completedArchitecture,
@@ -149,6 +151,68 @@ test.each(["resume", "revision"] as const)(
 		);
 	},
 );
+
+test("E1: REQ-1 TC-1 needs fresh TEST after migration reassignment and revision", () => {
+	const started = startFeature(root, "Migrate billing");
+	write(
+		stagePath(started, "spec"),
+		"## Goal\nBilling.\n\n## Requirements\n- REQ-1: Write invoices.\n\n## Out of Scope\nNone.\n\n## Open Questions\nNone.\n\n" +
+			specSections,
+	);
+	approveDoc(root, "F001", "spec");
+	const plan = layeredLoginPlan
+		.replaceAll("- [ ]", "- [x]")
+		.replace(
+			"\n\n## Tasks",
+			"\n| TC-2 | REQ-1 | Login | invalid login | deny access | T02 |\n\n## Tasks",
+		)
+		.concat(
+			"\n### T02 Errors\n- REQ: REQ-1\n- Files: src/errors.ts\n- Tests: TC-2\n- Path: login\n- Interfaces: None.\n- [x] Edge REQ-1 [Input] invalid login => deny access\n",
+		);
+	const testReqs = { "test/login.test.ts": ["REQ-1"] };
+	const sibling = { "test/errors.test.ts": ["REQ-1"] };
+	updateState(stateFilePath(root), (state) => {
+		if (!state.feature) throw new Error("Expected a feature");
+		state.feature = {
+			...state.feature,
+			phase: "evaluate",
+			migrationUnits: ["old-bill"],
+			testReqs: { ...testReqs, ...sibling },
+			tasks: parsePlan(plan, ["REQ-1"], true).tasks.map((task) => ({
+				...task,
+				done: true,
+				testReqs: task.id === "T01" ? testReqs : sibling,
+			})),
+		};
+		state.task = {
+			id: "F001-T01",
+			phase: "done",
+			reqs: ["REQ-1"],
+			reviewStatus: "approved",
+			lockedTests: {},
+			baseTestSnapshots: {},
+			testReqs,
+		};
+	});
+	featureState.closeWork(root);
+	expect(startFeature(root, "Migrate billing").phase).toBe("plan");
+	const dir = parityDirectory(started);
+	edit(`${dir}/${readdirSync(join(root, dir))[0]}`, [
+		["| Legacy | | | |", "| Legacy | clerk | june | en |"],
+		["## Steps\n", "## Steps\n\nBill account 7.\n"],
+		["## Legacy Result\n", "## Legacy Result\n\nOne invoice row.\n"],
+		["- Legacy run:", "- Legacy run: php billing.php 7 printed one row."],
+	]);
+	write(
+		stagePath(started, "plan"),
+		plan.replace("| create session |", "| require MFA |"),
+	);
+	approveDoc(root, "F001", "plan");
+	featureStop(root, "plan", true);
+	expect(feature()?.testReqs).toEqual(sibling);
+	expect(startNextTask(root, "next")).toContain("starting task T01");
+	expect(readState(stateFilePath(root)).task?.phase).toBe("test");
+});
 
 test("init refuses to switch an open non-migration feature into migration", () => {
 	initProject(root, {

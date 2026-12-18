@@ -41,7 +41,11 @@ import {
 } from "./state.ts";
 import { newTask, openTask } from "./task.ts";
 import { parkTask } from "./task-changes.ts";
-import { multiTaskLine, readLocks } from "./task-locks.ts";
+import {
+	hasWorktreeReservations,
+	multiTaskLine,
+	readLocks,
+} from "./task-locks.ts";
 import {
 	carryTestBaseline,
 	changedLockedTests,
@@ -92,6 +96,8 @@ export function startNextTask(
 		const line = multiTaskLine(projectRoot, feature);
 		return [...left, line].filter(Boolean).join("\n") || undefined;
 	}
+	if (hasWorktreeReservations(projectRoot))
+		return "trume: restore execution: multi and finish the reserved worktrees before starting a task here.";
 	if (!force && sessionId === feature.lastSession) return undefined;
 	const tasks = feature.tasks ?? [];
 	if (

@@ -600,6 +600,52 @@ test("a failed task setup leaves no lock or worktree, so a retry starts clean", 
 	expect(startTaskWorktree(root, "T01").branch).toBe("trume/F001-T01");
 }, 30_000);
 
+test("E10: REQ-1 execution changes cannot start a reserved task twice", () => {
+	const change = (execution: "single" | "multi", checkout = root) =>
+		initProject(checkout, {
+			mode: "idea",
+			language: "English",
+			force: false,
+			reuseConfig: true,
+			execution,
+		});
+	const { path } = startTaskWorktree(root, "T01");
+	expect(() => change("single")).toThrow("execution");
+	expect(() => change("single", path)).toThrow("execution");
+	expect(readProjectConfig(root).execution).toBe("multi");
+	// A direct project.yaml edit can still bypass init.
+	for (const checkout of [path, root]) {
+		const config = join(checkout, "trume/project.yaml");
+		const original = readFileSync(config, "utf8");
+		writeFileSync(config, original.replace("multi", "single"));
+		expect(
+			mergeTaskWorktree(
+				path,
+				readState(stateFilePath(path)),
+				task("T01", ["src/a.js"]),
+			),
+		).toContain("execution: multi");
+		if (checkout === path) writeFileSync(config, original);
+	}
+	expect(startNextTask(root, "parent")).toContain("execution: multi");
+	expect(readState(stateFilePath(root)).task).toBeUndefined();
+	dropFeatureLocks(root, "F001");
+	expect(startNextTask(root, "parent")).toContain("starting task T01");
+	for (const phase of ["test", "done", "blocked"] as const) {
+		updateState(stateFilePath(root), (state) => {
+			const entry = state.feature?.tasks?.[0];
+			if (!entry || !state.task) throw new Error("missing task");
+			state.task.phase = phase;
+			if (phase === "blocked") {
+				entry.blockedTask = state.task;
+				delete state.task;
+			}
+		});
+		expect(() => change("multi")).toThrow("execution");
+	}
+	expect(readProjectConfig(root).execution).toBe("single");
+}, 30_000);
+
 test("B13 REQ-1: single execution cannot reserve a task worktree", () => {
 	writeFileSync(join(root, "trume/project.yaml"), "execution: single\n");
 	git(root, "commit", "-qam", "single execution");
