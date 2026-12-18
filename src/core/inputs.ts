@@ -503,7 +503,10 @@ function digestHeadings(content: string): string[] {
 
 function docsSourceHeadings(root: string) {
 	const folder = join(root, baselineSources);
-	const files = readdirSafe(folder).filter((entry) => entry.isFile());
+	// readdir order depends on the file system; report sources in name order.
+	const files = readdirSafe(folder)
+		.filter((entry) => entry.isFile())
+		.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 	const markdown = files
 		.filter(({ name }) => /\.md$/i.test(name))
 		.map(({ name }) => {
