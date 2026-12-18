@@ -89,6 +89,7 @@ function runTaskCli(args: readonly string[]): void {
 			return;
 		}
 		if (subcommand === "reopen-test") {
+			let taskId: string | undefined;
 			let reason = "";
 			for (let i = 0; i < rest.length; i++) {
 				const arg = rest[i] ?? "";
@@ -96,12 +97,18 @@ function runTaskCli(args: readonly string[]): void {
 					reason = optionValue("--reason", rest[++i]);
 				} else if (arg.startsWith("--reason=")) {
 					reason = optionValue("--reason", arg.slice(9));
+				} else if (!arg.startsWith("-") && taskId === undefined) {
+					taskId = arg;
 				} else {
 					throw new Error(`Invalid argument: ${arg}`);
 				}
 			}
-			const task = reopenTest(root, reason);
-			console.log(formatTaskStatus(task));
+			const task = reopenTest(root, reason, taskId);
+			console.log(
+				"phase" in task
+					? formatTaskStatus(task)
+					: `Reopened ${task.id}. Run trume task worktree ${taskId}.`,
+			);
 			return;
 		}
 		console.error(

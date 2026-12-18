@@ -25,6 +25,7 @@ import {
 	type TaskState,
 	updateState,
 } from "./state.ts";
+import { discardTask, newTask, openTask } from "./task.ts";
 import { snapshotFiles } from "./task-changes.ts";
 import { parallelResumeProblem, withTaskParentLock } from "./task-locks.ts";
 import type { SuiteResult } from "./test-runner.ts";
@@ -416,7 +417,42 @@ function reopenedReqs(
 	return revised.reqs;
 }
 
-export function reopenTest(projectRoot: string, reason: string): TaskState {
+function reopenPlanTask(root: string, state: RuntimeState, taskId: string) {
+	const { feature } = state;
+	const entry = feature?.tasks?.find(({ id }) => id === taskId);
+	if (feature?.phase !== "evaluate" || !entry?.done)
+		throw new Error(
+			`Reopening ${taskId} requires a completed plan task in Evaluate.`,
+		);
+	feature.phase = "implement";
+	entry.done = false;
+	const { testReqs = {} } = feature;
+	for (const [file, reqs] of Object.entries(testReqs)) {
+		const kept = reqs.filter((req) => !entry.reqs.includes(req));
+		if (kept.length) testReqs[file] = kept;
+		else delete testReqs[file];
+	}
+	const id = `${feature.id}-${taskId}`;
+	if (readProjectConfig(root).execution === "multi") {
+		discardTask(root, state);
+		return { id };
+	}
+	const task = newTask(root, { id, reqs: entry.reqs, files: entry.files });
+	openTask(root, state, task);
+	return task;
+}
+
+export function reopenTest(projectRoot: string, reason: string): TaskState;
+export function reopenTest(
+	projectRoot: string,
+	reason: string,
+	taskId: string | undefined,
+): TaskState | { id: string };
+export function reopenTest(
+	projectRoot: string,
+	reason: string,
+	taskId?: string,
+) {
 	const cleanedReason = reason.trim();
 	if (!cleanedReason) {
 		throw new Error("Give a reason for unlocking the tests (--reason).");
@@ -427,6 +463,9 @@ export function reopenTest(projectRoot: string, reason: string): TaskState {
 	let signal = {};
 	const updated = withTaskParentLock(projectRoot, () =>
 		updateState(statePath, (state) => {
+			signal = skillSignalContext(state);
+			if (taskId !== undefined)
+				return reopenPlanTask(projectRoot, state, taskId);
 			if (!state.task) {
 				throw new Error("No task is active to unlock.");
 			}
@@ -448,7 +487,6 @@ export function reopenTest(projectRoot: string, reason: string): TaskState {
 			const { tests, ignore } = readProjectConfig(projectRoot).paths;
 			const task = refreshTestScope(projectRoot, state.task, { tests, ignore });
 			unlockedTests = Object.keys(state.task.lockedTests);
-			signal = skillSignalContext(state);
 			const reopenLog = [
 				...(state.task.reopenLog ?? []),
 				{ at: new Date().toISOString(), reason: cleanedReason },

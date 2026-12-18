@@ -6,6 +6,7 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 
 ### Fixed
 
+- Evaluate can reopen a named completed task to record fresh TEST evidence.
 - Workspace review lists changed, added and deleted root files. Planned root product files merge back when each repository runs its own tests, and rollback restores a deleted script's permissions.
 - RED accepts test names with spaces or brackets. `git checkout HEAD <path>` checks only the paths after the revision.
 - Setting a root test command over per-repository commands needs a user turn, like replacing an existing command.

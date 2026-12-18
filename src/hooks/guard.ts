@@ -337,6 +337,7 @@ export function guard(
 				(verb === "task" &&
 					(activeTask ||
 						isClosingTask(task, feature) ||
+						(args[1] === "reopen-test" && feature?.phase === "evaluate") ||
 						// Starting a task by hand skips the plan's step order,
 						// dependencies and parked tasks.
 						(args[1] === "start" &&
