@@ -20,6 +20,7 @@ import {
 	testConfiguration,
 } from "./test-runner.ts";
 import { specReviewVersion } from "./user-turn.ts";
+import { workspaceRootFiles } from "./worktree-root.ts";
 
 export const reviewDiffFile = ".trume/review-diff.patch";
 
@@ -94,7 +95,10 @@ export function writeReviewDiff(
 				(file) => file && plannedFile(repo.prefix + file, files),
 			);
 			if (owned.length)
-				appendDiff(base, owned.map((file) => `:(literal)${file}`));
+				appendDiff(
+					base,
+					owned.map((file) => `:(literal)${file}`),
+				);
 			appendDiff(resumed, [
 				".",
 				...owned.map((file) => `:(exclude,literal)${file}`),
@@ -139,10 +143,19 @@ export function productSnapshot(
 		":(exclude)trume",
 		...installPathspecs,
 	];
-	for (const repo of projectRepos(
-		projectRoot,
-		readProjectConfig(projectRoot),
-	)) {
+	const config = readProjectConfig(projectRoot);
+	const repos = projectRepos(projectRoot, config);
+	if (config.repos) {
+		const files = workspaceRootFiles(
+			projectRoot,
+			config,
+			repos,
+			task.files,
+			true,
+		);
+		hash.update(JSON.stringify(files));
+	}
+	for (const repo of repos) {
 		const diff = gitOutput(repo.dir, [
 			"diff",
 			baseRef(repo, task),

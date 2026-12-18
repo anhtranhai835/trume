@@ -389,13 +389,15 @@ function addWorkspaceWorktrees(
 		copyWorkspaceRootFiles(
 			root,
 			workspace,
-			workspaceRootFiles(root, config, repos, true),
+			workspaceRootFiles(root, config, repos, task.files, true),
 			copied,
 		);
 		cpSync(join(root, "trume"), join(path, "trume"), {
 			recursive: true,
-			filter: (source) =>
-				!isInstallAsset(relative(root, source).replaceAll("\\", "/")),
+			filter: (source) => {
+				const file = relative(root, source).replaceAll("\\", "/");
+				return !isInstallAsset(file) && !Object.hasOwn(copied, file);
+			},
 		});
 		// The catalog the task started from, to merge its entries back.
 		mkdirSync(join(path, ".trume"), { recursive: true });

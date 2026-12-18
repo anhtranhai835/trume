@@ -138,6 +138,12 @@ export function mergeTaskWorktree(
 				const main = readState(stateFilePath(parent.root)).feature;
 				if (lock?.branch !== branch || main?.id !== feature.id)
 					return `${task.id} no longer has an active lock for ${feature.id}`;
+				const inputs = workspaceRootFiles(
+					projectRoot,
+					config,
+					projectRepos(projectRoot, config),
+					task.files,
+				);
 				const stale = taskEvidenceProblem(
 					projectRoot,
 					parent.root,
@@ -183,6 +189,7 @@ export function mergeTaskWorktree(
 					branch,
 					mergedHeads,
 					state.workspaceRootCopies ?? {},
+					inputs,
 					(mergedCopies) => {
 						for (const name of reports.filter(isReport)) {
 							const destination = join(parent.root, reportDir, name);
@@ -272,12 +279,16 @@ function taskEvidenceProblem(
 			parent,
 			parentConfig,
 			projectRepos(parent, parentConfig),
+			state.task?.files,
 		);
 		for (const file of new Set([
 			...Object.keys(copies),
 			...Object.keys(mainInputs),
 		])) {
-			if (workspaceRootInput(file, config) && copies[file] !== mainInputs[file])
+			if (
+				workspaceRootInput(file, config, state.task?.files) &&
+				copies[file] !== mainInputs[file]
+			)
 				return `the workspace root test inputs differ from the parent: ${file}; refresh the task and repeat verification and review`;
 		}
 	}
@@ -496,6 +507,7 @@ function mergeWorkspaceRepos(
 	branch: string,
 	mergedHeads: Record<string, string>,
 	copies: Record<string, string>,
+	inputs: Record<string, string>,
 	recordMerge: (merged: Record<string, string>) => string | undefined,
 ): string | undefined {
 	const targets: {
@@ -584,11 +596,16 @@ function mergeWorkspaceRepos(
 				throw new Error(`${repo.key}: git commit failed: ${commit.out}`);
 			target.committed = git(repo.dir, ["rev-parse", "HEAD"]).out;
 		}
-		const inputs = workspaceRootFiles(path, config, projectRepos(path, config));
+		// Startup also copies shared files that per-repository runs do not merge.
+		const originals = Object.fromEntries(
+			Object.entries(copies).filter(([file]) =>
+				workspaceRootInput(file, config, task.files),
+			),
+		);
 		const failure = mergeWorkspaceRootFiles(
 			root,
 			path,
-			copies,
+			originals,
 			inputs,
 			recordMerge,
 		);

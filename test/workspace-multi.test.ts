@@ -19,7 +19,11 @@ import * as gitCommands from "../src/core/git.ts";
 import { stagedFeature, stagePath } from "../src/core/layout.ts";
 import { readProjectConfig } from "../src/core/project.ts";
 import { syncRepoBranches } from "../src/core/repos.ts";
-import { reviewContract, reviewDiffFile } from "../src/core/review-diff.ts";
+import {
+	productSnapshot,
+	reviewContract,
+	reviewDiffFile,
+} from "../src/core/review-diff.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import { changedFiles } from "../src/core/task-changes.ts";
 import * as locks from "../src/core/task-locks.ts";
@@ -147,6 +151,62 @@ test("starts a workspace with every child repo and records the feature branches"
 	expect(readLocks(root)).toEqual({
 		T01: { files: task.files, worktree: workspace, branch: taskBranch },
 	});
+}, 30_000);
+
+test("B3 REQ-1: editing a root script after review blocks merge", () => {
+	writeFileSync(
+		join(root, "trume/project.yaml"),
+		"commands:\n  test: node check.js\n",
+		{
+			flag: "a",
+		},
+	);
+	writeFileSync(join(root, "check.js"), "original\n");
+	startTaskWorktree(root, "T01");
+	const child = readState(stateFilePath(workspace));
+	if (!child.task) throw new Error("missing task");
+	child.task.reviewedProduct = productSnapshot(workspace, child.task);
+	writeFileSync(join(workspace, "check.js"), "unreviewed\n");
+	expect(mergeTaskWorktree(workspace, child, task)).toContain(
+		"code changed after review",
+	);
+	expect(readFileSync(join(root, "check.js"), "utf8")).toBe("original\n");
+}, 30_000);
+
+test("B8 REQ-1: planned architecture changes merge only over the original", () => {
+	const file = "trume/architecture.md";
+	const planned = { ...task, files: [...task.files, file] };
+	updateState(stateFilePath(root), (state) => {
+		if (state.feature) state.feature.tasks = [planned];
+	});
+	writeFileSync(join(root, file), "original");
+	startTaskWorktree(root, "T01");
+	writeFileSync(join(workspace, file), "new data model");
+	const merge = () =>
+		mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), planned);
+	writeFileSync(join(root, file), "parent edit");
+	expect(merge()).toContain(file);
+	expect(readFileSync(join(root, file), "utf8")).toBe("parent edit");
+	writeFileSync(join(root, file), "original");
+	expect(merge()).toBeUndefined();
+	expect(readFileSync(join(root, file), "utf8")).toBe("new data model");
+}, 30_000);
+
+test("B9 REQ-1: root deletions roll back on failure and merge on retry", () => {
+	const file = "obsolete.test.js";
+	writeFileSync(join(root, file), "original");
+	startTaskWorktree(root, "T01");
+	rmSync(join(workspace, file));
+	writeFileSync(join(workspace, "new.test.js"), "// REQ-1\n");
+	const collision = join(root, "new.test.js");
+	mkdirSync(collision);
+	const merge = () =>
+		mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), task);
+	expect(merge()).toContain("new.test.js");
+	expect(readFileSync(join(root, file), "utf8")).toBe("original");
+	rmSync(collision, { recursive: true });
+	expect(merge()).toBeUndefined();
+	expect(existsSync(join(root, file))).toBe(false);
 }, 30_000);
 
 test("a task workspace runs a suite declared at the workspace root", async () => {

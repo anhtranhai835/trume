@@ -8,7 +8,7 @@ import {
 	rmSync,
 } from "node:fs";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
-import { matchesAnyGlob } from "./globs.ts";
+import { matchesAnyGlob, plannedFile } from "./globs.ts";
 import { sha256 } from "./hash.ts";
 import type { ProjectConfig } from "./project.ts";
 import type { Repo } from "./repos.ts";
@@ -20,10 +20,19 @@ import { workspaceDirectory } from "./worktree-paths.ts";
 const reserved =
 	/^(?:trume|\.trume|\.claude|\.codex|\.cursor|\.agents)(?:\/|$)/i;
 
-export function workspaceRootInput(file: string, config: ProjectConfig) {
+export function workspaceRootInput(
+	file: string,
+	config: ProjectConfig,
+	planned: readonly string[] = [],
+	all = false,
+) {
+	if (reserved.test(file))
+		return file === "trume/architecture.md" && plannedFile(file, planned);
+	if (all && file === "DESIGN.md") return true;
 	return (
 		!matchesAnyGlob(file, config.paths.ignore) &&
-		(config.commands.test !== undefined ||
+		(all ||
+			config.commands.test !== undefined ||
 			matchesAnyGlob(file, config.paths.tests))
 	);
 }
@@ -32,16 +41,14 @@ export function workspaceRootFiles(
 	root: string,
 	config: ProjectConfig,
 	repos: Repo[],
-	forStartup = false,
+	planned: readonly string[] = [],
+	all = false,
 ) {
 	return snapshotFiles(
 		root,
 		(file) =>
-			!reserved.test(file) &&
 			!repos.some(({ prefix }) => file.startsWith(prefix)) &&
-			(forStartup
-				? file === "DESIGN.md" || !matchesAnyGlob(file, config.paths.ignore)
-				: workspaceRootInput(file, config)),
+			workspaceRootInput(file, config, planned, all),
 	);
 }
 
@@ -78,7 +85,9 @@ export function mergeWorkspaceRootFiles(
 	const merged: [string, string][] = [];
 	let complete = false;
 	try {
-		for (const [file, hash] of Object.entries(inputs)) {
+		const files = new Set([...Object.keys(copies), ...Object.keys(inputs)]);
+		for (const file of files) {
+			const hash = Object.hasOwn(inputs, file) ? inputs[file] : undefined;
 			const base = Object.hasOwn(copies, file) ? copies[file] : undefined;
 			if (hash === base) continue;
 			const target = join(root, file);
@@ -92,10 +101,23 @@ export function mergeWorkspaceRootFiles(
 				throw new Error(
 					`workspace root test inputs differ from the parent: ${file}`,
 				);
-			mkdirSync(folder, { recursive: true });
-			writeAtomic(target, readFileSync(join(workspace, file)), !original);
+			const source = join(workspace, file);
+			if (!workspaceDirectory(workspace, dirname(source)))
+				throw new Error(`Invalid workspace path: ${file}`);
+			const entry = lstatSync(source, { throwIfNoEntry: false });
+			if (hash === undefined) {
+				if (entry)
+					throw new Error(`Expected a deleted workspace file: ${file}`);
+				rmSync(target);
+			} else {
+				const contents = readFileSync(source);
+				if (!entry?.isFile() || sha256(contents) !== hash)
+					throw new Error(`Workspace file changed during merge: ${file}`);
+				mkdirSync(folder, { recursive: true });
+				writeAtomic(target, contents, !original);
+				merged.push([file, hash]);
+			}
 			originals.set(file, original);
-			merged.push([file, hash]);
 		}
 		const failure = record(Object.fromEntries(merged));
 		complete = !failure;
@@ -104,8 +126,11 @@ export function mergeWorkspaceRootFiles(
 		if (!complete) {
 			for (const [file, original] of originals) {
 				const target = join(root, file);
-				if (hashFile(target) !== inputs[file]) continue;
-				if (original) writeAtomic(target, original);
+				if (!Object.hasOwn(inputs, file)) {
+					if (original && !lstatSync(target, { throwIfNoEntry: false }))
+						writeAtomic(target, original, true);
+				} else if (hashFile(target) !== inputs[file]) continue;
+				else if (original) writeAtomic(target, original);
 				else rmSync(target);
 			}
 		}
@@ -121,7 +146,7 @@ export function removeWorkspaceRootFiles(
 	// Only the delivered version is disposable after a merge. The plan and
 	// catalog in the same record have their own cleanup under trume/.
 	for (const [file, hash] of Object.entries({ ...files, ...merged })) {
-		if (reserved.test(file)) continue;
+		if (reserved.test(file) && file !== "trume/architecture.md") continue;
 		const target = join(workspace, file);
 		const rel = relative(workspace, target);
 		if (!rel || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel))
