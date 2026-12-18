@@ -167,6 +167,20 @@ describe("task lifecycle and test locking", () => {
 			).toEqual({ ok: true });
 	});
 
+	test("B6 REQ-1: RED matches whole test paths and stems", () => {
+		for (const name of [
+			"tests/auth.test.tsx",
+			"auth.test.ts.bak",
+			"auth.test-extra",
+			"other-tests/auth.test.ts",
+		])
+			expect(
+				classifyRedRun({ output: `FAIL ${name}`, passed: false }, [
+					"tests/auth.test.ts",
+				]),
+			).toMatchObject({ ok: false });
+	});
+
 	test("classifies RED test runs accurately", () => {
 		expect(classifyRedRun({ output: "all passed", passed: true })).toEqual({
 			ok: false,

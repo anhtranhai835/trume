@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, readlinkSync } from "node:fs";
 import { join, posix } from "node:path";
 import { stripVTControlCharacters } from "node:util";
+import { workspaceTestProblem } from "./foundation.ts";
 import { gitOutput } from "./git.ts";
 import { expandGlobBraces, matchesAnyGlob, matchesGlob } from "./globs.ts";
 import { sha256 } from "./hash.ts";
@@ -171,8 +172,10 @@ function rootInputs(
 export async function stableFullRun(root: string, reportPath?: string) {
 	const { result, stable, after, label } = await testedRun(() => {
 		const config = readProjectConfig(root);
+		const problem = workspaceTestProblem(config);
 		return {
-			run: () => runSuite(root, config, false),
+			run: async () =>
+				problem ? { output: "", problem } : runSuite(root, config, false),
 			fingerprint: evaluationFingerprint(root, config, reportPath),
 			label: testLabel(root, config),
 		};

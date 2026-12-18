@@ -709,11 +709,18 @@ test("architecture.md must fill the sections the template requires", () => {
 	expect(foundationProblems(root, config)).toEqual([]);
 });
 
-test("a change in a repo without its own test command voids the review", async () => {
+test("B7 REQ-1: a full workspace run requires every repo command", async () => {
 	write(
 		"trume/project.yaml",
 		"repos:\n  frontend:\n    path: frontend\n  backend:\n    path: backend\n    commands:\n      test: node record.cjs\n",
 	);
+	expect(await stableFullRun(root)).toMatchObject({
+		problem: expect.stringContaining("no test for frontend"),
+	});
+	expect(runs()).toBe("");
+});
+
+test("a change in a workspace repo voids the review", async () => {
 	mkdirSync(join(root, ".trume"), { recursive: true });
 	startTask(root, { id: "T01", reqs: [] });
 	write("backend/src/app.js", "export const b = 1;\n");

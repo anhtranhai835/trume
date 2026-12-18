@@ -254,11 +254,19 @@ export function classifyRedRun(
 			at >= 0;
 			at = line.indexOf(name, at + 1)
 		) {
-			const before = line.slice(0, at + name.length);
+			const end = at + name.length;
+			if (end < line.length && !/[\s'"`()[\]:,]/.test(line.charAt(end)))
+				continue;
+			const before = line.slice(0, end);
 			const lead = (/[^\s'"`()[\]:]*$/.exec(before)?.[0] ?? name)
 				.replaceAll("\\", "/")
 				.replace(/^\.\//, "");
-			if (path.endsWith(lead) || lead.endsWith(`/${path}`)) return true;
+			if (
+				path === lead ||
+				path.endsWith(`/${lead}`) ||
+				lead.endsWith(`/${path}`)
+			)
+				return true;
 		}
 		return false;
 	};

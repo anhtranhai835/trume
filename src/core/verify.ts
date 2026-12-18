@@ -5,6 +5,7 @@ import { refreshCharacterizationProofs } from "./characterize.ts";
 import { designReference } from "./design.ts";
 import { readDoc } from "./feature-documents.ts";
 import { testCaseEvidence, testCaseProblems } from "./feature-evaluation.ts";
+import { workspaceTestProblem } from "./foundation.ts";
 import { gitOutput } from "./git.ts";
 import { stagePath, taskEscalation } from "./layout.ts";
 import { type AgentRole, subagentCall } from "./models.ts";
@@ -288,6 +289,10 @@ export async function verifyStop(
 	}
 	const activeTask = current.task;
 	const uiReference = designReference(current.feature);
+	if (activeTask && activeTask.phase !== "done") {
+		const problem = workspaceTestProblem(config);
+		if (problem) return { type: "continue", reason: `trume: ${problem}` };
+	}
 
 	if (activeTask?.phase === "test") {
 		ensureRuntimeDir(projectRoot);

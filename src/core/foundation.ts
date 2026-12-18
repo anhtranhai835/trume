@@ -120,19 +120,22 @@ export function foundationProblems(
 				`${architectureFile} needs these sections filled in: ${empty.join(", ")}`,
 			);
 	}
-	if (!config.commands.test) {
-		const repos = Object.entries(config.repos ?? {});
-		const missing = repos.filter(([, repo]) => !repo.commands.test);
-		if (missing.length)
-			problems.push(
-				`${configFile} has no test for ${missing.map(([name]) => name).join(", ")}. Set each with ${missing.map(([name]) => `trume config test --repo ${name} "<command>"`).join(" and ")}.`,
-			);
-		else if (!repos.length)
-			problems.push(
-				`${configFile} has no commands.test. Run trume config test "<command>"${config.packages ? " for the full suite" : ""}.`,
-			);
-	}
+	const missing = workspaceTestProblem(config);
+	if (missing) problems.push(missing);
+	else if (!config.commands.test && !Object.keys(config.repos ?? {}).length)
+		problems.push(
+			`${configFile} has no commands.test. Run trume config test "<command>"${config.packages ? " for the full suite" : ""}.`,
+		);
 	return problems;
+}
+
+export function workspaceTestProblem(config: ProjectConfig) {
+	if (config.commands.test) return undefined;
+	const missing = Object.entries(config.repos ?? {}).filter(
+		([, repo]) => !repo.commands.test,
+	);
+	if (missing.length)
+		return `${configFile} has no test for ${missing.map(([name]) => name).join(", ")}. Set each with ${missing.map(([name]) => `trume config test --repo ${name} "<command>"`).join(" and ")}.`;
 }
 
 export function setTestCommand(

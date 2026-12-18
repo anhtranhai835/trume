@@ -220,7 +220,8 @@ export async function evaluationProblems(
 		exitCode = result.exitCode;
 		fingerprint = result.fingerprint;
 		config = readProjectConfig(projectRoot);
-		if (!result.passed) problems.push(`test command fails (${test})`);
+		if (!result.passed)
+			problems.push(result.problem ?? `test command fails (${test})`);
 		else if (!result.stable)
 			problems.push(
 				"files kept changing while the tests ran (or the code is not in a git checkout), so no green run covers the current code",
