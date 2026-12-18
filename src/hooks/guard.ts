@@ -1,4 +1,3 @@
-import { existsSync, readdirSync } from "node:fs";
 import { feedbackFile } from "../core/feedback.ts";
 import {
 	configuredTestCommand,
@@ -10,7 +9,6 @@ import {
 	type GuardDecision,
 	guardLevel,
 } from "../core/gates.ts";
-import { matchesGlob } from "../core/globs.ts";
 import { digestedFiles, initialInputsForPhase } from "../core/inputs.ts";
 import {
 	inputIndex,
@@ -389,7 +387,7 @@ export function guard(
 			: undefined;
 	const readPath =
 		tool.name === "Grep" ? (readInput?.path ?? cwd) : readInput?.file_path;
-	const readPaths: ReturnType<typeof shellArguments> =
+	const readPaths =
 		command !== undefined
 			? shellArguments(command)
 			: typeof readPath === "string"
@@ -414,46 +412,19 @@ export function guard(
 	function* workflowBlocks() {
 		const paths = guardPaths(cwd, projectRoot);
 		const { compare, path, relative, resolve, root, rootKey } = paths;
-		const originalInput = ({
-			target,
-			recursive,
-			excludedDirs = [],
-		}: (typeof readPaths)[number]) => {
-			const absolute = resolve(target);
-			const rel = compare(relative(absolute));
+		const originalInput = (target: string, includeFolder: boolean) => {
+			const rel = compare(relative(resolve(target)));
 			const directory = compare(inputsDirectory);
-			if (contains(directory, rel))
-				return (
-					(recursive || rel !== directory) &&
-					rel !== compare(inputIndex) &&
-					rel !== compare(`${inputsDirectory}/README.md`)
-				);
-			if (!recursive) return false;
-			const folder = resolve(inputsDirectory, root);
-			if (!contains(compare(absolute), compare(folder)) || !existsSync(folder))
-				return false;
-			// A skipped ancestor prevents traversal just like excluding 00-inputs.
-			let dir = folder;
-			while (compare(dir) !== compare(absolute)) {
-				const fromCwd = slashes(path.relative(cwd, dir));
-				if (
-					excludedDirs.some((pattern) =>
-						matchesGlob(
-							pattern.includes("/") ? fromCwd : path.basename(dir),
-							pattern,
-						),
-					)
-				)
-					return false;
-				dir = slashes(path.dirname(dir));
-			}
-			return readdirSync(folder).some(
-				(file) => file !== "README.md" && file !== "INDEX.md",
+			return (
+				contains(directory, rel) &&
+				(includeFolder || rel !== directory) &&
+				rel !== compare(inputIndex) &&
+				rel !== compare(`${inputsDirectory}/README.md`)
 			);
 		};
 		const initialInputs = initialInputsForPhase(feature);
 		const possibleInputs = readPaths
-			.filter(originalInput)
+			.filter(({ target, recursive }) => originalInput(target, recursive))
 			.map(({ target }) => target);
 		const indexed =
 			possibleInputs.length && initialInputs.length

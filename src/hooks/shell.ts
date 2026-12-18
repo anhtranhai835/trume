@@ -1043,46 +1043,7 @@ function inlineTrumeInvocations(code: string): string[][] {
 	return invocations;
 }
 
-type ReadArgument = {
-	target: string;
-	recursive: boolean;
-	excludedDirs?: string[];
-};
-
-function searchTargets(name: string, args: string[]) {
-	const paths = operands(
-		args,
-		/^(?:-[gef]|--glob|--exclude-dir|--regexp|--file)$/,
-	);
-	const options = args.includes("--")
-		? args.slice(0, args.indexOf("--"))
-		: args;
-	if (!options.some((arg) => /^(?:-[ef]|--(?:regexp|file)(?:=|$))/.test(arg)))
-		paths.shift(); // The first positional argument is the search pattern.
-	const excludedDirs: string[] = [];
-	for (let i = 0; i < options.length; i++) {
-		const arg = options[i] ?? "";
-		if (/^(?:-[ef]|--regexp|--file)$/.test(arg)) {
-			i++;
-			continue;
-		}
-		if (name === "grep") {
-			const dir =
-				arg === "--exclude-dir"
-					? options[++i]
-					: /^--exclude-dir=(.+)$/.exec(arg)?.[1];
-			if (dir && !dir.includes("/")) excludedDirs.push(dir);
-		} else {
-			const glob =
-				arg === "-g" || arg === "--glob"
-					? options[++i]
-					: /^(?:-g|--glob=)(.+)$/.exec(arg)?.[1];
-			if (glob?.startsWith("!"))
-				excludedDirs.push(glob.slice(1).replace(/\/(?:\*\*)?$/, ""));
-		}
-	}
-	return { paths, excludedDirs };
-}
+type ReadArgument = { target: string; recursive: boolean };
 
 export function shellArguments(command: string): ReadArgument[] {
 	return [...located(command)].flatMap(
@@ -1097,39 +1058,31 @@ export function shellArguments(command: string): ReadArgument[] {
 					args.some(({ value }) =>
 						/^(?:-[a-zA-Z]*[rR]|--(?:dereference-)?recursive$)/.test(value),
 					));
-			const search =
-				recursive &&
-				searchTargets(
-					name,
-					args.map(({ value }) => value),
-				);
-			const own: ReadArgument[] = script
+			const own = script
 				? shellArguments(script)
 				: words.map(({ value }, index) => ({
 						target: value.replace(/^-(?:literalpath|path):/i, ""),
-						recursive:
-							search && index > executable && search.paths.includes(value),
-						excludedDirs: search ? search.excludedDirs : undefined,
+						recursive: recursive && index > executable,
 					}));
 			// Without a path, recursive searches start in the current directory.
-			if (search && !search.paths.length)
-				own.push({ target: ".", recursive, excludedDirs: search.excludedDirs });
+			if (
+				recursive &&
+				args.filter(({ value }) => !value.startsWith("-")).length < 2
+			)
+				own.push({ target: ".", recursive });
 			// Relative arguments name files under the directory a previous cd
 			// moved to; the program and the words before it are not paths.
 			const program = script ? 0 : executable + 1;
-			const operands: ReadArgument[] = [
+			const operands = [
 				...inputs.map((target) => ({ target, recursive: false })),
 				...substitutions.flatMap(shellArguments),
 				...own.slice(program),
 			];
 			return [
 				...own.slice(0, program),
-				...operands.map(({ target, recursive, excludedDirs }) => ({
+				...operands.map(({ target, recursive }) => ({
 					target: target.startsWith("-") ? target : within(dir, target),
 					recursive,
-					excludedDirs: excludedDirs?.map((pattern) =>
-						pattern.includes("/") ? within(dir, pattern) : pattern,
-					),
 				})),
 			];
 		},

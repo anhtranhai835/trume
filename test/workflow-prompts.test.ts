@@ -528,33 +528,6 @@ test("idea advances through Brainstorm and Plan reports missing foundation and i
 	});
 });
 
-test("D9: REQ-1 recursive searches must exclude digested inputs below an ancestor", () => {
-	expect(check("rg customer .").type).toBe("allow");
-	write(input, "# Customer\n");
-	write(
-		"trume/00-inputs/INDEX.md",
-		"| requirements.md | abcdef123456 | requirements.md.md | digested: 2026-11-28 |\n",
-	);
-	for (const [command, type] of [
-		["grep -R customer trume", "block"],
-		["grep -r --exclude-dir=other customer .", "block"],
-		["rg customer", "block"],
-		["rg -e customer -- .", "block"],
-		["grep -R -e '--exclude-dir=00-inputs' .", "block"],
-		["rg -g '!other/**' customer", "block"],
-		["cd trume && rg customer .", "block"],
-		["grep -R --exclude-dir=00-inputs customer trume", "allow"],
-		["grep -r --exclude-dir trume customer .", "allow"],
-		["rg -g '!trume/00-inputs/**' customer .", "allow"],
-		["cd trume && rg --glob '!00-inputs/**' customer", "allow"],
-		["rg --glob='!**/00-inputs/**' customer", "allow"],
-		["rg trume src", "allow"],
-		["rg -g '!trume/**' customer . && rg customer .", "block"],
-	] as const)
-		expect(check(command).type).toBe(type);
-	expect(grep(".").type).toBe("block");
-});
-
 test("C9: REQ-1 recursive input searches require a digest refresh", () => {
 	write(input, "# Customer\n");
 	const folder = "trume/00-inputs";

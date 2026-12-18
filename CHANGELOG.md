@@ -12,7 +12,6 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 - Migration worktrees must match the current implementation plan and unit assignment. A return to PLAN releases the old reservations.
 - Changing workspace-root product files invalidates migration cutover approval.
 - Reopening a task from Evaluate preserves other tasks' test evidence, accepts assertion edits with unchanged IDs and picks up revised Test Plan outcomes.
-- Recursive searches of parent folders respect input digest protection and explicit directory exclusions.
 - Workspace merges preserve executable permissions on new scripts and mode-only changes.
 - Inherit accepts LF and CRLF checkouts of the same unchanged source for first-time characterization.
 - `trume config test` shows help and rejects unsupported flags without saving them as test commands.
