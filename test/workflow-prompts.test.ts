@@ -806,6 +806,21 @@ test("workflow checks name a next action without a command for the user", () => 
 	expect(check("gh pr merge 42").type).toBe("block");
 });
 
+test("B2 REQ-5: a named merge requires the same repository and PR", () => {
+	const url = "https://github.com/acme/api/pull/42";
+	recordUserPrompt(root, sessionId, `merge ${url}`);
+	for (const [command, decision] of [
+		[`gh pr merge ${url}`, "allow"],
+		["gh pr merge https://github.com/acme/web/pull/42", "block"],
+		["gh pr merge --squash", "block"],
+		["gh pr merge 42", "block"],
+		["gh -R acme/web pr merge 42", "block"],
+		["gh pr merge 42 --repo acme/api", "allow"],
+	] as const) {
+		expect(check(command).type).toBe(decision);
+	}
+});
+
 test("gh pr merge needs a user message that asks for that merge", () => {
 	for (const text of [
 		"Looks good, thanks.",

@@ -6,6 +6,7 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 
 ### Fixed
 
+- Merge requests that name a PR apply only to that target. Git checkout checks the first path for protected files and locked tests.
 - Delivery requires a verifiable GitHub pull request and green CI for every row, including links with a trailing slash.
 - Layered tasks list and check their TC IDs before locking tests. EVALUATE recognizes separate TC files and new tests added to fill gaps.
 - Workspace merges compare parent test inputs with their original copies so task edits no longer look like parent changes.

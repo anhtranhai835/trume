@@ -114,15 +114,31 @@ const mergeRefusal =
 function asksForMerge(
 	prompt: string,
 	mergeOperands: readonly string[],
+	repo?: string,
 ): boolean {
 	if (!mergeRequest.test(prompt) || mergeRefusal.test(prompt)) return false;
-	const named = [...prompt.matchAll(/(?:#|\bpulls?\/|\bPR\s*)(\d+)/gi)].map(
-		(match) => match[1],
+	const named = prompt.matchAll(
+		/(?:(?:https?:\/\/)?((?:[\w.-]+\/)?[\w.-]+\/[\w.-]+))?(?:#|\bpulls?\/|\/pull\/|\bPR\s*#?)(\d+)\b/gi,
 	);
-	const merged = mergeOperands
-		.map((operand) => /^(?:\S*\/pull\/|#)?(\d+)(?:\/.*)?$/i.exec(operand)?.[1])
-		.find((number): number is string => number !== undefined);
-	return !named.length || !merged || named.includes(merged);
+	const target =
+		/^(?:https:\/\/([\w.-]+\/[\w.-]+\/[\w.-]+)\/pull\/|#)?(\d+)\/?$/i.exec(
+			mergeOperands[0] ?? "",
+		);
+	const repository = (name?: string) =>
+		name?.toLowerCase().replace(/^github\.com\//, "");
+	let specific = false;
+	for (const [, requested, number] of named) {
+		specific = true;
+		if (!target || target[2] !== number) continue;
+		if (!requested) return true;
+		const expected = repository(requested);
+		if (
+			repository(target[1] ?? repo) === expected &&
+			(!repo || repository(repo) === expected)
+		)
+			return true;
+	}
+	return !specific;
 }
 
 function cleanInline(text: string): string {
@@ -238,6 +254,7 @@ export function guard(
 				!asksForMerge(
 					state.userPrompts?.[event.sessionId ?? ""]?.text ?? "",
 					action.operands,
+					action.repo,
 				)),
 	);
 	if (blockedMerge) {

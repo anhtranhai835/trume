@@ -470,7 +470,7 @@ function gitWorktreePaths(sub: string, args: string[]): string[] {
 		// can be a branch or a file.
 		if (args.some((arg) => /^(?:-[bB]|--orphan)$/.test(arg))) return [];
 		const files = operands(args);
-		if (files.length > 1) return files.slice(1);
+		if (files.length > 1) return files;
 		return files.filter((file) => /[\\/.]/.test(file));
 	}
 	if (sub === "restore") {
@@ -1109,6 +1109,7 @@ type GhPrAction = {
 	subcommand: "create" | "merge";
 	detail: string;
 	operands: string[];
+	repo?: string;
 };
 
 const ghGlobalValueOption = /^(?:-R|--repo|--hostname|-H)$/;
@@ -1152,8 +1153,18 @@ export function shellGhPrActions(command: string): GhPrAction[] {
 		if (top?.value !== "pr") continue;
 		const sub = positionalAfterFlags(top.rest, ghPrValueOption);
 		if (sub?.value !== "create" && sub?.value !== "merge") continue;
+		let repo: string | undefined;
+		for (let i = 0; i < argValues.length; i++) {
+			const arg = argValues[i] ?? "";
+			if (arg === "--") break;
+			if (ghPrValueOption.test(arg)) repo = argValues[++i];
+			else if (ghPrMergeValueOption.test(arg)) i++;
+			else if (arg.startsWith("--repo=") || arg.startsWith("-R"))
+				repo = arg.replace(/^(?:--repo=|-R=?)/, "");
+		}
 		actions.push({
 			subcommand: sub.value,
+			repo,
 			detail: `gh pr ${sub.value}${sub.rest.length ? ` ${sub.rest.join(" ")}` : ""}`,
 			operands: operands(sub.rest, ghPrMergeValueOption),
 		});

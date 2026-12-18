@@ -679,6 +679,23 @@ const testPhaseTask: TaskState = {
 	reviewStatus: "pending",
 };
 
+test("B11 REQ-1: checkout checks the first path against trume protections", () => {
+	for (const [file, category] of [
+		["test/calc.test.ts", "locked-test"],
+		["trume/project.yaml", "trume-system"],
+	] as const) {
+		const event = mainToolEvent("claude", "Bash", {
+			command: `git checkout ${file} README.md`,
+		});
+		expect(
+			guard(event, "C:/proj", {
+				state: { attempts: {}, task: codePhaseTask },
+				paths: defaultPaths,
+			}),
+		).toMatchObject({ category });
+	}
+});
+
 test("hard-blocks editing or deleting locked test files in code phase across Edit, Write, apply_patch, Bash, and inline scripts", () => {
 	const root = "C:/proj";
 	const opts: GuardOptions = {
