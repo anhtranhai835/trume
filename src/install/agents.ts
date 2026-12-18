@@ -16,7 +16,11 @@ import {
 import { type InstallMode, readProjectConfig } from "../core/project.ts";
 import { nameSkills } from "../core/skill-names.ts";
 import type { HookCli } from "../hooks/types.ts";
-import { localProjectFile, readAsset } from "./install-assets.ts";
+import {
+	installDigest,
+	localProjectFile,
+	readAsset,
+} from "./install-assets.ts";
 
 function tomlMultiline(value: string): string {
 	const escaped = value.replaceAll("\\", "\\\\").replaceAll('"""', '\\"""');
@@ -441,29 +445,44 @@ export function agentChanges(
 export function legacyAgentFiles(
 	projectRoot: string,
 	{ clis } = readProjectConfig(projectRoot),
-	dropped: readonly HookCli[] = [],
 ): string[] {
-	return [
-		...legacyFiles.filter((path) =>
-			[...clis, ...dropped].some((cli) =>
+	return legacyFiles.filter((path) => {
+		if (
+			!clis.some((cli) =>
 				path.startsWith(dirname(agentFilePath(cli, "reviewer"))),
-			),
-		),
-		...dropped.flatMap((cli) =>
-			agentRoles.map((role) => agentFilePath(cli, role)),
-		),
-	].filter((path) => {
-		const isDropped = dropped.some((cli) =>
-			path.startsWith(dirname(agentFilePath(cli, "reviewer"))),
-		);
-		const content = readAsset(projectRoot, path, isDropped)?.toString("utf8");
-		return (
-			content !== undefined &&
-			(legacyFiles.includes(path)
-				? isTrumeLegacyAgent(content)
-				: content.includes(agentMarker))
-		);
+			)
+		)
+			return false;
+		const content = readAsset(projectRoot, path)?.toString("utf8");
+		return content !== undefined && isTrumeLegacyAgent(content);
 	});
+}
+
+// A marker survives project edits. Retire only recognized templates and let
+// removeInstallFiles recheck their digests when the plan is applied.
+export function planDroppedAgents(
+	root: string,
+	dropped: readonly HookCli[],
+	remove: Map<string, string>,
+) {
+	const kept: string[] = [];
+	for (const cli of dropped) {
+		for (const role of agentRoles) {
+			const path = agentFilePath(cli, role);
+			const content = readAsset(root, path, true)?.toString("utf8");
+			if (!content?.includes(agentMarker)) continue;
+			const normalized = content.replaceAll("\r\n", "\n");
+			const render = renderers[cli];
+			if (
+				normalized === render(role, "link") ||
+				normalized === render(role, "plugin") ||
+				(cli === "claude" && isUneditedWithoutSkill(role, normalized))
+			)
+				remove.set(path, installDigest(content));
+			else kept.push(path);
+		}
+	}
+	return kept;
 }
 
 // Writes trume's agent files, skipping clashes; returns the paths written.

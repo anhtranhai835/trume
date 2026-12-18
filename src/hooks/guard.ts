@@ -390,7 +390,7 @@ export function guard(
 		command !== undefined
 			? shellArguments(command)
 			: typeof readPath === "string"
-				? [readPath]
+				? [{ target: readPath, recursive: tool.name === "Grep" }]
 				: [];
 
 	// Read targets can still name protected originals even when nothing is written.
@@ -422,10 +422,9 @@ export function guard(
 			);
 		};
 		const initialInputs = initialInputsForPhase(feature);
-		// Grep on the inputs folder reads every original in it.
-		const possibleInputs = readPaths.filter((target) =>
-			originalInput(target, tool.name === "Grep"),
-		);
+		const possibleInputs = readPaths
+			.filter(({ target, recursive }) => originalInput(target, recursive))
+			.map(({ target }) => target);
 		const indexed =
 			possibleInputs.length && initialInputs.length
 				? digestedFiles(projectRoot)

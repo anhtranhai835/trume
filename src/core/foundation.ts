@@ -16,6 +16,7 @@ import {
 	updateState,
 	writeAtomic,
 } from "./state.ts";
+import { testLabel } from "./test-runner.ts";
 import { needsUserAnswer } from "./user-turn.ts";
 
 const architectureFile = "trume/architecture.md";
@@ -74,7 +75,8 @@ export function configuredTestCommand(
 	config: ProjectConfig,
 	target?: TestCommandTarget,
 ): string | undefined {
-	if (!target) return config.commands.test;
+	// A root command replaces the whole suite, including per-repo commands.
+	if (!target) return testLabel(root, config);
 	if (target.kind === "repo") {
 		return Object.hasOwn(config.repos ?? {}, target.name)
 			? config.repos?.[target.name]?.commands.test

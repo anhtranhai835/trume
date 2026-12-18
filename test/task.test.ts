@@ -167,6 +167,18 @@ describe("task lifecycle and test locking", () => {
 			).toEqual({ ok: true });
 	});
 
+	test("C4: REQ-1 RED accepts spaces and brackets inside test names", () => {
+		for (const [file, output, ok] of [
+			["reset password.test.ts", "FAIL tests/reset password.test.ts", true],
+			["[id].test.ts", "FAIL tests/[id].test.ts", true],
+			["[id].test.ts", "FAIL other/[id].test.ts", false],
+			["reset password.test.ts", "FAIL reset password.test", true],
+		] as const)
+			expect(
+				classifyRedRun({ output, passed: false }, [`tests/${file}`]),
+			).toMatchObject({ ok });
+	});
+
 	test("B6 REQ-1: RED matches whole test paths and stems", () => {
 		for (const name of [
 			"tests/auth.test.tsx",

@@ -32,6 +32,7 @@ import {
 	installMissingAgents,
 	legacyAgentFiles,
 	missingSkillMessage,
+	planDroppedAgents,
 } from "./agents.ts";
 import { recordAppliedVersion } from "./changelog.ts";
 import { removeInstallFiles, trumeVersion } from "./install-assets.ts";
@@ -568,6 +569,9 @@ export function initProject(
 	plan.keep.push(
 		...installation.keep.filter((path) => !installation.write.has(path)),
 	);
+	const kept = planDroppedAgents(root, dropped, installation.remove);
+	plan.keep.push(...kept);
+	for (const path of kept) lines.push(`! kept ${path} (customized agent)`);
 	plan.remove.push(...installation.remove.keys());
 	if (installation.remove.size)
 		actions.push(() => {
@@ -575,7 +579,7 @@ export function initProject(
 				lines.push(`✓ removed ${path}`);
 		});
 	const agents = agentChanges(root, config);
-	const legacy = legacyAgentFiles(root, config, dropped);
+	const legacy = legacyAgentFiles(root, config);
 	plan.keep.push(...agents.existing, ...agents.clashes);
 	if (agents.files.length || agents.updates.length || legacy.length) {
 		plan.remove.push(...legacy);

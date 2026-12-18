@@ -12,6 +12,7 @@ import {
 	installMissingAgents,
 	legacyAgentFiles,
 	missingSkillMessage,
+	planDroppedAgents,
 } from "./agents.ts";
 import { installedVersion, whatsNew } from "./changelog.ts";
 import { printFilePlan } from "./init-cli.ts";
@@ -135,7 +136,8 @@ export function runUpgradeCli(
 			plan.write.set(appliedVersionFile, `${trumeVersion}\n`);
 
 		const agents = agentChanges(root, next);
-		const legacy = legacyAgentFiles(root, next, dropped);
+		const legacy = legacyAgentFiles(root, next);
+		const kept = planDroppedAgents(root, dropped, plan.remove);
 		const moves = migrateLegacyOverlays(root, dryRun);
 		const displayPath = (path: string) =>
 			relative(root, path).split(sep).join("/");
@@ -148,7 +150,7 @@ export function runUpgradeCli(
 						...agents.updates.map(([path]) => path),
 						...moves.map(({ path }) => displayPath(path)),
 					],
-					keep: [...plan.keep, ...agents.existing, ...agents.clashes],
+					keep: [...plan.keep, ...agents.existing, ...agents.clashes, ...kept],
 					remove: [
 						...plan.remove.keys(),
 						...legacy,
@@ -159,6 +161,7 @@ export function runUpgradeCli(
 			);
 			return 0;
 		}
+		for (const path of kept) console.log(`! kept ${path} (customized agent)`);
 		for (const { legacy, path } of moves)
 			console.log(`✓ moved ${displayPath(legacy)} to ${displayPath(path)}`);
 		const write = (path: string, content: string | Buffer) => {

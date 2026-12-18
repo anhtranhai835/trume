@@ -465,12 +465,12 @@ function gitWorktreePaths(sub: string, args: string[]): string[] {
 	if (sub === "checkout") {
 		const separator = args.indexOf("--");
 		if (separator !== -1) return args.slice(separator + 1);
-		// `-b`/`-B`/`--orphan` start a branch. Otherwise every operand may be
-		// a path: `git checkout HEAD file` restores file, and a lone operand
-		// can be a branch or a file.
+		// Branch creation has no path operands. Only skip a clear revision
+		// before paths: an arbitrary first operand may itself be a file.
 		if (args.some((arg) => /^(?:-[bB]|--orphan)$/.test(arg))) return [];
 		const files = operands(args);
-		if (files.length > 1) return files;
+		if (files.length > 1)
+			return /^HEAD(?:[~^]\d*)*$/.test(files[0] ?? "") ? files.slice(1) : files;
 		return files.filter((file) => /[\\/.]/.test(file));
 	}
 	if (sub === "restore") {
@@ -1043,35 +1043,47 @@ function inlineTrumeInvocations(code: string): string[][] {
 	return invocations;
 }
 
-export function shellArguments(command: string): string[] {
+type ReadArgument = { target: string; recursive: boolean };
+
+export function shellArguments(command: string): ReadArgument[] {
 	return [...located(command)].flatMap(
 		({ words, inputs, substitutions, stdin, dir }) => {
 			const executable = commandStart(words);
-			const name =
-				words[executable]?.value
-					.split(/[\\/]/)
-					.pop()
-					?.toLowerCase()
-					.replace(/\.exe$/, "") ?? "";
-			const script = shellScript(name, words.slice(executable + 1), stdin);
+			const name = wrapperName(words[executable]);
+			const args = words.slice(executable + 1);
+			const script = shellScript(name, args, stdin);
+			const recursive =
+				(name === "rg" && !args.some(({ value }) => value === "--files")) ||
+				(name === "grep" &&
+					args.some(({ value }) =>
+						/^(?:-[a-zA-Z]*[rR]|--(?:dereference-)?recursive$)/.test(value),
+					));
 			const own = script
 				? shellArguments(script)
-				: words.map(({ value }) =>
-						value.replace(/^-(?:literalpath|path):/i, ""),
-					);
+				: words.map(({ value }, index) => ({
+						target: value.replace(/^-(?:literalpath|path):/i, ""),
+						recursive: recursive && index > executable,
+					}));
+			// Without a path, recursive searches start in the current directory.
+			if (
+				recursive &&
+				args.filter(({ value }) => !value.startsWith("-")).length < 2
+			)
+				own.push({ target: ".", recursive });
 			// Relative arguments name files under the directory a previous cd
 			// moved to; the program and the words before it are not paths.
 			const program = script ? 0 : executable + 1;
 			const operands = [
-				...inputs,
+				...inputs.map((target) => ({ target, recursive: false })),
 				...substitutions.flatMap(shellArguments),
 				...own.slice(program),
 			];
 			return [
 				...own.slice(0, program),
-				...operands.map((argument) =>
-					argument.startsWith("-") ? argument : within(dir, argument),
-				),
+				...operands.map(({ target, recursive }) => ({
+					target: target.startsWith("-") ? target : within(dir, target),
+					recursive,
+				})),
 			];
 		},
 	);

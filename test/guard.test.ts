@@ -679,6 +679,26 @@ const testPhaseTask: TaskState = {
 	reviewStatus: "pending",
 };
 
+test("C5: REQ-1 TEST checks checkout paths after the HEAD revision", () => {
+	for (const [args, type] of [
+		["HEAD tests/login.test.ts", "allow"],
+		["HEAD~1 tests/login.test.ts src/login.ts", "block"],
+		["src/login.ts tests/login.test.ts", "block"],
+		["-- HEAD tests/login.test.ts", "block"],
+	] as const) {
+		const event = mainToolEvent("claude", "Bash", {
+			command: `git checkout ${args}`,
+		});
+		expect(
+			guard(event, "C:/proj", {
+				state: { attempts: {}, task: testPhaseTask },
+				execution: "single",
+				paths: defaultPaths,
+			}).type,
+		).toBe(type);
+	}
+});
+
 test("B11 REQ-1: checkout checks the first path against trume protections", () => {
 	for (const [file, category] of [
 		["test/calc.test.ts", "locked-test"],

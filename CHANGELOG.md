@@ -6,9 +6,17 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 
 ### Fixed
 
+- Workspace review lists changed, added and deleted root files. Planned root product files merge back when each repository runs its own tests, and rollback restores a deleted script's permissions.
+- RED accepts test names with spaces or brackets. `git checkout HEAD <path>` checks only the paths after the revision.
+- Evaluate can reopen a named completed task to record fresh TEST evidence.
+- Setting a root test command over per-repository commands needs a user turn, like replacing an existing command.
+- Review invalidation clears the implementer's CODE evidence, so changed code needs a fresh implementer run.
+- Recursive `rg` and `grep` over digested inputs need a digest refresh.
+- Dropping a host keeps and reports customized agent files.
+- A changed approved Test Plan outcome reminds once per version instead of on every Stop.
 - Workspace review covers root scripts and test inputs. Merges carry planned architecture changes and root file deletions back to the parent, with conflict detection and rollback.
 - Single execution refuses task worktrees before reserving files. Worktree merges and TEST revisions accept LF and CRLF copies of the same spec and supporting documents.
-- TEST, task completion and Evaluate compare planned test cases with the approved outcomes, including edits that keep the same TC IDs.
+- Task completion, merges and Evaluate compare planned test cases with the approved outcomes, including edits that keep the same TC IDs.
 - RED matches whole test filenames and stems. Task verification and Evaluate require a root test command or a command for every workspace repository.
 - Merge requests that name a PR apply only to that target. Git checkout checks the first path for protected files and locked tests.
 - Delivery requires a verifiable GitHub pull request and green CI for every row, including links with a trailing slash.

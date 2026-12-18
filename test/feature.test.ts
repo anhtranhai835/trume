@@ -1793,6 +1793,71 @@ describe("tasks from the plan", () => {
 			});
 		}
 
+		test("C8: REQ-1 invalidated reviews require a fresh implementer run", async () => {
+			passReview();
+			const path = stateFilePath(root);
+			writeFileSync(join(root, "src/login.ts"), "export const login = 2;\n");
+			for (const phase of ["done", "review"] as const) {
+				updateState(path, (state) => {
+					if (!state.task) throw new Error("Expected an active task");
+					state.task.phase = phase;
+					state.task.codeVerifiedBy = {
+						agentId: "impl",
+						agentType: "implementer",
+						model: "haiku",
+						at: new Date().toISOString(),
+					};
+					if (phase === "review") {
+						state.task.reviewFingerprint = "0".repeat(64);
+						state.task.reviewerRuns = { reviewer: true };
+					}
+				});
+				if (phase === "done") await featureTaskStop(root, "s2", config());
+				else
+					handleSubagentStop(
+						{
+							cli: "claude",
+							cwd: root,
+							sessionId: "s2",
+							kind: "subagent-stop",
+							agentId: "reviewer",
+							agentType: "reviewer",
+							stopHookActive: false,
+							lastMessage: "Reviewed: task F001-T01\nVERDICT: pass",
+						},
+						root,
+					);
+				const task = readState(path).task;
+				expect(task?.phase).toBe("code");
+				expect(task?.codeVerifiedBy).toBeUndefined();
+			}
+		});
+
+		test("C11: REQ-1 TC-1 Stop reminds once per changed Test Plan outcome", async () => {
+			passReview();
+			updateState(stateFilePath(root), (state) => {
+				if (!state.feature) throw new Error("Expected a feature");
+				state.feature.tasks = parsePlan(
+					layeredLoginPlan,
+					["REQ-1"],
+					true,
+				).tasks.map((task) => ({ ...task, done: false }));
+			});
+			const stop = (explicit = false) =>
+				featureTaskStop(root, "s2", config(), explicit);
+			for (const outcome of ["deny access", "redirect"]) {
+				writeFileSync(
+					doc("plan"),
+					layeredLoginPlan.replace("| create session |", `| ${outcome} |`),
+				);
+				expect(await stop()).toMatchObject({
+					reason: expect.stringContaining("approved test cases changed"),
+				});
+				expect(await stop()).toEqual({ type: "allow" });
+				expect((await stop(true))?.type).toBe("continue");
+			}
+		});
+
 		test("a review awaiting its checklist can reopen TEST", () => {
 			passReview();
 			expect(reopenTest(root, "the requirement needs another test").phase).toBe(
@@ -2307,6 +2372,71 @@ describe("tasks from the plan", () => {
 			expect.stringContaining("T01: approved test cases changed"),
 		);
 	});
+
+	test("C6: REQ-1 Evaluate reopens only the named task for fresh TEST evidence", async () => {
+		toImplement();
+		const path = stateFilePath(root);
+		const args = ["task", "reopen-test", "T01", "--reason", "move login test"];
+		expect((await runCli(root, args)).code).toBe(2);
+		for (const execution of ["single", "multi"]) {
+			writeFileSync(
+				join(root, "trume/project.yaml"),
+				`execution: ${execution}\n`,
+				{
+					flag: "a",
+				},
+			);
+			updateState(path, (state) => {
+				if (!state.feature) throw new Error("Expected a feature");
+				state.feature.phase = "evaluate";
+				for (const task of state.feature.tasks ?? []) task.done = true;
+				state.feature.testReqs = {
+					"test/login.test.js": ["REQ-1"],
+					"test/shared.test.js": ["REQ-1", "REQ-2"],
+				};
+				if (execution === "single")
+					state.task = {
+						id: "F001-T02",
+						phase: "done",
+						reqs: ["REQ-2"],
+						baseTestSnapshots: {},
+						lockedTests: {},
+					};
+				else delete state.task;
+			});
+			expect(
+				guard(
+					{
+						cli: "codex",
+						kind: "tool-pre",
+						cwd: root,
+						sessionId: "s2",
+						tool: {
+							kind: "shell",
+							name: "exec_command",
+							input: { command: 'trume task reopen-test T01 --reason "move"' },
+							writes: [],
+						},
+					},
+					root,
+					{ state: readState(path) },
+				).type,
+			).toBe("block");
+			expect((await runCli(root, args)).code).toBe(0);
+			expect(feature()?.phase).toBe("implement");
+			expect(feature()?.tasks?.map((task) => task.done)).toEqual([false, true]);
+			expect(feature()?.testReqs).toEqual({ "test/shared.test.js": ["REQ-2"] });
+			const next = await runCli(root, ["next"]);
+			expect(next.stdout).toContain("T01");
+			if (execution === "single")
+				expect(readState(path).task).toMatchObject({
+					id: "F001-T01",
+					phase: "test",
+					lockedTests: {},
+				});
+			else expect(next.stdout).toContain("task worktree");
+		}
+	}, 30_000);
 
 	test("B5 REQ-1 TC-1: Evaluate rejects an unlocked replacement file", async () => {
 		toImplement();

@@ -458,12 +458,13 @@ export function writeAtomic(
 	path: string,
 	content: string | Uint8Array,
 	createOnly = false,
+	restoreMode?: number,
 ): void {
 	const temp = `${path}.${randomUUID()}.tmp`;
 	try {
 		writeFileSync(temp, content, { encoding: "utf8", flag: "wx" });
 		// Keep the replaced file's permissions, such as a user's 0600.
-		const mode = statSync(path, { throwIfNoEntry: false })?.mode;
+		const mode = restoreMode ?? statSync(path, { throwIfNoEntry: false })?.mode;
 		if (mode !== undefined && process.platform !== "win32")
 			chmodSync(temp, mode & 0o7777);
 		// A hard link publishes the complete file without replacing a new target.

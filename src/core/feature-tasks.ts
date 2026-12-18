@@ -19,7 +19,12 @@ import {
 import { plannedFilesOverlap } from "./globs.ts";
 import { stagePath, taskEscalation } from "./layout.ts";
 import { agentFilePath } from "./models.ts";
-import { checklistProblems, planTestCases, testCaseChange } from "./plan.ts";
+import {
+	checklistProblems,
+	planTestCases,
+	testCaseChange,
+	testCaseVersion,
+} from "./plan.ts";
 import { type ProjectConfig, readProjectConfig } from "./project.ts";
 import { appendTaskAudit } from "./raw-log.ts";
 import { syncRepoBranches } from "./repos.ts";
@@ -250,6 +255,7 @@ export async function featureTaskStop(
 				if (latest.task?.id === reviewedId && latest.task.phase === "done")
 					latest.task = withTask(latest.task, {
 						phase: "code",
+						codeVerifiedBy: undefined,
 						reviewStatus: "pending",
 						reviewAttempts: 0,
 						reviewFingerprint: undefined,
@@ -264,8 +270,16 @@ export async function featureTaskStop(
 			};
 		}
 		const planText = readDoc(projectRoot, feature, "plan");
-		const change = testCaseChange(planTask, planTestCases(planText));
-		if (change) return { type: "continue", reason: `trume: ${change}` };
+		const cases = planTestCases(planText);
+		const change = testCaseChange(planTask, cases);
+		if (change)
+			return remindOnce(
+				projectRoot,
+				feature,
+				`cases:${planTask.id}:${testCaseVersion(cases, planTask.id)}`,
+				`trume: ${change}`,
+				explicit,
+			);
 		const problems = checklistProblems(
 			planText,
 			planTask.id,

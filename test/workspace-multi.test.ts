@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import {
+	chmodSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
 	renameSync,
 	rmSync,
+	statSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -23,6 +25,7 @@ import {
 	productSnapshot,
 	reviewContract,
 	reviewDiffFile,
+	writeReviewDiff,
 } from "../src/core/review-diff.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import { changedFiles } from "../src/core/task-changes.ts";
@@ -152,6 +155,72 @@ test("starts a workspace with every child repo and records the feature branches"
 		T01: { files: task.files, worktree: workspace, branch: taskBranch },
 	});
 }, 30_000);
+
+test("C1: REQ-1 review lists changed, added and deleted workspace files", () => {
+	const architecture = "trume/architecture.md";
+	updateState(stateFilePath(root), (state) => {
+		state.feature?.tasks?.[0]?.files.push(architecture);
+	});
+	writeFileSync(
+		join(root, "trume/project.yaml"),
+		"commands:\n  test: node check.js\n",
+		{
+			flag: "a",
+		},
+	);
+	for (const file of ["check.js", "old.js", "stable.js", architecture])
+		writeFileSync(join(root, file), "original");
+	startTaskWorktree(root, "T01");
+	for (const file of ["check.js", "new.js", architecture])
+		writeFileSync(join(workspace, file), "updated");
+	rmSync(join(workspace, "old.js"));
+	const child = readState(stateFilePath(workspace));
+	expect(writeReviewDiff(workspace, child.task)).toBeUndefined();
+	const diff = readFileSync(join(workspace, reviewDiffFile), "utf8");
+	expect(diff).toContain("Modified: check.js");
+	expect(diff).toContain("Modified: trume/architecture.md");
+	expect(diff).toContain("Deleted: old.js");
+	expect(diff).toContain("# new.js");
+	expect(diff).not.toContain("stable.js");
+}, 30_000);
+
+test("C2: REQ-1 per-repo suites merge planned root files over the original", () => {
+	const file = "scripts/shared.js";
+	const planned = { ...task, files: [...task.files, file] };
+	updateState(stateFilePath(root), (state) => {
+		if (state.feature) state.feature.tasks = [planned];
+	});
+	mkdirSync(join(root, "scripts"));
+	writeFileSync(join(root, file), "original");
+	startTaskWorktree(root, "T01");
+	writeFileSync(join(workspace, file), "task");
+	const merge = () =>
+		mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), planned);
+	writeFileSync(join(root, file), "parent");
+	expect(merge()).toContain(file);
+	expect(readFileSync(join(root, file), "utf8")).toBe("parent");
+	writeFileSync(join(root, file), "original");
+	expect(merge()).toBeUndefined();
+	expect(readFileSync(join(root, file), "utf8")).toBe("task");
+}, 30_000);
+
+test.skipIf(process.platform === "win32")(
+	"C3: REQ-1 rollback restores a deleted script's permissions",
+	() => {
+		const script = join(root, "run.test.js");
+		writeFileSync(script, "#!/usr/bin/env node\n");
+		chmodSync(script, 0o751);
+		startTaskWorktree(root, "T01");
+		rmSync(join(workspace, "run.test.js"));
+		writeFileSync(join(workspace, "new.test.js"), "// REQ-1");
+		mkdirSync(join(root, "new.test.js"));
+		expect(
+			mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), task),
+		).toContain("new.test.js");
+		expect(statSync(script).mode & 0o777).toBe(0o751);
+	},
+	30_000,
+);
 
 test("B3 REQ-1: editing a root script after review blocks merge", () => {
 	writeFileSync(

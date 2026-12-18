@@ -33,6 +33,7 @@ export function workspaceRootInput(
 		!matchesAnyGlob(file, config.paths.ignore) &&
 		(all ||
 			config.commands.test !== undefined ||
+			plannedFile(file, planned) ||
 			matchesAnyGlob(file, config.paths.tests))
 	);
 }
@@ -81,7 +82,10 @@ export function mergeWorkspaceRootFiles(
 	inputs: Record<string, string>,
 	record: (merged: Record<string, string>) => string | undefined,
 ): string | undefined {
-	const originals = new Map<string, Buffer | undefined>();
+	const originals = new Map<
+		string,
+		{ bytes: Buffer; mode: number } | undefined
+	>();
 	const merged: [string, string][] = [];
 	let complete = false;
 	try {
@@ -93,11 +97,17 @@ export function mergeWorkspaceRootFiles(
 			const target = join(root, file);
 			const folder = dirname(target);
 			// Only a missing path (undefined) or a regular file can receive a copy.
-			const regular =
+			const stat =
 				workspaceDirectory(root, folder) &&
-				lstatSync(target, { throwIfNoEntry: false })?.isFile();
-			const original = regular ? readFileSync(target) : undefined;
-			if (regular === false || (original && sha256(original)) !== base)
+				lstatSync(target, { throwIfNoEntry: false });
+			const original =
+				stat && stat.isFile()
+					? { bytes: readFileSync(target), mode: stat.mode }
+					: undefined;
+			if (
+				(stat !== undefined && !original) ||
+				(original && sha256(original.bytes)) !== base
+			)
 				throw new Error(
 					`workspace root test inputs differ from the parent: ${file}`,
 				);
@@ -128,9 +138,9 @@ export function mergeWorkspaceRootFiles(
 				const target = join(root, file);
 				if (!Object.hasOwn(inputs, file)) {
 					if (original && !lstatSync(target, { throwIfNoEntry: false }))
-						writeAtomic(target, original, true);
+						writeAtomic(target, original.bytes, true, original.mode);
 				} else if (hashFile(target) !== inputs[file]) continue;
-				else if (original) writeAtomic(target, original);
+				else if (original) writeAtomic(target, original.bytes);
 				else rmSync(target);
 			}
 		}

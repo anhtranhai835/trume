@@ -528,6 +528,47 @@ test("idea advances through Brainstorm and Plan reports missing foundation and i
 	});
 });
 
+test("C9: REQ-1 recursive input searches require a digest refresh", () => {
+	write(input, "# Customer\n");
+	const folder = "trume/00-inputs";
+	for (const [command, type] of [
+		[`rg customer ${folder}`, "block"],
+		[`grep -inR customer ${folder}/`, "block"],
+		[`cd trume && grep --recursive customer 00-inputs`, "block"],
+		[`bash -c 'rg customer ${folder}'`, "block"],
+		[`cd ${folder} && rg customer`, "block"],
+		[`cd ${folder} && ls`, "allow"],
+		[`ls ${folder} && rg customer src`, "allow"],
+		[`rg --files ${folder}`, "allow"],
+		[`grep customer ${folder}`, "allow"],
+	] as const)
+		expect(check(command).type).toBe(type);
+	recordUserPrompt(root, sessionId, "Refresh the inputs");
+	updateState(stateFilePath(root), (state) => {
+		state.inputDigestSession = sessionId;
+	});
+	expect(check(`rg customer ${folder}`).type).toBe("allow");
+});
+
+test("C7: REQ-1 replacing repo suites with a root command needs a user turn", async () => {
+	for (const repo of ["api", "web"]) mkdirSync(join(root, repo));
+	write(
+		projectFile,
+		"repos:\n  api:\n    path: api\n    commands:\n      test: node --test\n  web:\n    path: web\n    commands:\n      test: bun test\n",
+	);
+	const command = "node scripts/check-api.js";
+	const change = () => runCli(root, ["config", "test", command]);
+	const shell = `trume config test "${command}"`;
+	expect(check(shell).type).toBe("block");
+	expect((await change()).stderr).toContain("user's answer");
+	expect(readProjectConfig(root).commands.test).toBeUndefined();
+	recordUserPrompt(root, sessionId, "Use the new workspace test command");
+	expect(check(shell).type).toBe("allow");
+	allowPromptCommands(root, sessionId, [["config", "test", command]]);
+	expect((await change()).code).toBe(0);
+	expect(readProjectConfig(root).commands.test).toBe(command);
+});
+
 test("a package test command can be updated through a folder alias in the user's turn", async () => {
 	mkdirSync(join(root, "packages", "web"), { recursive: true });
 	symlinkSync(

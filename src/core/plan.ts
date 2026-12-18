@@ -507,7 +507,7 @@ export function planTestCases(content: string): PlanTestCase[] {
 	);
 }
 
-function testCaseVersion(cases: PlanTestCase[], id: string) {
+export function testCaseVersion(cases: PlanTestCase[], id: string) {
 	return sha256(JSON.stringify(cases.filter((entry) => entry.task === id)));
 }
 

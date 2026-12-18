@@ -1302,6 +1302,30 @@ describe("trume init", () => {
 		},
 	);
 
+	test("C10: REQ-1 dropping a host keeps and reports customized agents", async () => {
+		expect(await runInitCli(["--yes", "--cli=both"], terminal())).toBe(0);
+		const file = ".claude/agents/reviewer.md";
+		const edited = `${read(file)}\nCheck project-specific invariants.\n`;
+		write(file, edited);
+		const generated = ".claude/agents/implementer.md";
+		write(generated, read(generated).replaceAll("\n", "\r\n"));
+		const output = spyOn(console, "log").mockImplementation(() => {});
+		try {
+			expect(runUpgradeCli(["--cli=codex", "--dry-run"], root)).toBe(0);
+			expect(output).toHaveBeenCalledWith(`  Keep   ${file}`);
+			expect(output).toHaveBeenCalledWith(`  Remove ${generated}`);
+			expect(runUpgradeCli(["--cli=codex"], root)).toBe(0);
+			expect(output).toHaveBeenCalledWith(`! kept ${file} (customized agent)`);
+			expect(read(file)).toBe(edited);
+			expect(existsSync(join(root, generated))).toBe(false);
+			const result = initProject(root, { ...options, reuseConfig: true });
+			expect(result.join("\n")).toContain(`kept ${file}`);
+			expect(read(file)).toBe(edited);
+		} finally {
+			output.mockRestore();
+		}
+	});
+
 	test("upgrade swaps owned advisor files and adds or drops CLI files while preserving user additions", async () => {
 		expect(await runInitCli(["--yes", "--cli=claude"], terminal())).toBe(0);
 		write(".claude/agents/advisor.md", "<!-- trume-generated -->\n");

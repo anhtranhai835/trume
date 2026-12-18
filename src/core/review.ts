@@ -534,6 +534,7 @@ export function handleSubagentStop(
 			{
 				phase: "code",
 				reviewStatus: "pending",
+				codeVerifiedBy: undefined,
 				reviewFingerprint: undefined,
 				reviewRejectedReason:
 					"the code changed after the reviewer got its diff",

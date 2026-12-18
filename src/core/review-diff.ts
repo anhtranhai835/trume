@@ -20,7 +20,7 @@ import {
 	testConfiguration,
 } from "./test-runner.ts";
 import { specReviewVersion } from "./user-turn.ts";
-import { workspaceRootFiles } from "./worktree-root.ts";
+import { workspaceRootFiles, workspaceRootInput } from "./worktree-root.ts";
 
 export const reviewDiffFile = ".trume/review-diff.patch";
 
@@ -46,11 +46,31 @@ export function writeReviewDiff(
 	const diffs: string[] = [];
 	const added: string[] = [];
 	const failures: string[] = [];
+	const config = readProjectConfig(projectRoot);
+	const repos = projectRepos(projectRoot, config);
+	if (config.repos) {
+		const { workspaceRootCopies: copies } = readState(
+			stateFilePath(projectRoot),
+		);
+		if (copies) {
+			// Root files have baseline hashes but no Git history for a patch.
+			const files = workspaceRootFiles(projectRoot, config, repos, task?.files);
+			for (const [file, hash] of Object.entries(files)) {
+				if (!Object.hasOwn(copies, file)) added.push(file);
+				else if (hash !== copies[file])
+					diffs.push(`# Modified: ${file} (read in full)\n`);
+			}
+			for (const file of Object.keys(copies)) {
+				if (
+					!Object.hasOwn(files, file) &&
+					workspaceRootInput(file, config, task?.files)
+				)
+					diffs.push(`# Deleted: ${file}\n`);
+			}
+		}
+	}
 	// Workspace repos prefix their paths with the repo folder.
-	for (const repo of projectRepos(
-		projectRoot,
-		readProjectConfig(projectRoot),
-	)) {
+	for (const repo of repos) {
 		const base = baseRef(repo, task);
 		const where = repo.prefix || ".";
 		// Outside Git there is no diff to give; inside Git a failure is a gap.
