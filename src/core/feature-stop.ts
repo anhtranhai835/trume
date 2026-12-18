@@ -447,7 +447,10 @@ export function featureStop(
 		return {
 			...task,
 			done: Boolean(sameScope && previous.done && checkedTaskIds.has(task.id)),
-			...(sameScope && { blockedTask: previous.blockedTask }),
+			...(sameScope && {
+				blockedTask: previous.blockedTask,
+				testReqs: previous.testReqs,
+			}),
 		};
 	});
 	const phase = planned.every((task) => task.done) ? "evaluate" : "implement";

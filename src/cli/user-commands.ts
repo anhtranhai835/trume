@@ -336,6 +336,7 @@ async function runUserCli(
 }
 
 const workflowUsage: Record<string, string> = {
+	config: `Usage: ${testCommandUsage}`,
 	feature: "Usage: trume feature <name>   Start a feature with the given name",
 	fix: "Usage: trume fix <description>   Start a bug fix",
 	feedback: "Usage: trume feedback <text>   Add a note to trume/FEEDBACK.md",

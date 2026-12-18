@@ -54,6 +54,18 @@ function withLf(bytes: Buffer): string {
 	return bytes.toString("latin1").replaceAll("\r\n", "\n");
 }
 
+function sameCheckout(
+	owner: string | undefined,
+	file: string,
+	hash: string,
+	target: Buffer,
+): boolean {
+	const source = owner && fileContents(owner, file);
+	return Boolean(
+		source && sha256(source) === hash && withLf(source) === withLf(target),
+	);
+}
+
 // The Git blob as a checkout writes it: `./` resolves the path from
 // `dir` (not the repo top), and --filters applies the same end-of-line and
 // smudge conversion, so a restored CRLF checkout hashes the same.
@@ -309,16 +321,8 @@ export function carryCharacterizationProofs(
 			const target = fileContents(root, test);
 			if (!target) return false;
 			const targetHash = sha256(target);
-			if (targetHash !== hash) {
-				// Verify the original bytes before accepting Git's line-ending conversion.
-				const source = sourceRoot && fileContents(sourceRoot, test);
-				if (
-					!source ||
-					sha256(source) !== hash ||
-					withLf(source) !== withLf(target)
-				)
-					return false;
-			}
+			if (targetHash !== hash && !sameCheckout(sourceRoot, test, hash, target))
+				return false;
 			carried.set(test, targetHash);
 			return true;
 		});
@@ -394,9 +398,21 @@ export async function characterizationStop(
 		),
 	);
 	if (!uncovered.size) return undefined;
-	const current = new Map(
-		[...uncovered.keys()].map((file) => [file, fingerprint(root, file)]),
-	);
+	const current = new Map<string, string | undefined>();
+	for (const [file, original] of uncovered) {
+		const bytes = fileContents(root, file);
+		const hash = bytes && sha256(bytes);
+		current.set(file, hash);
+		// Keep the child's exact bytes for the post-run stability check.
+		if (
+			owner !== root &&
+			bytes &&
+			hash &&
+			hash !== original &&
+			sameCheckout(owner, file, original, bytes)
+		)
+			uncovered.set(file, hash);
+	}
 	// A file with historical proof may have legitimately evolved. Recheck an
 	// edited test against the committed version before another source edit.
 	const evolved = new Map<string, { repo: Repo; paths: string[] }>();

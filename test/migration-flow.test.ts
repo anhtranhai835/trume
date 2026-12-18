@@ -169,6 +169,19 @@ test("init refuses to switch an open non-migration feature into migration", () =
 	expect(readProjectConfig(root).mode).toBe("idea");
 });
 
+test("D5: REQ-1 changing workspace root code invalidates cutover evidence", () => {
+	const started = startFeature(root, "Migrate billing");
+	commitAll(join(root, "src"));
+	write(
+		"trume/project.yaml",
+		"mode: migration\nrepos:\n  billing:\n    path: src\n    commands:\n      test: node --test\n",
+	);
+	write("scripts/shared.js", "before");
+	const before = cutoverEvidence(root, started).version;
+	write("scripts/shared.js", "after");
+	expect(cutoverEvidence(root, started).version).not.toBe(before);
+});
+
 test("cutover evidence changes when Git records a new executable mode", () => {
 	const started = startFeature(root, "Migrate billing");
 	commitAll(root);

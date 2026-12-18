@@ -6,6 +6,7 @@ import {
 	readFileSync,
 	rmdirSync,
 	rmSync,
+	statSync,
 } from "node:fs";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { matchesAnyGlob, plannedFile } from "./globs.ts";
@@ -38,6 +39,15 @@ export function workspaceRootInput(
 	);
 }
 
+function rootHash(hash: string, mode: number): string {
+	const executable = mode & 0o111;
+	return executable ? sha256(`${executable}:${hash}`) : hash;
+}
+
+function rootFileHash(path: string, mode = statSync(path).mode): string {
+	return rootHash(hashFile(path), mode);
+}
+
 export function workspaceRootFiles(
 	root: string,
 	config: ProjectConfig,
@@ -50,6 +60,9 @@ export function workspaceRootFiles(
 		(file) =>
 			!repos.some(({ prefix }) => file.startsWith(prefix)) &&
 			workspaceRootInput(file, config, planned, all),
+		false,
+		false,
+		rootFileHash,
 	);
 }
 
@@ -68,7 +81,7 @@ export function copyWorkspaceRootFiles(
 		mkdirSync(parent, { recursive: true });
 		copyFileSync(join(root, file), target, constants.COPYFILE_EXCL);
 		Object.defineProperty(copied, file, {
-			value: hashFile(target),
+			value: rootFileHash(target),
 			enumerable: true,
 		});
 	}
@@ -106,7 +119,7 @@ export function mergeWorkspaceRootFiles(
 					: undefined;
 			if (
 				(stat !== undefined && !original) ||
-				(original && sha256(original.bytes)) !== base
+				(original && rootHash(sha256(original.bytes), original.mode)) !== base
 			)
 				throw new Error(
 					`workspace root test inputs differ from the parent: ${file}`,
@@ -121,10 +134,10 @@ export function mergeWorkspaceRootFiles(
 				rmSync(target);
 			} else {
 				const contents = readFileSync(source);
-				if (!entry?.isFile() || sha256(contents) !== hash)
+				if (!entry?.isFile() || rootHash(sha256(contents), entry.mode) !== hash)
 					throw new Error(`Workspace file changed during merge: ${file}`);
 				mkdirSync(folder, { recursive: true });
-				writeAtomic(target, contents, !original);
+				writeAtomic(target, contents, !original, entry.mode);
 				merged.push([file, hash]);
 			}
 			originals.set(file, original);
@@ -139,8 +152,9 @@ export function mergeWorkspaceRootFiles(
 				if (!Object.hasOwn(inputs, file)) {
 					if (original && !lstatSync(target, { throwIfNoEntry: false }))
 						writeAtomic(target, original.bytes, true, original.mode);
-				} else if (hashFile(target) !== inputs[file]) continue;
-				else if (original) writeAtomic(target, original.bytes);
+				} else if (rootFileHash(target) !== inputs[file]) continue;
+				else if (original)
+					writeAtomic(target, original.bytes, false, original.mode);
 				else rmSync(target);
 			}
 		}
@@ -165,7 +179,7 @@ export function removeWorkspaceRootFiles(
 		if (!workspaceDirectory(workspace, parent)) continue;
 		if (
 			lstatSync(target, { throwIfNoEntry: false })?.isFile() &&
-			hashFile(target) === hash
+			rootFileHash(target) === hash
 		)
 			rmSync(target);
 		for (let dir = parent; dir !== workspace; dir = dirname(dir))

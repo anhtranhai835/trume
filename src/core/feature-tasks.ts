@@ -40,6 +40,7 @@ import {
 	writeAtomic,
 } from "./state.ts";
 import { newTask, openTask } from "./task.ts";
+import { parkTask } from "./task-changes.ts";
 import { multiTaskLine, readLocks } from "./task-locks.ts";
 import {
 	carryTestBaseline,
@@ -130,7 +131,7 @@ export function startNextTask(
 	if (blocked) {
 		const parked = tasks.map((task) =>
 			blocked.id === `${feature.id}-${task.id}`
-				? { ...task, blockedTask: blocked }
+				? { ...task, blockedTask: parkTask(projectRoot, blocked) }
 				: task,
 		);
 		if (
@@ -294,8 +295,11 @@ export async function featureTaskStop(
 				explicit,
 			);
 		}
+		const evidence = state.task.testReqs;
 		const tasks = (feature.tasks ?? []).map((task) =>
-			task.id === planTask.id ? { ...task, done: true } : { ...task },
+			task.id === planTask.id
+				? { ...task, done: true, testReqs: evidence }
+				: { ...task },
 		);
 		if (state.parent) {
 			const target = config.repos

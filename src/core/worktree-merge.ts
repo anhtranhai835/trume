@@ -250,6 +250,15 @@ export function mergeTaskWorktree(
 	}
 }
 
+function currentAssignment(parent: Feature, child: Feature | undefined) {
+	return (
+		parent.phase === "implement" &&
+		parent.legacyVersion === child?.legacyVersion &&
+		JSON.stringify([...(parent.migrationUnits ?? [])].sort()) ===
+			JSON.stringify([...(child?.migrationUnits ?? [])].sort())
+	);
+}
+
 function taskEvidenceProblem(
 	root: string,
 	parent: string,
@@ -257,6 +266,8 @@ function taskEvidenceProblem(
 	feature: Feature,
 	config: ProjectConfig,
 ): string | undefined {
+	if (!currentAssignment(feature, state.feature))
+		return "the parent plan or migration assignment changed; restart the task after planning";
 	const approved = state.feature?.tasks?.find(
 		({ id }) => id === state.parent?.task,
 	);
@@ -657,6 +668,7 @@ function markTaskMerged(
 	const recorded = updateState(stateFilePath(parent.root), (main) => {
 		if (
 			main.feature?.id !== feature.id ||
+			!currentAssignment(main.feature, feature) ||
 			!main.feature.tasks?.some(({ id }) => id === task.id)
 		)
 			return false;
@@ -679,7 +691,12 @@ function markTaskMerged(
 		const completed = child.feature?.tasks?.find(({ id }) => id === task.id);
 		const tasks = main.feature.tasks.map((planTask) =>
 			planTask.id === task.id
-				? { ...planTask, ...taskRevision(completed ?? task), done: true }
+				? {
+						...planTask,
+						...taskRevision(completed ?? task),
+						done: true,
+						testReqs: child.task?.testReqs,
+					}
 				: planTask,
 		);
 		const testReqs = featureTestReqs(main.feature, child.task);

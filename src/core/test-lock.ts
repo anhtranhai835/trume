@@ -164,14 +164,20 @@ export function featureTestReqs(
 	...tasks: (TaskState | undefined)[]
 ): Feature["testReqs"] {
 	if (feature.testReqs === undefined) return undefined;
-	const byFile = new Map(Object.entries(feature.testReqs));
-	for (const task of tasks) {
-		if (
-			!task ||
-			!feature.tasks?.some(({ id }) => task.id === `${feature.id}-${id}`)
-		)
-			continue;
-		for (const [file, ids] of Object.entries(task.testReqs ?? {})) {
+	return mergeTestReqs(
+		feature.testReqs,
+		...tasks.map((task) =>
+			feature.tasks?.some(({ id }) => task?.id === `${feature.id}-${id}`)
+				? task?.testReqs
+				: undefined,
+		),
+	);
+}
+
+function mergeTestReqs(...sources: Feature["testReqs"][]) {
+	const byFile = new Map<string, string[]>();
+	for (const source of sources) {
+		for (const [file, ids] of Object.entries(source ?? {})) {
 			byFile.set(file, [...new Set([...(byFile.get(file) ?? []), ...ids])]);
 		}
 	}
@@ -242,7 +248,7 @@ export function classifyRedRun(
 	// A line that reports the new test as passing does not make it red.
 	const { repoResults } = result;
 	const passLine = /^\s*(?:\(pass\)|pass\b|ok\b|✓|√|✔)|\bpassed\b/;
-	const fileHeading = /^(\S+\.[\w.-]+):\s*$/;
+	const fileHeading = /^(.+\.[a-z][\w-]*):\s*$/;
 	// The path written before a name must fit the test's own path, so
 	// "api/login.test.ts" does not count for "web/login.test.ts".
 	const namesPath = (line: string, path: string, name: string) => {
@@ -363,7 +369,7 @@ export function relockTests(
 function reopenedReqs(
 	root: string,
 	state: RuntimeState,
-	task: TaskState,
+	task: Pick<TaskState, "id" | "reqs">,
 ): string[] {
 	const { feature, parent } = state;
 	const entry = feature?.tasks?.find(
@@ -424,15 +430,41 @@ function reopenPlanTask(root: string, state: RuntimeState, taskId: string) {
 		throw new Error(
 			`Reopening ${taskId} requires a completed plan task in Evaluate.`,
 		);
+	const id = `${feature.id}-${taskId}`;
+	// Older features only saved the union. Use the old assignment and
+	// recorded files' TC markers before applying a revised Test Plan.
+	if (feature.testReqs && !entry.testReqs) {
+		const cases = testCaseCounts(root, Object.keys(feature.testReqs));
+		entry.testReqs = {};
+		for (const [file, ids] of Object.entries(feature.testReqs)) {
+			const assigned = entry.tests;
+			if (
+				assigned?.length &&
+				cases[file] &&
+				!assigned.some((tc) => cases[file]?.[tc])
+			)
+				continue;
+			const owned = ids.filter((req) => entry.reqs.includes(req));
+			if (owned.length) entry.testReqs[file] = owned;
+		}
+	}
+	reopenedReqs(root, state, { id, reqs: entry.reqs });
 	feature.phase = "implement";
 	entry.done = false;
-	const { testReqs = {} } = feature;
-	for (const [file, reqs] of Object.entries(testReqs)) {
-		const kept = reqs.filter((req) => !entry.reqs.includes(req));
-		if (kept.length) testReqs[file] = kept;
-		else delete testReqs[file];
+	if (feature.testReqs && entry.testReqs) {
+		for (const [file, ids] of Object.entries(entry.testReqs)) {
+			const kept = feature.testReqs[file]?.filter((req) => !ids.includes(req));
+			if (kept?.length) feature.testReqs[file] = kept;
+			else delete feature.testReqs[file];
+		}
+		// A file and even a single REQ marker can belong to multiple tasks.
+		feature.testReqs = mergeTestReqs(
+			feature.testReqs,
+			...(feature.tasks ?? [])
+				.filter((task) => task.done)
+				.map((task) => task.testReqs),
+		);
 	}
-	const id = `${feature.id}-${taskId}`;
 	if (readProjectConfig(root).execution === "multi") {
 		discardTask(root, state);
 		return { id };
@@ -501,6 +533,8 @@ export function reopenTest(
 					baseCommits: state.task.baseCommits,
 				}),
 				...(task.resumeCommits && { resumeCommits: task.resumeCommits }),
+				...(task.parkedFiles && { parkedFiles: task.parkedFiles }),
+				...(task.baseRootFiles && { baseRootFiles: task.baseRootFiles }),
 				...(state.task.baseChanges !== undefined && {
 					baseChanges: state.task.baseChanges,
 				}),

@@ -330,7 +330,10 @@ function openNewFeature(
 				feature.design?.rejections === maxAttempts
 			)
 				writeDesignEscalation(projectRoot, feature);
-			if (paused?.feature) restoreWorktrees(projectRoot, id);
+			// A revised migration returns to PLAN. Leave the checkouts intact
+			// but unreserved so the new plan can reattach them in TEST.
+			if (paused?.feature && feature.phase === "implement")
+				restoreWorktrees(projectRoot, id);
 			state.feature = feature;
 			state.task = paused?.task;
 			return feature;

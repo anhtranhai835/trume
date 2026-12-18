@@ -49,9 +49,9 @@ export function writeReviewDiff(
 	const config = readProjectConfig(projectRoot);
 	const repos = projectRepos(projectRoot, config);
 	if (config.repos) {
-		const { workspaceRootCopies: copies } = readState(
-			stateFilePath(projectRoot),
-		);
+		const copies =
+			task?.baseRootFiles ??
+			readState(stateFilePath(projectRoot)).workspaceRootCopies;
 		if (copies) {
 			// Root files have baseline hashes but no Git history for a patch.
 			const files = workspaceRootFiles(projectRoot, config, repos, task?.files);
@@ -112,7 +112,10 @@ export function writeReviewDiff(
 				...Object.keys(task?.testReqs ?? {}),
 			];
 			const owned = (committed?.toString().split("\0") ?? []).filter(
-				(file) => file && plannedFile(repo.prefix + file, files),
+				(file) =>
+					file &&
+					(task?.parkedFiles?.includes(repo.prefix + file) ||
+						plannedFile(repo.prefix + file, files)),
 			);
 			if (owned.length)
 				appendDiff(
@@ -242,8 +245,10 @@ export function productSnapshot(
 export function reviewedCodeChanged(
 	projectRoot: string,
 	task: TaskState,
+	product = task.reviewedProduct && productSnapshot(projectRoot, task),
 ): boolean {
 	const config = readProjectConfig(projectRoot);
+	if (config.repos && product !== task.reviewedProduct) return true;
 	if (
 		reviewContractChanged(
 			projectRoot,

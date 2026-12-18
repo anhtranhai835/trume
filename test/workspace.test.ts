@@ -123,6 +123,22 @@ test("rejects repos outside the workspace", () => {
 	expect(() => readProjectConfig(root)).toThrow("inside the workspace");
 });
 
+test("D13: REQ-1 config test keeps help and flags out of project.yaml", async () => {
+	const config = "commands: {}\n";
+	write("trume/project.yaml", config);
+	for (const [args, code] of [
+		[["--help"], 0],
+		[["-h"], 0],
+		[["--repo=api"], 2],
+		[["--repo", "api", "--unknown"], 2],
+	] as const) {
+		const result = await cli(["config", "test", ...args]);
+		expect(result.code).toBe(code);
+		expect(result.stdout + result.stderr).toContain("trume config test");
+		expect(readFileSync(join(root, "trume/project.yaml"), "utf8")).toBe(config);
+	}
+});
+
 test("config test sets a missing repo command and changes it only in the user's turn", async () => {
 	write(
 		"trume/project.yaml",

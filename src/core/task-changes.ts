@@ -26,11 +26,13 @@ export function snapshotFiles(
 	include: (path: string) => boolean,
 	skipHidden = false,
 	includeLinks = false,
+	fingerprint: (path: string, mode: number) => string = hashFile,
 ): Record<string, string> {
 	const results: [string, string][] = [];
 	const record = (relative: string, absolute: string) => {
 		const entry = lstatSync(absolute, { throwIfNoEntry: false });
-		if (entry?.isFile()) results.push([relative, hashFile(absolute)]);
+		if (entry?.isFile())
+			results.push([relative, fingerprint(absolute, entry.mode)]);
 		else if (includeLinks && entry?.isSymbolicLink())
 			results.push([relative, `link:${readlinkSync(absolute)}`]);
 	};
@@ -251,6 +253,25 @@ function repoChangedFiles(
 	return Object.fromEntries(files);
 }
 
+function taskPaths(projectRoot: string, task: TaskState): string[] {
+	const { baseChanges = {} } = task;
+	const now = changedFiles(projectRoot);
+	if (!now) return [];
+	// A change committed during the task leaves the checkout clean again:
+	// count what moved since the commit the task started from too.
+	const changed = new Set([
+		...(task.parkedFiles ?? []),
+		...committedSince(projectRoot, task.resumeCommits ?? task.baseCommits),
+	]);
+	for (const path of [...Object.keys(now), ...Object.keys(baseChanges)])
+		if (now[path] !== baseChanges[path]) changed.add(path);
+	return [...changed];
+}
+
+export function parkTask(root: string, task: TaskState): TaskState {
+	return { ...task, parkedFiles: taskPaths(root, task) };
+}
+
 // Files the task changed since it started that its plan Files, its tests,
 // trume/ and paths.ignore do not cover. Entries may be paths, globs or dirs/.
 export function filesOutsideScope(
@@ -260,25 +281,8 @@ export function filesOutsideScope(
 ): string[] {
 	const { files, baseChanges } = task;
 	if (!files?.length || !baseChanges) return [];
-	const now = changedFiles(projectRoot);
-	if (!now) return [];
 	const allowed = [...paths.tests, ...paths.ignore];
-	// A change committed during the task leaves the checkout clean again:
-	// count what moved since the commit the task started from too.
-	const committed = committedSince(
-		projectRoot,
-		task.resumeCommits ?? task.baseCommits,
-	);
-	return [
-		...new Set([
-			...Object.keys(now),
-			...Object.keys(baseChanges),
-			...committed,
-		]),
-	]
-		.filter(
-			(path) => committed.includes(path) || now[path] !== baseChanges[path],
-		)
+	return taskPaths(projectRoot, task)
 		.filter(
 			(path) =>
 				!path.startsWith("trume/") &&

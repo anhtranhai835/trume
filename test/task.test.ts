@@ -167,6 +167,19 @@ describe("task lifecycle and test locking", () => {
 			).toEqual({ ok: true });
 	});
 
+	test("D3: REQ-1 RED uses the result under a spaced Bun file heading", () => {
+		const file = "tests/reset password.test.ts";
+		for (const [result, ok] of [
+			["pass", false],
+			["fail", true],
+		] as const) {
+			const output = `${file}:\n(${result}) resets password\n\ntests/other.test.ts:\n(fail) existing behavior`;
+			expect(classifyRedRun({ output, passed: false }, [file])).toMatchObject({
+				ok,
+			});
+		}
+	});
+
 	test("C4: REQ-1 RED accepts spaces and brackets inside test names", () => {
 		for (const [file, output, ok] of [
 			["reset password.test.ts", "FAIL tests/reset password.test.ts", true],

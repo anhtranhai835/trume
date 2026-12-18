@@ -31,7 +31,8 @@ type TestCommandTarget = { kind: "repo" | "package"; name: string };
 export function parseTestCommandArgs(
 	args: readonly string[],
 ): { command: string; target?: TestCommandTarget } | undefined {
-	if (args[0] !== "test") return undefined;
+	if (args[0] !== "test" || args.at(-1)?.trimStart().startsWith("-"))
+		return undefined;
 	const [, flag, name, command] = args;
 	if (flag === "--repo" || flag === "--package") {
 		if (args.length !== 4 || !name || command === undefined) return undefined;

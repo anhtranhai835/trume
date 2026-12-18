@@ -109,6 +109,44 @@ afterEach(() => {
 	rmSync(temp, { recursive: true, force: true });
 });
 
+test("D4: REQ-1 stale migration worktrees cannot bypass a new plan", () => {
+	const path = stateFilePath(root);
+	const planned = task("T01", ["src/a.js"]);
+	const assign = (phase: "plan" | "implement", unit: string) =>
+		updateState(path, (state) => {
+			if (!state.feature) throw new Error("Expected a feature");
+			state.feature.phase = phase;
+			state.feature.tasks = [planned];
+			state.feature.migrationUnits = [unit];
+			state.feature.legacyVersion =
+				phase === "plan" ? undefined : "a".repeat(64);
+		});
+	assign("implement", "bill");
+	const child = startTaskWorktree(root, "T01");
+	const previous = readState(stateFilePath(child.path));
+	writeFileSync(join(child.path, "src/a.js"), "export const bill = 1;\n");
+	for (const [phase, unit] of [
+		["plan", "bill"],
+		["implement", "tax"],
+	] as const) {
+		assign(phase, unit);
+		expect(mergeTaskWorktree(child.path, previous, planned)).toContain(
+			"parent plan",
+		);
+		expect(git(root, "log", "-1", "--format=%s")).toBe("seed");
+	}
+	assign("plan", "tax");
+	closeWork(root);
+	expect(startFeature(root, "Demo").phase).toBe("plan");
+	expect(readLocks(root).T01).toBeUndefined();
+	assign("implement", "tax");
+	expect(startTaskWorktree(root, "T01")).toEqual(child);
+	expect(readState(stateFilePath(child.path))).toMatchObject({
+		feature: { migrationUnits: ["tax"] },
+		task: { phase: "test" },
+	});
+}, 30_000);
+
 test("a backlog pause restores reservations and leaves running worktree tasks intact", async () => {
 	const backlog = join(root, inputBacklog);
 	mkdirSync(dirname(backlog), { recursive: true });

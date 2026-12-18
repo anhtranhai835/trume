@@ -2373,6 +2373,101 @@ describe("tasks from the plan", () => {
 		);
 	});
 
+	test("D6: REQ-1 TC-1 reopening keeps TC-2 evidence for the same requirement", async () => {
+		const plan = planText.replace("- REQ: REQ-2", "- REQ: REQ-1, REQ-2");
+		toImplement(plan);
+		writeFileSync(doc("plan"), plan.replaceAll("- [ ]", "- [x]"));
+		mkdirSync(join(root, "test"));
+		for (const [id, file] of [
+			["1", "test/login.test.js"],
+			["2", "test/errors.test.js"],
+		] as const) {
+			startNextTask(root, `s${id}`);
+			writeFileSync(join(root, file), `// REQ-1 TC-${id}\n`);
+			updateState(stateFilePath(root), (state) => {
+				if (!state.task) throw new Error("Expected a task");
+				state.task.phase = "done";
+				state.task.testReqs = { [file]: ["REQ-1"] };
+			});
+			await featureTaskStop(root, `s${id}`, readProjectConfig(root));
+		}
+		const completed = feature();
+		if (!completed) throw new Error("Expected a feature");
+		for (const legacy of [false, true]) {
+			if (legacy) {
+				for (const task of completed.tasks ?? []) {
+					delete task.testReqs;
+					task.tests = [task.id === "T01" ? "TC-1" : "TC-2"];
+				}
+				featureState.setFeature(root, completed);
+			}
+			reopenTest(root, "fix login", "T01");
+			expect(feature()?.testReqs).toEqual({ "test/errors.test.js": ["REQ-1"] });
+		}
+	});
+
+	test("D7: REQ-1 TC-1 an edited assertion can go red with unchanged IDs", async () => {
+		toImplement();
+		const file = "test/login.test.js";
+		mkdirSync(join(root, "test"));
+		const original =
+			'// REQ-1 TC-1\nrequire("node:assert/strict").equal(2, 2);\n';
+		writeFileSync(join(root, file), original);
+		const path = stateFilePath(root);
+		updateState(path, (state) => {
+			if (!state.feature) throw new Error("Expected a feature");
+			state.feature.phase = "evaluate";
+			state.feature.testReqs = { [file]: ["REQ-1"] };
+			for (const task of state.feature.tasks ?? []) task.done = true;
+		});
+		reopenTest(root, "correct assertion", "T01");
+		expect(feature()?.testReqs).toEqual({});
+		writeFileSync(join(root, file), original.replace("2, 2", "2, 3"));
+		await verifyStop(
+			{
+				kind: "stop",
+				cli: "claude",
+				cwd: root,
+				sessionId: "s2",
+				stopHookActive: false,
+			},
+			root,
+		);
+		expect(readState(path).task).toMatchObject({
+			phase: "code",
+			testReqs: { [file]: ["REQ-1"] },
+		});
+	});
+
+	test("D8: REQ-1 TC-1 reopening adopts the revised outcome and checklist", () => {
+		toImplement();
+		const plan = layeredLoginPlan
+			.replace(
+				"\n\n## Tasks",
+				"\n| TC-2 | REQ-2 | Login | invalid login | error | T01 |\n\n## Tasks",
+			)
+			.replace("- REQ: REQ-1", "- REQ: REQ-1, REQ-2")
+			.replace("- Tests: TC-1", "- Tests: TC-1, TC-2")
+			.concat("- [ ] Edge REQ-2 [Input] invalid login => show error\n");
+		const tasks = (text: string) =>
+			parsePlan(text, ["REQ-1", "REQ-2"], true).tasks;
+		updateState(stateFilePath(root), (state) => {
+			if (!state.feature) throw new Error("Expected a feature");
+			state.feature.phase = "evaluate";
+			state.feature.layeredPlan = true;
+			state.feature.tasks = tasks(plan).map((task) => ({
+				...task,
+				done: true,
+			}));
+		});
+		const revised = plan.replaceAll("create session", "deny access");
+		writeFileSync(doc("plan"), revised);
+		reopenTest(root, "correct the expected outcome", "T01");
+		expect(feature()?.tasks).toMatchObject(
+			tasks(revised).map((task) => ({ ...task, done: false })),
+		);
+	});
+
 	test("C6: REQ-1 Evaluate reopens only the named task for fresh TEST evidence", async () => {
 		toImplement();
 		const path = stateFilePath(root);

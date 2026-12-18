@@ -21,6 +21,7 @@ import * as gitCommands from "../src/core/git.ts";
 import { stagedFeature, stagePath } from "../src/core/layout.ts";
 import { readProjectConfig } from "../src/core/project.ts";
 import { syncRepoBranches } from "../src/core/repos.ts";
+import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
 import {
 	productSnapshot,
 	reviewContract,
@@ -156,6 +157,62 @@ test("starts a workspace with every child repo and records the feature branches"
 	});
 }, 30_000);
 
+test("D1: REQ-1 changing a shared script during REVIEW invalidates the verdict", async () => {
+	updateState(stateFilePath(root), (state) => {
+		state.feature?.tasks?.[0]?.files.push("shared.js");
+	});
+	startTaskWorktree(root, "T01");
+	writeFileSync(join(workspace, "shared.js"), "review this");
+	updateState(stateFilePath(workspace), (state) => {
+		if (!state.task) throw new Error("missing task");
+		state.task.phase = "refactor";
+		state.task.refactorFinished = true;
+	});
+	const event = { cli: "claude", sessionId: "s1", cwd: workspace } as const;
+	await verifyStop(
+		{ ...event, kind: "stop", stopHookActive: false },
+		workspace,
+	);
+	expect(readState(stateFilePath(workspace)).task?.phase).toBe("review");
+	const reviewer = { ...event, agentId: "review", agentType: "reviewer" };
+	handleSubagentStart({ ...reviewer, kind: "subagent-start" }, workspace);
+	writeFileSync(join(workspace, "shared.js"), "unreviewed");
+	handleSubagentStop(
+		{
+			...reviewer,
+			kind: "subagent-stop",
+			stopHookActive: false,
+			lastMessage: "Reviewed: task F001-T01\nVERDICT: pass",
+		},
+		workspace,
+	);
+	expect(readState(stateFilePath(workspace)).task?.phase).toBe("code");
+}, 30_000);
+
+test("D10: REQ-1 single execution reviews planned workspace root files", () => {
+	const config = join(root, "trume/project.yaml");
+	writeFileSync(
+		config,
+		readFileSync(config, "utf8").replace("multi", "single"),
+	);
+	updateState(stateFilePath(root), (state) => {
+		state.feature?.tasks?.[0]?.files.push("shared.js", "old.js", "new.js");
+	});
+	for (const file of ["shared.js", "old.js"])
+		writeFileSync(join(root, file), "before");
+	startNextTask(root, "s1");
+	writeFileSync(join(root, "shared.js"), "after");
+	writeFileSync(join(root, "new.js"), "added");
+	rmSync(join(root, "old.js"));
+	expect(
+		writeReviewDiff(root, readState(stateFilePath(root)).task),
+	).toBeUndefined();
+	const diff = readFileSync(join(root, reviewDiffFile), "utf8");
+	expect(diff).toContain("Modified: shared.js");
+	expect(diff).toContain("Deleted: old.js");
+	expect(diff).toContain("# new.js");
+});
+
 test("C1: REQ-1 review lists changed, added and deleted workspace files", () => {
 	const architecture = "trume/architecture.md";
 	updateState(stateFilePath(root), (state) => {
@@ -218,6 +275,36 @@ test.skipIf(process.platform === "win32")(
 			mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), task),
 		).toContain("new.test.js");
 		expect(statSync(script).mode & 0o777).toBe(0o751);
+	},
+	30_000,
+);
+
+test.skipIf(process.platform === "win32")(
+	"D11: REQ-1 workspace merges deliver executable scripts and mode-only edits",
+	() => {
+		const files = ["existing.sh", "new.sh"];
+		const planned = { ...task, files };
+		updateState(stateFilePath(root), (state) => {
+			if (state.feature) state.feature.tasks = [planned];
+		});
+		writeFileSync(join(root, "existing.sh"), "#!/bin/sh\n");
+		chmodSync(join(root, "existing.sh"), 0o640);
+		startTaskWorktree(root, "T01");
+		writeFileSync(join(workspace, "new.sh"), "#!/bin/sh\n");
+		for (const file of files) chmodSync(join(workspace, file), 0o755);
+		const child = readState(stateFilePath(workspace));
+		expect(writeReviewDiff(workspace, child.task)).toBeUndefined();
+		expect(readFileSync(join(workspace, reviewDiffFile), "utf8")).toContain(
+			"Modified: existing.sh",
+		);
+		const collision = join(root, "new.sh");
+		mkdirSync(collision);
+		expect(mergeTaskWorktree(workspace, child, planned)).toContain("new.sh");
+		expect(statSync(join(root, "existing.sh")).mode & 0o777).toBe(0o640);
+		rmSync(collision, { recursive: true });
+		expect(mergeTaskWorktree(workspace, child, planned)).toBeUndefined();
+		for (const file of files)
+			expect(statSync(join(root, file)).mode & 0o777).toBe(0o755);
 	},
 	30_000,
 );

@@ -13,7 +13,11 @@ import { specReqs } from "./plan.ts";
 import { type ProjectConfig, readProjectConfig } from "./project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
 import { repoOf } from "./repos.ts";
-import { reviewContract, writeReviewDiff } from "./review-diff.ts";
+import {
+	productSnapshot,
+	reviewContract,
+	writeReviewDiff,
+} from "./review-diff.ts";
 import { skillName } from "./skill-names.ts";
 import { skillSignalContext } from "./skill-signals.ts";
 import {
@@ -375,8 +379,12 @@ export async function verifyStop(
 		const ownsTask =
 			featureTask && owner?.route === "feature" && owner.id === feature.id;
 		const recorded = ownsTask ? owner.testReqs : undefined;
+		const previous = ownsTask
+			? owner.tasks?.find(({ id }) => activeTask.id === `${owner.id}-${id}`)
+					?.testReqs
+			: undefined;
 		const added = new Map<string, string[]>();
-		const reused = new Set<string>();
+		const legacy = new Set<string>();
 		const baseline = activeTask.baseTestReqs;
 		for (const [path, counts] of Object.entries(
 			testReqCounts(projectRoot, changedPaths),
@@ -385,20 +393,20 @@ export async function verifyStop(
 			// required the task's REQs to appear in the changed tests.
 			const ids = baseline
 				? Object.keys(counts).filter(
-						(id) => (counts[id] ?? 0) > (baseline[path]?.[id] ?? 0),
+						(id) =>
+							(counts[id] ?? 0) > (baseline[path]?.[id] ?? 0) ||
+							previous?.[path]?.includes(id) ||
+							(activeTask.reqs.includes(id) && recorded?.[path]?.includes(id)),
 					)
 				: activeTask.reqs.filter((id) => Object.hasOwn(counts, id));
 			if (ids.length) added.set(path, ids);
 			// Legacy features did not record which task introduced a marker.
-			const reusable =
-				ownsTask && recorded === undefined ? activeTask.reqs : recorded?.[path];
-			for (const id of reusable ?? []) {
-				if (Object.hasOwn(counts, id)) reused.add(id);
-			}
+			if (ownsTask && recorded === undefined)
+				for (const id of Object.keys(counts)) legacy.add(id);
 		}
 		const references = testRequirements(added);
 		const missingReqs = activeTask.reqs.filter(
-			(id) => !references.has(id) && !reused.has(id),
+			(id) => !references.has(id) && !legacy.has(id),
 		);
 		const unknownReqs =
 			baseline && featureTask
@@ -724,6 +732,11 @@ export async function verifyStop(
 				if (!tested()) return moved();
 				if (config.mode === "inherit")
 					refreshCharacterizationProofs(projectRoot, state, task);
+				// Per-repository suites omit shared product files from their fingerprint.
+				const reviewedProduct =
+					refactoring && config.repos
+						? productSnapshot(projectRoot, task)
+						: undefined;
 				const diffProblem = writeReviewDiff(projectRoot, task);
 				if (diffProblem) {
 					const reason = `trume: VERIFY — the review diff is incomplete (${diffProblem}).\nNext: Fix the Git problem or split the change, then stop again.`;
@@ -763,6 +776,7 @@ export async function verifyStop(
 					reviewStatus: "pending",
 					reviewRejectedReason: undefined,
 					reviewFingerprint: reviewFingerprint ?? null,
+					reviewedProduct,
 					reviewContract: contract,
 				});
 				return {

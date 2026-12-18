@@ -33,6 +33,7 @@ import {
 	updateState,
 } from "./state.ts";
 import { formatTaskStatus, taskBaseline } from "./task.ts";
+import { parkTask } from "./task-changes.ts";
 import {
 	blockedWorktrees,
 	parallelResumeProblem,
@@ -107,7 +108,7 @@ function resumeHere(projectRoot: string, taskId?: string): string {
 		) {
 			feature.tasks = feature.tasks.map((task) =>
 				current.id === `${feature.id}-${task.id}`
-					? { ...task, blockedTask: current }
+					? { ...task, blockedTask: parkTask(projectRoot, current) }
 					: task,
 			);
 			delete state.task;
@@ -120,7 +121,10 @@ function resumeHere(projectRoot: string, taskId?: string): string {
 				const baseline = taskBaseline(
 					projectRoot,
 					readProjectConfig(projectRoot),
-					parked.blockedTask.files,
+					[
+						...(parked.blockedTask.files ?? []),
+						...(parked.blockedTask.parkedFiles ?? []),
+					],
 					parked.blockedTask.baseChanges,
 				);
 				const restored = {

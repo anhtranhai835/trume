@@ -6,6 +6,16 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 
 ### Fixed
 
+- Workspace review includes root files in single execution and rejects a pass if shared code changed after the diff was prepared.
+- Resuming a parked task keeps its unplanned commits in the review diff and scope warning.
+- RED checks the result under each Bun test heading, including filenames with spaces.
+- Migration worktrees must match the current implementation plan and unit assignment. A return to PLAN releases the old reservations.
+- Changing workspace-root product files invalidates migration cutover approval.
+- Reopening a task from Evaluate preserves other tasks' test evidence, accepts assertion edits with unchanged IDs and picks up revised Test Plan outcomes.
+- Recursive searches of parent folders respect input digest protection and explicit directory exclusions.
+- Workspace merges preserve executable permissions on new scripts and mode-only changes.
+- Inherit accepts LF and CRLF checkouts of the same unchanged source for first-time characterization.
+- `trume config test` shows help and rejects unsupported flags without saving them as test commands.
 - Evaluate can reopen a named completed task to record fresh TEST evidence.
 - Workspace review lists changed, added and deleted root files. Planned root product files merge back when each repository runs its own tests, and rollback restores a deleted script's permissions.
 - RED accepts test names with spaces or brackets. `git checkout HEAD <path>` checks only the paths after the revision.

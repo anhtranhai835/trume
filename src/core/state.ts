@@ -27,6 +27,7 @@ const userPromptSchema = z.strictObject({
 });
 export type UserPrompt = z.infer<typeof userPromptSchema>;
 const fingerprintSchema = z.string().regex(/^[0-9a-f]{64}$/);
+const testReqsSchema = z.record(z.string(), z.array(z.string().min(1)));
 const gateOverride = z
 	.strictObject({
 		at: z.iso.datetime(),
@@ -61,6 +62,7 @@ const taskSchema = z.strictObject({
 	// hash, or "deleted") when it started: writes outside them get a warning.
 	files: z.array(z.string().min(1)).optional(),
 	baseChanges: z.record(z.string(), z.string()).optional(),
+	baseRootFiles: z.record(z.string(), fingerprintSchema).optional(),
 	// Repo key -> commit when the task started: REVIEW diffs against it, so
 	// commits made during CODE stay in the reviewed diff.
 	baseCommits: z.record(z.string(), z.string()).optional(),
@@ -74,7 +76,7 @@ const taskSchema = z.strictObject({
 	baseTestReqs: z
 		.record(z.string(), z.record(z.string(), z.number().int().positive()))
 		.optional(),
-	testReqs: z.record(z.string(), z.array(z.string().min(1))).optional(),
+	testReqs: testReqsSchema.optional(),
 	characterizationSnapshots: z.record(z.string(), fingerprintSchema).optional(),
 	lockedTests: z.record(z.string(), fingerprintSchema),
 	reviewStatus: z.enum(["pending", "approved", "failed"]).optional(),
@@ -82,7 +84,7 @@ const taskSchema = z.strictObject({
 	// Null means CODE prepared the review outside Git.
 	reviewFingerprint: fingerprintSchema.nullable().optional(),
 	reviewContract: fingerprintSchema.optional(),
-	// The product code a pass approved: finishing the task needs it unchanged.
+	// The product code given to the reviewer, retained through completion.
 	reviewedProduct: fingerprintSchema.optional(),
 	// A task-specific retry can finish without repeating the review subject.
 	reviewerRuns: sessionMap(
@@ -119,6 +121,8 @@ const taskSchema = z.strictObject({
 			}),
 		)
 		.optional(),
+	// Paths owned before parking, including edits outside the plan.
+	parkedFiles: z.array(z.string()).optional(),
 });
 
 const savedTaskSchema = z.preprocess((value) => {
@@ -293,7 +297,7 @@ const stateSchema = z.strictObject({
 				})
 				.optional(),
 			// Added REQ IDs by locked test file. Absent on legacy features.
-			testReqs: z.record(z.string(), z.array(z.string().min(1))).optional(),
+			testReqs: testReqsSchema.optional(),
 			// Tasks parsed from the validated feature plan.
 			tasks: z
 				.array(
@@ -309,6 +313,8 @@ const stateSchema = z.strictObject({
 						testCaseVersion: fingerprintSchema.optional(),
 						checkItems: z.array(z.string()).optional(),
 						done: z.boolean(),
+						// The last completed run, reusable in TEST while reopened.
+						testReqs: testReqsSchema.optional(),
 						blockedTask: savedTaskSchema.optional(),
 					}),
 				)

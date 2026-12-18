@@ -23,6 +23,7 @@ import {
 } from "./state.ts";
 import { emptyTree, taskChanges } from "./task-changes.ts";
 import { snapshotTestFiles, testReqCounts } from "./test-lock.ts";
+import { workspaceRootFiles } from "./worktree-root.ts";
 
 export function taskBaseline(
 	projectRoot: string,
@@ -83,6 +84,15 @@ export function newTask(
 		reqs,
 		...(files.length && { files }),
 		...taskBaseline(projectRoot, config, files),
+		...(config.repos &&
+			config.execution === "single" && {
+				baseRootFiles: workspaceRootFiles(
+					projectRoot,
+					config,
+					projectRepos(projectRoot, config),
+					files,
+				),
+			}),
 		baseTestSnapshots,
 		baseTestReqs,
 		testScope: { tests: config.paths.tests, ignore: config.paths.ignore },

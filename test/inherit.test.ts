@@ -827,6 +827,31 @@ test("init in a subfolder keeps an edited file at its committed version", () => 
 	expect(inventoryOf(web)["src/cart.cjs"]).toBe(sha("module.exports = 1;\n"));
 });
 
+test("D12: REQ-7 first characterization accepts only a clean CRLF checkout", async () => {
+	write(".gitattributes", "*.cjs text eol=crlf\n");
+	git("add", "--", ".gitattributes", source);
+	commit("legacy");
+	const child = join(root, ".trume", "child");
+	git("worktree", "add", "--detach", child);
+	expect(readFileSync(join(child, source), "utf8")).toBe(
+		legacy.replaceAll("\n", "\r\n"),
+	);
+	mkdirSync(join(child, "test"));
+	writeFileSync(join(child, testFile), originalTest);
+	mkdirSync(join(child, ".trume"));
+	updateState(stateFilePath(child), (state) => {
+		state.parent = { root, branch: "main", task: "T01" };
+	});
+	write(source, legacy.replaceAll("\n", "\r\n"));
+	expect(await characterizationStop(child, config(), runTest)).toMatchObject({
+		reason: expect.stringContaining("changed without valid characterization"),
+	});
+	write(source, legacy);
+	expect(await characterizationStop(child, config(), runTest)).toMatchObject({
+		reason: expect.stringContaining("characterization verified"),
+	});
+});
+
 test("a restored CRLF checkout matches its recorded version", () => {
 	write(".gitattributes", "*.cjs text eol=crlf\n");
 	git("add", "--", ".gitattributes", source);

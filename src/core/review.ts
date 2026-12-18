@@ -523,7 +523,7 @@ export function handleSubagentStop(
 		verdict === "pass" ? productSnapshot(projectRoot, current.task) : undefined;
 	// A verdict covers only the code the reviewer was given.
 	if (
-		reviewedCodeChanged(projectRoot, current.task) ||
+		reviewedCodeChanged(projectRoot, current.task, reviewedProduct) ||
 		(verdict === "pass" &&
 			reviewedProduct === undefined &&
 			inGitCheckout(projectRoot, config))
@@ -536,6 +536,7 @@ export function handleSubagentStop(
 				reviewStatus: "pending",
 				codeVerifiedBy: undefined,
 				reviewFingerprint: undefined,
+				reviewedProduct: undefined,
 				reviewRejectedReason:
 					"the code changed after the reviewer got its diff",
 			},
@@ -613,6 +614,7 @@ export function handleSubagentStop(
 			const failed = {
 				...reviewed,
 				reviewStatus: "failed" as const,
+				reviewedProduct: undefined,
 				codeVerifiedBy: undefined,
 			};
 			if (attempt >= maxReviewFailures) {

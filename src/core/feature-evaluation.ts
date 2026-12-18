@@ -45,6 +45,7 @@ import {
 	verifyLockedTestHashes,
 } from "./test-lock.ts";
 import { stableFullRun, testConfiguration, testLabel } from "./test-runner.ts";
+import { workspaceRootFiles } from "./worktree-root.ts";
 
 export function markBacklog(
 	root: string,
@@ -92,7 +93,7 @@ export function cutoverEvidence(root: string, feature: Feature) {
 				proof.version,
 				readDoc(root, feature, "spec"),
 				readState(stateFilePath(root)).baselineApproval,
-				targetSource(root, config),
+				targetSource(root, config, feature),
 				testConfiguration(config),
 			]),
 		),
@@ -422,9 +423,13 @@ const codeStatus = ["status", "--porcelain", ...codePaths];
 // What the user approves at cutover is the target code as it stands: a later
 // edit to it needs a new decision. Contents, not commits, so committing the
 // same code does not void it. ponytail: reads every code file per check.
-function targetSource(root: string, config: ProjectConfig): string {
+function targetSource(
+	root: string,
+	config: ProjectConfig,
+	feature: Feature,
+): string {
 	const repos = projectRepos(root, config);
-	return sha256(
+	const source = sha256(
 		JSON.stringify(
 			repos.map((repo) => {
 				const listed = gitOutput(repo.dir, [
@@ -471,6 +476,10 @@ function targetSource(root: string, config: ProjectConfig): string {
 			}),
 		),
 	);
+	if (!config.repos) return source;
+	const planned = feature.tasks?.flatMap((task) => task.files);
+	const shared = workspaceRootFiles(root, config, repos, planned, true);
+	return sha256(JSON.stringify([source, shared]));
 }
 
 function deliveryRows(section = "") {

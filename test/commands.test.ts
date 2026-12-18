@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { startNextTask } from "../src/core/feature-tasks.ts";
 import { type SkillLesson, skillLessonReport } from "../src/core/feedback.ts";
 import { setOverride } from "../src/core/gates.ts";
 import { inputBacklog } from "../src/core/inputs.ts";
@@ -163,6 +164,54 @@ describe("resume", () => {
 		if (!restored) throw new Error("missing task");
 		return restored;
 	}
+
+	test("D2: REQ-1 resumed review and scope retain unplanned commits", () => {
+		writeFileSync(join(root, "shared.ts"), "original\n");
+		commitAll(root);
+		const first = newTask(root, { id: "F001-T01", files: ["a.ts"] });
+		writeFileSync(join(root, "shared.ts"), "rejected\n");
+		commitAll(root);
+		const path = stateFilePath(root);
+		runtimeState.updateState(path, (state) => {
+			state.feature = {
+				id: "F001",
+				name: "Demo",
+				route: "feature",
+				phase: "implement",
+				tasks: ["a.ts", "b.ts"].map((file, i) => ({
+					id: `T0${i + 1}`,
+					title: file,
+					reqs: ["REQ-1"],
+					files: [file],
+					depends: [],
+					done: false,
+				})),
+			};
+			state.task = {
+				...first,
+				phase: "blocked",
+				blockedFrom: "code",
+				reviewStatus: "failed",
+				reviewAttempts: 2,
+			};
+		});
+		expect(startNextTask(root, "s2")).toContain("T02");
+		writeFileSync(join(root, "b.ts"), "independent\n");
+		commitAll(root);
+		runtimeState.updateState(path, (state) => {
+			delete state.task;
+		});
+		resume(root, "T01");
+		const restored = readState(path).task;
+		if (!restored) throw new Error("missing task");
+		expect(
+			filesOutsideScope(root, restored, readProjectConfig(root).paths),
+		).toEqual(["shared.ts"]);
+		expect(writeReviewDiff(root, restored)).toBeUndefined();
+		const patch = readFileSync(join(root, reviewDiffFile), "utf8");
+		expect(patch).toContain("+rejected");
+		expect(patch).not.toContain("independent");
+	});
 
 	test("B4 REQ-1: resuming preserves rejected commits in the review diff", () => {
 		writeFileSync(join(root, "a.ts"), "original\n");
