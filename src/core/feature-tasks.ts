@@ -19,7 +19,7 @@ import {
 import { plannedFilesOverlap } from "./globs.ts";
 import { stagePath, taskEscalation } from "./layout.ts";
 import { agentFilePath } from "./models.ts";
-import { checklistProblems } from "./plan.ts";
+import { checklistProblems, planTestCases, testCaseChange } from "./plan.ts";
 import { type ProjectConfig, readProjectConfig } from "./project.ts";
 import { appendTaskAudit } from "./raw-log.ts";
 import { syncRepoBranches } from "./repos.ts";
@@ -264,6 +264,8 @@ export async function featureTaskStop(
 			};
 		}
 		const planText = readDoc(projectRoot, feature, "plan");
+		const change = testCaseChange(planTask, planTestCases(planText));
+		if (change) return { type: "continue", reason: `trume: ${change}` };
 		const problems = checklistProblems(
 			planText,
 			planTask.id,
@@ -470,11 +472,16 @@ function evaluateFeature(
 		return true;
 	};
 	if (problems.length) {
+		const repair = [...evaluated.requirements.values()].some(
+			(files) => !files.length,
+		)
+			? " Restore the recorded evidence. Replacement tests must go through TEST and review on a reopened task."
+			: "";
 		const decision = remindOnce(
 			projectRoot,
 			feature,
 			`evaluate:${problems.join("\n")}`,
-			`trume: EVALUATE — the evaluation of ${feature.id} does not pass: ${problems.join("; ")}.\nNext: Fix the listed problems and run the checks again, then stop.${cleanup}`,
+			`trume: EVALUATE — the evaluation of ${feature.id} does not pass: ${problems.join("; ")}.\nNext:${repair} Fix the listed problems and run the checks again, then stop.${cleanup}`,
 			explicit,
 		);
 		return decision.type === "allow" && cleanup

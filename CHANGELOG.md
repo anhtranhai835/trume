@@ -6,10 +6,11 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 
 ### Fixed
 
+- TEST, task completion and Evaluate compare planned test cases with the approved outcomes, including edits that keep the same TC IDs.
 - RED matches whole test filenames and stems. Task verification and Evaluate require a root test command or a command for every workspace repository.
 - Merge requests that name a PR apply only to that target. Git checkout checks the first path for protected files and locked tests.
 - Delivery requires a verifiable GitHub pull request and green CI for every row, including links with a trailing slash.
-- Layered tasks list and check their TC IDs before locking tests. EVALUATE recognizes separate TC files and new tests added to fill gaps.
+- Layered tasks list and check their TC IDs before locking tests. Evaluate recognizes separate TC files only when the task recorded them as evidence.
 - Workspace merges compare parent test inputs with their original copies so task edits no longer look like parent changes.
 - Workspace merges bring new and edited root test inputs back to the parent and preserve conflicting parent edits.
 - Task workspaces include shared root files and DESIGN.md even when each repository runs its own tests.

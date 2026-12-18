@@ -32,6 +32,7 @@ import {
 	sourceMap,
 } from "../src/core/inputs.ts";
 import { designPath, stagedFeature, stagePath } from "../src/core/layout.ts";
+import { parsePlan } from "../src/core/plan.ts";
 import { readProjectConfig } from "../src/core/project.ts";
 import { resume, statusReport } from "../src/core/project-commands.ts";
 import { appendTaskAudit } from "../src/core/raw-log.ts";
@@ -2287,7 +2288,45 @@ describe("tasks from the plan", () => {
 		expect(report).not.toContain("REQ-99");
 	});
 
-	test("Bug 15: TEST checks TC-1 for REQ-1 before locking and EVALUATE accepts a later TC-2 repair", async () => {
+	test("B10 REQ-1 TC-1: editing only the expected outcome invalidates approval", async () => {
+		toImplement();
+		const current = feature();
+		if (!current) throw new Error("Expected a feature");
+		current.phase = "evaluate";
+		current.layeredPlan = true;
+		current.tasks = parsePlan(layeredLoginPlan, ["REQ-1"], true).tasks.map(
+			(task) => ({ ...task, done: true }),
+		);
+		writeFileSync(
+			doc("plan"),
+			layeredLoginPlan.replace("| create session |", "| deny access |"),
+		);
+		const config = readProjectConfig(root);
+		const result = await evaluationProblems(root, current, config);
+		expect(result.problems).toContainEqual(
+			expect.stringContaining("T01: approved test cases changed"),
+		);
+	});
+
+	test("B5 REQ-1 TC-1: Evaluate rejects an unlocked replacement file", async () => {
+		toImplement();
+		const current = feature();
+		if (!current) throw new Error("Expected a feature");
+		current.phase = "evaluate";
+		current.layeredPlan = true;
+		current.testReqs = { "test/login.test.js": ["REQ-1"] };
+		writeFileSync(doc("plan"), layeredLoginPlan);
+		mkdirSync(join(root, "test"));
+		writeFileSync(join(root, "test/replacement.test.js"), "// REQ-1 TC-1\n");
+		const config = readProjectConfig(root);
+		const result = await evaluationProblems(root, current, config);
+		expect(result.requirements.get("REQ-1")).toEqual([]);
+		expect(result.problems).toContain(
+			"TC-1 is not mentioned by this feature's locked tests for REQ-1",
+		);
+	});
+
+	test("Bug 15: TEST checks TC-1 for REQ-1 before locking separate TC files", async () => {
 		toImplement();
 		const plan = layeredLoginPlan.replace(
 			"\n\n## Tasks",
@@ -2347,11 +2386,6 @@ describe("tasks from the plan", () => {
 			"REQ-2 is not mentioned by this feature's tests",
 			"TC-2 is not mentioned by this feature's locked tests for REQ-2",
 		]);
-		writeFileSync(join(root, "test/errors.test.js"), "// REQ-2 TC-2\n");
-		commitAll(root);
-		expect((await evaluationProblems(root, current, config)).problems).toEqual(
-			[],
-		);
 	});
 
 	test("shared test files count new references and in-place edits to this feature's tests", async () => {

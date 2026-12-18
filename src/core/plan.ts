@@ -507,6 +507,18 @@ export function planTestCases(content: string): PlanTestCase[] {
 	);
 }
 
+function testCaseVersion(cases: PlanTestCase[], id: string) {
+	return sha256(JSON.stringify(cases.filter((entry) => entry.task === id)));
+}
+
+export function testCaseChange(task: PlanTask, cases: PlanTestCase[]) {
+	if (
+		task.testCaseVersion &&
+		task.testCaseVersion !== testCaseVersion(cases, task.id)
+	)
+		return `${task.id}: approved test cases changed. Restore the approved Test Plan or reopen TEST for the revision.`;
+}
+
 function layeredPlanProblems(
 	sections: Map<string, string>,
 	blocks: TaskBlock[],
@@ -721,11 +733,7 @@ export function parsePlan(
 					tests,
 					path,
 					interfaces,
-					testCaseVersion: sha256(
-						JSON.stringify(
-							testCases.filter((testCase) => testCase.task === id),
-						),
-					),
+					testCaseVersion: testCaseVersion(testCases, id),
 				}),
 				checkItems: checklist.map(checkItem),
 			}),

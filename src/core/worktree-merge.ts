@@ -8,11 +8,18 @@ import {
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { carryCharacterizationProofs } from "./characterize.ts";
+import { readDoc } from "./feature-documents.ts";
 import { git, gitOutput, isDefaultBranch } from "./git.ts";
 import { sha256 } from "./hash.ts";
 import { skillIgnores, vendorDir } from "./install-paths.ts";
 import { stagePath, taskReview } from "./layout.ts";
-import { copyTaskBlock, type PlanTask, taskRevision } from "./plan.ts";
+import {
+	copyTaskBlock,
+	type PlanTask,
+	planTestCases,
+	taskRevision,
+	testCaseChange,
+} from "./plan.ts";
 import { type ProjectConfig, readProjectConfig } from "./project.ts";
 import { appendTaskAudit } from "./raw-log.ts";
 import { projectRepos, type Repo } from "./repos.ts";
@@ -243,6 +250,17 @@ function taskEvidenceProblem(
 	feature: Feature,
 	config: ProjectConfig,
 ): string | undefined {
+	const approved = state.feature?.tasks?.find(
+		({ id }) => id === state.parent?.task,
+	);
+	if (approved?.testCaseVersion && state.feature) {
+		const local = readDoc(root, state.feature, "plan");
+		const main = readDoc(parent, feature, "plan");
+		const change =
+			testCaseChange(approved, planTestCases(local)) ??
+			testCaseChange(approved, planTestCases(main));
+		if (change) return change;
+	}
 	if (
 		state.feature &&
 		specReviewVersion(root, state.feature) !==

@@ -9,7 +9,7 @@ import { workspaceTestProblem } from "./foundation.ts";
 import { gitOutput } from "./git.ts";
 import { stagePath, taskEscalation } from "./layout.ts";
 import { type AgentRole, subagentCall } from "./models.ts";
-import { specReqs } from "./plan.ts";
+import { planTestCases, specReqs, testCaseChange } from "./plan.ts";
 import { type ProjectConfig, readProjectConfig } from "./project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
 import { repoOf } from "./repos.ts";
@@ -408,6 +408,18 @@ export async function verifyStop(
 					)
 				: [];
 		const tests = taskTestIds(feature, activeTask);
+		const planTask = feature?.tasks?.find(
+			({ id }) => activeTask.id === `${feature.id}-${id}`,
+		);
+		const changedCases = () =>
+			feature && planTask?.testCaseVersion
+				? testCaseChange(
+						planTask,
+						planTestCases(readDoc(projectRoot, feature, "plan")),
+					)
+				: undefined;
+		const change = changedCases();
+		if (change) return { type: "continue", reason: `trume: ${change}` };
 		let caseProblems: string[] = [];
 		if (feature && tests?.length) {
 			const evidence = testCaseEvidence(
@@ -494,6 +506,8 @@ export async function verifyStop(
 			if (existsSync(escalationPath)) return allow;
 			if (state.task?.phase !== "test" || state.task.id !== activeTask.id)
 				return allow;
+			const change = changedCases();
+			if (change) return { type: "continue", reason: `trume: ${change}` };
 			if (
 				contract !==
 				reviewContract(

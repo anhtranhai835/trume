@@ -23,6 +23,7 @@ import {
 	sectionBodies,
 	specReqs,
 	tableCells,
+	testCaseChange,
 } from "./plan.ts";
 import { type ProjectConfig, readProjectConfig } from "./project.ts";
 import { projectRepos, repoOf } from "./repos.ts";
@@ -128,11 +129,9 @@ export function featureMentionedReqs(
 	);
 	const files = Object.keys(
 		snapshotTestFiles(projectRoot, config.paths.tests, config.paths.ignore),
-	).filter((file) => {
-		if (!scoped) return true;
-		if (Object.hasOwn(scoped, file)) return scoped[file]?.length;
-		return feature.layeredPlan && feature.phase === "evaluate";
-	});
+	).filter(
+		(file) => !scoped || (Object.hasOwn(scoped, file) && scoped[file]?.length),
+	);
 	const reqs = testReqCounts(projectRoot, files);
 	const evidence = feature.layeredPlan
 		? testCaseEvidence(projectRoot, feature, files)
@@ -141,8 +140,7 @@ export function featureMentionedReqs(
 	for (const file of files) {
 		const ids = new Set(Object.keys(reqs[file] ?? {}));
 		for (const req of evidence?.byFile.get(file) ?? []) ids.add(req);
-		const owned =
-			scoped && Object.hasOwn(scoped, file) ? scoped[file] : undefined;
+		const owned = scoped?.[file];
 		byFile.set(file, owned ? owned.filter((id) => ids.has(id)) : [...ids]);
 	}
 	return { scoped, mentioned: testRequirements(byFile), evidence };
@@ -276,6 +274,8 @@ export async function evaluationProblems(
 			...testCaseProblems(evidence, scoped ? requirements : new Map()),
 		);
 	for (const task of feature.tasks ?? []) {
+		const change = evidence && testCaseChange(task, evidence.cases);
+		if (change) problems.push(change);
 		if (!task.blockedTask) continue;
 		const changed = verifyLockedTestHashes(
 			projectRoot,
