@@ -476,6 +476,14 @@ function deliveryRows(section = "") {
 	return section.replaceAll("`", "").split(/\r?\n/).map(tableCells);
 }
 
+function deliveryPullRequest(value = "") {
+	const match = /^https:\/\/([\w.-]+\/[\w.-]+\/[\w.-]+)\/pull\/\d+\/?$/.exec(
+		value,
+	);
+	if (!match?.[1]) return undefined;
+	return { repo: match[1].toLowerCase(), url: value.replace(/\/$/, "") };
+}
+
 // Each row's commit must hold the code in the checkout now: CI on an older
 // commit, or a checkout with later edits, does not cover what closes.
 export function staleDeliveryRows(
@@ -489,8 +497,8 @@ export function staleDeliveryRows(
 		const repo = config.repos
 			? repos.find((candidate) => candidate.key === key)
 			: repos[0];
-		if (!repo || !/^[0-9a-f]{7,64}$/i.test(commit)) return [];
-		if (!gitOutput(repo.dir, ["rev-parse", "--git-dir"])) return [];
+		if (!repo || !/^[0-9a-f]{7,64}$/i.test(commit))
+			return [`Cannot verify Delivery commit for ${key}`];
 		const resolved = gitOutput(repo.dir, [
 			"rev-parse",
 			"--verify",
@@ -509,19 +517,16 @@ export function staleDeliveryRows(
 			return [
 				`Delivery commit ${commit} for ${key} does not hold the current code; commit and push every change, then record the commit CI passed on`,
 			];
-		if (!branch || !pr) return [];
-		const prRepo = /^https:\/\/([^\s/]+\/[\w.-]+\/[\w.-]+)\/pull\/\d+$/.exec(
-			pr,
-		)?.[1];
-		if (!prRepo) return [];
+		const pull = deliveryPullRequest(pr);
 		if (
-			prRepo.toLowerCase() !==
-			deliveryRepository(repo.dir, config.repos?.[key]?.remote)
+			!branch ||
+			!pull ||
+			pull.repo !== deliveryRepository(repo.dir, config.repos?.[key]?.remote)
 		)
 			return [
 				`Delivery pull request for ${key} must belong to its GitHub repository`,
 			];
-		const proof = pullRequestProof(repo.dir, pr);
+		const proof = pullRequestProof(repo.dir, pull.url);
 		if (proof === undefined)
 			return [
 				`gh could not verify the pull request for ${key}. Install gh if needed, authenticate with gh auth login, and retry when GitHub is reachable`,
@@ -572,8 +577,7 @@ export function evaluationReportProblems(
 				!commit ||
 				!/^[0-9a-f]{7,64}$/i.test(commit) ||
 				!branch ||
-				!pr ||
-				!/^https?:\/\/[^\s/]+\/\S+$/.test(pr) ||
+				!deliveryPullRequest(pr) ||
 				!ci ||
 				!/^(?:pass|passed|green|success)(?:\s|$)/i.test(ci),
 		)

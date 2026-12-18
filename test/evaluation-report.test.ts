@@ -59,7 +59,7 @@ test("workspace Delivery needs a real row for each changed repo only", () => {
 			),
 			workspace,
 		),
-	).toEqual([]);
+	).toContainEqual(expect.stringContaining("Delivery needs"));
 });
 
 test("REQ-4: Evaluate finds planned TCs in feature-locked tests for their REQs", async () => {

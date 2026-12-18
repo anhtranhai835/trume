@@ -205,11 +205,29 @@ test("delivery evidence rejects a pull request from another repository", () => {
 		"https://github.com/example/payroll/pull/1",
 		"https://gitlab.com/example/billing/-/merge_requests/1",
 	);
-	expect(staleDeliveryRows(root, config, gitlabReport)).toEqual([]);
+	expect(staleDeliveryRows(root, config, gitlabReport)).toEqual([
+		expect.stringContaining("pull request"),
+	]);
 	write("src/legacy.ts", "export const changed = true;\n");
 	expect(staleDeliveryRows(root, config, gitlabReport)).toEqual([
 		expect.stringContaining("does not hold the current code"),
 	]);
+});
+
+test("B1 REQ-5: Delivery cannot skip PR verification with an alternate URL", () => {
+	commitAll(root);
+	setDeliveryRemote(root);
+	const config = readProjectConfig(root);
+	const row = deliveryRow(headCommit(root));
+	for (const url of [
+		"https://github.com/example/other/pull/1/",
+		"http://example.org/unverified",
+	]) {
+		const report = `## Delivery\n| Repository | Commit | Branch | PR | CI |\n| --- | --- | --- | --- | --- |${row.replace(/https:\S+/, url)}`;
+		expect(staleDeliveryRows(root, config, report)).toEqual([
+			expect.stringContaining("pull request"),
+		]);
+	}
 });
 
 test("REQ-5 delivery verifies backticked GitHub proof against HTTPS and SSH origins", () => {
@@ -218,7 +236,9 @@ test("REQ-5 delivery verifies backticked GitHub proof against HTTPS and SSH orig
 	const old = headCommit(root);
 	commitAll(root);
 	const head = headCommit(root);
-	const row = deliveryRow(head).replace(/\| (\S+) (?=\|)/g, "| `$1` ");
+	const row = deliveryRow(head)
+		.replace("/pull/1", "/pull/1/")
+		.replace(/\| (\S+) (?=\|)/g, "| `$1` ");
 	const report = `## Delivery\n\n| Repository | Commit | Branch | PR | CI |\n| --- | --- | --- | --- | --- |${row}`;
 	const original = childProcess.spawnSync;
 	let proof = `${old}\tfeat/login\ttrue\n`;

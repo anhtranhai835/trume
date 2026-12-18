@@ -741,7 +741,9 @@ test("merges only the changed repo and marks the task and lock complete", () => 
 	const config = readProjectConfig(root);
 	expect(shippedRepos(root, config, feature)).toEqual(["api"]);
 	const delivery = `## Delivery\n| Repository | Commit |\n| --- | --- |\n| api | ${git(api, "rev-parse", "HEAD")} |`;
-	expect(staleDeliveryRows(root, config, delivery)).toEqual([]);
+	expect(staleDeliveryRows(root, config, delivery)).toEqual([
+		expect.stringContaining("pull request"),
+	]);
 	expect(startNextTask(root, "s2", true)).toBeUndefined();
 }, 30_000);
 
