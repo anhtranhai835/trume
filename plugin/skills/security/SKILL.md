@@ -1,6 +1,9 @@
 ---
 name: security
-description: "Review security risks in auth, input, files, shell, networking, secrets, or dependencies. Rate each finding and suggest a fix."
+description: "Use to review security risks in auth, input, file paths, shell, networking, secrets or dependencies. Rate each finding and suggest a fix."
+metadata:
+  author: trume
+  tags: [trume, security]
 ---
 
 # Security check (trume)

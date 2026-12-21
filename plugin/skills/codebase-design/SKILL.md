@@ -1,6 +1,9 @@
 ---
 name: codebase-design
 description: "Design deep modules, interfaces, and seams. Use for interface contracts, plan file maps, and opportunities to improve testability."
+metadata:
+  author: trume
+  tags: [trume, interfaces]
 ---
 
 # Codebase design (trume)

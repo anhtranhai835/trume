@@ -1,6 +1,9 @@
 ---
 name: wizard
-description: "Prepare a short interactive wizard for human-only provisioning, dashboard steps, or a manual release or migration cutover."
+description: "Use when only a human can do a step: provisioning, dashboard clicks, or a manual release or migration cutover. Prepare a short wizard."
+metadata:
+  author: trume
+  tags: [trume, manual-steps]
 ---
 
 # Wizard (trume)
@@ -13,5 +16,12 @@ Use a wizard when setup or a release step requires the operator to act in a serv
 4. **Verify and hand off.** Check shell syntax in the permitted verification environment. Trace each action to its destination and expected result using synthetic values for any dry run. Give the operator the command and the completion evidence to return. Record the verified outcome in the existing release plan or migration evidence.
 
 Commit a wizard only when the user needs a repeatable setup procedure in the repo.
+
+## Troubleshooting
+
+- **A stage's completion check fails:** stop at that stage and give its restart instruction; never skip ahead.
+- **The real dashboard differs from the mapped steps:** verify the UI again and update the stage before handoff.
+- **A step needs a secret value:** point the operator to the provider's secret-entry UI; never print or ask for the value.
+- **The operator reports an error mid-run:** get the stage number and the visible error text, fix that stage, and restart from it.
 
 <!-- Adapted from wizard in mattpocock/skills 1.3.2 (MIT). See NOTICE. -->

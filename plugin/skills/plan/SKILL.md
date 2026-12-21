@@ -1,6 +1,9 @@
 ---
 name: plan
-description: "Draft the product, architecture, program design, test cases and tasks for user approval before implementation."
+description: "Use when a spec is approved and needs a plan. Draft product, architecture, program design, test cases and tasks for user approval."
+metadata:
+  author: trume
+  tags: [trume, planning]
 ---
 
 # Plan (trume)

@@ -1,6 +1,9 @@
 ---
 name: spec
-description: "Turn Research, Brainstorm, and Grill decisions into numbered requirements for an independent spec review."
+description: "Use when Grill is settled. Turn Research, Brainstorm and Grill decisions into numbered requirements for an independent spec review."
+metadata:
+  author: trume
+  tags: [trume, requirements]
 ---
 
 # Spec (trume)

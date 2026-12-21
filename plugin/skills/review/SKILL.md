@@ -1,6 +1,9 @@
 ---
 name: review
-description: "Review the diff against requirements and repo standards in a read-only context. End with VERDICT: pass or VERDICT: fail."
+description: "Use when a diff needs independent review against requirements and repo standards. Read-only; ends with VERDICT: pass or VERDICT: fail."
+metadata:
+  author: trume
+  tags: [trume, code-review]
 ---
 
 # Independent review (trume)

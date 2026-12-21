@@ -1,6 +1,9 @@
 ---
 name: writing-for-agents
-description: "Write or revise agent-facing instructions in skills, overlays, AGENTS.md, CLAUDE.md, or workflow documents."
+description: "Use when writing or revising agent-facing instructions: skills, overlays, AGENTS.md, CLAUDE.md or workflow guidance."
+metadata:
+  author: trume
+  tags: [trume, agent-instructions]
 ---
 
 # Writing for agents (trume)

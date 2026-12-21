@@ -1,6 +1,9 @@
 ---
 name: grill
-description: "Interview the user in rounds to settle feature, plan, spec, or UI decisions. Record answers, glossary terms, and ADRs."
+description: "Use when feature, plan, spec or UI decisions are open. Interview the user in rounds; record answers, glossary terms and ADRs."
+metadata:
+  author: trume
+  tags: [trume, decisions]
 ---
 
 # Grill (trume)

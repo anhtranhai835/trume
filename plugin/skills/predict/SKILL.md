@@ -1,6 +1,9 @@
 ---
 name: predict
-description: "Forecast risk before a major feature, refactor, or architecture change. Report a GO, CAUTION, or STOP verdict before Grill."
+description: "Use to forecast risk before a major feature, refactor or architecture change. Report a GO, CAUTION or STOP verdict before Grill."
+metadata:
+  author: trume
+  tags: [trume, risk]
 ---
 
 # Predict (trume)

@@ -1,6 +1,9 @@
 ---
 name: tdd
-description: "Prove missing behavior in TEST, then make it work in CODE with the tests locked and simplify in REFACTOR."
+description: "Use when a planned task needs code. Prove missing behavior in TEST, make it pass in CODE with the tests locked, simplify in REFACTOR."
+metadata:
+  author: trume
+  tags: [trume, testing]
 ---
 
 # TDD (trume)

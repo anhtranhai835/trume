@@ -1,6 +1,9 @@
 ---
 name: debug
-description: "Diagnose bugs, flaky failures and performance regressions with a repeatable failure and focused probes."
+description: "Use when a bug, flaky failure or performance regression needs diagnosis. Build a repeatable failure, then test causes with focused probes."
+metadata:
+  author: trume
+  tags: [trume, debugging]
 ---
 
 # Debug (trume)
@@ -17,5 +20,10 @@ Read `trume/glossary.md` and the relevant `trume/adr/` decisions when present. R
 6. **Clean up.** Rerun the original repro and the permitted suite, remove temporary probes and scratch artifacts, and record the confirmed cause and evidence in the fix or PR.
 
 If trume escalates, read the task's escalation under `trume/06-implementation/<Fxxx-slug>/`, or `.trume/escalation.md` for standalone checks. Report what the evidence establishes, what is still uncertain and what would resolve it. Continue independent work.
+
+## Troubleshooting
+
+- **A probe changes the symptom but not the cause:** revert it and change one other variable; keep the hypothesis ranking current.
+- **The fix passes but the original repro still fails:** treat the cause as unconfirmed and return to the ranked hypotheses.
 
 <!-- Adapted from diagnosing-bugs in mattpocock/skills 1.3.2 (MIT). See NOTICE. -->
