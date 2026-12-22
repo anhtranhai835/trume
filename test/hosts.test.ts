@@ -122,15 +122,12 @@ test("E6: REQ-1 an agy-only project records its reviewer's verdict", async () =>
 	mkdirSync(join(root, "trume/03-specs"), { recursive: true });
 	writeFileSync(join(root, spec), "## Goal\nLog in.\n");
 	const transcriptPath = join(root, "transcript.jsonl");
-	const review = async (child: string, TypeName: string) => {
+	const review = async (child: string, args: object, path: string) => {
 		await hook("agy", {
 			hookEventName: "PostToolUse",
 			conversationId: "main",
 			rootConversationId: "main",
-			toolCall: {
-				name: "invoke_subagent",
-				args: { Prompt: "Review", Role: "Reviewer", TypeName },
-			},
+			toolCall: { name: "invoke_subagent", args },
 			result: `Created the following subagent:\n{\n  "conversationId":  "${child}"\n}`,
 			error: "",
 		});
@@ -153,13 +150,26 @@ test("E6: REQ-1 an agy-only project records its reviewer's verdict", async () =>
 			hookEventName: "Stop",
 			conversationId: child,
 			rootConversationId: "main",
-			transcriptPath,
+			transcriptPath: path,
 		});
 		return readState(stateFilePath(root)).documentReviews?.[spec];
 	};
-	// Only the reviewer agent's own answer counts.
-	expect(await review("child-1", "researcher")).toBeUndefined();
-	expect(await review("child-2", "reviewer")).toBeDefined();
+	const reviewer = { Prompt: "Review", TypeName: "reviewer" };
+	// Only the reviewer agent's own readable answer counts.
+	expect(
+		await review(
+			"child-1",
+			{ ...reviewer, TypeName: "researcher" },
+			transcriptPath,
+		),
+	).toBeUndefined();
+	expect(
+		await review("child-2", reviewer, join(root, "missing.jsonl")),
+	).toBeUndefined();
+	// agy 1.5.31 sends one agent per call; its docs describe a Subagents list.
+	expect(
+		await review("child-3", { Subagents: [reviewer] }, transcriptPath),
+	).toBeDefined();
 });
 
 test("the Claude hooks Cursor imports from .claude/settings.json stay silent", async () => {
