@@ -251,10 +251,9 @@ describe("installMissingAgents", () => {
 			.replace("name: implementer\n", "name: implementer\nmodel: sonnet\n");
 		writeFileSync(implementer, editedImpl);
 		// Edited role file without tools frontmatter inherits all tools.
-		const noToolsTester = readFileSync(tester, "utf8").replace(
-			/tools:\n(?: {2}- [^\n]+\n)+/,
-			"",
-		);
+		const noToolsTester = readFileSync(tester, "utf8")
+			.replace(/tools:\n(?: {2}- [^\n]+\n)+/, "")
+			.concat("Use the fake clock.\n");
 		writeFileSync(tester, noToolsTester);
 
 		const written = installMissingAgents(root);

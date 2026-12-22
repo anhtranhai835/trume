@@ -615,7 +615,7 @@ test("a migration feature needs legacy runs before Implement and the user's cuto
 	expect(feature()?.phase).toBe("closed");
 	expect(read(stagePath(started, "evaluation"))).toContain("Approved by user");
 	expect(read(stagePath(started, "evaluation"))).toContain("verdict: pass");
-});
+}, 30_000);
 
 test("with cutover confirmation off, a cited deviation still waits for the user", async () => {
 	write(

@@ -12,7 +12,7 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 - Cursor reviewer and implementer results are matched to the run that gave them, so a Cursor project can approve a spec.
 - A reviewer's unreadable verdict line no longer lets a verdict quoted from an earlier review count. Document reviews count when the path is written with `./`, backslashes, an absolute path or a final period.
 - TEST accepts a test that fails because an existing module does not export the new function yet, or because product code throws a JSON syntax error.
-- TEST recognizes failing tests in folders with spaces, brackets or parentheses, such as `app/[id]/`.
+- TEST recognizes failing tests in the TAP output that `node --test` writes on Windows, and in folders with spaces, brackets or parentheses, such as `app/[id]/`.
 - TEST no longer locks a test file that cannot be parsed, and no longer takes a pytest progress line or a vitest or jest log label as proof that a new test failed.
 - Test locks, approved specs, plans, input digests and legacy evidence survive a line-ending change made by Git, for example after switching branches with `core.autocrlf`.
 - A resumed feature accepts older tests that other work changed and committed during the pause, and leaves that work out of its review diff and scope warning.

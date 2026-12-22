@@ -203,6 +203,7 @@ describe("task lifecycle and test locking", () => {
 	test("REQ-1 RED accepts spaces, brackets and parentheses in test folders", () => {
 		for (const [file, output, ok] of [
 			["app/[id]/page.test.ts", "app\\[id]\\page.test.ts:\n(fail) shows", true],
+			["app/[id]/page.test.ts", "not ok 1 - app\\\\[id]\\\\page.test.ts", true],
 			["app/(auth)/page.test.ts", "FAIL app/(auth)/page.test.ts", true],
 			["src/my tests/page.test.ts", "FAIL ./src/my tests/page.test.ts", true],
 			["web/app/[id]/page.test.ts", "FAIL app/[id]/page.test.ts", true],

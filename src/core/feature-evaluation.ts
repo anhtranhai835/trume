@@ -244,9 +244,10 @@ export async function evaluationProblems(
 				if (
 					!output
 						.split(/\r?\n/)
-						// Runners may indent what a test prints.
-						.map((line) => line.trim())
-						.some((line) => line === marker || line === `# ${marker}`)
+						// Runners may indent what a test prints, or prefix it with #.
+						.some(
+							(line) => line.replace(/^\s*(?:#\s*)?/, "").trimEnd() === marker,
+						)
 				)
 					problems.push(`parity test did not run: ${file}`);
 			}

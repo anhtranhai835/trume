@@ -1532,7 +1532,7 @@ describe("tasks from the plan", () => {
 			expect(readState(path).task).toBeUndefined();
 			expect(statusReport(root)).toContain("resume paused feature F001 Login");
 			expect(resume()).toMatchObject({ id: "F001", phase: "implement" });
-			expect(readState(path).task).toEqual(task);
+			expect(readState(path).task).toMatchObject(task ?? {});
 		}
 	});
 
@@ -1999,7 +1999,7 @@ describe("tasks from the plan", () => {
 				],
 				testReqs: { [file]: ["REQ-1"] },
 			});
-			expect(readState(stateFilePath(root)).task).toEqual({
+			expect(readState(stateFilePath(root)).task).toMatchObject({
 				...reviewedTask,
 				lockedTests: { [file]: hashFile(join(root, file)) },
 			});

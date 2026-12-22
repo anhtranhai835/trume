@@ -281,7 +281,8 @@ export function classifyRedRun(
 				continue;
 			const written = line
 				.slice(0, end)
-				.replaceAll("\\", "/")
+				// TAP output escapes the backslashes of a Windows path.
+				.replace(/\\+/g, "/")
 				.replace(/(^|[\s'"`()[\]:])\.\//g, "$1");
 			// Folders can hold spaces, brackets and parentheses, so compare with
 			// the path itself. A runner may leave out its first folders, but only
