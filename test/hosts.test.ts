@@ -11,6 +11,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { agyResponse, agyToEvent } from "../src/adapters/agy.ts";
 import { cursorResponse, cursorToEvent } from "../src/adapters/cursor.ts";
+import { startFeature } from "../src/core/feature.ts";
+import { stagePath } from "../src/core/layout.ts";
+import { readState, stateFilePath, updateState } from "../src/core/state.ts";
 import type { HookDecision, HookEvent } from "../src/hooks/event.ts";
 import { initProject } from "../src/install/init.ts";
 import { runCli } from "./fixtures/cli.ts";
@@ -105,6 +108,58 @@ test("E11: REQ-1 agy file and search paths protect digested originals", async ()
 		});
 		expect(JSON.parse(stdout).decision).toBe(expected);
 	}
+});
+
+test("E6: REQ-1 an agy-only project records its reviewer's verdict", async () => {
+	project("agy");
+	startFeature(root, "Login");
+	updateState(stateFilePath(root), (state) => {
+		if (state.feature) state.feature.phase = "spec";
+	});
+	const { feature } = readState(stateFilePath(root));
+	if (!feature) throw new Error("no feature");
+	const spec = stagePath(feature, "spec");
+	mkdirSync(join(root, "trume/03-specs"), { recursive: true });
+	writeFileSync(join(root, spec), "## Goal\nLog in.\n");
+	const transcriptPath = join(root, "transcript.jsonl");
+	const review = async (child: string, TypeName: string) => {
+		await hook("agy", {
+			hookEventName: "PostToolUse",
+			conversationId: "main",
+			rootConversationId: "main",
+			toolCall: {
+				name: "invoke_subagent",
+				args: { Prompt: "Review", Role: "Reviewer", TypeName },
+			},
+			result: `Created the following subagent:\n{\n  "conversationId":  "${child}"\n}`,
+			error: "",
+		});
+		const report = `Reviewed: ${spec}\nVERDICT: pass`;
+		writeFileSync(
+			transcriptPath,
+			[
+				{ source: "SYSTEM", type: "SYSTEM_MESSAGE", content: "Review" },
+				{
+					source: "MODEL",
+					type: "PLANNER_RESPONSE",
+					tool_calls: [{ name: "send_message", args: { Message: report } }],
+				},
+				{ source: "MODEL", type: "PLANNER_RESPONSE", content: "Sent." },
+			]
+				.map((entry) => JSON.stringify(entry))
+				.join("\n"),
+		);
+		await hook("agy", {
+			hookEventName: "Stop",
+			conversationId: child,
+			rootConversationId: "main",
+			transcriptPath,
+		});
+		return readState(stateFilePath(root)).documentReviews?.[spec];
+	};
+	// Only the reviewer agent's own answer counts.
+	expect(await review("child-1", "researcher")).toBeUndefined();
+	expect(await review("child-2", "reviewer")).toBeDefined();
 });
 
 test("the Claude hooks Cursor imports from .claude/settings.json stay silent", async () => {
@@ -320,6 +375,7 @@ test.each([
 			hookEventName: "PostToolUse",
 			toolCall: { name: "ask_question", args: {} },
 			result: { answers: {} },
+			error: "",
 		},
 		{ kind: "tool-post", tool: { kind: "question" }, result: { ok: true } },
 	],

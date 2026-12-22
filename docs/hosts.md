@@ -25,7 +25,7 @@ trume adds only its own workflow checks: protected trume files, locked tests, ta
 | Context with each prompt | yes | yes | not available | before the first model call of a turn |
 | Context after a tool call | yes | no | not available | not available |
 | Keep working at Stop | yes | yes | follow-up message | `continue` |
-| Subagent start and stop | yes | yes | yes | not available |
+| Subagent start and stop | yes | yes | yes | from `invoke_subagent` and the subagent's Stop |
 | Read-only roles | tool allowlist | trume blocks writes | `readonly: true` | tool allowlist |
 
 Codex and Cursor do not honour "ask" from a pre-tool hook, so trume blocks and tells the agent to bring the question to you. Where a row says "not available", the host has no hook output for it and trume sends nothing there.
@@ -33,7 +33,7 @@ Codex and Cursor do not honour "ask" from a pre-tool hook, so trume blocks and t
 ## Host notes
 
 - **Cursor** also loads the Claude Code hooks in `.claude/settings.json`. When both hosts are selected, `trume hook claude` stays silent for Cursor's calls, and Cursor's own hooks in `.cursor/hooks.json` do the work. Cursor stops after five follow-up messages in a row by default (`loop_limit`).
-- **agy** has no prompt hook. trume reads the last user input from `PreInvocation`, which runs before every model call, and treats the first call of a turn as the prompt. A subagent runs in its own conversation under the root one, so its Stop counts as a subagent stop.
+- **agy** has no prompt hook. trume reads the last user input from `PreInvocation`, which runs before every model call, and treats the first call of a turn as the prompt. A subagent runs in its own conversation under the root one, so its Stop counts as a subagent stop. trume learns each subagent's type from the `invoke_subagent` result and reads its answer from its transcript, so independent reviews work in agy-only projects. This needs agy 1.5.22 or later. Run `trume upgrade` in existing projects to install the updated hooks.
 - **Codex** runs hooks only after you trust them with `/hooks`. See [Getting started](getting-started.md).
 
 ## Sources

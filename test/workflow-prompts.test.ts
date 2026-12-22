@@ -899,6 +899,9 @@ test("gh pr merge needs a user message that asks for that merge", () => {
 		"chưa merge #42 nhé",
 		"không merge #42",
 		"khoan merge đã",
+		"merge #42 thì chưa",
+		"merge #42? Not yet.",
+		"merge #42 sau nhé",
 		"fix the merge conflict, then push",
 		"revert the merge commit",
 		"merge #7",
@@ -919,6 +922,8 @@ test("gh pr merge needs a user message that asks for that merge", () => {
 		"merge it",
 		"I want to merge #42",
 		"không có lỗi thì merge #42",
+		"merge #42 sau khi CI xanh",
+		"merge #42 and deploy later",
 		"Merge #42 please",
 		"fix the merge conflict, then merge #42",
 	]) {

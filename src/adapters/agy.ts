@@ -140,7 +140,10 @@ export function agyToEvent(raw: unknown): HookEvent {
 				kind: "tool-post",
 				tool,
 				result:
-					payload.error === undefined || payload.error === null
+					// agy 1.5 sends an empty error with every successful call.
+					payload.error === undefined ||
+					payload.error === null ||
+					payload.error === ""
 						? { ok: true, output: payload.result }
 						: { ok: false, error: String(payload.error) },
 			};
@@ -153,6 +156,37 @@ export function agyToEvent(raw: unknown): HookEvent {
 				: { ...metadata, kind: "stop", stopHookActive };
 		}
 	}
+}
+
+// agy has no subagent-start event. The invoke_subagent result names the
+// conversation each requested agent type runs in.
+export function agySubagents(
+	event: HookEvent,
+): { agentId: string; agentType: string }[] {
+	if (
+		event.kind !== "tool-post" ||
+		event.tool.name !== "invoke_subagent" ||
+		event.result.ok !== true
+	)
+		return [];
+	const spec = z.looseObject({ TypeName: z.string() });
+	const args = z
+		.union([
+			z.looseObject({ Subagents: z.array(spec) }).transform((a) => a.Subagents),
+			spec.transform((one) => [one]),
+		])
+		.safeParse(event.tool.input);
+	const ids = [
+		...String(event.result.output).matchAll(
+			/"conversationId"\s*:\s*"([\w-]+)"/g,
+		),
+	].map(([, id = ""]) => id);
+	// Without one conversation per request, nothing ties a type to a run.
+	if (!args.success || args.data.length !== ids.length) return [];
+	return args.data.map(({ TypeName }, index) => ({
+		agentId: ids[index] ?? "",
+		agentType: TypeName,
+	}));
 }
 
 // agy has no context output after a tool, so trume drops that context.

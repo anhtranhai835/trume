@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { agyResponse, agyToEvent } from "../adapters/agy.ts";
+import { agyResponse, agySubagents, agyToEvent } from "../adapters/agy.ts";
 import { claudeResponse, claudeToEvent } from "../adapters/claude.ts";
 import { codexResponse, codexToEvent } from "../adapters/codex.ts";
 import { cursorResponse, cursorToEvent } from "../adapters/cursor.ts";
@@ -24,6 +24,7 @@ import { readProjectConfig } from "../core/project.ts";
 import {
 	appendGuardAudit,
 	appendHookError,
+	ensureRuntimeDir,
 	findProjectRoot,
 } from "../core/raw-log.ts";
 import { syncRepoBranches } from "../core/repos.ts";
@@ -41,7 +42,13 @@ import {
 	recordSkillSession,
 	skillSignalContext,
 } from "../core/skill-signals.ts";
-import { type Feature, readState, stateFilePath } from "../core/state.ts";
+import {
+	type Feature,
+	readState,
+	stateFilePath,
+	updateState,
+	withNewest,
+} from "../core/state.ts";
 import { taskContextLine } from "../core/task.ts";
 import { filesOfOtherTasks } from "../core/task-locks.ts";
 import { runTest } from "../core/test-runner.ts";
@@ -210,6 +217,27 @@ export async function runHook(
 				?.prompt === event.prompt.trim().slice(0, 300)
 		)
 			event = { ...event, kind: "ignored", event: "PreInvocation" };
+		if (source === "agy") {
+			const agentType =
+				event.agentId &&
+				readState(stateFilePath(projectRoot)).agentTypes?.[event.agentId];
+			if (agentType) event = { ...event, agentType };
+			for (const agent of agySubagents(event)) {
+				ensureRuntimeDir(projectRoot);
+				updateState(stateFilePath(projectRoot), (state) => {
+					state.agentTypes = withNewest(
+						state.agentTypes,
+						agent.agentId,
+						agent.agentType,
+					);
+				});
+				const { cli, sessionId, cwd } = event;
+				handleSubagentStart(
+					{ cli, sessionId, cwd, kind: "subagent-start", ...agent },
+					projectRoot,
+				);
+			}
+		}
 		if (event.kind === "session-start")
 			recordSessionBaseline(event, projectRoot);
 		if (event.kind === "prompt" && !event.agentId)

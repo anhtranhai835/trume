@@ -390,11 +390,58 @@ function handbackReport(event: SubagentStopEvent): string | undefined {
 	return undefined;
 }
 
+// agy's Stop carries no answer. A subagent reports through send_message, its
+// closing text or both, so read the latest turn of its own transcript.
+function agyReport(event: SubagentStopEvent): string | undefined {
+	if (!event.transcriptPath) return undefined;
+	// transcript.jsonl can shorten long answers; the full copy sits beside it.
+	const full = event.transcriptPath.replace(
+		/transcript\.jsonl$/,
+		"transcript_full.jsonl",
+	);
+	let lines: string[];
+	try {
+		lines = readFileSync(
+			existsSync(full) ? full : event.transcriptPath,
+			"utf8",
+		).split("\n");
+	} catch {
+		return undefined;
+	}
+	const closing: string[] = [];
+	const sent: string[] = [];
+	for (const line of lines.reverse()) {
+		if (!line.trim()) continue;
+		try {
+			const { source, type, content, tool_calls } = JSON.parse(line) ?? {};
+			if (source !== "MODEL") break;
+			if (type !== "PLANNER_RESPONSE") continue;
+			if (typeof content === "string" && content.trim()) closing.push(content);
+			for (const call of Array.isArray(tool_calls) ? tool_calls : []) {
+				const message = call?.args?.Message;
+				if (call?.name === "send_message" && typeof message === "string")
+					sent.push(message);
+			}
+		} catch {
+			// A line that is not a transcript entry cannot hold the report.
+		}
+	}
+	return (
+		[...closing.slice(0, 1), ...sent].find(
+			(text) => parseReviewVerdict(text) !== null,
+		) ??
+		sent[0] ??
+		closing[0]
+	);
+}
+
 export function handleSubagentStop(
 	stop: SubagentStopEvent,
 	projectRoot: string,
 ): SubagentStopDecision {
-	const lastMessage = handbackReport(stop) ?? stop.lastMessage;
+	const lastMessage =
+		(stop.cli === "agy" ? agyReport(stop) : handbackReport(stop)) ??
+		stop.lastMessage;
 	const event: SubagentStopEvent = {
 		...stop,
 		...(lastMessage !== undefined && { lastMessage }),

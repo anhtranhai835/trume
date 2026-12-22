@@ -427,6 +427,10 @@ test.each([
 	["echo \"$(echo \\) 'literal)' (trume done))\"", "done", true],
 	["echo \"$(echo 'unclosed)", "done", false],
 	["env -u UNUSED -- bun x trume done", "done", true],
+	['env -S "trume done"', "done", true],
+	['env -i -S"trume done" --x', "done", true],
+	["echo a | xargs -n 1 trume done", "done", true],
+	["echo a | xargs echo trume done", "done", false],
 	["trume \\\n done # optional note", "done", true],
 	["trume.ps1 task reopen-test", "task", true],
 	[

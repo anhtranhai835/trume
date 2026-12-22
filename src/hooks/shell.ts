@@ -385,11 +385,38 @@ function parseCommands(
 
 function commands(command: string): Command[] {
 	const posix = parseCommands(command, true);
-	if (posix.complete) return posix.commands;
+	if (posix.complete) return posix.commands.map(splitEnvString);
 	// Retry the whole command so an escaped Windows path separator cannot
 	// consume the opening quote of the next operand.
 	const windows = parseCommands(command, false);
-	return windows.complete ? windows.commands : posix.commands;
+	return (windows.complete ? windows : posix).commands.map(splitEnvString);
+}
+
+// `env -S "trume done"` runs the words inside the string.
+function splitEnvString(command: Command): Command {
+	const { words } = command;
+	for (const [i, { value }] of words.entries()) {
+		const option = /^(?:-[iv0]*S|--split-string(?:=|$))([^]*)$/.exec(value);
+		const before = words.slice(0, i);
+		if (
+			!option ||
+			!before.some((word) => wrapperName(word) === "env") ||
+			commandStart(before).start !== i
+		)
+			continue;
+		const attached = option[1];
+		const text = attached || words[i + 1]?.value;
+		if (!text) return command;
+		return splitEnvString({
+			...command,
+			words: [
+				...before,
+				...parseCommands(text, true).commands.flatMap((part) => part.words),
+				...words.slice(attached ? i + 1 : i + 2),
+			],
+		});
+	}
+	return command;
 }
 
 const jsInterpreter = /^(?:node|bun|deno)$/;
@@ -736,7 +763,7 @@ const wrapperName = (word: Word | undefined) =>
 		.replace(/\.(?:exe|cmd|bat|ps1)$/, "");
 // Wrapper options that take the next word as their value.
 const wrapperValues: Record<string, RegExp> = {
-	env: /^-(?:u|-unset|S|-split-string)$/,
+	env: /^-(?:u|-unset)$/,
 	exec: /^-a$/,
 	nice: /^-(?:n|-adjustment)$/,
 	timeout: /^-(?:s|-signal|k|-kill-after)$/,
@@ -745,6 +772,8 @@ const wrapperValues: Record<string, RegExp> = {
 	pnpx: /^-(?:p|-package)$/,
 	sudo: /^-[ugCDhpRrTt]$/,
 	doas: /^-[uC]$/,
+	xargs:
+		/^-(?:[adEIJLnPRs]|-(?:arg-file|delimiter|max-args|max-chars|max-procs))$/,
 };
 
 // Index of the program a command really runs: past VAR=value prefixes, block
@@ -767,7 +796,7 @@ function commandStart(words: readonly Word[], dir?: string) {
 		const next = wrapperName(words[i + 1]);
 		let skip: number;
 		if (
-			/^(?:env|command|builtin|exec|nohup|nice|time|timeout|npx|bunx|pnpx|sudo|doas)$/.test(
+			/^(?:env|command|builtin|exec|nohup|nice|time|timeout|npx|bunx|pnpx|sudo|doas|xargs)$/.test(
 				name,
 			)
 		)

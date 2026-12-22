@@ -174,6 +174,8 @@ const stateSchema = z.strictObject({
 	// Debugger run -> the task open when it started, so a late diagnosis is
 	// not filed under the next task.
 	debuggerRuns: sessionMap(z.string().min(1)).optional(),
+	// agy subagent conversation -> its agent type; agy's later events omit it.
+	agentTypes: sessionMap(z.string().min(1)).optional(),
 	lastPassFingerprint: fingerprintSchema.optional(),
 	retryVerification: z.literal(true).optional(),
 	// Workspace: the last green fingerprint of each repo, so Stop reruns only

@@ -7,7 +7,10 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 ### Fixed
 
 - Guard checks commands inside PowerShell blocks such as `try { }`, `Else { }` and `ForEach-Object { }`.
-- Vietnamese refusals, "can't merge" and "should we merge?" no longer authorize `gh pr merge`.
+- Vietnamese refusals, "can't merge", "should we merge?" and refusals after the request ("merge #42? Not yet") no longer authorize `gh pr merge`.
+- Guard checks commands run through `env -S` and `xargs`.
+- agy-only projects record independent reviews and subagent runs. Run `trume upgrade` to install the updated agy hooks.
+- agy tool calls that report an empty error count as successful, so answers to `ask_question` are recorded.
 - RED ignores lines a test prints that look like a Bun file heading, such as `config.json:`.
 - Reassigned migrations return revised tasks to TEST and keep evidence only for completed tasks whose scope still matches.
 - Restarting a workspace task stops before overwriting unmerged component catalog edits.

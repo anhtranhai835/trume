@@ -112,13 +112,22 @@ const mergeRequest = /\bmerge\b(?![\s-]+(?:conflicts?|commits?)\b)/i;
 const mergeRefusal =
 	/(?<![\p{L}\p{N}_])(?:(?:not|never|without|cannot|(?:do|ca|wo|should|must)n['’]?t|hold\s+off|(?:should|shall)\s+(?:we|i|you)|đừng|khoan|có\s+nên)(?![\p{L}\p{N}_])[^.!?\n]{0,20}|(?:không|khong|ko|chưa|chua)\s+(?:(?:được|phép|nên|cần|muốn|phải|cho|vội)\s+){0,2})\bmerge\b(?![\s-]+(?:conflicts?|commits?)\b)/iu;
 
+// A refusal that closes the clause after the merge: "merge PR 12 thì chưa".
+const mergeDeferral =
+	/\bmerge\b(?![\s-]+(?:conflicts?|commits?)\b)(?:(?!\b(?:and|then)\b|và|rồi)[^.!?,;\n]){0,40}(?:[.!?,;]\s*(?:(?:nhưng|but)\s+)?)?(?<![\p{L}\p{N}_])(?:(?:thì\s+)?(?:chưa|chua|khoan|đừng)|thì\s+(?:không|khong|ko)|(?<=\?\s*)(?:no|không|khong|ko)|(?:để\s+)?sau|not\s+(?:yet|now)|later|hold\s+off|wait)(?:\s+(?:đã|vội|đâu|được|nhé|nhe|nha|nhá|ạ))*\s*(?:[.!?,;\n]|$)/iu;
+
 // The user's message must ask for the merge, and may not name another PR.
 function asksForMerge(
 	prompt: string,
 	mergeOperands: readonly string[],
 	repo?: string,
 ): boolean {
-	if (!mergeRequest.test(prompt) || mergeRefusal.test(prompt.normalize("NFC")))
+	const text = prompt.normalize("NFC");
+	if (
+		!mergeRequest.test(text) ||
+		mergeRefusal.test(text) ||
+		mergeDeferral.test(text)
+	)
 		return false;
 	const named = prompt.matchAll(
 		/(?:(?:https?:\/\/)?((?:[\w.-]+\/)?[\w.-]+\/[\w.-]+))?(?:#|\bpulls?\/|\/pull\/|\bPR\s*#?)(\d+)\b/gi,
