@@ -421,6 +421,7 @@ test.each([
 	["f=a; rm '$f'", ["$f"]],
 	["f=a rm $f", ["$f"]],
 	["f=a; f=$(git status); rm $f", ["$f"]],
+	["echo $(rm $f)", ["$f"]],
 ])("REQ-1: %s deletes each replaced path", (command, targets) => {
 	expect(shellDeleteActions(command).flatMap((a) => a.targets)).toEqual(
 		targets,
