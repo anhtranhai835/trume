@@ -352,12 +352,35 @@ const deleteCases: [string, DeleteAction[]][] = [
 	['cmd /c "del seed-d.txt"', [{ via: "del", targets: ["seed-d.txt"] }]],
 ];
 
+test("REQ-1: PowerShell blocks do not hide the commands inside them", () => {
+	const remove = "Remove-Item trume/project.yaml";
+	for (const command of [
+		`try { ${remove} } catch {}`,
+		`try{${remove}}catch{}`,
+		`try { x } catch { y } finally { ${remove} }`,
+		`if ($true) {${remove}}`,
+		`If ($a) { x } Else { ${remove} }`,
+		`Get-Item x | ForEach-Object { ${remove} }`,
+		`{ echo \${x}; ${remove}; }`,
+	])
+		expect(shellDeleteActions(command)).toEqual([
+			{ via: "remove-item", targets: ["trume/project.yaml"] },
+		]);
+	expect(shellDeleteActions("rm {a,b}.ts")).toEqual([
+		{ via: "rm", targets: ["{a,b}.ts"] },
+	]);
+	expect(
+		shellWriteTargets("Set-Content -Value { x } -Path trume/project.yaml"),
+	).toEqual([{ target: "trume/project.yaml", via: "set-content" }]);
+});
+
 test.each(deleteCases)("%s finds the delete targets", (command, expected) => {
 	expect(shellDeleteActions(command)).toEqual(expected);
 });
 
 // Destructive Git and database commands are left to the CLI's own rules.
 const noDeleteCases = [
+	"find . -exec echo {} \\;",
 	"git status",
 	"git reset --hard",
 	"git push --force",

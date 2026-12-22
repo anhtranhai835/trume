@@ -106,9 +106,19 @@ function doubleQuotedEnd(
 
 // End of the $(...) opened at `start`, skipping quotes and heredoc bodies.
 function substitutionEnd(command: string, start: number): number {
+	return closingEnd(command, start + 2, "(", ")");
+}
+
+// Index after the `close` that ends the body starting at `start`.
+function closingEnd(
+	command: string,
+	start: number,
+	open: string,
+	close: string,
+): number {
 	let depth = 1;
 	const heredocs: Heredoc[] = [];
-	for (let i = start + 2; i < command.length; i++) {
+	for (let i = start; i < command.length; i++) {
 		const char = command[i];
 		if (char === "<" && command[i + 1] === "<") {
 			const opener = heredocOpener.exec(command.slice(i));
@@ -132,14 +142,20 @@ function substitutionEnd(command: string, start: number): number {
 		} else if (char === '"') {
 			const end = doubleQuotedEnd(command, i, []);
 			i = end === -1 ? command.length : end - 1;
-		} else if (char === "(") {
+		} else if (char === open) {
 			depth++;
-		} else if (char === ")" && --depth === 0) {
+		} else if (char === close && --depth === 0) {
 			return i + 1;
 		}
 	}
 	return command.length;
 }
+
+// `{}` and brace expansions such as {a,b} and {1..3} are plain words.
+const literalBraces = /^\{(?:|[^\s{}'"]*(?:,|\.\.)[^\s{}]*)\}/;
+// PowerShell accepts a block brace attached to these words, as in try{...}.
+const blockWord =
+	/^(?:else|try|catch|finally|do|begin|process|end|%|\?|foreach(?:-object)?|where(?:-object)?)$/i;
 
 function parseCommands(
 	command: string,
@@ -158,6 +174,9 @@ function parseCommands(
 	let result = fresh();
 	let redirect: "input" | "output" | "string" | undefined;
 	let word: Word | undefined;
+	// Open blocks at a command position, and open braces inside the word.
+	let blocks = 0;
+	let wordBraces = 0;
 	// Heredoc bodies start on the next line, one after another; each is read
 	// when its opener is seen, so it belongs to the command that opened it.
 	let bodyStart: number | undefined;
@@ -173,7 +192,10 @@ function parseCommands(
 		if (redirect === "string") result.stdin.push(word.value);
 		if (!redirect) result.words.push(word);
 		word = redirect = undefined;
+		wordBraces = 0;
 	};
+	const atCommandStart = () =>
+		!redirect && commandStart(result.words).start === result.words.length;
 
 	for (let i = 0; i < command.length; ) {
 		const char = command.charAt(i);
@@ -290,6 +312,43 @@ function parseCommands(
 			const newline = command.indexOf("\n", i + 1);
 			i = newline === -1 ? command.length : newline;
 			continue;
+		}
+
+		if (char === "{") {
+			const literal = literalBraces.exec(command.slice(i))?.[0];
+			if (literal) {
+				append(literal, literal);
+				i += literal.length;
+				continue;
+			}
+			if (word && blockWord.test(word.raw) && atCommandStart()) finishWord();
+			if (!word && atCommandStart()) {
+				list.push(result);
+				result = fresh();
+				blocks++;
+				i++;
+				continue;
+			}
+			if (!word) {
+				// A script block argument: ForEach-Object { ... }.
+				const end = closingEnd(command, i + 1, "{", "}");
+				const raw = command.slice(i, end);
+				result.substitutions.push(raw.slice(1, -1));
+				append(raw, raw);
+				i = end;
+				continue;
+			}
+			wordBraces++;
+		} else if (char === "}") {
+			if (wordBraces) wordBraces--;
+			else if (blocks) {
+				finishWord();
+				list.push(result);
+				result = fresh();
+				blocks--;
+				i++;
+				continue;
+			}
 		}
 
 		operator.lastIndex = i;
@@ -688,16 +747,18 @@ const wrapperValues: Record<string, RegExp> = {
 	doas: /^-[uC]$/,
 };
 
-// Index of the program a command really runs: past VAR=value prefixes, a
-// `{` group, PowerShell's `&` / `.` call operators and wrappers such as env,
+// Index of the program a command really runs: past VAR=value prefixes, block
+// keywords, PowerShell's `&` / `.` call operators and wrappers such as env,
 // nohup, timeout or npx. Wrapping must not hide `trume override` or `rm`.
 function commandStart(words: readonly Word[], dir?: string) {
 	let i = 0;
 	for (let word = words[i]; word; word = words[i]) {
 		if (
 			/^[A-Za-z_]\w*=/.test(word.value) ||
-			/^[{&.]$/.test(word.value) ||
-			/^(?:if|then|elif|else|while|until|do|!)$/.test(word.raw)
+			/^[&.]$/.test(word.value) ||
+			/^(?:if|then|elif|else|while|until|do|try|catch|finally|!)$/i.test(
+				word.raw,
+			)
 		) {
 			i++;
 			continue;

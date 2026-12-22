@@ -107,8 +107,10 @@ export function needsPrompt(
 }
 
 const mergeRequest = /\bmerge\b(?![\s-]+(?:conflicts?|commits?)\b)/i;
+// English and Vietnamese refusals, and questions about whether to merge.
+// `không` and `chưa` must sit next to the merge: "không có lỗi thì merge" asks for it.
 const mergeRefusal =
-	/\b(?:not|never|without|don'?t|dont)\b[^.!?\n]{0,20}\bmerge\b(?![\s-]+(?:conflicts?|commits?)\b)/i;
+	/(?<![\p{L}\p{N}_])(?:(?:not|never|without|cannot|(?:do|ca|wo|should|must)n['’]?t|hold\s+off|(?:should|shall)\s+(?:we|i|you)|đừng|khoan|có\s+nên)(?![\p{L}\p{N}_])[^.!?\n]{0,20}|(?:không|khong|ko|chưa|chua)\s+(?:(?:được|phép|nên|cần|muốn|phải|cho|vội)\s+){0,2})\bmerge\b(?![\s-]+(?:conflicts?|commits?)\b)/iu;
 
 // The user's message must ask for the merge, and may not name another PR.
 function asksForMerge(
@@ -116,7 +118,8 @@ function asksForMerge(
 	mergeOperands: readonly string[],
 	repo?: string,
 ): boolean {
-	if (!mergeRequest.test(prompt) || mergeRefusal.test(prompt)) return false;
+	if (!mergeRequest.test(prompt) || mergeRefusal.test(prompt.normalize("NFC")))
+		return false;
 	const named = prompt.matchAll(
 		/(?:(?:https?:\/\/)?((?:[\w.-]+\/)?[\w.-]+\/[\w.-]+))?(?:#|\bpulls?\/|\/pull\/|\bPR\s*#?)(\d+)\b/gi,
 	);

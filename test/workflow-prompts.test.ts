@@ -892,6 +892,13 @@ test("gh pr merge needs a user message that asks for that merge", () => {
 	for (const text of [
 		"Looks good, thanks.",
 		"do not merge yet",
+		"can't merge #42 yet",
+		"hold off on the merge of #42",
+		"Should we merge #42?",
+		"đừng merge #42",
+		"chưa merge #42 nhé",
+		"không merge #42",
+		"khoan merge đã",
 		"fix the merge conflict, then push",
 		"revert the merge commit",
 		"merge #7",
@@ -910,6 +917,8 @@ test("gh pr merge needs a user message that asks for that merge", () => {
 	}
 	for (const text of [
 		"merge it",
+		"I want to merge #42",
+		"không có lỗi thì merge #42",
 		"Merge #42 please",
 		"fix the merge conflict, then merge #42",
 	]) {

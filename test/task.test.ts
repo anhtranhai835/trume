@@ -180,6 +180,14 @@ describe("task lifecycle and test locking", () => {
 		}
 	});
 
+	test("REQ-1 RED ignores printed lines that look like a file heading", () => {
+		const output =
+			"test/calc.test.ts:\nconfig.json:\n{ a: 1 }\n(fail) REQ-1 adds";
+		expect(
+			classifyRedRun({ output, passed: false }, ["test/calc.test.ts"]),
+		).toEqual({ ok: true });
+	});
+
 	test("C4: REQ-1 RED accepts spaces and brackets inside test names", () => {
 		for (const [file, output, ok] of [
 			["reset password.test.ts", "FAIL tests/reset password.test.ts", true],

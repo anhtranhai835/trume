@@ -6,6 +6,9 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 
 ### Fixed
 
+- Guard checks commands inside PowerShell blocks such as `try { }`, `Else { }` and `ForEach-Object { }`.
+- Vietnamese refusals, "can't merge" and "should we merge?" no longer authorize `gh pr merge`.
+- RED ignores lines a test prints that look like a Bun file heading, such as `config.json:`.
 - Reassigned migrations return revised tasks to TEST and keep evidence only for completed tasks whose scope still matches.
 - Restarting a workspace task stops before overwriting unmerged component catalog edits.
 - Single execution includes unplanned workspace-root code in review and scope warnings.

@@ -249,6 +249,7 @@ export function classifyRedRun(
 	const { repoResults } = result;
 	const passLine = /^\s*(?:\(pass\)|pass\b|ok\b|✓|√|✔)|\bpassed\b/;
 	const fileHeading = /^(.+\.[a-z][\w-]*):\s*$/;
+	const testFile = /[._](?:test|spec)\.[a-z]+$/;
 	// The path written before a name must fit the test's own path, so
 	// "api/login.test.ts" does not count for "web/login.test.ts".
 	const namesPath = (line: string, path: string, name: string) => {
@@ -289,7 +290,8 @@ export function classifyRedRun(
 		let section: string | undefined;
 		return lines.some((line) => {
 			const heading = fileHeading.exec(line)?.[1];
-			if (heading) {
+			// A test can print a line such as "config.json:" of its own.
+			if (heading && (testFile.test(heading) || namesTest(heading))) {
 				section = heading;
 				return false;
 			}
