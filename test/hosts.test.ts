@@ -172,6 +172,88 @@ test("E6: REQ-1 an agy-only project records its reviewer's verdict", async () =>
 	).toBeDefined();
 });
 
+test("REQ-2 an agy Stop that continues does not start a new user turn", async () => {
+	project("agy");
+	startFeature(root, "Login");
+	const { feature } = readState(stateFilePath(root));
+	if (!feature) throw new Error("no feature");
+	writeFileSync(
+		join(root, stagePath(feature, "research")),
+		"## Context\nLogin.\n",
+	);
+	const send = async (hookEventName: string, fields = {}) =>
+		JSON.parse(
+			(
+				await hook("agy", {
+					hookEventName,
+					conversationId: "c",
+					lastUserInput: "build login",
+					...fields,
+				})
+			).stdout,
+		);
+	const at = () => readState(stateFilePath(root)).userPrompts?.c?.at;
+	const asked = "2026-01-01T00:00:00.000Z";
+
+	await send("PreInvocation");
+	updateState(stateFilePath(root), (state) => {
+		if (state.userPrompts?.c) state.userPrompts.c.at = asked;
+	});
+	expect(await send("Stop")).toMatchObject({ decision: "continue" });
+	await send("PreInvocation");
+	expect(at()).toBe(asked);
+	expect(await send("Stop", { continuationActive: true })).toEqual({});
+	expect(at()).toBeUndefined();
+	await send("PreInvocation");
+	expect(at()).not.toBe(asked);
+});
+
+test("REQ-1 a Cursor reviewer's verdict counts only for the run that gave it", async () => {
+	project("cursor");
+	startFeature(root, "Login");
+	updateState(stateFilePath(root), (state) => {
+		if (state.feature) state.feature.phase = "spec";
+	});
+	const { feature } = readState(stateFilePath(root));
+	if (!feature) throw new Error("no feature");
+	const spec = stagePath(feature, "spec");
+	mkdirSync(join(root, "trume/03-specs"), { recursive: true });
+	const edit = (text: string) => writeFileSync(join(root, spec), text);
+	const send = async (event: string, task: string, fields: object) => {
+		const { stdout } = await hook("cursor", {
+			hook_event_name: event,
+			conversation_id: "main",
+			subagent_type: "reviewer",
+			task,
+			...fields,
+		});
+		return JSON.parse(stdout).followup_message;
+	};
+	const start = (id: string, task: string) =>
+		send("subagentStart", task, { subagent_id: id });
+	// Cursor's subagentStop has no subagent_id.
+	const stop = (task: string, loop_count = 0) =>
+		send("subagentStop", task, {
+			loop_count,
+			summary: `Reviewed: ./${spec}.\nVERDICT: pass`,
+		});
+	const review = () => readState(stateFilePath(root)).documentReviews?.[spec];
+
+	edit("## Goal\nLog in.\n");
+	await start("run-1", "first");
+	await start("run-2", "same");
+	edit("## Goal\nLog in and out.\n");
+	await start("run-3", "same");
+	await start("run-4", "fourth");
+	await stop("first");
+	await stop("never started");
+	expect(await stop("same")).toContain("different task text");
+	expect(await stop("same", 1)).toBeUndefined();
+	expect(review()).toBeUndefined();
+	await stop("fourth");
+	expect(review()).toBeDefined();
+});
+
 test("the Claude hooks Cursor imports from .claude/settings.json stay silent", async () => {
 	project("claude, cursor");
 	const { code, stdout } = await hook("claude", {

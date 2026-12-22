@@ -1,4 +1,6 @@
 import { spawnSync } from "node:child_process";
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 
 // Thin wrappers over the git CLI. This module imports no other trume module, so
 // any module can use it without forming an import cycle.
@@ -32,6 +34,34 @@ export function git(cwd: string, args: string[]): { ok: boolean; out: string } {
 			result.error?.message ??
 			`${result.stdout ?? ""}${result.stderr ?? ""}`.trim(),
 	};
+}
+
+// Submodules and nested repositories of `checkout` with work that is neither
+// on a remote nor in `parent`. Git records only a commit id for them, so a
+// merge does not carry that work and a clean status does not show it.
+export function unsavedRepos(checkout: string, parent: string): string[] {
+	const index = gitOutput(checkout, ["ls-files", "--stage", "-z"]);
+	return (index?.toString("utf8").split("\0") ?? [])
+		.filter((entry) => entry.startsWith("160000 "))
+		.map((entry) => entry.slice(entry.indexOf("\t") + 1))
+		.filter((path) => {
+			const dir = join(checkout, path);
+			if (!existsSync(dir) || !readdirSync(dir).length) return false;
+			// Plain files under a recorded commit id: Git ignores them.
+			if (!existsSync(join(dir, ".git"))) return true;
+			const commits = gitOutput(dir, [
+				"rev-list",
+				"HEAD",
+				"--branches",
+				"--not",
+				"--remotes",
+			])?.toString();
+			if (commits === "") return false;
+			const known =
+				commits &&
+				gitOutput(join(parent, path), ["cat-file", "--batch-check"], commits);
+			return !known || / missing$/m.test(known.toString());
+		});
 }
 
 export function parseRemoteUrl(remote: string): URL | undefined {

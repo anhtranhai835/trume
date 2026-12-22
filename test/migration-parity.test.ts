@@ -115,6 +115,23 @@ test("requires legacy observations for every mapped unit before implementation",
 	}
 });
 
+test("REQ-1 legacy observations survive a line-ending checkout but not an edit", () => {
+	const [file] = fillLegacy() as [string];
+	const text = read(file).replace("order 7.\n", "order 7.\nRead the total.\n");
+	const crlf = text.replaceAll("\n", "\r\n");
+	for (const [recorded, checkout] of [
+		[text, crlf],
+		[crlf, text],
+	] as const) {
+		write(file, recorded);
+		const { version } = legacy();
+		write(file, checkout);
+		expect(proof().legacyVersions).toContain(version);
+		write(file, checkout.replace("Read the total", "Read the tax"));
+		expect(proof().legacyVersions).not.toContain(version);
+	}
+});
+
 test("binds the tests, rollback and grill to approval and checks evidence and environment", () => {
 	const files = fillLegacy();
 	fillTarget(files);

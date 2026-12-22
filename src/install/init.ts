@@ -41,6 +41,7 @@ import {
 	installedMode,
 	planProjectInstall,
 	readText,
+	readUserText,
 	writeProjectFile,
 } from "./project-install.ts";
 import { stageScaffold } from "./stage-scaffold.ts";
@@ -101,7 +102,10 @@ function detectCommands(root: string): string[] {
 				? "yarn"
 				: "npm run";
 	const lines =
-		typeof scripts.test === "string" && scripts.test.trim()
+		// npm init writes a test script that only reports a missing test.
+		typeof scripts.test === "string" &&
+		scripts.test.trim() &&
+		!scripts.test.includes("no test specified")
 			? [`  test: ${runner} test`]
 			: [];
 	// A map needs one key; the default timeout keeps an empty one valid.
@@ -289,7 +293,7 @@ export function initProject(
 	options: InitOptions & { dryRun?: boolean },
 ): InitPlan | string[] {
 	const language = options.language.replace(/\s+/g, " ").trim() || "English";
-	const currentConfig = readText(join(root, configPath));
+	const currentConfig = readUserText(root, configPath, "init");
 	const reuseConfig = options.reuseConfig && currentConfig !== undefined;
 	const previous =
 		currentConfig === undefined ? undefined : parseProjectConfig(currentConfig);
@@ -337,6 +341,8 @@ export function initProject(
 		}
 	}
 
+	// Changing the mode with --force replaces the baseline, not other documents.
+	const modeChanged = reuseConfig && previous?.mode !== options.mode;
 	// Write a generated file unless the user changed the copy trume wrote.
 	const generate = (
 		path: string,
@@ -345,8 +351,9 @@ export function initProject(
 		otherMode?: string,
 	) => {
 		const current = readText(join(root, path));
+		const force = options.force && (!modeChanged || path === baselineFile);
 		// A re-run keeps the files; --force regenerates them over edits.
-		if (reuseConfig && current !== undefined && !options.force && !otherMode) {
+		if (reuseConfig && current !== undefined && !force && !otherMode) {
 			plan.keep.push(path);
 			return current;
 		}
@@ -356,14 +363,10 @@ export function initProject(
 			plan.keep.push(path);
 			return content;
 		}
-		if (
-			current !== undefined &&
-			!options.force &&
-			manifest[path] !== sha256(current)
-		) {
+		if (current !== undefined && !force && manifest[path] !== sha256(current)) {
 			lines.push(
 				otherMode
-					? `– kept ${path}: it is an edited ${otherMode} baseline. Move its content into the ${config.mode} template (run trume init --force --mode ${config.mode} to write it, after saving a copy).`
+					? `– kept ${path}: it is an edited ${otherMode} baseline. To get the ${config.mode} template, move this file to another name, run trume init again and copy its content over.`
 					: `– kept ${path} (edited; --force overwrites it)`,
 			);
 			plan.keep.push(path);

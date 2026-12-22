@@ -69,7 +69,7 @@ export function cutoverEvidence(root: string, feature: Feature) {
 	const config = readProjectConfig(root);
 	const units = feature.migrationUnits ?? [];
 	const proof = parityEvidence(root, feature, units);
-	if (proof.legacyVersion !== feature.legacyVersion)
+	if (!proof.legacyVersions.some((v) => v === feature.legacyVersion))
 		proof.problems.push(
 			"restore the legacy observations recorded before implementation and put target results in the target fields",
 		);
@@ -244,6 +244,8 @@ export async function evaluationProblems(
 				if (
 					!output
 						.split(/\r?\n/)
+						// Runners may indent what a test prints.
+						.map((line) => line.trim())
 						.some((line) => line === marker || line === `# ${marker}`)
 				)
 					problems.push(`parity test did not run: ${file}`);

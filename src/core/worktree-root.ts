@@ -12,7 +12,7 @@ import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { matchesAnyGlob, plannedFile } from "./globs.ts";
 import { sha256 } from "./hash.ts";
 import type { ProjectConfig } from "./project.ts";
-import type { Repo } from "./repos.ts";
+import { type Repo, repoPathKey } from "./repos.ts";
 import { writeAtomic } from "./state.ts";
 import { snapshotFiles } from "./task-changes.ts";
 import { hashFile } from "./test-lock.ts";
@@ -58,8 +58,9 @@ export function workspaceRootFiles(
 	return snapshotFiles(
 		root,
 		(file) =>
-			!repos.some(({ prefix }) => file.startsWith(prefix)) &&
-			workspaceRootInput(file, config, planned, all),
+			!repos.some(({ prefix }) =>
+				repoPathKey(file).startsWith(repoPathKey(prefix)),
+			) && workspaceRootInput(file, config, planned, all),
 		false,
 		false,
 		rootFileHash,

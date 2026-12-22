@@ -634,7 +634,7 @@ test("with cutover confirmation off, a cited deviation still waits for the user"
 	);
 	write(
 		"test/bill.test.js",
-		'// REQ-1\nrequire("node:test")("invoice parity", () => console.log("TRUME_PARITY_PASS test/bill.test.js"));\n',
+		'// REQ-1\nrequire("node:test")("invoice parity", () => console.log("    TRUME_PARITY_PASS test/bill.test.js"));\n',
 	);
 	const [unitDir] = (await import("node:fs")).readdirSync(join(root, dir));
 	const evidence = `${dir}/${unitDir}`;

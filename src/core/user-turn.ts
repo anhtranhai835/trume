@@ -7,7 +7,7 @@ import {
 	baselineEvidence,
 	baselineFile,
 } from "./baseline.ts";
-import { sha256 } from "./hash.ts";
+import { matchesHash } from "./hash.ts";
 import { stagePath } from "./layout.ts";
 import { readProjectConfig } from "./project.ts";
 import { appendLog, ensureRuntimeDir } from "./raw-log.ts";
@@ -18,10 +18,58 @@ import {
 	stateFilePath,
 	type UserPrompt,
 	updateState,
+	withNewest,
 } from "./state.ts";
 
 export const needsUserAnswer =
 	"this needs the user's answer; ask them in plain words and run it in the turn where they answer";
+
+// The merge of a pull request, not a merge conflict, a button or a local
+// `git merge`.
+const mergeWord = String.raw`(?<!(?:git|nút|hàm)\s+)\bmerge\b(?![\s-]+(?:(?:conflicts?|commits?|buttons?|functions?)\b|(?:origin/)?(?:main|master)\s+(?:in)?to\b))`;
+const mergeMention = new RegExp(mergeWord, "iu");
+// Anything unclear about who merges, or when, leaves the merge to the user.
+const mergeRefusals = [
+	// English and Vietnamese refusals, and questions about whether to merge.
+	// A comma ends the refusal ("don't wait, merge it") unless it follows the
+	// refusing word itself or a list goes on ("don't push, deploy or merge").
+	String.raw`(?<![\p{L}\p{N}_])(?:not|never|without|cannot|(?:do|ca|wo|should|must)n['’]?t|(?:should|shall)\s+(?:we|i|you)|đừng|có\s+nên)(?![\p{L}\p{N}_])(?:[^.!?,\n]{0,20}|\s*,[^.!?\n]{0,20}|[^.!?\n]{0,60}(?:or|nor|hay|hoặc)\s+)${mergeWord}`,
+	String.raw`(?<![\p{L}\p{N}_])(?:hold\s+off|khoan|not\s+(?:yet|now)|before|until|avoid|skip|leave|trước\s+khi)(?![\p{L}\p{N}_])[^.!?\n]{0,20}${mergeWord}`,
+	// These must sit next to the merge: "không có lỗi thì merge" asks for it.
+	String.raw`(?<![\p{L}\p{N}_])(?:no(?:\s+need\s+(?:to|for))?|(?:không|khong|ko|chưa|chua)(?:\s+(?:được|phép|nên|cần|muốn|phải|cho|vội)){0,2})\s+${mergeWord}`,
+	String.raw`${mergeWord},?\s+(?:or|nor|hay|hoặc)\b`,
+	// The user merges, or has to answer first.
+	String.raw`(?<![\p{L}\p{N}_])(?:i(?:['’]ll|\s+will)[^.!?,\n]{0,20}|let\s+me\s+|để\s+\S+\s+|(?:tôi|mình|anh|em)\s+(?:sẽ|tự|sẽ\s+tự)\s+)${mergeWord}`,
+	String.raw`(?<![\p{L}\p{N}_])(?:(?:when|once|after|until)\s+i\b|wait\s+for\s+my\b|(?:chờ|đợi|khi)\s+(?:tôi|mình|anh)(?![\p{L}]))[^.!?\n]{0,40}${mergeWord}`,
+	String.raw`${mergeWord}[^.!?\n]{0,40}(?<![\p{L}])(?:(?:when|once|after|until|if)\s+i\b|ask\s+me\s+first|(?:khi|chờ|đợi)\s+(?:tôi|mình|anh)(?![\p{L}])|hỏi\s+tôi)`,
+	// A question asks nothing of the agent, except "can you merge it?".
+	String.raw`(?:^|[.!?]\s|\n)(?!\s*(?:please|(?:can|could|would|will)\s+you\s+(?:(?:please|now|just)\s+)?merge)\b)(?:[^.!?\n]|[.](?=\S))*${mergeWord}(?:[^.!?\n]|[.](?=\S))*\?(?=\s|$)`,
+	String.raw`${mergeWord}[^.!?,\n]{0,40}(?<![\p{L}])(?:không|khong)\s*(?:[.!,\n]|$)`,
+	// A refusal that closes the clause after the merge: "merge PR 12 thì chưa".
+	String.raw`${mergeWord}(?:(?!\b(?:and|then)\b|và|rồi)[^.!?,;\n]){0,40}(?:[.!?,;]\s*(?:(?:nhưng|but)\s+)?)?(?<![\p{L}\p{N}_])(?:(?:thì\s+)?(?:chưa|chua|khoan|đừng)|thì\s+(?:không|khong|ko)|(?<=\?\s*)(?:no|không|khong|ko)|(?:để\s+)?sau|not\s+(?:yet|now)|later|hold\s+off|wait)(?:\s+(?:đã|vội|đâu|được|nhé|nhe|nha|nhá|ạ))*\s*(?:[.!?,;\n]|$)`,
+].map((pattern) => new RegExp(pattern, "iu"));
+// An answer that turns down what the prompt asked for without naming it.
+const refusedAnswer =
+	/^\s*(?:no|nope|not|never|don['’]?t|hold|wait|later|cancel|leave|skip|stop|không|khong|ko|chưa|chua|đừng|khoan|thôi|để\s+sau)(?![\p{L}\p{N}_])/imu;
+
+// The pull requests a message asks to merge, as `owner/repo#42` or `#42`.
+// Empty when it names none, null when it does not ask for a merge.
+export function mergeTargets(message: string): string[] | null {
+	const text = message.normalize("NFC");
+	if (
+		!mergeMention.test(text) ||
+		mergeRefusals.some((refusal) => refusal.test(text))
+	)
+		return null;
+	const named = text.matchAll(
+		/(?:(?:https?:\/\/)?((?:[\w.-]+\/)?[\w.-]+\/[\w.-]+))?(?:#|\bpulls?\/|\/pull\/|\bPR\s*#?)(\d+)\b/gi,
+	);
+	return [
+		...new Set(
+			Array.from(named, ([, repo = "", number]) => `${repo}#${number}`),
+		),
+	];
+}
 
 export function recordUserPrompt(
 	root: string,
@@ -35,6 +83,8 @@ export function recordUserPrompt(
 		at: new Date().toISOString(),
 		text: original,
 		prompt: original,
+		// Decided on the whole message; only its start is kept.
+		merge: mergeTargets(text),
 	};
 	ensureRuntimeDir(root);
 	updateState(stateFilePath(root), (state) => {
@@ -83,19 +133,29 @@ export function recordQuestionAnswer(
 		.join("\n");
 	if (!text) return;
 	const answer = text.slice(0, 300);
+	const asked = mergeTargets(text);
+	const refused =
+		!asked && (mergeMention.test(text) || refusedAnswer.test(text));
 	ensureRuntimeDir(root);
 	updateState(stateFilePath(root), (state) => {
 		const previous = Object.hasOwn(state.userPrompts ?? {}, sessionId)
 			? state.userPrompts?.[sessionId]
 			: undefined;
 		const original = previous?.prompt ?? previous?.text.slice(0, 300) ?? "";
+		const answeredAt = new Date().toISOString();
 		state.userPrompts = {
 			...state.userPrompts,
 			[sessionId]: {
 				sessionId,
-				at: previous?.at ?? new Date().toISOString(),
+				at: previous?.at ?? answeredAt,
+				answeredAt,
 				text: original ? `${original}\n${answer}` : answer,
 				prompt: original,
+				merge: refused
+					? null
+					: asked?.length
+						? asked
+						: (previous?.merge ?? asked),
 			},
 		};
 	});
@@ -118,6 +178,10 @@ export function allowPromptCommands(
 				...commands.map(commandKey),
 			],
 		};
+		state.sessions = withNewest(state.sessions, sessionId, {
+			...state.sessions?.[sessionId],
+			commandsAllowedAt: Date.now(),
+		});
 	});
 }
 
@@ -143,14 +207,23 @@ export function takeCommandPrompt(
 				Object.hasOwn(state.userPrompts ?? {}, session) &&
 				commands.includes(key),
 		);
-		if (sessions.length > 1)
+		// An interrupted turn can leave a command it never ran.
+		const cutoff = Date.now() - 300_000;
+		const live =
+			sessions.length > 1
+				? sessions.filter(
+						([session]) =>
+							(state.sessions?.[session]?.commandsAllowedAt ?? 0) > cutoff,
+					)
+				: sessions;
+		if (sessions.length > 1 && live.length !== 1)
 			throw Object.assign(
 				new Error(
 					"Multiple sessions authorized this command. Retry once their other turn ends.",
 				),
 				{ code: ambiguousCommandPrompt },
 			);
-		const match = sessions[0];
+		const match = live[0];
 		if (!match) return undefined;
 		const [session, commands] = match;
 		commands.splice(commands.indexOf(key), 1);
@@ -238,13 +311,16 @@ export function specReviewVersion(
 	root: string,
 	feature: NonNullable<RuntimeState["feature"]>,
 	content?: string,
+	lineEnding?: string,
 ): string {
 	const hash = createHash("sha256");
 	for (const doc of reviewDocs) {
-		const text =
+		const saved =
 			doc === "spec" && content !== undefined
 				? content
 				: readReviewDoc(join(root, stagePath(feature, doc)));
+		const text =
+			lineEnding === undefined ? saved : saved?.replace(/\r?\n/g, lineEnding);
 		// Preserve existing review versions when the feature predates Brainstorm.
 		if (text !== undefined || doc !== "brainstorm")
 			hash.update(JSON.stringify(text ?? null));
@@ -263,13 +339,23 @@ export function specVersionApproved(
 	spec: string | undefined,
 ): boolean {
 	const approval = feature.approvals;
-	if (spec === undefined || sha256(spec) !== approval?.spec) return false;
-	if (approval.specSupport !== undefined)
-		return approval.specSupport === supportingDocsVersion(root, feature);
-	// Early releases recorded only the approved spec hash.
+	if (
+		spec === undefined ||
+		!approval?.spec ||
+		!matchesHash(spec, approval.spec)
+	)
+		return false;
+	const supported = approval.specSupport !== undefined;
+	const version = supported ? approval.specSupport : approval.specReview;
+	// Early releases recorded only the approved spec hash. A checkout can
+	// rewrite the line endings of every document.
 	return (
-		approval.specReview === undefined ||
-		approval.specReview === specReviewVersion(root, feature, spec)
+		version === undefined ||
+		[undefined, "\n", "\r\n"].some(
+			(lineEnding) =>
+				version ===
+				specReviewVersion(root, feature, supported ? "" : spec, lineEnding),
+		)
 	);
 }
 

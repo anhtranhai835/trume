@@ -40,10 +40,17 @@ import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
 import { productSnapshot } from "../src/core/review-diff.ts";
 import * as runtimeState from "../src/core/state.ts";
 import { startTask, taskContextLine } from "../src/core/task.ts";
-import { hashFile, reopenTest } from "../src/core/test-lock.ts";
+import { filesOutsideScope } from "../src/core/task-changes.ts";
+import {
+	hashFile,
+	reopenTest,
+	verifyLockedTestHashes,
+} from "../src/core/test-lock.ts";
 import {
 	documentReviewVersions,
+	recordQuestionAnswer,
 	recordUserPrompt,
+	specVersionApproved,
 } from "../src/core/user-turn.ts";
 import { verifyStop } from "../src/core/verify.ts";
 import { userCommand } from "../src/core/workflow-actions.ts";
@@ -311,6 +318,9 @@ describe("UI design", () => {
 		writeOptions(2);
 		expect(() => choose?.()).toThrow("current spec and three design options");
 		featureStop(root);
+		// The user has not seen the changed options yet.
+		expect(() => choose?.()).toThrow("needs the user's answer");
+		prompt.at = "2099-01-01T00:00:00.000Z";
 		expect(choose?.()).toContain(
 			'picked design B for F001 (user\'s message: "I pick B.")',
 		);
@@ -1125,6 +1135,45 @@ describe("spec and plan validation", () => {
 			featureStop(root);
 		}
 	}
+
+	test("REQ-2: an answer to a question asked after the request approves the plan", async () => {
+		toSpec();
+		fill(doc("spec"));
+		approveDoc(root, "F001", "spec");
+		featureStop(root, "plan");
+		fill(doc("plan"));
+		recordUserPrompt(root, "plan", "Draft the Login plan");
+		featureStop(root, "plan", true);
+		const approve = () => {
+			const prompt = readState(stateFilePath(root)).userPrompts?.plan;
+			return userCommand(root, "approve", ["plan"], "plan", prompt)?.();
+		};
+		expect(approve).toThrow("needs the user's answer");
+		// The answer needs a later clock reading than the request.
+		await Bun.sleep(5);
+		recordQuestionAnswer(root, "plan", { answers: { Plan: "Approve" } });
+		expect(approve()).toContain("approved trume/05-plans/F001-login.md");
+	});
+
+	test("REQ-1: a checkout that rewrites line endings keeps the spec approved", () => {
+		toSpec();
+		fill(doc("spec"));
+		approveDoc(root, "F001", "spec");
+		const approved = () => {
+			const current = feature();
+			if (!current) throw new Error("no feature");
+			const spec = readFileSync(doc("spec"), "utf8");
+			return specVersionApproved(root, current, spec);
+		};
+		for (const name of ["spec", "research", "grill", "brainstorm"] as const)
+			writeFileSync(
+				doc(name),
+				readFileSync(doc(name), "utf8").replaceAll("\n", "\r\n"),
+			);
+		expect(approved()).toBe(true);
+		fs.appendFileSync(doc("research"), "One more finding.\r\n");
+		expect(approved()).toBe(false);
+	});
 
 	test("REQ-2: only a later user turn can approve the current plan before next starts implementation", () => {
 		toSpec();
@@ -2168,6 +2217,73 @@ describe("tasks from the plan", () => {
 				[draft]: { "REQ-4": 1 },
 				[other]: { "REQ-6": 1 },
 			});
+		},
+	);
+
+	test.each([
+		["active", "code"],
+		["parked", "code"],
+		["active", "test"],
+	] as const)(
+		"resuming a feature leaves other committed work out of its %s %s task",
+		(location, phase) => {
+			const backlog = join(root, inputBacklog);
+			mkdirSync(dirname(backlog), { recursive: true });
+			writeFileSync(backlog, "- [ ] F001 Login\n");
+			toImplement();
+			const write = (file: string, text: string) => {
+				mkdirSync(dirname(join(root, file)), { recursive: true });
+				writeFileSync(join(root, file), text);
+			};
+			const [added, broken, own, removed, shared] = [
+				"test/added.test.ts",
+				"test/broken.test.ts",
+				"test/own.test.ts",
+				"test/removed.test.ts",
+				"test/shared.test.ts",
+			] as const;
+			for (const file of [broken, removed, shared]) write(file, "// REQ-2\n");
+			commitAll(root);
+			expect(startNextTask(root, "s2")).toContain("starting task T01");
+			write(own, "// REQ-1\n");
+			updateState(stateFilePath(root), (state) => {
+				const planTask = state.feature?.tasks?.[0];
+				if (!planTask || !state.task)
+					throw new Error("Expected an active task");
+				if (phase === "test") return;
+				state.task.phase = "code";
+				state.task.lockedTests = {
+					...state.task.baseTestSnapshots,
+					[own]: hashFile(join(root, own)),
+				};
+				if (location === "active") return;
+				planTask.blockedTask = {
+					...state.task,
+					phase: "blocked",
+					blockedFrom: "code",
+				};
+				delete state.task;
+			});
+			commitAll(root);
+			write(broken, "// weakened before the pause\n");
+			expect(closeWork(root)).toContain("paused feature F001");
+			for (const file of [added, own, shared]) write(file, "// REQ-3\n");
+			write("src/other.ts", "export {};\n");
+			rmSync(join(root, removed));
+			commitAll(root);
+			write(added, "// not committed\n");
+
+			expect(startBacklogFeature(root)?.id).toBe("F001");
+			if (location === "parked") resume(root, "F001-T01");
+			const { task } = readState(stateFilePath(root));
+			if (!task) throw new Error("Expected the resumed task");
+			expect(task.phase).toBe(phase);
+			expect(verifyLockedTestHashes(root, task.lockedTests)).toEqual(
+				phase === "code" ? [added, broken, own] : [],
+			);
+			expect(
+				filesOutsideScope(root, task, readProjectConfig(root).paths),
+			).toEqual([]);
 		},
 	);
 

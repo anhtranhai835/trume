@@ -39,6 +39,7 @@ import { filesOutsideScope } from "./task-changes.ts";
 import { parallelResumeProblem, withTaskParentLock } from "./task-locks.ts";
 import {
 	classifyRedRun,
+	fileMatches,
 	findChangedTestFiles,
 	inTestScope,
 	refreshTestScope,
@@ -325,8 +326,11 @@ export async function verifyStop(
 		);
 		const reopened = activeTask.reopenedTestSnapshots;
 		const redPaths = changed
-			.filter(({ path, hash }) => reopened?.[path] !== hash)
-			.map(({ path }) => path);
+			.map(({ path }) => path)
+			.filter((path) => {
+				const hash = reopened?.[path];
+				return !hash || !fileMatches(join(projectRoot, path), hash);
+			});
 		// An existing test is edited or added to here, never removed: a deleted
 		// file would drop out of every lock below.
 		const baselinePaths = Object.keys(activeTask.baseTestSnapshots);
@@ -528,11 +532,8 @@ export async function verifyStop(
 						!Object.hasOwn(latestTests, path) &&
 						!existsSync(join(projectRoot, path)),
 				) ||
-				lockedKeys.some(
-					(path) =>
-						!Object.hasOwn(latestTests, path) ||
-						latestTests[path] !== lockedTests[path],
-				)
+				lockedKeys.some((path) => !Object.hasOwn(latestTests, path)) ||
+				verifyLockedTestHashes(projectRoot, lockedTests).length
 			)
 				return {
 					type: "continue",
@@ -868,16 +869,23 @@ export async function verifyStop(
 	}
 
 	if (test === undefined) return allow;
+	// Code that is back at the last green run counts as passing again.
+	const greenAgain = () => {
+		if (!Object.hasOwn(current.attempts, event.sessionId)) return allow;
+		return updateState(statePath, (state) => {
+			delete state.attempts[event.sessionId];
+			rmSync(adviceFilePath(projectRoot), { force: true });
+			return allow;
+		});
+	};
 	const before = suiteFingerprint(projectRoot, config);
 	const baseline = Object.hasOwn(current.baselines ?? {}, event.sessionId)
 		? current.baselines?.[event.sessionId]
 		: undefined;
-	if (
-		!current.retryVerification &&
-		before !== undefined &&
-		(before === current.lastPassFingerprint || before === baseline)
-	)
-		return allow;
+	if (!current.retryVerification && before !== undefined) {
+		if (before === current.lastPassFingerprint) return greenAgain();
+		if (before === baseline) return allow;
+	}
 
 	const packageBaseline = Object.hasOwn(
 		current.checkoutBaselines ?? {},
@@ -901,7 +909,7 @@ export async function verifyStop(
 		scoped?.fingerprint !== undefined &&
 		scoped.fingerprint === current.lastPassFingerprint
 	)
-		return allow;
+		return greenAgain();
 	const { result, after, stable, label } = await testedRun(check, scoped);
 	const checkedTest = label ?? test;
 	ensureRuntimeDir(projectRoot);

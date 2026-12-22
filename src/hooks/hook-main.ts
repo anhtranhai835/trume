@@ -250,9 +250,13 @@ export async function runHook(
 		const turnBroken =
 			event.kind === "ignored" &&
 			(event.event === "Interrupt" || event.event === "StopFailure");
+		// agy repeats the last user input after a Stop that continues, so its turn
+		// ends only once Stop lets the agent go (below).
+		const agyStop = source === "agy" && event.kind === "stop";
 		if (
 			(event.kind === "stop" || event.kind === "session-end" || turnBroken) &&
-			!event.agentId
+			!event.agentId &&
+			!agyStop
 		)
 			endUserTurn(projectRoot, event.sessionId);
 		let decision: HookDecision;
@@ -321,6 +325,8 @@ export async function runHook(
 						reason: `${decision.reason}\n\n${repoNote}`,
 					};
 			}
+			if (agyStop && decision.type === "allow")
+				endUserTurn(projectRoot, event.sessionId);
 		} else if (event.kind === "subagent-start") {
 			decision = handleSubagentStart(event, projectRoot);
 			const role = resolveAgentRole(

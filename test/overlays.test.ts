@@ -11,6 +11,10 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import {
+	featureTemplateSource,
+	renderFeatureDoc,
+} from "../src/core/templates.ts";
 import { overlayAsset } from "../src/overlays/overlay-assets.ts";
 import { pendingOverlayReviews } from "../src/overlays/overlay-drafts.ts";
 import {
@@ -388,6 +392,18 @@ test("uses the effective template for a new feature and keeps existing documents
 	expect((await cli(root, "doctor")).stdout).toContain(
 		"overlay store must be a local directory",
 	);
+});
+
+test("a feature opened before layered plans uses its own plan template instead of the overlay", () => {
+	const asset = overlayAsset("template", "feature/plan");
+	applyOverlay(root, asset, `${asset.base}\nHouse rules.\n`);
+	const feature = { id: "F001", name: "Pickup" };
+	expect(renderFeatureDoc("plan", feature, root)).toEndWith(
+		featureTemplateSource("plan", false),
+	);
+	expect(
+		renderFeatureDoc("plan", { ...feature, layeredPlan: true }, root),
+	).toContain("House rules.");
 });
 
 test("a pending proposal whose draft is a folder does not stop other reviews", () => {

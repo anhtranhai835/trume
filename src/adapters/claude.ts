@@ -71,7 +71,10 @@ export function claudeToEvent(raw: unknown): HookEvent {
 		case "SessionStart":
 			return { ...metadata, kind: "session-start", source: payload.source };
 		case "UserPromptSubmit":
-			return { ...metadata, kind: "prompt", prompt: payload.prompt };
+			// Claude Code reports a finished background task as a prompt.
+			return payload.prompt.trimStart().startsWith("<task-notification>")
+				? { ...metadata, kind: "ignored", event: payload.hook_event_name }
+				: { ...metadata, kind: "prompt", prompt: payload.prompt };
 		case "PreToolUse":
 			return {
 				...metadata,

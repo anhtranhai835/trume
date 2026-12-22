@@ -86,6 +86,26 @@ describe("spec validator", () => {
 		);
 	});
 
+	test("REQ-1 reports requirements that are not bullets and accepts detail lines", () => {
+		const unread = "write REQ-2 as a bullet: - REQ-2: …";
+		for (const [line, problems] of [
+			["1. REQ-2: b", [unread]],
+			["### REQ-2: b", [unread]],
+			["+ REQ-2: b", [unread]],
+			["| REQ-2 | b |", [unread]],
+			["**REQ-2**: b", [unread]],
+			["  - **REQ-2**: b", [unread]],
+			["REQ-1 also covers b.", []],
+			["  - REQ-1 applies here too", []],
+			["  - REQ-1: b", ["REQ-1 is duplicated"]],
+			[
+				"  - [NEEDS CLARIFICATION: which timeout?]",
+				["Resolve every [NEEDS CLARIFICATION] marker"],
+			],
+		] as const)
+			expect(specProblems(spec(`- REQ-1: a\n${line}`))).toEqual([...problems]);
+	});
+
 	test("requires each approved spec revision to append a changelog row", () => {
 		const firstRow = "| 2026-11-26 | Initial scope | Agreed in Grill |\n";
 		const approved = spec("- REQ-1: Start a session.") + firstRow;

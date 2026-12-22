@@ -6,6 +6,40 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 
 ### Fixed
 
+- `gh pr merge` follows the whole message and the latest answer. It stays blocked when the user declines, keeps the merge or wants to be asked first.
+- Design choices and migration cutover need an answer given after trume asked, as plan approval does. An answer to a question asked after the plan was presented can approve it.
+- An agy Stop that continues the work and a Claude Code background task notification no longer count as a user turn.
+- Cursor reviewer and implementer results are matched to the run that gave them, so a Cursor project can approve a spec.
+- A reviewer's unreadable verdict line no longer lets a verdict quoted from an earlier review count. Document reviews count when the path is written with `./`, backslashes, an absolute path or a final period.
+- TEST accepts a test that fails because an existing module does not export the new function yet, or because product code throws a JSON syntax error.
+- TEST recognizes failing tests in folders with spaces, brackets or parentheses, such as `app/[id]/`.
+- TEST no longer locks a test file that cannot be parsed, and no longer takes a pytest progress line or a vitest or jest log label as proof that a new test failed.
+- Test locks, approved specs, plans, input digests and legacy evidence survive a line-ending change made by Git, for example after switching branches with `core.autocrlf`.
+- A resumed feature accepts older tests that other work changed and committed during the pause, and leaves that work out of its review diff and scope warning.
+- Returning to the last green code resets the count of failed stops.
+- A green run counts when the project contains an untracked Git repository. A test command that leaves a background process running is judged by its exit code.
+- The failure preview starts at the failing test, not at a passing test with "error" in its name.
+- A task merge stops when a submodule or nested repository holds commits that exist only in the task worktree, and cleanup keeps such a worktree.
+- Restarting a workspace task no longer overwrites documents edited in its workspace; trume names the files to move first.
+- Files ignored by the workspace root's `.gitignore` are no longer reviewed, merged or reported as conflicts in task workspaces.
+- A workspace task can merge after a repo it did not change catches up with the feature branch.
+- A task can restart after its worktree folder was deleted by hand. Cleanup removes a workspace whose only difference is a document changed in the main checkout.
+- On Windows, task workspaces accept a different casing of the drive letter or a repo path, cleanup recovers from a worktree folder that was still open, and state updates wait for a lock file that is being deleted.
+- `install.sh` and `install.ps1` no longer report a missing `trume` command after a successful install.
+- `trume init` and `trume upgrade` stop before writing when `CLAUDE.md` or `AGENTS.md` has an unpaired trume marker line, or when a file they rewrite is not UTF-8. Settings files with a BOM work.
+- Changing the mode with `trume init --force --mode` replaces the baseline and keeps your other documents.
+- Running `trume init` again offers the project's saved CLIs first and applies the one you pick. It ignores the placeholder test script that `npm init` writes.
+- `trume upgrade` refreshes agent files from older releases that were never edited, and dropping a host removes them. Edited agent files stay. Dropping a host leaves hook files without a trume hook alone.
+- `trume add taste` fails with a clear message when the project uses neither Claude Code nor Codex, and `trume status` names a damaged overlay file and shows the rest.
+- Features opened before layered plans use their own plan and spec templates even when the project has an overlay for them.
+- The spec check reports requirements that are not bullets and `[NEEDS CLARIFICATION: …]` markers, and no longer calls a detail bullet a duplicate.
+- Input digests with CRLF line endings have every source heading checked, and system files such as `.DS_Store` no longer count as inputs.
+- Migration parity accepts the pass marker when the test runner indents it.
+- The guard no longer blocks a command because it misread the output of another command stored in a variable, such as `$p = Join-Path ...`, or because it deletes a temporary file through a variable or `~`.
+- The guard checks every file a loop writes, globs and braces that match locked tests or protected files, PowerShell path lists without `-Path`, commands whose result is assigned to a variable, and file lists from `grep -l` and `rg -l`.
+- The guard covers `perl -i`, `Rename-Item`, `Clear-Content`, `Tee-Object` and `[IO.File]::WriteAllText`.
+- A `>` in shell arithmetic, or in most PowerShell strings that use `` `n ``, no longer counts as a file write. PowerShell variables that hold a path with spaces are read as one path.
+- The guard is much faster on commands with long text.
 - Guard checks commands inside PowerShell blocks such as `try { }`, `Else { }` and `ForEach-Object { }`.
 - Vietnamese refusals, "can't merge", "should we merge?" and refusals after the request ("merge #42? Not yet") no longer authorize `gh pr merge`.
 - Guard checks commands run through `env -S` and `xargs`, including paths piped into `xargs`, `Remove-Item` or a shell.

@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import type { HookDecision, HookEvent } from "../hooks/event.ts";
 import { baselineEvidence, baselineFile } from "./baseline.ts";
 import { taskEscalation, taskReview } from "./layout.ts";
@@ -45,7 +45,7 @@ const adviceFile = ".trume/advice.md";
 // Markdown decoration around a verdict line (`**VERDICT:** pass`,
 // `## VERDICT: pass`, `- \`VERDICT: fail\``) is ignored. Lines in fenced
 // examples never count, and quoted lines (`> VERDICT: fail` from an earlier
-// round) count only when no plain line gives a verdict.
+// round) count only when no plain line gives a verdict, readable or not.
 const verdictLine = /^verdict\s*:\s*(pass|fail)\.?$/i;
 
 function reviewLines(text: string): { line: string; quoted: boolean }[] {
@@ -66,12 +66,16 @@ export function parseReviewVerdict(
 	if (!text?.trim()) return null;
 	const plain = new Set<"pass" | "fail">();
 	const quoted = new Set<"pass" | "fail">();
+	let unreadable = false;
 	for (const { line, quoted: isQuoted } of reviewLines(text)) {
 		const value = verdictLine.exec(line)?.[1]?.toLowerCase();
 		if (value === "pass" || value === "fail")
 			(isQuoted ? quoted : plain).add(value);
+		// `VERDICT: fail — 2 blockers` is this round's answer, so an earlier
+		// quoted verdict cannot stand in for it.
+		if (!value && !isQuoted && /^verdict\s*:/i.test(line)) unreadable = true;
 	}
-	const found = plain.size ? plain : quoted;
+	const found = plain.size || unreadable ? plain : quoted;
 	if (found.size !== 1) return null;
 	return found.has("pass") ? "pass" : "fail";
 }
@@ -140,6 +144,13 @@ export function handleSubagentStart(
 	projectRoot: string,
 ): Extract<HookDecision, { type: "allow" }> {
 	const role = resolveAgentRole(event.agentType, projectRoot, event.cli);
+	const run = cursorRun(event);
+	if (run && role) {
+		ensureRuntimeDir(projectRoot);
+		updateState(stateFilePath(projectRoot), (state) => {
+			state.agentTypes = { ...state.agentTypes, [run]: event.agentType };
+		});
+	}
 	if (role === "debugger") {
 		const taskId = readState(stateFilePath(projectRoot)).task?.id;
 		if (!taskId) return { type: "allow" };
@@ -180,6 +191,13 @@ export function handleSubagentStart(
 		});
 	});
 	return { type: "allow" };
+}
+
+// A Cursor run is "<subagent_id>#<task digest>"; its stop has no subagent_id.
+function cursorRun(event: HookEvent): string | undefined {
+	return event.cli === "cursor" && event.agentId?.includes("#")
+		? event.agentId
+		: undefined;
 }
 
 function isPhaseRole(role: AgentRole | undefined): role is PhaseRole {
@@ -280,12 +298,19 @@ export function reviewedDocument(
 		const path = /^Reviewed:\s*(.+)$/i
 			.exec(line)?.[1]
 			?.trim()
+			.replace(/\.$/, "")
 			.replace(/^["']|["']$/g, "");
 		if (!path) continue;
 		if (!quoted) return path;
 		quotedPath ??= path;
 	}
 	return quotedPath;
+}
+
+// Reviewers also write ./paths, backslashes and absolute paths.
+function projectPath(root: string, path: string): string {
+	const absolute = resolve(root, path.replaceAll("\\", "/"));
+	return relative(root, absolute).replaceAll("\\", "/");
 }
 
 function finishDocumentReview(
@@ -308,7 +333,7 @@ function finishDocumentReview(
 	const target =
 		reviewed && reviewed === baselineTargets.join(" and ")
 			? baselineFile
-			: reviewed;
+			: reviewed && projectPath(root, reviewed);
 	// A plan or branch reviewer can start while documents await review.
 	// Only a named, tracked document needs a verdict. Keep the task retry.
 	if (
@@ -436,6 +461,35 @@ function agyReport(event: SubagentStopEvent): string | undefined {
 }
 
 export function handleSubagentStop(
+	stop: SubagentStopEvent,
+	projectRoot: string,
+): SubagentStopDecision {
+	const run = cursorRun(stop);
+	if (!run) return finishSubagent(stop, projectRoot);
+	const path = stateFilePath(projectRoot);
+	const types = readState(path).agentTypes ?? {};
+	const open = Object.keys(types).filter(
+		(id) => types[id] === stop.agentType && id.endsWith(run),
+	);
+	// Two open runs with the same task text cannot be told apart. Keep both:
+	// dropping one would let the other's late answer pass as a newer run's.
+	if (open.length > 1) {
+		if (stop.stopHookActive) return { type: "allow" };
+		return {
+			type: "continue",
+			reason: `trume: more than one ${stop.agentType} run has this task text, so this result cannot be matched to its run and was not recorded.\nNext: Start one ${stop.agentType} again with a different task text.`,
+		};
+	}
+	const agentId = open[0] ?? run;
+	const decision = finishSubagent({ ...stop, agentId }, projectRoot);
+	if (open.length && decision.type === "allow")
+		updateState(path, (state) => {
+			delete state.agentTypes?.[agentId];
+		});
+	return decision;
+}
+
+function finishSubagent(
 	stop: SubagentStopEvent,
 	projectRoot: string,
 ): SubagentStopDecision {

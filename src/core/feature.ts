@@ -3,6 +3,7 @@ import { join, relative } from "node:path";
 import { requireBaseline } from "./baseline.ts";
 import { ensureDoc } from "./feature-documents.ts";
 import { expireTaskOverrides } from "./gates.ts";
+import { gitOutput } from "./git.ts";
 import { sha256 } from "./hash.ts";
 import {
 	backlogItems,
@@ -21,6 +22,7 @@ import {
 import { refreshMigrationUnits } from "./migration-parity.ts";
 import { type ProjectConfig, readProjectConfig } from "./project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
+import { projectRepos } from "./repos.ts";
 import {
 	type Feature,
 	maxAttempts,
@@ -31,14 +33,25 @@ import {
 	updateState,
 	writeAtomic,
 } from "./state.ts";
-import { discardTask, unfinishedTaskError } from "./task.ts";
+import { discardTask, taskBaseline, unfinishedTaskError } from "./task.ts";
+import { parkTask } from "./task-changes.ts";
 import {
 	dropFeatureLocks,
 	type Locks,
 	readLocks,
 	withWorkspaceWorktrees,
 } from "./task-locks.ts";
-import { relockTests, snapshotTestFiles, testReqCounts } from "./test-lock.ts";
+import {
+	carryTestBaseline,
+	changedLockedTests,
+	fileMatches,
+	hashFile,
+	inTestScope,
+	relockTests,
+	snapshotTestFiles,
+	testReqCounts,
+	verifyLockedTestHashes,
+} from "./test-lock.ts";
 import { documentOrder as docOrder, type StopDecision } from "./workflow.ts";
 
 export function slugify(name: string): string {
@@ -222,12 +235,69 @@ function restoreWorktrees(root: string, id: string): void {
 	);
 }
 
+const isInTest = (task: TaskState) =>
+	task.phase === "test" ||
+	(task.phase === "blocked" && task.blockedFrom === "test");
+
+// Other work may commit edits to older tests while this task waits. Its locks
+// follow those commits; its own tests, files that already broke their lock
+// before the pause and edits without a commit do not.
+function refreshPausedLocks(
+	projectRoot: string,
+	config: ProjectConfig,
+	task: TaskState,
+	broken: string[],
+): void {
+	const { tests, ignore } = config.paths;
+	const kept = new Set([...broken, ...Object.keys(changedLockedTests(task))]);
+	const committed: Record<string, string> = {};
+	for (const repo of projectRepos(projectRoot, config)) {
+		const pausedAt = task.resumeCommits?.[repo.key];
+		const diff =
+			pausedAt &&
+			gitOutput(repo.dir, [
+				"diff",
+				"--name-status",
+				"--relative",
+				"--no-renames",
+				"-z",
+				pausedAt,
+				"HEAD",
+				"--",
+				".",
+			]);
+		const entries = diff ? diff.toString("utf8").split("\0") : [];
+		for (let i = 0; i + 1 < entries.length; i += 2) {
+			const name = entries[i + 1] ?? "";
+			const file = `${repo.prefix}${name}`;
+			if (kept.has(file) || !inTestScope(file, tests, ignore)) continue;
+			if (entries[i] === "D") {
+				delete task.lockedTests[file];
+				delete task.baseTestSnapshots[file];
+				delete task.baseTestReqs?.[file];
+				continue;
+			}
+			const blob = gitOutput(repo.dir, ["cat-file", "blob", `HEAD:./${name}`]);
+			if (!blob) continue;
+			const path = join(projectRoot, file);
+			const hash = sha256(blob);
+			committed[file] =
+				existsSync(path) && fileMatches(path, hash) ? hashFile(path) : hash;
+		}
+	}
+	Object.assign(task, carryTestBaseline(projectRoot, task, committed));
+	Object.assign(task.lockedTests, committed);
+}
+
 function refreshPausedTestBaseline(
 	projectRoot: string,
-	{ paths }: ProjectConfig,
+	config: ProjectConfig,
 	task: TaskState,
 	changes: string[],
 ): void {
+	if (!isInTest(task))
+		return refreshPausedLocks(projectRoot, config, task, changes);
+	const { paths } = config;
 	const pending = new Set(changes);
 	const snapshots = snapshotTestFiles(projectRoot, paths.tests, paths.ignore);
 	for (const file of pending) delete snapshots[file];
@@ -249,14 +319,13 @@ function refreshPausedTestBaseline(
 }
 
 function pausedTestFiles(
+	projectRoot: string,
 	task: TaskState | undefined,
 	snapshot: () => Record<string, string>,
 ): string[] | undefined {
-	if (
-		task?.phase !== "test" &&
-		!(task?.phase === "blocked" && task.blockedFrom === "test")
-	)
-		return undefined;
+	if (!task) return undefined;
+	if (!isInTest(task))
+		return verifyLockedTestHashes(projectRoot, task.lockedTests);
 	const current = snapshot();
 	const base = task.baseTestSnapshots;
 	return [...new Set([...Object.keys(base), ...Object.keys(current)])].filter(
@@ -327,6 +396,22 @@ function openNewFeature(
 					paused.task,
 					paused.pausedTestChanges,
 				);
+			// As when a parked task resumes: work committed or left in the checkout
+			// meanwhile is not this task's. Older pauses did not save its files.
+			if (paused?.task?.parkedFiles) {
+				const { files = [], parkedFiles, baseChanges } = paused.task;
+				const baseline = taskBaseline(
+					projectRoot,
+					config,
+					[...files, ...parkedFiles],
+					baseChanges,
+				);
+				paused.task = {
+					...paused.task,
+					baseChanges: baseline.baseChanges,
+					resumeCommits: baseline.baseCommits,
+				};
+			}
 			for (const { id, blockedTask } of feature.tasks ?? []) {
 				const changes = paused?.pausedBlockedTestChanges?.[id];
 				if (changes && blockedTask)
@@ -437,6 +522,26 @@ function closeOpenWork(projectRoot: string, current: Feature): string {
 				// Use the runtime state format so task and feature snapshots are
 				// validated by the same reader as the active state.
 				const task = ownsTask ? state.task : undefined;
+				// Until the feature resumes, resumeCommits holds the pause commits.
+				const { baseCommits: resumeCommits } = taskBaseline(
+					projectRoot,
+					readProjectConfig(projectRoot),
+				);
+				const pausedTask = task && {
+					...parkTask(projectRoot, task),
+					resumeCommits,
+				};
+				const pausedFeature = {
+					...state.feature,
+					tasks: state.feature?.tasks?.map((entry) =>
+						entry.blockedTask
+							? {
+									...entry,
+									blockedTask: { ...entry.blockedTask, resumeCommits },
+								}
+							: entry,
+					),
+				};
 				let snapshots: Record<string, string> | undefined;
 				const snapshot = () => {
 					if (!snapshots) {
@@ -449,16 +554,16 @@ function closeOpenWork(projectRoot: string, current: Feature): string {
 					}
 					return snapshots;
 				};
-				const pausedTestChanges = pausedTestFiles(task, snapshot);
+				const pausedTestChanges = pausedTestFiles(projectRoot, task, snapshot);
 				const pausedBlockedTestChanges = Object.fromEntries(
 					(state.feature?.tasks ?? []).flatMap(({ id, blockedTask }) => {
-						const changes = pausedTestFiles(blockedTask, snapshot);
+						const changes = pausedTestFiles(projectRoot, blockedTask, snapshot);
 						return changes ? [[id, changes] as const] : [];
 					}),
 				);
 				writeAtomic(
 					pausedFeaturePath(projectRoot, current.id),
-					`${JSON.stringify({ feature: state.feature, task, pausedTestChanges, pausedBlockedTestChanges })}\n`,
+					`${JSON.stringify({ feature: pausedFeature, task: pausedTask, pausedTestChanges, pausedBlockedTestChanges })}\n`,
 				);
 				paused = true;
 				pauseWorktrees(projectRoot, current.id);

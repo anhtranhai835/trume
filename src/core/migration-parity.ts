@@ -270,11 +270,17 @@ function inspectEvidence(
 		}
 		problems.push(...proof.problems.map((problem) => `${path}: ${problem}`));
 	}
+	const legacy = JSON.stringify([featureId, ...observations]);
 	return {
 		problems,
 		parityTests,
 		version: sha256(JSON.stringify([featureId, ...reviewed])),
-		legacyVersion: sha256(JSON.stringify([featureId, ...observations])),
+		legacyVersion: sha256(legacy),
+		// Git can rewrite the evidence's line endings on checkout.
+		legacyVersions: [
+			legacy,
+			...["\\n", "\\r\\n"].map((eol) => legacy.replace(/(?:\\r)?\\n/g, eol)),
+		].map((text) => sha256(text)),
 		targets: [...targets],
 		// A unit ships a behavior the legacy system did not have.
 		deviations: cited,

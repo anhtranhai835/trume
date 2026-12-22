@@ -163,7 +163,14 @@ function stopDesign(
 	if (
 		!setFeature(
 			projectRoot,
-			{ ...feature, approvalAsked: evidence.version },
+			{
+				...feature,
+				approvalAsked: evidence.version,
+				planAskedAt:
+					feature.approvalAsked === evidence.version
+						? feature.planAskedAt
+						: new Date().toISOString(),
+			},
 			feature,
 		)
 	)

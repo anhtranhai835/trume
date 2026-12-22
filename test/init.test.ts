@@ -197,6 +197,26 @@ const installedCodex = {
 	},
 };
 
+// .codex/agents/tester.toml as release 0.5.0-beta.5 wrote it.
+const beta5Tester = `# trume-generated: created by trume; configure the model in this agent file.
+name = "tester"
+description = "Writes requirement tests and verifies that they fail for the missing behavior."
+model_reasoning_effort = "medium"
+developer_instructions = """
+Take the IMPLEMENT TEST step for one assigned task. Use \`trume-tdd\`.
+
+## Inputs and scope
+Read the task in \`trume/05-plans/\`, its REQs in \`trume/03-specs/\` and the selected design if relevant.
+Write only test files. Use the existing test runner and name the REQ IDs in the new tests.
+State assumptions, make surgical changes and define observable checks for the requested behavior.
+Check behavior through the interfaces named in the spec.
+
+## Done
+Resolve setup and syntax errors before reporting a valid red.
+Run the suite and confirm the tests fail because the behavior is missing. Return the command, result and changed test paths so Stop can lock them.
+"""
+`;
+
 beforeEach(() => {
 	root = mkdtempSync(join(tmpdir(), "trume-init-"));
 });
@@ -433,6 +453,78 @@ describe("trume init", () => {
 		initProject(root, { ...options, language: "English 2" });
 		expect(readProjectConfig(root).language).toBe("English 2");
 		expect(read("trume/architecture.md")).toContain("a$&b");
+	});
+
+	test("ignores the placeholder test script npm init writes", () => {
+		write(
+			"package.json",
+			'{"scripts":{"test":"echo \\"Error: no test specified\\" && exit 1"}}',
+		);
+		initProject(root, options);
+		expect(readProjectConfig(root).commands.test).toBeUndefined();
+	});
+
+	const begin = "<!-- BEGIN trume -->";
+	const end = "<!-- END trume -->";
+	test.each<[string, string, string | Buffer, string]>([
+		["a BEGIN line alone", "CLAUDE.md", `${begin}\n\nMy rules.\n`, "pair"],
+		[
+			"a BEGIN line before a whole block",
+			"CLAUDE.md",
+			`${begin}\nMine.\n${begin}\nold\n${end}\n`,
+			"pair",
+		],
+		["an END line alone", "AGENTS.md", `Mine.\r\n${end}\r\n`, "pair"],
+		[
+			"UTF-16 text",
+			"CLAUDE.md",
+			Buffer.from("\uFEFF# My rules\n", "utf16le"),
+			"UTF-8",
+		],
+		[
+			"Latin-1 text",
+			".gitignore",
+			Buffer.from("caf\u00e9/\n", "latin1"),
+			"UTF-8",
+		],
+		[
+			"Latin-1 settings",
+			".claude/settings.json",
+			Buffer.from('{"note":"caf\u00e9"}', "latin1"),
+			"UTF-8",
+		],
+	])("stops before writing on %s", (_name, path, content, reason) => {
+		write(path, "");
+		writeFileSync(join(root, path), content);
+		const bytes = readFileSync(join(root, path));
+		const before = files(root);
+		const run = () => initProject(root, options);
+		expect(run).toThrow(path);
+		expect(run).toThrow(reason);
+		expect(files(root)).toEqual(before);
+		expect(readFileSync(join(root, path))).toEqual(bytes);
+	});
+
+	test("replaces only whole-line markers and reads settings with a BOM", () => {
+		const prose = `The ${begin} and ${end} lines are managed.\n\nKeep me.\n`;
+		write("CLAUDE.md", `\uFEFF${prose}\n${begin}\r\nold\r\n${end}\r\n\nEnd.\n`);
+		write(".claude/settings.json", '\uFEFF{"model":"opus"}');
+		initProject(root, options);
+		const guide = read("CLAUDE.md");
+		expect(guide).toStartWith(`\uFEFF${prose}\n${begin}\n## trume`);
+		expect(guide).toEndWith(`${end}\r\n\nEnd.\n`);
+		expect(guide).not.toContain("old\r\n");
+		expect(JSON.parse(read(".claude/settings.json")).model).toBe("opus");
+	});
+
+	test("a dropped host loses trume's hooks but not the user's empty files", async () => {
+		expect(await runInitCli(["--yes", "--cli=both"], terminal())).toBe(0);
+		write(".codex/hooks.json", `\uFEFF${read(".codex/hooks.json")}`);
+		const empty = '{"version":1,"hooks":{}}';
+		write(".cursor/hooks.json", empty);
+		expect(await runInitCli(["--yes", "--cli=claude"], terminal())).toBe(0);
+		expect(existsSync(join(root, ".codex/hooks.json"))).toBe(false);
+		expect(read(".cursor/hooks.json")).toBe(empty);
 	});
 
 	test("stops on a settings.json it cannot parse", () => {
@@ -783,6 +875,16 @@ describe("trume init", () => {
 		expect(await runInitCli(["--yes", "--mode", "migration"], run)).toBe(0);
 		expect(read(baseline)).toContain("Our notes.");
 		expect(run.output()).toContain("edited inherit baseline");
+		// Following the message replaces the baseline and nothing else.
+		write("trume/architecture.md", "# Ours\n");
+		rmSync(join(root, baseline));
+		expect(await runInitCli(["--yes"], terminal())).toBe(0);
+		expect(read(baseline)).toContain("## Legacy System");
+		expect(
+			await runInitCli(["--yes", "--force", "--mode", "inherit"], terminal()),
+		).toBe(0);
+		expect(read(baseline)).toContain("## Module Map");
+		expect(read("trume/architecture.md")).toBe("# Ours\n");
 	}, 60_000);
 
 	test("leaves credentials out of a recorded remote", async () => {
@@ -934,6 +1036,8 @@ describe("trume init", () => {
 			},
 		});
 		expect(hosts).toEqual(["codex"]);
+		expect(await runAddCli(["taste", "--cli", "cursor,agy"], tty)).toBe(1);
+		expect(tty.errors()).toContain("Nothing was installed");
 		expect(await runAddCli(["taste", "--cli", "bogus"], tty)).toBe(2);
 		expect(tty.errors()).toContain(
 			"--cli must be both or a comma-separated list",
@@ -1223,6 +1327,30 @@ describe("trume init", () => {
 		expect(declinedCode).toBe(0);
 	});
 
+	test.each([
+		["\r", ["claude", "cursor"]],
+		["2\r", ["claude", "codex"]],
+	] as const)(
+		"a re-run offers the saved CLIs first and applies choice %j",
+		async (keys, clis) => {
+			expect(
+				await runInitCli(["--yes", "--cli=claude,cursor"], terminal()),
+			).toBe(0);
+			const tty = terminal([
+				["Which CLIs should trume set up?", keys],
+				["Set up trume here?", "\r"],
+			]);
+			const plugins = {
+				...installedCodex,
+				find: () => undefined,
+				codexInstalled: () => false,
+			};
+			expect(await runInitCli([], { ...tty, plugins })).toBe(0);
+			expect(tty.output()).toContain("Claude Code + Cursor");
+			expect(readProjectConfig(root).clis).toEqual([...clis]);
+		},
+	);
+
 	test("installs link hooks and skills alongside user hooks", async () => {
 		git(root, "init");
 		const userHook = {
@@ -1321,6 +1449,23 @@ describe("trume init", () => {
 			const result = initProject(root, { ...options, reuseConfig: true });
 			expect(result.join("\n")).toContain(`kept ${file}`);
 			expect(read(file)).toBe(edited);
+		} finally {
+			output.mockRestore();
+		}
+	});
+
+	test("upgrade refreshes an unedited agent file from an older release and a dropped host removes it", async () => {
+		expect(await runInitCli(["--yes", "--cli=both"], terminal())).toBe(0);
+		const file = ".codex/agents/tester.toml";
+		const current = read(file);
+		const output = spyOn(console, "log").mockImplementation(() => {});
+		try {
+			write(file, beta5Tester.replaceAll("\n", "\r\n"));
+			expect(runUpgradeCli([], root)).toBe(0);
+			expect(read(file)).toBe(current);
+			write(file, beta5Tester);
+			expect(runUpgradeCli(["--cli=claude"], root)).toBe(0);
+			expect(existsSync(join(root, file))).toBe(false);
 		} finally {
 			output.mockRestore();
 		}
@@ -2167,7 +2312,7 @@ test("installer scripts fail when the installed package has no bin even if an ol
 	const stubBin = join(dir, "stub-bin");
 	const prefix = join(dir, "prefix");
 	const root = join(prefix, "lib", "node_modules");
-	const pkgDir = join(root, "trume");
+	const pkgDir = join(root, "@anhtranhai835", "trume");
 	const onWindows = process.platform === "win32";
 	const posixBin = join(prefix, "bin");
 	const pkgJson = join(pkgDir, "package.json");
@@ -2199,7 +2344,7 @@ test("installer scripts fail when the installed package has no bin even if an ol
 		};
 		const psShell = onWindows ? "powershell" : "pwsh";
 
-		writeFileSync(pkgJson, JSON.stringify({ name: "trume" }));
+		writeFileSync(pkgJson, JSON.stringify({ name: "@anhtranhai835/trume" }));
 		const shFail = childProcess.spawnSync(
 			"bash",
 			[join(repoRoot, "install.sh")],
@@ -2218,7 +2363,10 @@ test("installer scripts fail when the installed package has no bin even if an ol
 
 		writeFileSync(
 			pkgJson,
-			JSON.stringify({ name: "trume", bin: { trume: "dist/trume.js" } }),
+			JSON.stringify({
+				name: "@anhtranhai835/trume",
+				bin: { trume: "dist/trume.js" },
+			}),
 		);
 		const shPass = childProcess.spawnSync(
 			"bash",

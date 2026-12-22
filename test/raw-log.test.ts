@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import * as fs from "node:fs";
 import {
 	existsSync,
 	mkdirSync,
@@ -10,6 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { stateFilePath, updateState, withFileLock } from "../src/core/state.ts";
 import { runCli as invokeCli } from "./fixtures/cli.ts";
 
 let cwd: string;
@@ -734,6 +736,65 @@ test("runs end-to-end L2 CLI task start, context hints, guard blocking, Stop aut
 	const afterReopen = await runCli(["status"], "");
 	expect(afterReopen.stdout).toContain("Current step: test");
 }, 30_000);
+
+const claudeHook = (sessionId: string, event: string, fields: object) =>
+	runCli(
+		["hook", "claude"],
+		JSON.stringify({
+			hook_event_name: event,
+			session_id: sessionId,
+			transcript_path: join(cwd, "transcript.jsonl"),
+			cwd,
+			...fields,
+		}),
+	);
+const claudeBash = (sessionId: string, command: string) =>
+	claudeHook(sessionId, "PreToolUse", {
+		tool_name: "Bash",
+		tool_input: { command },
+		tool_use_id: "toolu_1",
+	});
+
+test("a Claude background task notification is not a user turn", async () => {
+	const prompt = (text: string) =>
+		claudeHook("s1", "UserPromptSubmit", { prompt: text });
+	await prompt(
+		"<task-notification>\n<status>completed</status>\n</task-notification>",
+	);
+	expect((await claudeBash("s1", "trume resume")).stdout).toContain("deny");
+	await prompt("resume the task");
+	expect((await claudeBash("s1", "trume resume")).stdout).toBe("");
+});
+
+test("an interrupted session does not hold back another session's command", async () => {
+	for (const session of ["interrupted", "live"]) {
+		await claudeHook(session, "UserPromptSubmit", { prompt: session });
+		await claudeBash(session, "trume resume");
+	}
+	const ambiguous = await runCli(["resume"], "");
+	expect(ambiguous.stderr).toContain("Multiple sessions authorized");
+	updateState(stateFilePath(cwd), (state) => {
+		const session = state.sessions?.interrupted;
+		if (session) session.commandsAllowedAt = Date.now() - 600_000;
+	});
+	const { stdout } = await runCli(["resume"], "");
+	expect(stdout).toContain('(user\'s message: "live")');
+});
+
+test("waits for a lock file that Windows is still deleting", () => {
+	const open = spyOn(fs, "openSync").mockImplementationOnce(() => {
+		throw Object.assign(new Error("not permitted"), { code: "EPERM" });
+	});
+	try {
+		mkdirSync(join(cwd, ".trume"), { recursive: true });
+		expect(withFileLock(stateFilePath(cwd), "state", () => "saved")).toBe(
+			"saved",
+		);
+		expect(open).toHaveBeenCalledTimes(2);
+	} finally {
+		open.mockRestore();
+	}
+});
 
 test("an interrupted Codex turn ends the user's turn", async () => {
 	mkdirSync(join(cwd, ".trume"), { recursive: true });

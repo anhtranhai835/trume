@@ -25,6 +25,7 @@ import {
 	installedMode,
 	planProjectInstall,
 	readText,
+	readUserText,
 	writeProjectFile,
 } from "./project-install.ts";
 import { stageScaffold } from "./stage-scaffold.ts";
@@ -98,7 +99,7 @@ export function runUpgradeCli(
 	}
 	try {
 		const root = findProjectRoot(cwd);
-		const current = root && readText(join(root, configPath));
+		const current = root && readUserText(root, configPath, "upgrade");
 		if (!root || current === undefined) {
 			console.error("No trume project here. Run trume init first.");
 			return 2;

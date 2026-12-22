@@ -1,3 +1,4 @@
+import { isUtf8 } from "node:buffer";
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import claudeHooks from "../../plugin/hooks/hooks-claude.json" with {
@@ -101,6 +102,22 @@ export function readText(path: string): string | undefined {
 	}
 }
 
+// Text of a file the user owns, read to be written back. Decoding other
+// encodings as UTF-8 would destroy their characters.
+export function readUserText(
+	root: string,
+	path: string,
+	operation: string,
+	file = join(root, path),
+): string | undefined {
+	const text = readText(file);
+	if (text !== undefined && !isUtf8(readFileSync(file)))
+		throw new Error(
+			`${path} is not UTF-8 text. Save it again with UTF-8 encoding in your editor, then run trume ${operation} again`,
+		);
+	return text;
+}
+
 export function writeProjectFile(
 	root: string,
 	path: string,
@@ -120,17 +137,19 @@ function readSettings<T>(
 	operation: string,
 	keepInvalid = false,
 ): [T, string | undefined] {
-	const text = readAsset(root, path, keepInvalid)?.toString("utf8");
-	if (text === undefined) return [{} as T, text];
+	const bytes = readAsset(root, path, keepInvalid);
+	if (bytes === undefined) return [{} as T, undefined];
+	const text = bytes.toString("utf8");
 	try {
-		const value = JSON.parse(text);
+		if (!isUtf8(bytes)) throw new Error("expected UTF-8 text");
+		const value = JSON.parse(text.replace(/^\uFEFF/, ""));
 		if (!value || typeof value !== "object" || Array.isArray(value))
 			throw new Error("expected a JSON object");
 		return [value, text];
 	} catch {
 		if (keepInvalid) return [{} as T, undefined];
 		throw new Error(
-			`${path} is not valid JSON; fix it, then run trume ${operation} again`,
+			`${path} is not valid JSON in UTF-8; fix it, then run trume ${operation} again`,
 		);
 	}
 }
@@ -280,11 +299,30 @@ function trumeBlock(language: string, install: InstallMode): string {
 	].join("\n");
 }
 
-const markedBlock = /<!-- BEGIN trume -->[\s\S]*?<!-- END trume -->/;
+// A marker is a whole line: prose that names one is the user's text.
+const markerLine = /(?<=^\uFEFF?)<!-- (BEGIN|END) trume -->(?=[ \t]*$)/gm;
+const markedBlock =
+	/(?<=^\uFEFF?)<!-- BEGIN trume -->[ \t]*$[\s\S]*?^<!-- END trume -->(?=[ \t]*$)/m;
 
-function withBlock(current: string | undefined, block: string): string {
+// An unpaired marker does not say where trume's text ends, so replacing up to
+// the next one could take the user's text with it.
+function hasBlock(path: string, text: string, operation: string): boolean {
+	const markers = [...text.matchAll(markerLine)].map(([, name]) => name);
+	if (!/^(?:BEGIN END ?)*$/.test(markers.join(" ")))
+		throw new Error(
+			`${path} has a <!-- BEGIN trume --> or <!-- END trume --> line without its pair. Restore the missing line or delete the marker, then run trume ${operation} again`,
+		);
+	return markers.length > 0;
+}
+
+function withBlock(
+	path: string,
+	current: string | undefined,
+	block: string,
+	operation: string,
+): string {
 	if (current === undefined) return `${block}\n`;
-	if (markedBlock.test(current))
+	if (hasBlock(path, current, operation))
 		return current.replace(markedBlock, () => block);
 	return `${current.trimEnd()}\n\n${block}\n`;
 }
@@ -386,8 +424,13 @@ export function planProjectInstall(
 	const block = trumeBlock(language, install);
 	const guides = new Set(clis.map((cli) => nativeFiles[cli].guide));
 	for (const file of guides) {
-		const current = readText(localProjectFile(root, file));
-		add(file, current, withBlock(current, block));
+		const current = readUserText(
+			root,
+			file,
+			operation,
+			localProjectFile(root, file),
+		);
+		add(file, current, withBlock(file, current, block, operation));
 	}
 	for (const cli of dropped) {
 		const { settings, guide } = nativeFiles[cli];
@@ -397,7 +440,8 @@ export function planProjectInstall(
 			operation,
 			true,
 		);
-		if (current !== undefined) {
+		// Files without a trume hook are the user's, even when they are empty.
+		if (current?.includes(`hook ${cli} --from project`)) {
 			const next = withProjectHooks(value, cli, "plugin");
 			if (JSON.stringify(next) !== JSON.stringify(value)) {
 				if (Object.keys(next).length)
@@ -408,7 +452,8 @@ export function planProjectInstall(
 		// Codex, Cursor and agy share AGENTS.md.
 		if (guides.has(guide)) continue;
 		const text = readAsset(root, guide, true)?.toString("utf8");
-		if (text !== undefined && markedBlock.test(text)) {
+		if (text !== undefined && hasBlock(guide, text, operation)) {
+			readUserText(root, guide, operation);
 			const rest = text.replace(markedBlock, "");
 			if (rest.trim()) write.set(guide, rest);
 			else remove.set(guide, installDigest(text));
@@ -419,7 +464,7 @@ export function planProjectInstall(
 		readText(join(root, workflowFile)),
 		renderWorkflow(config, cliGuide(install)),
 	);
-	const ignore = readText(join(root, ".gitignore"));
+	const ignore = readUserText(root, ".gitignore", operation);
 	add(".gitignore", ignore, gitignore(ignore, install, clis, dropped));
 
 	const assets = planAssets(root, install, previous, operation, clis, dropped);

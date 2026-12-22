@@ -51,18 +51,19 @@ export function projectRepos(root: string, config: ProjectConfig): Repo[] {
 	});
 }
 
+export const repoPathKey = (path: string) =>
+	process.platform === "win32" ? path.toLowerCase() : path;
+
 export function repoOf(
 	root: string,
 	config: ProjectConfig,
 	file: string,
 ): { repo: Repo | undefined; path: string } {
-	const compare = (path: string) =>
-		process.platform === "win32" ? path.toLowerCase() : path;
-	const key = compare(file);
+	const key = repoPathKey(file);
 	let owner: Repo | undefined;
 	for (const repo of projectRepos(root, config)) {
 		if (
-			key.startsWith(compare(repo.prefix)) &&
+			key.startsWith(repoPathKey(repo.prefix)) &&
 			(!owner || repo.prefix.length > owner.prefix.length)
 		) {
 			owner = repo;

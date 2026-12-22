@@ -179,9 +179,17 @@ export function renderFeatureDoc(
 	root?: string,
 ): string {
 	const base = featureTemplateSource(doc, feature.layeredPlan === true);
-	const body = root
-		? effectiveOverlay(root, { kind: "template", id: `feature/${doc}`, base })
-		: base;
+	// Overlays are based on the current template. A feature opened before layered
+	// plans keeps its own plan and spec template.
+	const current = base === featureTemplateSource(doc);
+	const body =
+		root && current
+			? effectiveOverlay(root, {
+					kind: "template",
+					id: `feature/${doc}`,
+					base,
+				})
+			: base;
 	const header = [
 		featureDocFrontmatter(doc, feature.id).trimEnd(),
 		"",

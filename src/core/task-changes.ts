@@ -5,7 +5,7 @@ import { matchesAnyGlob, plannedFile } from "./globs.ts";
 import { installPathspecs, isInstallAsset } from "./install-paths.ts";
 import { type ProjectConfig, readProjectConfig } from "./project.ts";
 import { projectRepos } from "./repos.ts";
-import type { TaskState } from "./state.ts";
+import { readState, stateFilePath, type TaskState } from "./state.ts";
 import { hashFile } from "./test-lock.ts";
 import { workspaceRootFiles } from "./worktree-root.ts";
 
@@ -40,6 +40,7 @@ export function snapshotFiles(
 	const join2 = (prefix: string, name: string) =>
 		prefix ? `${prefix}/${name}` : name;
 	const walked = new Set<string>();
+	const unfiltered = new Set<string>();
 	const walk = (absoluteDir: string, relativePrefix: string) => {
 		walked.add(relativePrefix);
 		// In a Git checkout, files Git ignores (dist/, .venv/, build output)
@@ -99,12 +100,31 @@ export function snapshotFiles(
 				continue;
 			}
 			if (!include(relativePath)) continue;
+			unfiltered.add(relativePath);
 			record(relativePath, join(absoluteDir, entry.name));
 		}
 	};
 	walk(projectRoot, "");
-	results.sort(([a], [b]) => a.localeCompare(b));
-	return Object.fromEntries(results);
+	// A task workspace is a plain folder: its shared files follow the ignore
+	// rules of the main checkout, as they do there.
+	const parent = unfiltered.size
+		? readState(stateFilePath(projectRoot)).parent?.root
+		: undefined;
+	const ignored = new Set(
+		parent &&
+			gitOutput(
+				parent,
+				["check-ignore", "--stdin", "-z"],
+				[...unfiltered].join("\0"),
+			)
+				?.toString("utf8")
+				.split("\0"),
+	);
+	return Object.fromEntries(
+		results
+			.filter(([file]) => !ignored.has(file))
+			.sort(([a], [b]) => a.localeCompare(b)),
+	);
 }
 
 // The tree of a repo without any commit.

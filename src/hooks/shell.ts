@@ -32,6 +32,12 @@ const operator =
 const heredocOpener = /^<<(-)?[ \t]*(['"]?)(\\?[\w.+/-]+)\2(?=[\s;|&<>)]|$)/;
 const escapable = /[;|&<>"'\s]/;
 
+// Bash arithmetic: a `>` in it compares and writes no file.
+const arithmetic = /^\((?=[^)]*[<>])[\w\s$#@{}[\]+*%<>=!&|;,?:^-]*\)/;
+
+// PowerShell escapes `", `` and `n; elsewhere a backtick substitutes.
+const powerShellEscape = /^\x60(?:["\x60]|[nrt0](?![a-z]))/;
+
 type Heredoc = { delimiter: string; tabs: boolean };
 
 // Index after the heredoc bodies that start at the line after `start`.
@@ -87,8 +93,7 @@ function doubleQuotedEnd(
 		if (char === '"') return i + 1;
 		if (char === "\\" && backslash) i++;
 		else if (char === "\x60") {
-			// PowerShell escapes `" and ``; elsewhere a backtick substitutes.
-			if (next === '"' || next === "\x60") i++;
+			if (powerShellEscape.test(command.slice(i, i + 3))) i++;
 			else {
 				const end = backtickEnd(command, i);
 				if (end !== -1) {
@@ -98,7 +103,8 @@ function doubleQuotedEnd(
 			}
 		} else if (char === "$" && next === "(") {
 			const end = substitutionEnd(command, i);
-			subs.push(command.slice(i + 2, end - 1));
+			const body = command.slice(i + 2, end - 1);
+			if (!arithmetic.test(body)) subs.push(body);
 			i = end - 1;
 		}
 	}
@@ -290,7 +296,8 @@ function parseCommands(
 		if (char === "$" && next === "(") {
 			const end = substitutionEnd(command, i);
 			const raw = command.slice(i, end);
-			result.substitutions.push(command.slice(i + 2, end - 1));
+			const body = raw.slice(2, -1);
+			if (!arithmetic.test(body)) result.substitutions.push(body);
 			append(raw, raw);
 			i = end;
 			continue;
@@ -353,6 +360,14 @@ function parseCommands(
 			}
 		}
 
+		const compared =
+			char === "(" && !word && arithmetic.exec(command.slice(i + 1))?.[0];
+		if (compared && command[i + 1 + compared.length] === ")") {
+			append(`(${compared})`, `(${compared})`);
+			i += compared.length + 2;
+			continue;
+		}
+
 		operator.lastIndex = i;
 		const match =
 			(word === undefined || /[><;()\r\n|&]/.test(char)) &&
@@ -402,7 +417,9 @@ function commands(command: string): Command[] {
 	return trace((windows.complete ? windows : posix).commands).commands;
 }
 
-type Variables = Map<string, string[]>;
+// Bash splits an unquoted variable into words; PowerShell keeps it whole.
+type Variable = { values: string[]; splits: boolean };
+type Variables = Map<string, Variable>;
 
 // An assignment in a branch, a loop, a subshell or after && may not run, or
 // may not outlast it. Inside, its value replaces the old one; after the
@@ -412,10 +429,13 @@ function branchTracker(variables: Variables): (command: Command) => void {
 	const start = (kind: string) =>
 		open.push({ kind, saved: new Map(variables) });
 	const join = (saved: Variables) => {
-		for (const [name, values] of saved)
-			variables.set(name, [
-				...new Set([...values, ...(variables.get(name) ?? [])]),
-			]);
+		for (const [name, { values, splits }] of saved)
+			variables.set(name, {
+				values: [
+					...new Set([...values, ...(variables.get(name)?.values ?? [])]),
+				],
+				splits,
+			});
 	};
 	// Another branch starts: keep what this one could have set.
 	const alternate = () => {
@@ -460,43 +480,41 @@ function trace(
 	let printed: string | undefined;
 	const trackBranches = branchTracker(variables);
 	const traced = list.flatMap((parsed, index) => {
-		const { words } = parsed;
+		const words = dotNetWrite(parsed.words, list[index + 1]) ?? parsed.words;
 		trackBranches(parsed);
 		if (!words.length) return [expandCommand(parsed, words, variables)];
 		const stdin = [...parsed.stdin];
 		if (parsed.after === "|" && printed) stdin.push(printed);
 		const target = assignedVariable(words);
 		// The variable being set keeps its name; only its value expands.
-		const expanded = [
+		const expand = (values: Variables) => [
 			...words.slice(0, target?.skip ?? 0),
 			...words
 				.slice(target?.skip ?? 0)
-				.flatMap((word) => expandWord(word, variables)),
+				.flatMap((word) => expandWord(word, values)),
 		];
+		const expanded = expand(variables);
 		const { start } = commandStart(expanded);
 		const name = wrapperName(expanded[start]);
 		const input = stdin.join("\n");
 		const scope = new Map(variables);
 		if (/^(?:foreach-object|foreach|%|where-object|where|\?)$/.test(name))
-			setVariable(scope, "_", input.split("\n"));
-		const command = splitEnvString(
-			expandCommand({ ...parsed, stdin }, expanded, scope),
-		);
+			setVariable(scope, "_", input.split("\n"), false);
+		const command = splitEnvString({ ...parsed, stdin, words: expanded });
 		if (target) {
-			// `$f = (Get-Item a)` puts the value in the next command.
-			const source = target.value
-				? expandWord(target.value, variables)
-				: expanded.slice(target.skip);
-			const value = source.length ? source : (list[index + 1]?.words ?? []);
-			const text =
-				printedText({ ...command, words: value, stdin: [] }) ??
-				value.map((word) => word.value).join("\n");
-			setVariable(variables, target.name, text.split("\n"));
+			const source = target.value ? [target.value] : words.slice(target.skip);
+			setVariable(
+				variables,
+				target.name,
+				assignedValues(source, parsed.depth, list.slice(index + 1), variables),
+				false,
+			);
 		} else if (name === "for" && expanded[start + 2]?.value === "in") {
 			setVariable(
 				variables,
 				expanded[start + 1]?.value ?? "",
 				expanded.slice(start + 3).map(({ value }) => value),
+				true,
 			);
 		} else if (name === "read") {
 			const names = operands(
@@ -516,6 +534,7 @@ function trace(
 					variables,
 					variable,
 					text.split(names.length > 1 ? /\s+/ : "\n"),
+					true,
 				);
 		} else if (
 			start === expanded.length ||
@@ -525,28 +544,127 @@ function trace(
 				const assignment = /^([A-Za-z_]\w*)=/.exec(value);
 				if (!assignment?.[1]) continue;
 				const { length } = assignment[0];
+				// Quoted, because an assignment does not split its value.
+				const text = raw.slice(length);
 				const values = expandWord(
-					{ value: value.slice(length), raw: raw.slice(length) },
+					{
+						value: value.slice(length),
+						raw: /^['"]/.test(text) ? text : `"${text}"`,
+					},
 					variables,
 				);
 				setVariable(
 					variables,
 					assignment[1],
 					values.map((word) => word.value),
+					true,
 				);
 			}
 		}
-		printed = target ? undefined : printedText(command);
-		return withInputArguments(command);
+		printed = target ? undefined : printedText(command.words, stdin);
+		// One command per value; a cd moves only once.
+		const runs = cdCommands.test(name)
+			? [scope]
+			: bindings(parsed, words, scope);
+		return runs.flatMap((values) => {
+			const run = values === scope ? expanded : expand(values);
+			return withInputArguments(
+				splitEnvString(expandCommand({ ...parsed, stdin }, run, values)),
+			);
+		});
 	});
 	return { commands: traced, printed };
 }
 
-function setVariable(variables: Variables, name: string, values: string[]) {
+// `[IO.File]::WriteAllText('a', $text)` writes its first argument.
+const dotNetWriter =
+	/^\[(?:System\.)?IO\.File\]::(?:Write|Append)All(?:Text|Lines|Bytes)$/i;
+
+function dotNetWrite(words: Word[], next?: Command): Word[] | undefined {
+	const first = next?.after === "(" ? next.words[0] : undefined;
+	if (!first || !dotNetWriter.test(words.at(-1)?.value ?? "")) return undefined;
+	return [
+		{ value: "set-content", raw: "set-content" },
+		...arrayItems(first).slice(0, 1),
+	];
+}
+
+// The items of a PowerShell array such as 'a','b'.
+function arrayItems(word: Word): Word[] {
+	if (word.raw.startsWith("@") || !word.raw.includes(",")) return [word];
+	const items = word.raw.match(/(?:'(?:''|[^'])*'|"[^"]*"|[^,'"])+/g) ?? [];
+	return items.map((raw) => ({
+		value: raw.replace(/^(['"])(.*)\1$/s, "$2").replaceAll("''", "'"),
+		raw,
+	}));
+}
+
+// The values `$f = ...` or `$f in ...` shows: strings, arrays and path
+// listings. The output of any other command is unknown.
+function assignedValues(
+	source: Word[],
+	depth: number,
+	following: Command[],
+	variables: Variables,
+): string[] {
+	let groups = [source];
+	// `(Get-Item a)` and `@('a', 'b')` put the value in the next commands.
+	if (/^@?$/.test(source.map(({ raw }) => raw).join(""))) {
+		const end = following.findIndex((command) => command.depth <= depth);
+		groups = following
+			.slice(0, end === -1 ? undefined : end)
+			.map(({ words }) => words)
+			.filter((words) => words.length);
+	}
+	const expand = (words: Word[]) =>
+		words.flatMap((word) => expandWord(word, variables));
+	const items = expand(groups.flat().flatMap(arrayItems));
+	if (items.every(({ raw }) => /^@?['"]/.test(raw)))
+		return items.map(({ value }) => value);
+	const [words = [], ...others] = groups;
+	const text = others.length ? undefined : printedText(expand(words), []);
+	return text?.split("\n") ?? [];
+}
+
+// Each combination of the values a command uses, since a loop runs it once
+// for each of them.
+function bindings(
+	{ redirects, inputs, substitutions }: Command,
+	words: Word[],
+	variables: Variables,
+): Variables[] {
+	const texts = [
+		...words.map(({ value }) => value),
+		...redirects,
+		...inputs,
+		...substitutions,
+	];
+	let bound = [variables];
+	for (const name of usedVariables(texts.join("\n"))) {
+		const variable = variables.get(name);
+		if (!variable || variable.values.length < 2) continue;
+		const { values, splits } = variable;
+		// ponytail: past 1000 combinations one command lists every value.
+		if (bound.length * values.length > 1000) return [variables];
+		bound = bound.flatMap((current) =>
+			values.map((value) =>
+				new Map(current).set(name, { values: [value], splits }),
+			),
+		);
+	}
+	return bound;
+}
+
+function setVariable(
+	variables: Variables,
+	name: string,
+	values: string[],
+	splits: boolean,
+) {
 	const known = values.map((value) => value.trim()).filter(Boolean);
 	// The output of a command that only runs later is unknown.
 	if (known.length && !known.some((value) => /^(?:\$\(|\x60)/.test(value)))
-		variables.set(name, known);
+		variables.set(name, { values: known, splits });
 	else variables.delete(name);
 }
 
@@ -577,14 +695,14 @@ const variableName = (match: readonly (string | undefined)[]) => {
 	const name = match[1] ?? match[2] ?? match[3] ?? "";
 	return /^psitem$/i.test(name) ? "_" : name;
 };
+const usedVariables = (text: string) =>
+	new Set([...text.matchAll(variableUse)].map(variableName));
 const quote = (text: string) => `'${text.replaceAll("'", "''")}'`;
 
 function expandText(text: string, variables: Variables): string[] {
 	let texts = [text];
-	for (const name of new Set(
-		[...text.matchAll(variableUse)].map(variableName),
-	)) {
-		const values = variables.get(name);
+	for (const name of usedVariables(text)) {
+		const values = variables.get(name)?.values;
 		if (!values) continue;
 		// ponytail: about 1000 combinations; raise it if real loops need more.
 		texts = texts
@@ -616,13 +734,19 @@ function expandWord(word: Word, variables: Variables): Word[] {
 			: trace(parseCommands(script, true).commands, new Map(variables)).printed;
 	const texts = output ? [output.trim()] : expandText(value, variables);
 	if (texts.length === 1 && texts[0] === value) return [word];
+	const splits =
+		!/["']/.test(raw[0] ?? "") &&
+		(output ||
+			[...usedVariables(value)].some((name) => variables.get(name)?.splits));
 	return texts
-		.flatMap((text) => (/["']/.test(raw[0] ?? "") ? [text] : text.split(/\s+/)))
+		.flatMap((text) =>
+			splits && !text.includes("$(") ? text.split(/\s+/) : [text],
+		)
 		.filter(Boolean)
 		.map((text) => ({ value: text, raw: quote(text) }));
 }
 
-// A nested script starts with the variables it uses, as a loop header.
+// A nested script starts by setting the variables it uses.
 function expandCommand(
 	command: Command,
 	words: Word[],
@@ -634,12 +758,13 @@ function expandCommand(
 		redirects: command.redirects.flatMap((path) => expandText(path, variables)),
 		inputs: command.inputs.flatMap((path) => expandText(path, variables)),
 		substitutions: command.substitutions.map((script) => {
-			const used = new Set([...script.matchAll(variableUse)].map(variableName));
-			const headers = [...used].flatMap((name) => {
-				const values = variables.get(name);
-				return values
-					? [`for ${name} in ${values.map(quote).join(" ")}\n`]
-					: [];
+			const headers = [...usedVariables(script)].flatMap((name) => {
+				const variable = variables.get(name);
+				if (!variable) return [];
+				const values = variable.values.map(quote);
+				return variable.splits
+					? [`for ${name} in ${values.join(" ")}\n`]
+					: [`$${name} = ${values.join(",")}\n`];
 			});
 			return headers.join("") + script;
 		}),
@@ -653,12 +778,25 @@ const unescapeText = (text: string) =>
 
 // What a command prints, when its own words show it. Path listings count as
 // the paths they were given, like the targets of `find -delete`.
-function printedText({ words, stdin }: Command): string | undefined {
+function printedText(
+	words: Word[],
+	stdin: readonly string[],
+): string | undefined {
 	const { start } = commandStart(words);
 	const name = wrapperName(words[start]);
 	const args = words.slice(start + 1).map(({ value }) => value);
 	const listed = (paths: string[]) =>
 		paths.filter((path) => !/^\.[\\/]?$/.test(path)).join("\n");
+	const lists = args.some((arg) =>
+		/^(?:-[a-zA-Z]*l[a-zA-Z]*|--files(?:-with-matches)?)$/.test(arg),
+	);
+	// An exclusion can leave out any of the paths, so the list is unknown.
+	if (/^(?:grep|rg)$/.test(name) && lists && !stdin.length) {
+		if (args.some((arg) => /^(?:--exclude|(?:-g|--i?glob=)?!)/.test(arg)))
+			return undefined;
+		const found = searchArguments(name, words.slice(start + 1));
+		return listed(found.map(({ target }) => target));
+	}
 	if (pipeFilters.test(name)) return stdin.join("\n");
 	if (name === "echo" || name === "write-output") {
 		const text = args.filter((arg) => !/^-[neE]+$/.test(arg)).join(" ");
@@ -683,7 +821,7 @@ function printedText({ words, stdin }: Command): string | undefined {
 	}
 	if (/^(?:ls|dir|gci|gi|get-childitem|get-item)$/.test(name)) {
 		const { paths, positional } = powerShellArgs(args);
-		return listed(paths ?? positional);
+		return listed(paths ?? pathList(positional));
 	}
 	if (name === "git") {
 		const parsed = gitSubcommand(args);
@@ -693,7 +831,10 @@ function printedText({ words, stdin }: Command): string | undefined {
 	}
 	// PowerShell prints a bare string: 'a.txt','b.txt' | Remove-Item.
 	return words.every(({ raw }) => /^['"]/.test(raw))
-		? words.map(({ value }) => value.replaceAll(",", "\n")).join("\n")
+		? words
+				.flatMap(arrayItems)
+				.map(({ value }) => value)
+				.join("\n")
 		: undefined;
 }
 
@@ -799,9 +940,15 @@ function operands(args: string[], valueOption?: RegExp): string[] {
 	return files;
 }
 
+// PowerShell separates paths with commas; bash braces hold theirs.
+const pathList = (paths: string[]) =>
+	paths
+		.flatMap((path) => (path.includes("{") ? [path] : path.split(",")))
+		.filter(Boolean);
+
 const psPaths = /^-(?:path|literalpath|filepath|destination|name)$/;
 const psValues =
-	/^-(?:value|encoding|width|itemtype|filter|include|exclude|credential|outbuffer)$/;
+	/^-(?:value|encoding|width|itemtype|filter|include|exclude|credential|outbuffer|newname|variable)$/;
 const psCommon =
 	/^-(?:(?:error|warning|information|progress)action|(?:error|warning|information|out|pipeline)variable)$/;
 
@@ -811,7 +958,10 @@ function powerShellArgs(args: string[]) {
 	for (let i = 0; i < args.length; i++) {
 		const arg = args[i] ?? "";
 		if (!arg.startsWith("-")) {
-			positional.push(arg);
+			const last = positional.at(-1);
+			if (last !== undefined && (last.endsWith(",") || arg.startsWith(",")))
+				positional.push(positional.pop() + arg);
+			else positional.push(arg);
 			continue;
 		}
 		const colon = arg.indexOf(":");
@@ -839,7 +989,8 @@ function powerShellArgs(args: string[]) {
 	};
 }
 
-const contentCommands = /^(?:set-content|add-content|out-file|sc|ac)$/;
+const contentCommands =
+	/^(?:set-content|add-content|clear-content|out-file|tee-object|rename-item|sc|ac|clc|ren|rni)$/;
 const windowsPathCommands = /^(?:copy|move|del|erase|rd|ri|md)$/;
 const pathCommands = /^(?:tee|touch|mkdir|md|new-item)$/;
 const transferCommands = /^(?:cp|copy|copy-item|mv|move|move-item)$/;
@@ -849,7 +1000,7 @@ function transferTargets(name: string, args: string[]): string[] {
 	const ps = powerShellArgs(args);
 	const destination = ps.named.get("-destination");
 	if (ps.named.size || name.endsWith("-item")) {
-		const sources = ps.paths ?? ps.positional.slice(0, 1);
+		const sources = ps.paths ?? pathList(ps.positional.slice(0, 1));
 		const to = ps.positional[ps.paths ? 0 : 1];
 		return [...(copy ? [] : sources), destination ?? to ?? ""];
 	}
@@ -896,7 +1047,7 @@ function sedTargets(args: string[]): string[] {
 function commandTargets(name: string, args: string[]): string[] {
 	if (contentCommands.test(name)) {
 		const { paths, positional } = powerShellArgs(args);
-		return paths ?? [positional[0] ?? ""];
+		return paths ?? pathList(positional.slice(0, 1));
 	}
 	if (deleteCommands.test(name)) return deleteTargets(name, args);
 	if (pathCommands.test(name)) {
@@ -908,6 +1059,8 @@ function commandTargets(name: string, args: string[]): string[] {
 	}
 	if (transferCommands.test(name)) return transferTargets(name, args);
 	if (name === "sed") return sedTargets(args);
+	if (name === "perl" && args.some((arg) => /^-[\dlnpaws]*i/.test(arg)))
+		return operands(args, /^-[\w.]*[eE]$/);
 	if (name === "truncate")
 		return operands(args, /^(?:-[co]*[sr]|--size|--reference)$/);
 	return [];
@@ -1098,7 +1251,7 @@ function deleteTargets(name: string, args: string[]): string[] {
 		: args;
 	const { named, paths, positional } = powerShellArgs(filtered);
 	const targets = paths ?? (named.size ? positional : operands(filtered));
-	return targets.filter(Boolean);
+	return pathList(targets);
 }
 
 const gitGlobalValueOption =
@@ -1139,8 +1292,9 @@ const wrapperValues: Record<string, RegExp> = {
 };
 
 // Index of the program a command really runs: past VAR=value prefixes, block
-// keywords, PowerShell's `&` / `.` call operators and wrappers such as env,
-// nohup, timeout or npx. Wrapping must not hide `trume override` or `rm`.
+// keywords, PowerShell's `&` / `.` call operators and `$x =`, and wrappers such
+// as env, nohup, timeout or npx. Wrapping must not hide `trume override` or
+// `rm`.
 function commandStart(words: readonly Word[], dir?: string) {
 	let i = 0;
 	for (let word = words[i]; word; word = words[i]) {
@@ -1152,6 +1306,14 @@ function commandStart(words: readonly Word[], dir?: string) {
 			)
 		) {
 			i++;
+			continue;
+		}
+		if (
+			/^\$[\w:]+$/.test(word.raw) &&
+			words[i + 1]?.raw === "=" &&
+			!/^['"@]/.test(words[i + 2]?.raw ?? "")
+		) {
+			i += 2;
 			continue;
 		}
 		const name = wrapperName(word);

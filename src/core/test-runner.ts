@@ -382,11 +382,16 @@ export function stopSuite(
 	};
 }
 
+// A result line for a test that passed, whatever words its name contains.
+export const passLine = /^\s*(?:\(pass\)|pass\b|ok\b|✓|√|✔)/i;
+
 export function trimFailureLog(output: string): string {
 	const plain = stripVTControlCharacters(output).trimEnd();
 	if (!plain) return "(no output)";
 	const lines = plain.split(/\r\n|\r|\n/);
-	const firstFailure = lines.findIndex((line) => /fail|error|✗|×/i.test(line));
+	const firstFailure = lines.findIndex(
+		(line) => /fail|error|✗|×/i.test(line) && !passLine.test(line),
+	);
 	const start =
 		firstFailure < 0 ? Math.max(0, lines.length - 20) : firstFailure;
 	return lines
@@ -563,11 +568,12 @@ function fingerprint(
 			else if (entry.isFile()) {
 				add(Buffer.from(entry.mode & 0o111 ? "x" : "-"));
 				add(readFileSync(path));
-			} else if (entry.isDirectory() && changed.has(filename)) {
-				const nested = fingerprint(path, "");
+			} else {
+				// A submodule, or an untracked repository inside this one.
+				const nested = entry.isDirectory() && fingerprint(path, "");
 				if (!nested) return undefined;
 				add(Buffer.from(nested));
-			} else return undefined;
+			}
 		}
 		return hash.digest("hex");
 	} catch {
@@ -644,8 +650,10 @@ export function runTest(
 			if (settled) return;
 			settled = true;
 			clearTimeout(timer);
+			clearTimeout(drain);
 			resolve(result);
 		};
+		let drain: ReturnType<typeof setTimeout> | undefined;
 		let child: ChildProcess;
 		try {
 			child = spawn(command, {
@@ -687,7 +695,7 @@ export function runTest(
 				problem: `could not verify (${error.message})`,
 			}),
 		);
-		child.on("close", (status) => {
+		const complete = (status: number | null) => {
 			const text = output();
 			const commandNotFound =
 				process.platform === "win32" &&
@@ -705,6 +713,18 @@ export function runTest(
 				return;
 			}
 			finish({ output: text, passed: status === 0, exitCode: status });
+		};
+		child.on("close", complete);
+		// A background process the command left behind can hold the pipes open.
+		// The command itself is done: read what is left, then stop listening.
+		child.on("exit", (status) => {
+			if (settled) return;
+			clearTimeout(timer);
+			drain = setTimeout(() => {
+				child.stdout?.destroy();
+				child.stderr?.destroy();
+				complete(status);
+			}, 1_000);
 		});
 	});
 }

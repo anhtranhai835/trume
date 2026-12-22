@@ -1,4 +1,4 @@
-import { cpSync, existsSync, lstatSync, mkdirSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { installMissingAgents } from "../install/agents.ts";
 import { setupTaskWorkspaceInstall } from "../install/project-install.ts";
@@ -101,7 +101,10 @@ function startWorktree(
 	const merged = kept?.merged && kept.branch === branch ? kept : undefined;
 	if (repos) {
 		if (merged) checkout = merged.worktree;
-		if (state.retainedWorkspaces?.includes(checkout) && existsSync(checkout)) {
+		if (
+			state.retainedWorkspaces?.some((path) => !relative(path, checkout)) &&
+			existsSync(checkout)
+		) {
 			const original = checkout;
 			for (
 				let index = 2;
@@ -263,6 +266,8 @@ function reattachTaskWorktree(
 			`${branch} has commits that are not in ${parentBranch}. Merge or delete it, then run this again.`,
 		);
 	if (!existsSync(path)) {
+		// A folder deleted by hand is still registered and would block the add.
+		git(root, ["worktree", "remove", path]);
 		const added = git(root, ["worktree", "add", path, branch]);
 		if (!added.ok) throw new Error(`git worktree add failed: ${added.out}`);
 	}
@@ -343,7 +348,7 @@ function addWorkspaceWorktrees(
 		);
 		const previous = safe ? readState(stateFilePath(path)) : undefined;
 		const parent = previous?.parent;
-		if (parent?.root !== root || parent.task !== task.id)
+		if (!parent || relative(parent.root, root) || parent.task !== task.id)
 			throw new Error(`${path} is not a workspace for ${branch}.`);
 		const digest = (file: string) =>
 			existsSync(join(path, file)) ? hashFile(join(path, file)) : sha256("");
@@ -351,6 +356,27 @@ function addWorkspaceWorktrees(
 		if (digest(catalog) !== base)
 			throw new Error(
 				`Save the unmerged edits to ${catalog} in ${path} and restore the workspace copy before restarting ${task.id}.`,
+			);
+		// The copy below replaces every other document the parent has too.
+		const edited = readdirSync(join(root, "trume"), {
+			recursive: true,
+			encoding: "utf8",
+		})
+			.map((name) => `trume/${name.replaceAll("\\", "/")}`)
+			.filter(
+				(file) =>
+					file !== catalog &&
+					!isInstallAsset(file) &&
+					lstatSync(join(path, file), { throwIfNoEntry: false })?.isFile() &&
+					![
+						previous?.mergedWorktreeDocs?.[file],
+						previous?.workspaceRootCopies?.[file],
+						hashFile(join(root, file)),
+					].includes(hashFile(join(path, file))),
+			);
+		if (edited.length)
+			throw new Error(
+				`Move the unmerged edits to ${edited.join(", ")} in ${path} into the main checkout, then copy its version over the workspace copy before restarting ${task.id}.`,
 			);
 	} else {
 		mkdirSync(path);
@@ -406,7 +432,10 @@ function addWorkspaceWorktrees(
 			recursive: true,
 			filter: (source) => {
 				const file = relative(root, source).replaceAll("\\", "/");
-				return !isInstallAsset(file) && !Object.hasOwn(copied, file);
+				if (isInstallAsset(file) || Object.hasOwn(copied, file)) return false;
+				// Prune and a restart tell an untouched copy from an edited one.
+				if (lstatSync(source).isFile()) copied[file] = hashFile(source);
+				return true;
 			},
 		});
 		// The catalog the task started from, to merge its entries back.

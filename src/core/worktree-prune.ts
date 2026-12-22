@@ -6,9 +6,9 @@ import {
 	rmdirSync,
 	rmSync,
 } from "node:fs";
-import { basename, dirname, join, posix, resolve } from "node:path";
+import { basename, dirname, join, posix, relative, resolve } from "node:path";
 import { removeTaskWorkspaceInstall } from "../install/project-install.ts";
-import { git, gitOutput } from "./git.ts";
+import { git, gitOutput, unsavedRepos } from "./git.ts";
 import { escapeGitGlob } from "./globs.ts";
 import { sha256 } from "./hash.ts";
 import { isInstallAsset, skillDir } from "./install-paths.ts";
@@ -43,13 +43,14 @@ function removeEmptyDirectory(path: string): boolean {
 	}
 }
 
-function sameContent(a: string, b: string, merged?: string): boolean {
+function sameContent(
+	a: string,
+	b: string,
+	known: (string | undefined)[],
+): boolean {
 	try {
 		const contents = readFileSync(a);
-		return (
-			(merged && sha256(contents) === merged) ||
-			contents.equals(readFileSync(b))
-		);
+		return known.includes(sha256(contents)) || contents.equals(readFileSync(b));
 	} catch {
 		return false;
 	}
@@ -59,9 +60,9 @@ function sameContent(a: string, b: string, merged?: string): boolean {
 // back to the main checkout. The plan and catalog are merged entry by entry;
 // installed assets are regenerated.
 function removeTaskDocs(path: string, root: string): void {
-	let merged: Record<string, string> | undefined;
+	let state: ReturnType<typeof readState> | undefined;
 	try {
-		merged = readState(stateFilePath(path)).mergedWorktreeDocs;
+		state = readState(stateFilePath(path));
 	} catch {
 		// With no saved version only an identical parent copy proves safety.
 	}
@@ -71,7 +72,10 @@ function removeTaskDocs(path: string, root: string): void {
 			if (entry.isDirectory()) walk(file);
 			else if (
 				isInstallAsset(file) ||
-				sameContent(join(path, file), join(root, file), merged?.[file])
+				sameContent(join(path, file), join(root, file), [
+					state?.mergedWorktreeDocs?.[file],
+					state?.workspaceRootCopies?.[file],
+				])
 			)
 				rmSync(join(path, file), { force: true });
 		}
@@ -306,10 +310,10 @@ function pruneWorkspace(
 	const suffix = /^trume\/([^/\\]+)$/.exec(lock.branch)?.[1];
 	if (!suffix) return false;
 	const expected = resolve(dirname(root), `${basename(root)}.${suffix}`);
+	// Windows sessions can disagree on the drive letter's case.
 	if (
-		workspace !== expected &&
-		(!workspace.startsWith(expected) ||
-			!/^\.(?:[2-9]|[1-9]\d+)$/.test(workspace.slice(expected.length)))
+		relative(expected, workspace) &&
+		relative(expected, workspace.replace(/\.(?:[2-9]|[1-9]\d+)$/, ""))
 	)
 		return false;
 	if (!workspaceDirectory(workspace, workspace)) return false;
@@ -329,10 +333,12 @@ function pruneWorkspace(
 			removed = false;
 			continue;
 		}
-		if (existsSync(path)) {
+		if (!removeEmptyDirectory(path)) {
 			const current = git(path, ["symbolic-ref", "--short", "HEAD"]);
 			const status = pruneStatus(path);
-			const kept = status && hasKeptFiles(status);
+			const kept =
+				status &&
+				(hasKeptFiles(status) || unsavedRepos(path, repo.dir).length > 0);
 			if (!current.ok || current.out !== lock.branch || !status || kept) {
 				if (kept && !left.includes(retained)) left.push(retained);
 				removed = false;
@@ -396,7 +402,8 @@ function pruneWorktrees(
 		const projectParts = prefix.split("/").filter(Boolean);
 		const checkout = resolve(lock.worktree, ...projectParts.map(() => ".."));
 		let receiving: string | undefined;
-		if (existsSync(checkout)) {
+		// Windows can empty a folder that is still open and leave it behind.
+		if (!removeEmptyDirectory(checkout)) {
 			const current = git(checkout, ["symbolic-ref", "--short", "HEAD"]);
 			const status = pruneStatus(checkout, [
 				".",
@@ -413,7 +420,8 @@ function pruneWorktrees(
 				!current.ok ||
 				current.out !== lock.branch ||
 				!status ||
-				hasKeptFiles(status, prefix)
+				hasKeptFiles(status, prefix) ||
+				unsavedRepos(lock.worktree, root).length
 			) {
 				left.push(`left ${lock.worktree}: it has changes that were not merged`);
 				continue;

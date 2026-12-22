@@ -699,6 +699,15 @@ describe("statusReport", () => {
 		expect(statusReport(root)).not.toContain("should be reviewed");
 	});
 
+	test("names a damaged overlay file and still reports the rest", () => {
+		const overlays = join(root, "trume", "overlays");
+		mkdirSync(overlays);
+		writeFileSync(join(overlays, "skill--tdd.json"), "<<<<<<< HEAD\n{}\n");
+		const report = statusReport(root);
+		expect(report).toContain("skill--tdd.json is not a valid overlay");
+		expect(report).toContain("Gate levels:");
+	});
+
 	test("shows task, gate levels, overrides and escalation", async () => {
 		seedBlocked();
 		expect(await runCli(root, ["override", "guard"])).toMatchObject({

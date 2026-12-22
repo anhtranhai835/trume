@@ -317,8 +317,15 @@ export function statusReport(projectRoot: string): string {
 	const signals = skillReviewLines(projectRoot, config.skillSignals);
 	if (signals.length) lines.push("", ...signals);
 	for (const id of skillIds) {
-		const { appliedAt } =
-			savedOverlay(projectRoot, overlayAsset("skill", id)) ?? {};
+		let appliedAt: string | undefined;
+		try {
+			appliedAt = savedOverlay(
+				projectRoot,
+				overlayAsset("skill", id),
+			)?.appliedAt;
+		} catch (error) {
+			lines.push(`Overlay skill ${id}: ${(error as Error).message}`);
+		}
 		if (!appliedAt) continue;
 		const { result, before, after } = compareOverlay(
 			projectRoot,

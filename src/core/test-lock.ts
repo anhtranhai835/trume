@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { readDoc, specStillApproved } from "./feature-documents.ts";
 import { matchesAnyGlob } from "./globs.ts";
-import { sha256 } from "./hash.ts";
+import { matchesHash, sha256 } from "./hash.ts";
 import { taskEscalation } from "./layout.ts";
 import {
 	edgeCaseProblems,
@@ -28,16 +28,31 @@ import {
 import { discardTask, newTask, openTask } from "./task.ts";
 import { snapshotFiles } from "./task-changes.ts";
 import { parallelResumeProblem, withTaskParentLock } from "./task-locks.ts";
-import type { SuiteResult } from "./test-runner.ts";
+import { passLine, type SuiteResult } from "./test-runner.ts";
 import { sameSpecDocuments } from "./user-turn.ts";
 
 // Only an error line counts: a test named "rejects SyntaxError" or an
-// assertion message quoting one is a normal failure.
+// assertion message quoting one is a normal failure. So is an export that the
+// product module does not have yet, or product code that parses bad JSON.
 const syntaxErrorPattern =
-	/^\s*(?:error:\s*)?(?:(?:SyntaxError|IndentationError|TabError|ParseError)\b|Unterminated string|Unexpected token)|^\s*error:\s*Expected ["'`][^"'`]+["'`] but found/im;
+	/^\s*(?:error:\s*)?(?:(?:SyntaxError|IndentationError|TabError|ParseError)\b(?!:.*(?:\bJSON\b|\bExport named\b|\brequested module\b))|Unterminated string|Unexpected token)|^\s*error:\s*Expected ["'`][^"'`]+["'`] but found/im;
+
+// Compiler errors for a file that cannot be parsed. They count only next to
+// the new test's name: the TEST step cannot fix broken product code.
+const parseErrorPattern =
+	/^\s*error: (?:Unexpected (?:end of file|[^\w\s]{1,3})|Syntax Error)\s*$|^E\s+(?:SyntaxError|IndentationError|TabError)\b|\bTransform failed with\b|\berror TS1(?:0\d|1[0-6])\d\b|:\d+: syntax error: |\berror CS(?:100[1-3]|1010|102[26]|151[349]|1525)\b/i;
+
+// Lines that name a test without saying it failed: a pytest progress line
+// with no F or E, and the source of something the test printed.
+const neutralLine =
+	/\.py [.sx]+(?:\s+\[\s*\d+%\])?\s*$|^\s*(?:stdout|stderr) \||^\s*at object\.(?:log|info|warn|error|debug) \(/;
 
 export function hashFile(absolutePath: string): string {
 	return sha256(readFileSync(absolutePath));
+}
+
+export function fileMatches(absolutePath: string, hash: string): boolean {
+	return matchesHash(readFileSync(absolutePath), hash);
 }
 
 export function inTestScope(
@@ -67,9 +82,11 @@ export function findChangedTestFiles(
 	const current = snapshotTestFiles(projectRoot, testGlobs, ignoreGlobs);
 	const changed: { path: string; hash: string }[] = [];
 	for (const [path, hash] of Object.entries(current)) {
-		if (!Object.hasOwn(baseSnapshots, path) || baseSnapshots[path] !== hash) {
+		const base = Object.hasOwn(baseSnapshots, path)
+			? baseSnapshots[path]
+			: undefined;
+		if (!base || !fileMatches(join(projectRoot, path), base))
 			changed.push({ path, hash });
-		}
 	}
 	return changed;
 }
@@ -234,25 +251,26 @@ export function classifyRedRun(
 		};
 	}
 	const plain = stripVTControlCharacters(result.output);
-	if (syntaxErrorPattern.test(plain)) {
-		return {
-			ok: false,
-			reason:
-				"the tests have a syntax error — fix the test syntax before they are locked",
-		};
-	}
+	const syntaxError = {
+		ok: false,
+		reason:
+			"the tests have a syntax error — fix the test syntax before they are locked",
+	} as const;
+	if (syntaxErrorPattern.test(plain)) return syntaxError;
 	// ponytail: runners name the failing file (or its basename) in the output;
 	// a red suite that names none of the new tests failed somewhere else.
 	// A silent single runner gives nothing to judge and can still count as red.
 	// Separate repo runs must have evidence in the test's own repo output.
 	// A line that reports the new test as passing does not make it red.
 	const { repoResults } = result;
-	const passLine = /^\s*(?:\(pass\)|pass\b|ok\b|✓|√|✔)|\bpassed\b/;
+	const noFailure = (line: string) =>
+		passLine.test(line) || /\bpassed\b/.test(line) || neutralLine.test(line);
 	const fileHeading = /^(.+\.[a-z][\w-]*):\s*$/;
 	const testFile = /[._](?:test|spec)\.[a-z]+$/;
 	// The path written before a name must fit the test's own path, so
 	// "api/login.test.ts" does not count for "web/login.test.ts".
 	const namesPath = (line: string, path: string, name: string) => {
+		const folders = path.split("/");
 		for (
 			let at = line.indexOf(name);
 			at >= 0;
@@ -261,21 +279,28 @@ export function classifyRedRun(
 			const end = at + name.length;
 			if (end < line.length && !/[\s'"`()[\]:,]/.test(line.charAt(end)))
 				continue;
-			const before = line.slice(0, at);
-			const prefix = (/[^\s'"`()[\]:]*$/.exec(before)?.[0] ?? "")
+			const written = line
+				.slice(0, end)
 				.replaceAll("\\", "/")
-				.replace(/^\.\//, "");
-			const lead = prefix + name;
-			if (
-				path === lead ||
-				path.endsWith(`/${lead}`) ||
-				lead.endsWith(`/${path}`)
-			)
-				return true;
+				.replace(/(^|[\s'"`()[\]:])\.\//g, "$1");
+			// Folders can hold spaces, brackets and parentheses, so compare with
+			// the path itself. A runner may leave out its first folders, but only
+			// the whole path can follow another folder.
+			const named = folders.some((_, index) => {
+				const tail = folders.slice(index).join("/");
+				const lead = written.slice(0, -tail.length);
+				return (
+					written.endsWith(tail) &&
+					(/(?:^|[\s'"`()[\]:])$/.test(lead) ||
+						(index === 0 && lead.endsWith("/")))
+				);
+			});
+			if (named) return true;
 		}
 		return false;
 	};
-	const named = newTests.some((test) => {
+	let unparsed = false;
+	const named = newTests.filter((test) => {
 		const repoRun = repoResults?.get(repoForTest?.(test) ?? "");
 		if (repoResults && repoRun?.passed !== false) return false;
 		const path = test.toLowerCase();
@@ -287,6 +312,12 @@ export function classifyRedRun(
 		const namesTest = (line: string) =>
 			namesPath(line, path, file) ||
 			(stem.length > 2 && namesPath(line, pathStem, stem));
+		// Runners print the file within three lines before or one line after.
+		unparsed ||= lines.some(
+			(line, index) =>
+				parseErrorPattern.test(line) &&
+				lines.slice(Math.max(0, index - 3), index + 2).some(namesTest),
+		);
 		let section: string | undefined;
 		return lines.some((line) => {
 			const heading = fileHeading.exec(line)?.[1];
@@ -296,13 +327,18 @@ export function classifyRedRun(
 				return false;
 			}
 			// Bun lists both green and red files. Its result lines belong to
-			// the preceding file header, which is not itself a result.
-			if (section !== undefined && /^\s*\(fail\)\s/.test(line))
+			// the preceding file header, which is not itself a result. So does an
+			// import of a missing export, which stops the file from loading.
+			if (
+				section !== undefined &&
+				/^\s*(?:\(fail\)\s|syntaxerror: export named\b)/.test(line)
+			)
 				return namesTest(section);
 			// A module-load failure names the test without a (fail) result.
-			return namesTest(line) && !passLine.test(line);
+			return namesTest(line) && !noFailure(line);
 		});
-	});
+	}).length;
+	if (unparsed) return syntaxError;
 	if (newTests.length && (repoResults || plain.trim()) && !named) {
 		return {
 			ok: false,
@@ -324,7 +360,7 @@ export function verifyLockedTestHashes(
 			continue;
 		}
 		try {
-			if (hashFile(absolutePath) !== expectedHash) tampered.push(relativePath);
+			if (!fileMatches(absolutePath, expectedHash)) tampered.push(relativePath);
 		} catch {
 			tampered.push(relativePath);
 		}

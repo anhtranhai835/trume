@@ -547,7 +547,14 @@ function evaluateFeature(
 		if (
 			!setFeature(
 				projectRoot,
-				{ ...feature, approvalAsked: requested },
+				{
+					...feature,
+					approvalAsked: requested,
+					planAskedAt:
+						feature.approvalAsked === requested
+							? feature.planAskedAt
+							: new Date().toISOString(),
+				},
 				feature,
 			)
 		)

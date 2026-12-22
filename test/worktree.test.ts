@@ -1456,3 +1456,64 @@ test("cleanup keeps the lock of a branch with a late commit once its worktree is
 	expect(left.join("\n")).toContain(`left branch ${t01.branch}`);
 	expect(readLocks(root).T01?.merged).toBe(true);
 }, 30_000);
+
+test("work in a nested repository or submodule is never merged as a bare commit id or pruned", () => {
+	const remote = join(temp, "lib.git");
+	git(temp, "init", "-q", "--bare", "-b", "main", remote);
+	const t01 = startTaskWorktree(root, "T01");
+	const inside = readState(stateFilePath(t01.path));
+	const planned = inside.feature?.tasks?.[0];
+	if (!planned) throw new Error("missing T01");
+	const merge = () => mergeTaskWorktree(t01.path, inside, planned);
+	const created = join(t01.path, "created");
+	const lib = join(t01.path, "lib");
+	for (const repo of [created, lib]) {
+		mkdirSync(repo);
+		git(repo, "init", "-q", "-b", "main");
+		writeFileSync(join(repo, "main.js"), "only copy\n");
+		git(repo, "add", ".");
+		git(repo, "commit", "-qm", "work");
+	}
+	expect(merge()).toContain("delete created/.git");
+	rmSync(join(created, ".git"), { recursive: true, force: true });
+	// The recorded commit id still hides the files from Git.
+	expect(merge()).toContain("git rm --cached -f created");
+	git(t01.path, "rm", "-q", "--cached", "-f", "created");
+	expect(merge()).toContain("lib is a separate Git repository");
+	expect(git(root, "log", "-1", "--format=%s")).toBe("seed");
+	git(lib, "remote", "add", "origin", remote);
+	git(lib, "push", "-q", "origin", "main");
+	expect(merge()).toBeUndefined();
+	expect(existsSync(join(root, "created/main.js"))).toBe(true);
+
+	git(lib, "switch", "-qc", "late");
+	git(lib, "commit", "-q", "--allow-empty", "-m", "late work");
+	git(lib, "switch", "-q", "main");
+	const left: string[] = [];
+	expect(pruneMergedWorktrees(root, left)).toEqual([]);
+	expect(left.join("\n")).toContain("not merged");
+	git(lib, "push", "-q", "origin", "late");
+	expect(pruneMergedWorktrees(root)).toEqual(["T01"]);
+}, 30_000);
+
+test("an emptied or deleted worktree folder does not block cleanup or a restart", () => {
+	const t01 = startTaskWorktree(root, "T01");
+	rmSync(t01.path, { recursive: true, force: true });
+	updateLocks(root, (locks) => {
+		delete locks.T01;
+	});
+	expect(startTaskWorktree(root, "T01")).toEqual(t01);
+	const inside = readState(stateFilePath(t01.path));
+	const planned = inside.feature?.tasks?.[0];
+	if (!planned) throw new Error("missing T01");
+	writeFileSync(join(t01.path, "src", "a.js"), "export const a = 1;\n");
+	expect(mergeTaskWorktree(t01.path, inside, planned)).toBeUndefined();
+	// Windows leaves an empty folder when a terminal is still open in it.
+	git(root, "worktree", "remove", "--force", t01.path);
+	mkdirSync(t01.path);
+	const left: string[] = [];
+	expect(pruneMergedWorktrees(root, left)).toEqual(["T01"]);
+	expect(left).toEqual([]);
+	expect(existsSync(t01.path)).toBe(false);
+	expect(git(root, "branch", "--list", t01.branch)).toBe("");
+}, 30_000);

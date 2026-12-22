@@ -59,6 +59,15 @@ describe("trimFailureLog", () => {
 		expect(trimFailureLog(lines.join("\n"))).toBe(lines.slice(-20).join("\n"));
 	});
 
+	test("starts at the failure, not at a passing test named after an error", () => {
+		const output = [
+			"(pass) returns an error for bad input",
+			...lines,
+			"(fail) adds",
+		].join("\n");
+		expect(trimFailureLog(output)).toBe("(fail) adds");
+	});
+
 	test("caps line length and supplies a message for blank output", () => {
 		expect(trimFailureLog(`ERROR ${"a".repeat(500)}`)).toHaveLength(200);
 		expect(trimFailureLog(" \u001b[31m\r\n")).toBe("(no output)");
@@ -134,6 +143,29 @@ test("reports an exit for a missing test command as unverified", async () => {
 		problem: "could not verify (the test command did not finish)",
 	});
 });
+
+test("takes the command's exit code when a background process keeps its output open", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "trume-background-"));
+	try {
+		writeFileSync(
+			join(dir, "check.cjs"),
+			[
+				'const { spawn } = require("node:child_process");',
+				'const cwd = require("node:os").tmpdir();',
+				'spawn(process.execPath, ["-e", "setTimeout(() => {}, 9000)"], { cwd, detached: true, stdio: "inherit" }).unref();',
+				'console.log("1 pass");',
+				"process.exit(0);",
+			].join("\n"),
+		);
+		expect(await runTest("node check.cjs", dir, 6)).toEqual({
+			output: "1 pass",
+			passed: true,
+			exitCode: 0,
+		});
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+}, 15_000);
 
 describe("verifyStop", () => {
 	let temp: string;
@@ -836,6 +868,42 @@ describe("verifyStop", () => {
 		} finally {
 			read.mockRestore();
 		}
+	});
+
+	test("counts code that returns to the last green run as passing", async () => {
+		writeFileSync(config, "commands:\n  test: node check.cjs\n");
+		writeFileSync(
+			join(root, "check.cjs"),
+			'process.exit(require("node:fs").readFileSync("value.txt", "utf8") === "ok" ? 0 : 1);',
+		);
+		const value = join(root, "value.txt");
+		writeFileSync(value, "ok");
+		initGit();
+		await verifyStop(event, root);
+		for (const broken of ["first", "second", "third"]) {
+			writeFileSync(value, broken);
+			expect(await verifyStop(event, root)).toMatchObject({
+				reason: expect.stringContaining("attempt 1/3"),
+			});
+			writeFileSync(value, "ok");
+			expect(await verifyStop(event, root)).toEqual({ type: "allow" });
+		}
+	}, 15_000);
+
+	test("ties a green run to an untracked repository inside the checkout", async () => {
+		writeFileSync(config, 'commands:\n  test: node -e "process.exit(0)"\n');
+		initGit();
+		const nested = join(root, "vendor");
+		mkdirSync(nested);
+		const file = join(nested, "value.txt");
+		writeFileSync(file, "first");
+		git(nested, "init", "-q");
+		await verifyStop(event, root);
+		const first = readState(state).lastPassFingerprint;
+		expect(first).toBeString();
+		writeFileSync(file, "second");
+		await verifyStop(event, root);
+		expect(readState(state).lastPassFingerprint).not.toBe(first);
 	});
 
 	test("reruns after a second edit inside a dirty submodule", async () => {

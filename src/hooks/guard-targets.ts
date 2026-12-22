@@ -1,8 +1,15 @@
-import { lstatSync, readdirSync, realpathSync } from "node:fs";
+import {
+	existsSync,
+	lstatSync,
+	readdirSync,
+	realpathSync,
+	statSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { posix, win32 } from "node:path";
 import {
 	matchesAnyGlob,
+	matchesGlob,
 	plannedFile,
 	plannedFilesOverlap,
 } from "../core/globs.ts";
@@ -72,6 +79,8 @@ export const ignoredTargets = new Set([
 // A target that starts with a shell variable ($path, ${dir}, $env:F) is not
 // expanded here, so its real path is unknown: only read-only roles still block it.
 const shellVariable = /^\$/;
+const unknownPath = (target: string) =>
+	/^~(?:[/\\]|$)/.test(target) || shellVariable.test(target);
 
 export const slashes = (path: string) => path.replaceAll("\\", "/");
 const escapePattern = (text: string) =>
@@ -227,6 +236,13 @@ export function collectGuardTargets(
 				lockedTargets.set(entry.key, entry.rel);
 		}
 	};
+	// The shell expands `test/*.ts` itself. Deleting or moving a folder the
+	// pattern names also takes the files inside it.
+	const expandsTo = (pattern: string, file: string, wholeFolder: boolean) =>
+		command !== undefined &&
+		/[*?[{]/.test(pattern) &&
+		(matchesGlob(file, pattern) ||
+			(wholeFolder && matchesGlob(file, `${pattern}/**`)));
 	const sourceTargets = new Map<string, string>();
 	const phaseWriteTargets = new Map<string, string>();
 	const reviewerWriteTargets = new Map<string, string>();
@@ -240,10 +256,15 @@ export function collectGuardTargets(
 			relKey,
 		) ||
 			(relKey === ".trume/overlay-drafts" && folderCommand.test(via)));
+	// `find test | xargs sed -i` names the folder, not the files in it.
+	const isFolder = (rel: string) => {
+		const folder = resolve(rel, root);
+		return existsSync(folder) && statSync(folder).isDirectory();
+	};
 	// A test folder itself can be created or deleted, not just the files in it.
 	const isTestPath = (rel: string, folderOp: boolean) =>
 		matchesAnyGlob(rel, testGlobs) ||
-		(folderOp && matchesAnyGlob(`${rel}/_`, testGlobs));
+		(matchesAnyGlob(`${rel}/_`, testGlobs) && (folderOp || isFolder(rel)));
 	const checkScope = (target: string, via?: string) => {
 		if (ignoredTargets.has(target.toLowerCase()) || shellVariable.test(target))
 			return;
@@ -436,7 +457,7 @@ export function collectGuardTargets(
 			const display = slashes(target);
 			reviewerWriteTargets.set(compare(display), display);
 		}
-		if (/^~(?:[/\\]|$)/.test(target) || shellVariable.test(target)) continue;
+		if (unknownPath(target)) continue;
 
 		const absolute = resolve(target);
 		const key = compare(absolute);
@@ -445,29 +466,45 @@ export function collectGuardTargets(
 		const overlayDraft = isOverlayDraft(relKey, via);
 		const inProject = contains(rootKey, key);
 		if (inProject) checkLocked(key);
+		const movesOrGit = /^(?:mv|move|move-item|ren|rni|rename-item|git)$/.test(
+			via,
+		);
+		const wholeFolder = isDelete || movesOrGit;
+		for (const entry of lockedEntries)
+			if (expandsTo(rel, entry.rel, wholeFolder))
+				lockedTargets.set(entry.key, entry.rel);
+		const expanded = protectedPaths.filter(
+			(name) =>
+				(wholeFolder || /\.\w+$/.test(name)) &&
+				expandsTo(rel, name, wholeFolder),
+		);
+		for (const name of expanded) {
+			trumeTargets.set(compare(name), name);
+			trumeMethods.add(via);
+		}
 		if (protectsPath(key) && !overlayDraft) {
 			trumeTargets.set(relKey, rel);
 			trumeMethods.add(via);
 			continue;
 		}
 		if (!inProject || overlayDraft) continue;
-		const movesOrGit = /^(?:mv|move|move-item|git)$/.test(via);
-		checkFeature(rel, isDelete || movesOrGit);
+		checkFeature(rel, wholeFolder);
 		checkPhaseWrite(
 			rel,
 			Boolean(isDelete) || folderCommand.test(via),
-			isDelete || movesOrGit || patchDeletes.includes(target),
+			wholeFolder || patchDeletes.includes(target),
 		);
 	}
 
+	const deleteTargets = dangerousActions.flatMap(({ targets }) =>
+		targets.filter((target) => !unknownPath(target)),
+	);
 	// Deleting is writing too for the feature flow.
 	if (guardsFeature || owners.length || options.needsCharacterization) {
-		for (const action of dangerousActions) {
-			for (const target of action.targets) {
-				const absolute = resolve(target);
-				if (contains(rootKey, compare(absolute))) {
-					checkFeature(relative(absolute), true);
-				}
+		for (const target of deleteTargets) {
+			const absolute = resolve(target);
+			if (contains(rootKey, compare(absolute))) {
+				checkFeature(relative(absolute), true);
 			}
 		}
 		for (const target of patchDeletes) {
@@ -476,14 +513,12 @@ export function collectGuardTargets(
 	}
 
 	if (wrongEditor || isReviewPhase) {
-		for (const action of dangerousActions) {
-			for (const target of action.targets) {
-				const absolute = resolve(target);
-				const key = compare(absolute);
-				if (!contains(rootKey, key)) continue;
-				const rel = relative(absolute);
-				if (frozenWrite(rel)) phaseWriteTargets.set(compare(rel), rel);
-			}
+		for (const target of deleteTargets) {
+			const absolute = resolve(target);
+			const key = compare(absolute);
+			if (!contains(rootKey, key)) continue;
+			const rel = relative(absolute);
+			if (frozenWrite(rel)) phaseWriteTargets.set(compare(rel), rel);
 		}
 	}
 

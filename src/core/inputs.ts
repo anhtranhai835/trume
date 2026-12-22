@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { convertedSourceName } from "./doc-source.ts";
-import { sha256 } from "./hash.ts";
+import { matchesHash, sha256 } from "./hash.ts";
 import { trumeCommand } from "./install-paths.ts";
 import {
 	baselineSources,
@@ -32,6 +32,7 @@ type InputFingerprint = { file: string; sha256: string };
 export function changedInputs(
 	index: string,
 	files: readonly InputFingerprint[],
+	folder?: string,
 ): InputFingerprint[] {
 	const known = new Map<string, string>();
 	for (const line of index.split(/\r?\n/)) {
@@ -41,16 +42,24 @@ export function changedInputs(
 		if (row?.[1] && row[2])
 			known.set(row[1].trim().replaceAll("\\|", "|"), row[2].toLowerCase());
 	}
-	return files.filter(
-		({ file, sha256 }) => known.get(file) !== sha256.slice(0, 12),
-	);
+	return files.filter(({ file, sha256 }) => {
+		const digested = known.get(file);
+		if (!digested) return true;
+		return folder
+			? !matchesHash(readFileSync(join(folder, file)), digested)
+			: digested !== sha256.slice(0, 12);
+	});
 }
+
+// Files the system or an open Office document leaves in a folder.
+const systemFile = /^(?:\.DS_Store|desktop\.ini|Thumbs\.db|~\$.*)$/i;
 
 function fingerprints(folder: string, subfolder = ""): InputFingerprint[] {
 	return readdirSync(join(folder, subfolder), { withFileTypes: true }).flatMap(
 		(entry) => {
 			const file = subfolder ? `${subfolder}/${entry.name}` : entry.name;
 			if (file === "README.md" || file === "INDEX.md") return [];
+			if (systemFile.test(entry.name)) return [];
 			if (entry.isDirectory()) return fingerprints(folder, file);
 			if (!entry.isFile()) return [];
 			const digest = sha256(readFileSync(join(folder, file)));
@@ -348,12 +357,14 @@ export function markBaselineBacklogOpen(content: string, id: string): string {
 
 export function pendingInputs(root: string): InputFingerprint[] {
 	try {
+		const folder = join(root, inputsDirectory);
 		return changedInputs(
 			readOptional(join(root, inputIndex))
 				.split(/\r?\n/)
 				.filter((line) => validDigestDate(tableCells(line)[3]))
 				.join("\n"),
-			fingerprints(join(root, inputsDirectory)),
+			fingerprints(folder),
+			folder,
 		).sort((a, b) => a.file.localeCompare(b.file));
 	} catch (error) {
 		if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
@@ -497,7 +508,7 @@ function digestHeadings(content: string): string[] {
 	return markdownLines(
 		sectionBodies(content).get("Source Headings") ?? "",
 	).flatMap(({ line, fenced }) =>
-		fenced ? [] : (/^-\s+(.+)$/.exec(line)?.[1]?.trim() ?? []),
+		fenced ? [] : (/^-\s+(.+)\r?$/.exec(line)?.[1]?.trim() ?? []),
 	);
 }
 

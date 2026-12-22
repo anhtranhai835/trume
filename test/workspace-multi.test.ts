@@ -1445,3 +1445,114 @@ test("a reviewed baseline cannot be approved in a task workspace", async () => {
 	expect(readState(stateFile).baselineApproval).toBeUndefined();
 	expect(readState(stateFilePath(root)).baselineApproval).toBeUndefined();
 }, 30_000);
+
+function mergeWorkspaceTask(path = workspace, planned = task) {
+	return mergeTaskWorktree(path, readState(stateFilePath(path)), planned);
+}
+
+function reopenTask() {
+	updateState(stateFilePath(root), (state) => {
+		if (!state.feature?.tasks?.[0]) throw new Error("Expected T01");
+		state.feature.phase = "implement";
+		state.feature.tasks[0].done = false;
+	});
+}
+
+test("output the workspace root ignores is neither reviewed nor merged", () => {
+	writeFileSync(
+		join(root, "trume/project.yaml"),
+		"commands:\n  test: node check.js\n",
+		{ flag: "a" },
+	);
+	writeFileSync(
+		join(root, ".gitignore"),
+		".trume/\n/api/\n/code/web/\ncoverage/\n",
+	);
+	git(root, "init", "-q");
+	startTaskWorktree(root, "T01");
+	const inside = readState(stateFilePath(workspace)).task;
+	const before = productSnapshot(workspace, inside);
+	mkdirSync(join(workspace, "coverage"));
+	writeFileSync(join(workspace, "coverage/lcov.info"), "task run\n");
+	expect(productSnapshot(workspace, inside)).toBe(before);
+	writeFileSync(join(workspace, "check.js"), "// REQ-1\n");
+	expect(productSnapshot(workspace, inside)).not.toBe(before);
+	expect(mergeWorkspaceTask()).toBeUndefined();
+	expect(existsSync(join(root, "check.js"))).toBe(true);
+	expect(existsSync(join(root, "coverage"))).toBe(false);
+}, 30_000);
+
+test("a restart refuses to overwrite documents edited in the task workspace", () => {
+	const glossary = "trume/glossary.md";
+	writeFileSync(join(root, glossary), "# Glossary\n");
+	writeFileSync(join(root, "api/.git/info/exclude"), "local.json\n");
+	startTaskWorktree(root, "T01");
+	writeFileSync(join(workspace, "api/local.json"), "{}\n");
+	const edited = "# Glossary\n- Session: a signed-in visit\n";
+	writeFileSync(join(workspace, glossary), edited);
+	expect(mergeWorkspaceTask()).toBeUndefined();
+	expect(pruneMergedWorktrees(root)).toEqual([]);
+	reopenTask();
+	expect(() => startTaskWorktree(root, "T01")).toThrow(glossary);
+	expect(readFileSync(join(workspace, glossary), "utf8")).toBe(edited);
+	writeFileSync(join(root, glossary), edited);
+	expect(startTaskWorktree(root, "T01").path).toBe(workspace);
+}, 30_000);
+
+test("prune removes a document only the main checkout changed", () => {
+	const glossary = join(root, "trume/glossary.md");
+	writeFileSync(glossary, "# Glossary\n");
+	startTaskWorktree(root, "T01");
+	writeFileSync(glossary, "# Glossary\n- Session: a signed-in visit\n");
+	expect(mergeWorkspaceTask()).toBeUndefined();
+	const left: string[] = [];
+	expect(pruneMergedWorktrees(root, left)).toEqual(["T01"]);
+	expect(left).toEqual([]);
+	expect(existsSync(workspace)).toBe(false);
+}, 30_000);
+
+test.each([
+	["only caught up with the feature branch", false],
+	["was merged by hand", true],
+])(
+	"a repo whose task branch %s: reported %s",
+	(_, byHand) => {
+		startTaskWorktree(root, "T01");
+		const web = join(root, "code/web");
+		const webTask = join(workspace, "code/web");
+		writeFileSync(join(workspace, "api/app.js"), "export const api = 1;\n");
+		const from = byHand ? webTask : web;
+		writeFileSync(join(from, "app.js"), "export const web = 1;\n");
+		git(from, "commit", "-qam", "web work");
+		if (byHand) git(web, "merge", "-q", taskBranch);
+		else git(webTask, "merge", "-q", featureBranch);
+		const failure = mergeWorkspaceTask();
+		if (byHand)
+			expect(failure).toContain("web: the task branch was integrated");
+		else expect(failure).toBeUndefined();
+	},
+	30_000,
+);
+
+// Both spellings name one folder on Windows; elsewhere the paths stay as is.
+test("a different path casing on Windows still starts, restarts and prunes a task", () => {
+	const windows = process.platform === "win32";
+	const project = join(root, "trume/project.yaml");
+	writeFileSync(
+		project,
+		`${readFileSync(project, "utf8").replace("path: api", windows ? "path: Api" : "path: api")}commands:\n  test: node check.js\n`,
+	);
+	writeFileSync(join(root, "api/.git/info/exclude"), "local.json\n");
+	startTaskWorktree(root, "T01");
+	const settings = join(workspace, "api/local.json");
+	writeFileSync(settings, "{}\n");
+	expect(mergeWorkspaceTask()).toBeUndefined();
+	reopenTask();
+	const other = root.replace(/^[A-Z]:/, (drive) => drive.toLowerCase());
+	const { path } = startTaskWorktree(other, "T01");
+	expect(readState(stateFilePath(path)).task?.phase).toBe("test");
+	expect(mergeWorkspaceTask(path)).toBeUndefined();
+	rmSync(settings);
+	expect(pruneMergedWorktrees(root)).toEqual(["T01"]);
+	expect(existsSync(workspace)).toBe(false);
+}, 30_000);

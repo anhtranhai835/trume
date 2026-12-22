@@ -1,9 +1,16 @@
 import { expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { claudeResponse, claudeToEvent } from "../src/adapters/claude.ts";
 import { codexResponse, codexToEvent } from "../src/adapters/codex.ts";
 import { applyGateLevel, type GuardCategory } from "../src/core/gates.ts";
 import { defaultIgnoreGlobs, defaultTestGlobs } from "../src/core/project.ts";
-import type { TaskState } from "../src/core/state.ts";
+import { readState, stateFilePath, type TaskState } from "../src/core/state.ts";
+import {
+	recordQuestionAnswer,
+	recordUserPrompt,
+} from "../src/core/user-turn.ts";
 import type { HookEvent } from "../src/hooks/event.ts";
 import { type GuardOptions, guard } from "../src/hooks/guard.ts";
 import type { HookCli } from "../src/hooks/types.ts";
@@ -348,6 +355,7 @@ function expectDecision(
 test.each([
 	"echo x >> trume/FEEDBACK.md",
 	"rm trume/FEEDBACK.md",
+	"rm trume/FEED*",
 	"Set-Location trume; Remove-Item FEEDBACK.md",
 	"git rm trume/FEEDBACK.md",
 	"git mv trume/FEEDBACK.md trume/old.md",
@@ -826,6 +834,32 @@ test("checks relative locked-test mentions after changing directories", () => {
 		type: "block",
 		category: "locked-test",
 		targets: ["test/calc.test.ts"],
+	});
+});
+
+test("REQ-1: a glob or brace that matches a protected file is blocked", () => {
+	const run = (command: string, task?: TaskState) =>
+		guard(mainToolEvent("claude", "Bash", { command }), "C:/proj", {
+			state: { attempts: {}, ...(task && { task }) },
+			execution: "single",
+			paths: defaultPaths,
+		});
+	for (const command of [
+		"sed -i 's/a/b/' test/*.test.ts",
+		"rm -f test/{calc,other}.test.ts",
+		"rm -rf tes*",
+	])
+		expect(run(command, codePhaseTask)).toMatchObject({
+			type: "block",
+			category: "locked-test",
+			targets: ["test/calc.test.ts"],
+		});
+	expect(run("sed -i 's/a/b/' src/*.ts", codePhaseTask)).toEqual({
+		type: "allow",
+	});
+	expect(run("sed -i 's/a/b/' trume/*.yaml")).toMatchObject({
+		category: "trume-system",
+		targets: ["trume/project.yaml"],
 	});
 });
 
@@ -1887,6 +1921,86 @@ test("enforces debugger read-only without an active task", () => {
 			category: "reviewer-readonly",
 			reason: expect.stringContaining("subagent debugger"),
 		});
+	}
+});
+
+test("gh pr merge follows the whole message and the latest answer", () => {
+	const root = mkdtempSync(join(tmpdir(), "trume-merge-"));
+	const long = "Update the README with the new install steps. ".repeat(8);
+	const merge = mainToolEvent("claude", "Bash", {
+		command: "gh pr merge 42",
+	});
+	const cases: ["allow" | "block", string, string?][] = [
+		["block", "merge #42", "No"],
+		["block", "merge #42", "Chưa"],
+		["block", "merge #42", "Leave it open"],
+		["block", "fix the bug", "No, I'll merge it"],
+		["allow", "merge #42", "Squash"],
+		["allow", "don't merge yet", "Yes, merge it"],
+		["block", "I'll merge it myself"],
+		["block", "để tôi tự merge"],
+		["block", "No need to merge"],
+		["block", "ask me before you merge"],
+		["block", "hỏi tôi trước khi merge"],
+		["block", "After I approve, merge it"],
+		["block", "merge #42 but ask me first"],
+		["block", "Is PR #42 ready to merge?"],
+		["block", "có cần merge không?"],
+		["block", "có merge được không"],
+		["block", "Don't touch main, merge or push anything"],
+		["block", "do not push, deploy or merge"],
+		["block", "fix the merge button on the PR page"],
+		["block", "merge main into this branch"],
+		["allow", "don't wait, merge it"],
+		["allow", "đừng đợi nữa, merge luôn"],
+		["allow", "Can you please merge #42?"],
+		["allow", "looks good, merge it. Is the release next?"],
+		["allow", `${long}Then merge #42`],
+		["block", `Prepare to merge #42. ${long}Do not merge before I reply.`],
+	];
+	try {
+		for (const [expected, prompt, answer] of cases) {
+			recordUserPrompt(root, merge.sessionId, prompt);
+			if (answer)
+				recordQuestionAnswer(root, merge.sessionId, { answers: { q: answer } });
+			const state = readState(stateFilePath(root));
+			expect([prompt, answer, guard(merge, root, { state }).type]).toEqual([
+				prompt,
+				answer,
+				expected,
+			]);
+		}
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("finds a digested original through a relative path or a link", () => {
+	const root = mkdtempSync(join(tmpdir(), "trume-inputs-"));
+	const inputs = join(root, "trume/00-inputs");
+	mkdirSync(inputs, { recursive: true });
+	mkdirSync(join(root, "src"));
+	symlinkSync(inputs, join(root, "src/linked"), "junction");
+	const read = (folder: string, command: string) =>
+		guard(
+			{
+				...mainToolEvent("claude", "Bash", { command }),
+				cwd: join(root, folder),
+			},
+			root,
+			idleOptions,
+		).type;
+	try {
+		for (const [folder, command, expected] of [
+			["src", "cat -n linked/a.md", "block"],
+			["src", "cat -n ../trume/00-inputs/a.md", "block"],
+			["src", "cat -n missing/../../trume/00-inputs/a.md", "block"],
+			["trume/00-inputs", "cat -n a.md", "block"],
+			["src", "echo several plain words", "allow"],
+		] as const)
+			expect([command, read(folder, command)]).toEqual([command, expected]);
+	} finally {
+		rmSync(root, { recursive: true, force: true });
 	}
 });
 

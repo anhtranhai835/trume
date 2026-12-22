@@ -35,7 +35,7 @@
 	$installed = if ($onWindows) { Join-Path $binDir 'trume.cmd' } else { Join-Path $binDir 'trume' }
 	# An older install leaves its trume command behind, so ask the package that
 	# was just installed whether it provides one.
-	$package = Join-Path (npm root -g).Trim() 'trume/package.json'
+	$package = Join-Path (npm root -g).Trim() '@anhtranhai835/trume/package.json'
 	if (-not (Test-Path $installed) -or -not (Test-Path $package) -or -not (Get-Content -Raw $package | ConvertFrom-Json).bin) {
 		Write-Host "npm installed github:anhtranhai835/trume#$ref, but it has no trume command. Set TRUME_REF to the release branch or a commit on it." -ForegroundColor Red
 		return

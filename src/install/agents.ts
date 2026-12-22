@@ -21,6 +21,7 @@ import {
 	localProjectFile,
 	readAsset,
 } from "./install-assets.ts";
+import { shippedAgentDigests } from "./shipped-agents.ts";
 
 function tomlMultiline(value: string): string {
 	const escaped = value.replaceAll("\\", "\\\\").replaceAll('"""', '\\"""');
@@ -430,7 +431,9 @@ export function agentChanges(
 		const normalized = current.replaceAll("\r\n", "\n");
 		if (
 			(cli === "claude" && isUneditedWithoutSkill(role, current)) ||
-			(normalized !== content && normalized === render(role, otherMode))
+			(normalized !== content &&
+				(normalized === render(role, otherMode) ||
+					shippedAgentDigests.has(installDigest(current))))
 		) {
 			updates.push([path, content]);
 			continue;
@@ -476,6 +479,7 @@ export function planDroppedAgents(
 			if (
 				normalized === render(role, "link") ||
 				normalized === render(role, "plugin") ||
+				shippedAgentDigests.has(installDigest(content)) ||
 				(cli === "claude" && isUneditedWithoutSkill(role, normalized))
 			)
 				remove.set(path, installDigest(content));

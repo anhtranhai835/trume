@@ -1,3 +1,4 @@
+import { readdirSync } from "node:fs";
 import { feedbackFile } from "../core/feedback.ts";
 import {
 	configuredTestCommand,
@@ -9,6 +10,7 @@ import {
 	type GuardDecision,
 	guardLevel,
 } from "../core/gates.ts";
+import { matchesGlob } from "../core/globs.ts";
 import { digestedFiles, initialInputsForPhase } from "../core/inputs.ts";
 import {
 	inputIndex,
@@ -22,8 +24,16 @@ import {
 	subagentCall,
 } from "../core/models.ts";
 import type { GateLevel, ProjectConfig } from "../core/project.ts";
-import { isClosingTask, type RuntimeState } from "../core/state.ts";
-import { approvalArgs, needsUserAnswer } from "../core/user-turn.ts";
+import {
+	isClosingTask,
+	type RuntimeState,
+	type UserPrompt,
+} from "../core/state.ts";
+import {
+	approvalArgs,
+	mergeTargets,
+	needsUserAnswer,
+} from "../core/user-turn.ts";
 import { workflowFile } from "../core/workflow.ts";
 import type { HookEvent } from "./event.ts";
 import {
@@ -106,41 +116,24 @@ export function needsPrompt(
 	}
 }
 
-const mergeRequest = /\bmerge\b(?![\s-]+(?:conflicts?|commits?)\b)/i;
-// English and Vietnamese refusals, and questions about whether to merge.
-// `không` and `chưa` must sit next to the merge: "không có lỗi thì merge" asks for it.
-const mergeRefusal =
-	/(?<![\p{L}\p{N}_])(?:(?:not|never|without|cannot|(?:do|ca|wo|should|must)n['’]?t|hold\s+off|(?:should|shall)\s+(?:we|i|you)|đừng|khoan|có\s+nên)(?![\p{L}\p{N}_])[^.!?\n]{0,20}|(?:không|khong|ko|chưa|chua)\s+(?:(?:được|phép|nên|cần|muốn|phải|cho|vội)\s+){0,2})\bmerge\b(?![\s-]+(?:conflicts?|commits?)\b)/iu;
-
-// A refusal that closes the clause after the merge: "merge PR 12 thì chưa".
-const mergeDeferral =
-	/\bmerge\b(?![\s-]+(?:conflicts?|commits?)\b)(?:(?!\b(?:and|then)\b|và|rồi)[^.!?,;\n]){0,40}(?:[.!?,;]\s*(?:(?:nhưng|but)\s+)?)?(?<![\p{L}\p{N}_])(?:(?:thì\s+)?(?:chưa|chua|khoan|đừng)|thì\s+(?:không|khong|ko)|(?<=\?\s*)(?:no|không|khong|ko)|(?:để\s+)?sau|not\s+(?:yet|now)|later|hold\s+off|wait)(?:\s+(?:đã|vội|đâu|được|nhé|nhe|nha|nhá|ạ))*\s*(?:[.!?,;\n]|$)/iu;
-
 // The user's message must ask for the merge, and may not name another PR.
 function asksForMerge(
-	prompt: string,
+	prompt: UserPrompt,
 	mergeOperands: readonly string[],
 	repo?: string,
 ): boolean {
-	const text = prompt.normalize("NFC");
-	if (
-		!mergeRequest.test(text) ||
-		mergeRefusal.test(text) ||
-		mergeDeferral.test(text)
-	)
-		return false;
-	const named = prompt.matchAll(
-		/(?:(?:https?:\/\/)?((?:[\w.-]+\/)?[\w.-]+\/[\w.-]+))?(?:#|\bpulls?\/|\/pull\/|\bPR\s*#?)(\d+)\b/gi,
-	);
+	// A prompt saved by an older version has only its text.
+	const named =
+		prompt.merge === undefined ? mergeTargets(prompt.text) : prompt.merge;
+	if (!named) return false;
 	const target =
 		/^(?:https:\/\/([\w.-]+\/[\w.-]+\/[\w.-]+)\/pull\/|#)?(\d+)\/?$/i.exec(
 			mergeOperands[0] ?? "",
 		);
 	const repository = (name?: string) =>
 		name?.toLowerCase().replace(/^github\.com\//, "");
-	let specific = false;
-	for (const [, requested, number] of named) {
-		specific = true;
+	for (const reference of named) {
+		const [requested, number] = reference.split("#");
 		if (!target || target[2] !== number) continue;
 		if (!requested) return true;
 		const expected = repository(requested);
@@ -150,7 +143,15 @@ function asksForMerge(
 		)
 			return true;
 	}
-	return !specific;
+	return !named.length;
+}
+
+function entryNames(folder: string): Set<string> | undefined {
+	try {
+		return new Set(readdirSync(folder).map((name) => name.toLowerCase()));
+	} catch {
+		return undefined;
+	}
 }
 
 function cleanInline(text: string): string {
@@ -255,7 +256,9 @@ export function guard(
 		reason: `trume: ${step} — ${rule}\nNext: ${next}`,
 	});
 	const userPrompt =
-		event.sessionId && Object.hasOwn(state.userPrompts ?? {}, event.sessionId);
+		event.sessionId && Object.hasOwn(state.userPrompts ?? {}, event.sessionId)
+			? state.userPrompts?.[event.sessionId]
+			: undefined;
 	const subagent = Boolean(event.agentId);
 	// Merging requires current user authorization regardless of gate levels.
 	const blockedMerge = ghPrActions.find(
@@ -263,11 +266,7 @@ export function guard(
 			action.subcommand === "merge" &&
 			(!userPrompt ||
 				subagent ||
-				!asksForMerge(
-					state.userPrompts?.[event.sessionId ?? ""]?.text ?? "",
-					action.operands,
-					action.repo,
-				)),
+				!asksForMerge(userPrompt, action.operands, action.repo)),
 	);
 	if (blockedMerge) {
 		return {
@@ -424,9 +423,19 @@ export function guard(
 	function* workflowBlocks() {
 		const paths = guardPaths(cwd, projectRoot);
 		const { compare, path, relative, resolve, root, rootKey } = paths;
+		const directory = compare(inputsDirectory);
+		// A plain name that the current folder does not hold cannot lead to an
+		// original, and a long text argument has thousands of them.
+		const known =
+			readPaths.length > 1 &&
+			!contains(directory, compare(relative(resolve("."))))
+				? entryNames(cwd)
+				: undefined;
 		const originalInput = (target: string, includeFolder: boolean) => {
+			const [, name] =
+				/^([\w-]+(?:\.[\w-]+)*)(?:\/(?!.*\.\.)|$)/.exec(target) ?? [];
+			if (known && name && !known.has(name.toLowerCase())) return false;
 			const rel = compare(relative(resolve(target)));
-			const directory = compare(inputsDirectory);
 			return (
 				contains(directory, rel) &&
 				(includeFolder || rel !== directory) &&
@@ -519,7 +528,11 @@ export function guard(
 		const modifiesFeedback = fileTargets.some((target) => {
 			const key = compare(resolve(target));
 			return (
-				key !== rootKey && contains(rootKey, key) && contains(key, feedbackKey)
+				key !== rootKey &&
+				contains(rootKey, key) &&
+				(contains(key, feedbackKey) ||
+					(command !== undefined &&
+						matchesGlob(feedbackFile, relative(resolve(target)))))
 			);
 		});
 		if (modifiesFeedback) {

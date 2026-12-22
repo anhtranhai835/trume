@@ -200,6 +200,61 @@ describe("task lifecycle and test locking", () => {
 			).toMatchObject({ ok });
 	});
 
+	test("REQ-1 RED accepts spaces, brackets and parentheses in test folders", () => {
+		for (const [file, output, ok] of [
+			["app/[id]/page.test.ts", "app\\[id]\\page.test.ts:\n(fail) shows", true],
+			["app/(auth)/page.test.ts", "FAIL app/(auth)/page.test.ts", true],
+			["src/my tests/page.test.ts", "FAIL ./src/my tests/page.test.ts", true],
+			["web/app/[id]/page.test.ts", "FAIL app/[id]/page.test.ts", true],
+			["app/[id]/page.test.ts", "FAIL app/[slug]/page.test.ts", false],
+			["web/app/[id]/page.test.ts", "FAIL api/app/[id]/page.test.ts", false],
+		] as const)
+			expect(classifyRedRun({ output, passed: false }, [file])).toMatchObject({
+				ok,
+			});
+	});
+
+	test("REQ-1 RED tells missing behavior from a test that cannot be parsed", () => {
+		const file = "test/new.test.ts";
+		const heading = `${file}:\n\n# Unhandled error between tests\n`;
+		for (const output of [
+			`${heading}SyntaxError: Export named 'add' not found in module '/app/src/calc.ts'.`,
+			`SyntaxError: The requested module '../src/calc.ts' does not provide an export named 'add'\n✖ ${file}`,
+			`${file}:\nSyntaxError: JSON Parse error: Unexpected identifier "bad"\n(fail) REQ-1`,
+			`SyntaxError: Unexpected token 'b', "bad" is not valid JSON\n    at ${file}:3:1`,
+			`${file}:\nerror: Unexpected status 500\n    at ${file}:3:1\n(fail) REQ-1`,
+			`${file}:1:8 - error TS1192: Module has no default export.`,
+		])
+			expect(classifyRedRun({ output, passed: false }, [file])).toEqual({
+				ok: true,
+			});
+		for (const output of [
+			`${heading}error: Unexpected end of file\n    at /app/${file}:3:1`,
+			`${heading}error: Unexpected }\n    at /app/${file}:5:1`,
+			`${heading}error: Syntax Error\n    at /app/${file}:3:10`,
+			`E     File "/app/${file}", line 3\nE       add(\nE          ^\nE   SyntaxError: '(' was never closed`,
+			`FAIL ${file}\nError: Transform failed with 1 error:\n/app/${file}:3:0: ERROR: Unexpected end of file`,
+			`${file}:3:1 - error TS1005: ')' expected.`,
+			`./${file}:5:2: syntax error: unexpected newline`,
+			`/app/${file}(5,10): error CS1002: ; expected`,
+		])
+			expect(classifyRedRun({ output, passed: false }, [file])).toEqual({
+				ok: false,
+				reason: expect.stringContaining("syntax error"),
+			});
+	});
+
+	test("REQ-1 RED ignores lines that name a passing test without a failure", () => {
+		for (const [file, line] of [
+			["tests/test_new.py", "tests/test_new.py ..s   [ 50%]"],
+			["test/new.test.ts", "stdout | test/new.test.ts > REQ-1 adds"],
+			["test/new.test.js", "    at Object.log (test/new.test.js:2:11)"],
+		] as const)
+			expect(
+				classifyRedRun({ output: `${line}\nFAIL old`, passed: false }, [file]),
+			).toMatchObject({ ok: false });
+	});
+
 	test("B6 REQ-1: RED matches whole test paths and stems", () => {
 		for (const name of [
 			"tests/auth.test.tsx",
@@ -348,6 +403,32 @@ describe("task lifecycle and test locking", () => {
 			"test/a.test.ts",
 			"test/b.test.ts",
 		]);
+	});
+
+	test("a line-ending rewrite by Git does not break a test lock", () => {
+		mkdirSync(join(root, "test"), { recursive: true });
+		const path = "test/a.test.ts";
+		const file = join(root, path);
+		for (const [locked, checkedOut, changed] of [
+			["one\ntwo\n", "one\r\ntwo\r\n", false],
+			["one\r\ntwo\r\n", "one\ntwo\n", false],
+			["one\ntwo\n", "one\r\nTWO\r\n", true],
+			["\0one\n", "\0one\r\n", true],
+		] as const) {
+			writeFileSync(file, locked);
+			const locks = { [path]: hashFile(file) };
+			writeFileSync(file, checkedOut);
+			const expected = changed ? [path] : [];
+			expect(verifyLockedTestHashes(root, locks)).toEqual(expected);
+			expect(
+				findChangedTestFiles(
+					root,
+					locks,
+					defaultTestGlobs,
+					defaultIgnoreGlobs,
+				).map((entry) => entry.path),
+			).toEqual(expected);
+		}
 	});
 
 	test("relocks edited tests while the user has the lock open", () => {

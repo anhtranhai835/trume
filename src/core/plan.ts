@@ -149,9 +149,25 @@ export function specReqs(content: string): string[] {
 	const ids: string[] = [];
 	for (const line of unfencedLines(requirements)) {
 		const id = /^\s*[-*]\s*(REQ-\d+)\b/.exec(line)?.[1];
-		if (id) ids.push(id);
+		// An indented bullet may name the requirement it details.
+		const detail = /^\s+[-*]\s*REQ-\d+\b(?!\s*:)/.test(line);
+		if (id && !(detail && ids.includes(id))) ids.push(id);
 	}
 	return ids;
+}
+
+// Requirements written as a numbered item, heading, table row or paragraph.
+// specReqs reads only bullets, so these would reach no task and no test.
+// untaggedRequirements reports top-level bullets.
+const unreadRequirement =
+	/^(?![-*]\s)\s*(?:(?:[-+*]|\d+[.)]|#+|\|)\s*[*_`]*|[*_`]*(?=REQ-\d+[*_`]*:))(REQ-\d+)\b/;
+
+function unreadRequirements(content: string, ids: string[]): string[] {
+	const requirements = sectionBodies(content).get("Requirements") ?? "";
+	const found = unfencedLines(requirements).flatMap(
+		(line) => unreadRequirement.exec(line)?.[1] ?? [],
+	);
+	return [...new Set(found)].filter((id) => !ids.includes(id));
 }
 
 // Top-level bullets in Requirements without an id: they would reach no task
@@ -200,12 +216,14 @@ export function specProblems(
 	for (const line of untaggedRequirements(content)) {
 		problems.push(`give this requirement a REQ-n id: ${line}`);
 	}
+	for (const id of unreadRequirements(content, ids))
+		problems.push(`write ${id} as a bullet: - ${id}: …`);
 	const seen = new Set<string>();
 	for (const id of ids) {
 		if (seen.has(id)) problems.push(`${id} is duplicated`);
 		seen.add(id);
 	}
-	if (content.includes("[NEEDS CLARIFICATION]"))
+	if (/\[NEEDS CLARIFICATION\s*[\]:]/.test(content))
 		problems.push("Resolve every [NEEDS CLARIFICATION] marker");
 	if (!options.legacy && !decisionRows(content).length)
 		problems.push("Decisions needs at least one row with a valid source");

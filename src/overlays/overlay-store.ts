@@ -135,10 +135,17 @@ function readOverlay(path: string): SavedOverlay | undefined {
 	try {
 		if (!lstatSync(path).isFile())
 			throw new Error("An overlay must be a regular file.");
-		return overlaySchema.parse(JSON.parse(readFileSync(path, "utf8")));
 	} catch (error) {
 		if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
 		throw error;
+	}
+	const text = readFileSync(path, "utf8");
+	try {
+		return overlaySchema.parse(JSON.parse(text));
+	} catch {
+		throw new Error(
+			`${path} is not a valid overlay. Fix the file or run trume overlay rollback for it.`,
+		);
 	}
 }
 

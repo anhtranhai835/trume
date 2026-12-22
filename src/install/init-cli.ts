@@ -122,8 +122,7 @@ export function summarizeFilePlan(plan: InitPlan): string {
 }
 
 type CommandResult =
-	| { ok: true; stdout: string }
-	| { ok: false; reason: string };
+	{ ok: true; stdout: string } | { ok: false; reason: string };
 type PluginRuntime = {
 	find: (name: HookCli, root: string) => string | undefined;
 	codexInstalled: () => boolean;
@@ -354,16 +353,23 @@ export async function runAddCli(
 			hosts = readProjectConfig(project).clis;
 		} catch {}
 	}
+	// Companion plugins exist for Claude Code and Codex only.
+	const supported = (hosts ?? defaultClis).filter(
+		(host) => host === "claude" || host === "codex",
+	);
+	if (!supported.length) {
+		stderr.write(
+			"Companion plugins need Claude Code or Codex, and this project uses neither. Nothing was installed.\n",
+		);
+		return 1;
+	}
 	const print = (line: string) => stdout.write(`${line}\n`);
 	print(`Installing ${companion.about}`);
 	print(
 		"Each CLI clones the plugin repository (about 100 MB); this can take several minutes.",
 	);
 	let ok = true;
-	// Companion plugins exist for Claude Code and Codex only.
-	for (const host of (hosts ?? defaultClis).filter(
-		(host) => host === "claude" || host === "codex",
-	)) {
+	for (const host of supported) {
 		const command = plugins.find(host, root);
 		const run = (runArgs: string[]): Promise<CommandResult> =>
 			command
@@ -555,15 +561,26 @@ export async function runInitCli(
 			const found = hostOptions.findIndex(
 				(option) => option.hosts.join(",") === savedClis.join(","),
 			);
-			const initial = existingRoot && found >= 0 ? found : 0;
+			const initial = Math.max(found, 0);
+			// A saved list the menu does not offer becomes its first choice.
+			const choices: readonly { label: string; hosts: readonly HookCli[] }[] =
+				found >= 0
+					? hostOptions
+					: [
+							{
+								label: savedClis.map((host) => hostNames[host]).join(" + "),
+								hosts: savedClis,
+							},
+							...hostOptions,
+						];
 			if (!selected) {
 				const choice = await select(
 					"Which CLIs should trume set up?",
-					hostOptions,
+					choices,
 					initial,
 				);
 				if (!existingRoot || choice !== initial)
-					selected = [...(hostOptions[choice] ?? hostOptions[0]).hosts];
+					selected = [...(choices[choice]?.hosts ?? savedClis)];
 			}
 			if (!existingRoot && execution === undefined) {
 				execution =

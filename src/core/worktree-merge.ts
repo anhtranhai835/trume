@@ -9,7 +9,7 @@ import {
 import { basename, dirname, join } from "node:path";
 import { carryCharacterizationProofs } from "./characterize.ts";
 import { readDoc } from "./feature-documents.ts";
-import { git, gitOutput, isDefaultBranch } from "./git.ts";
+import { git, gitOutput, isDefaultBranch, unsavedRepos } from "./git.ts";
 import { sha256 } from "./hash.ts";
 import { skillIgnores, vendorDir } from "./install-paths.ts";
 import { stagePath, taskReview } from "./layout.ts";
@@ -336,6 +336,7 @@ function taskEvidenceProblem(
 
 function commitTask(
 	projectRoot: string,
+	parentRoot: string,
 	feature: Feature,
 	task: PlanTask,
 	branch: string,
@@ -345,6 +346,9 @@ function commitTask(
 		return `the task worktree must be on ${branch}`;
 	const added = stageAll(projectRoot);
 	if (!added.ok) return `git add failed: ${added.out}`;
+	const [unsaved] = unsavedRepos(projectRoot, parentRoot);
+	if (unsaved)
+		return `${unsaved} is a separate Git repository with work that only this worktree has. If it is a submodule, push its commits; if this task created it, delete ${unsaved}/.git and run git rm --cached -f ${unsaved}`;
 	const staged = git(projectRoot, ["diff", "--cached", "--quiet"]);
 	if (!staged.ok) {
 		const commit = git(projectRoot, [
@@ -397,7 +401,13 @@ function mergeIntoParent(
 	const mergeHead = ["rev-parse", "--verify", "-q", "MERGE_HEAD"];
 	if (git(parent.root, mergeHead).ok)
 		return "the main checkout has a merge in progress; finish or abort it first";
-	const commitFailure = commitTask(projectRoot, feature, task, branch);
+	const commitFailure = commitTask(
+		projectRoot,
+		parent.root,
+		feature,
+		task,
+		branch,
+	);
 	if (commitFailure) return commitFailure;
 	const head = git(projectRoot, ["rev-parse", "HEAD"]).out;
 	if (
@@ -523,6 +533,21 @@ function alreadyIntegrated(
 	return git(root, ["merge-base", "--is-ancestor", taskHead, branch]).ok;
 }
 
+// The branch only caught up with the feature branch since the task started. A
+// commit of its own, or a missing reflog, still counts as outside work.
+function onlyFastForwarded(dir: string, branch: string, base: string): boolean {
+	const moves =
+		gitOutput(dir, ["log", "-g", "--format=%H %gs", `refs/heads/${branch}`])
+			?.toString("utf8")
+			.trim()
+			.split("\n") ?? [];
+	const start = moves.findIndex((move) => move.startsWith(base));
+	return (
+		start > 0 &&
+		moves.slice(0, start).every((move) => move.endsWith(": Fast-forward"))
+	);
+}
+
 function mergeFailure(root: string, output: string): string {
 	const conflicts = git(root, ["diff", "--name-only", "--diff-filter=U"]).out;
 	return conflicts
@@ -552,7 +577,7 @@ function mergeWorkspaceRepos(
 		const child = join(path, repo.prefix);
 		const recorded = feature.repos?.[repo.key];
 		if (!recorded) return `${repo.key}: no feature branch was recorded`;
-		const commitFailure = commitTask(child, feature, task, branch);
+		const commitFailure = commitTask(child, repo.dir, feature, task, branch);
 		if (commitFailure) return `${repo.key}: ${commitFailure}`;
 		const childHead = git(child, ["rev-parse", "HEAD"]);
 		if (!childHead.ok)
@@ -561,8 +586,10 @@ function mergeWorkspaceRepos(
 		if (childHead.out === recorded.lastCommit) continue;
 
 		const base = recorded.branch;
-		if (alreadyIntegrated(repo.dir, base, childHead.out))
+		if (alreadyIntegrated(repo.dir, base, childHead.out)) {
+			if (onlyFastForwarded(child, branch, recorded.lastCommit)) continue;
 			return `${repo.key}: the task branch was integrated outside trume; review the integration before completing the task`;
+		}
 		const current = git(repo.dir, ["symbolic-ref", "--short", "HEAD"]);
 		if (!current.ok || current.out !== base)
 			return `${repo.key}: the parent checkout must be on ${base} (found ${current.ok ? current.out : "no branch"})`;

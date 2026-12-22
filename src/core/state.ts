@@ -24,6 +24,10 @@ const userPromptSchema = z.strictObject({
 	at: z.iso.datetime(),
 	text: z.string().max(601),
 	prompt: z.string().max(300).optional(),
+	// The last question the user answered in this turn.
+	answeredAt: z.iso.datetime().optional(),
+	// Pull requests the message asks to merge, null when it asks for none.
+	merge: z.array(z.string()).nullable().optional(),
 });
 export type UserPrompt = z.infer<typeof userPromptSchema>;
 const fingerprintSchema = z.string().regex(/^[0-9a-f]{64}$/);
@@ -214,6 +218,8 @@ const stateSchema = z.strictObject({
 			workflowStep: z.string().optional(),
 			workflowStarted: z.boolean().optional(),
 			nextInvocationAt: z.number().int().nonnegative().optional(),
+			// When the session was last allowed a command that needs its user.
+			commandsAllowedAt: z.number().int().nonnegative().optional(),
 		}),
 	).optional(),
 	// Gates the user opened (run at shadow level) until a deadline or until
@@ -279,7 +285,8 @@ const stateSchema = z.strictObject({
 			reminded: fingerprintSchema.optional(),
 			// Evidence version the agent was already asked to get approved.
 			approvalAsked: fingerprintSchema.optional(),
-			// A chat approval must come from a turn that began after this request.
+			// When the user was asked to approve the plan, the design or the cutover.
+			// A chat approval must come from a turn or an answer after this request.
 			planAskedAt: z.iso.datetime().optional(),
 			nativePlanReview: z
 				.strictObject({
@@ -444,6 +451,8 @@ export function readState(path: string): RuntimeState {
 	}
 }
 
+const busyCodes = ["EPERM", "EBUSY", "EACCES"];
+
 // Windows refuses to rename over a file another process (a parallel hook, an
 // indexer) has open for a moment: retry briefly before failing.
 function renameWithRetry(from: string, to: string): void {
@@ -454,7 +463,7 @@ function renameWithRetry(from: string, to: string): void {
 			return;
 		} catch (error) {
 			const code = (error as NodeJS.ErrnoException).code ?? "";
-			if (attempt >= 20 || !["EPERM", "EBUSY", "EACCES"].includes(code)) {
+			if (attempt >= 20 || !busyCodes.includes(code)) {
 				throw error;
 			}
 			Atomics.wait(delay, 0, 0, 25);
@@ -498,8 +507,11 @@ export function withFileLock<T>(
 			handle = openSync(lock, "wx");
 			break;
 		} catch (error) {
-			if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-			if (Date.now() >= deadline) throw new Error(`could not lock ${label}`);
+			// Windows reports a lock file that is being deleted as busy.
+			const code = (error as NodeJS.ErrnoException).code ?? "";
+			if (code !== "EEXIST" && !busyCodes.includes(code)) throw error;
+			if (Date.now() >= deadline)
+				throw new Error(`could not lock ${label}`, { cause: error });
 			Atomics.wait(delay, 0, 0, 10);
 		}
 	}

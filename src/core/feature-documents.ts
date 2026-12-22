@@ -236,7 +236,11 @@ export function planSpecCurrent(projectRoot: string, feature: Feature) {
 		specStillApproved(projectRoot, feature, spec) &&
 		(screens ||
 			feature.planSpecVersion === undefined ||
-			feature.planSpecVersion === specReviewVersion(projectRoot, feature)) &&
+			[undefined, "\n", "\r\n"].some(
+				(lineEnding) =>
+					feature.planSpecVersion ===
+					specReviewVersion(projectRoot, feature, spec, lineEnding),
+			)) &&
 		screens === Boolean(feature.design?.selected)
 	);
 }

@@ -55,6 +55,13 @@ describe("parseReviewVerdict", () => {
 			parseReviewVerdict("Format:\n```\nVERDICT: fail\n```\nVERDICT: pass"),
 		).toBe("pass");
 	});
+
+	test("REQ-1 a quoted earlier verdict does not replace an unreadable own verdict", () => {
+		for (const own of ["fail — 2 blockers", "fail (2 blockers)"])
+			expect(
+				parseReviewVerdict(`> VERDICT: pass\n\nVERDICT: ${own}`),
+			).toBeNull();
+	});
 });
 
 describe("reviewedDocument", () => {

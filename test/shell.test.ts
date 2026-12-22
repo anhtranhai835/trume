@@ -389,6 +389,8 @@ test.each([
 	["Get-ChildItem -Path a,b -Recurse | Remove-Item -Force", ["a", "b"]],
 	["'a b','c' | Remove-Item", ["a b", "c"]],
 	["echo 'rm a' | bash", ["a"]],
+	["grep -rl foo src | xargs rm", ["src"]],
+	["rg -l foo src -g '!a.ts' | xargs rm", []],
 	["find . -name '*.tmp' | xargs rm", []],
 	["git status | xargs rm", []],
 	["echo a; xargs rm", []],
@@ -430,6 +432,12 @@ test.each([
 	["f=a; (f=b); rm $f", ["a", "b"]],
 	["f=a; if x; then f=$(git status); fi; rm $f", ["a"]],
 	["if ($x) { $f='a' } else { $f='b' }; Remove-Item $f", ["a", "b"]],
+	["$f = Join-Path a 'b.ts'; Remove-Item $f", ["$f"]],
+	["$f = @('a.ts', 'b.ts'); Remove-Item $f", ["a.ts", "b.ts"]],
+	['f="/tmp/$(date +%s).log"; rm $f', ["/tmp/$(date +%s).log"]],
+	["$f = 'my dir/a.ts'; Remove-Item $f", ["my dir/a.ts"]],
+	["$null = Remove-Item a.ts", ["a.ts"]],
+	["Remove-Item 'a.ts', b.ts", ["a.ts", "b.ts"]],
 ])("REQ-1: %s deletes each replaced path", (command, targets) => {
 	expect(shellDeleteActions(command).flatMap((a) => a.targets)).toEqual(
 		targets,
@@ -440,6 +448,33 @@ test("REQ-1: writes through a variable name the real path", () => {
 	expect(shellWriteTargets("f=.trume/s; echo x > $f")).toEqual([
 		{ target: ".trume/s", via: "redirect" },
 	]);
+});
+
+test.each([
+	["for f in a b; do cp x $f; done", ["a", "b"]],
+	["foreach ($f in 'a','b') { Set-Content -Path $f x }", ["a", "b"]],
+	["for f in a b; do sed -i s/$f/x/ c; done", ["c", "c"]],
+	["Set-Content 'a','b' x", ["a", "b"]],
+	["perl -pi -e 's/a/b/' a", ["a"]],
+	["perl -ne 'print' a", []],
+	["Clear-Content a", ["a"]],
+	["Rename-Item a b", ["a"]],
+	["x | Tee-Object -FilePath a", ["a"]],
+	["[IO.File]::WriteAllText('a', $text)", ["a"]],
+	["[IO.File]::ReadAllText('a')", []],
+])("REQ-1: %s writes only the files it names", (command, targets) => {
+	expect(shellWriteTargets(command).map(({ target }) => target)).toEqual(
+		targets,
+	);
+});
+
+test.each([
+	"for ((i=3;i>0;i--)); do x; done",
+	"if (( n > 2 )); then x; fi",
+	'echo $(( 5 > 3 )) "$((5 > 3))"',
+	'git commit -m "a`n- b -> c`n"',
+])("REQ-1: the > in %s writes no file", (command) => {
+	expect(shellWriteTargets(command)).toEqual([]);
 });
 
 test.each(deleteCases)("%s finds the delete targets", (command, expected) => {
@@ -499,6 +534,7 @@ test.each([
 	['env -i -S"trume done" --x', "done", true],
 	["echo a | xargs -n 1 trume done", "done", true],
 	["echo a | xargs echo trume done", "done", false],
+	["$out = trume done", "done", true],
 	["trume \\\n done # optional note", "done", true],
 	["trume.ps1 task reopen-test", "task", true],
 	[

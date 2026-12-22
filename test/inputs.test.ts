@@ -11,6 +11,7 @@ import {
 	markBacklogClosed,
 	nextBacklogFeature,
 	pendingInputs,
+	unmappedHeadings,
 } from "../src/core/inputs.ts";
 
 test("lists unindexed and changed inputs, skipping matching hashes", () => {
@@ -90,9 +91,34 @@ test("a digest counts as current only while its input is unchanged", () => {
 			`| requirements.md | ${fingerprint} | trume/00-baseline/inputs/requirements.md.md | digested: 2026-11-28 |\n`,
 		);
 		expect(digestedFiles(root, true).has("requirements.md")).toBe(true);
+		// Git may check the same text out with CRLF.
+		writeFileSync(input, "# Scope\r\n");
+		expect(digestedFiles(root, true).has("requirements.md")).toBe(true);
 		writeFileSync(input, "# Scope\n# Changed\n");
 		expect(digestedFiles(root).has("requirements.md")).toBe(true);
 		expect(digestedFiles(root, true).has("requirements.md")).toBe(false);
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("REQ-1 a CRLF digest reports every unmapped heading, and system files are no inputs", () => {
+	const root = mkdtempSync(join(tmpdir(), "trume-digest-"));
+	try {
+		mkdirSync(join(root, "trume/00-inputs"), { recursive: true });
+		mkdirSync(join(root, "trume/00-baseline/inputs"), { recursive: true });
+		for (const name of ["brd.md", ".DS_Store", "desktop.ini", "~$brd.docx"])
+			writeFileSync(join(root, "trume/00-inputs", name), "x");
+		expect(pendingInputs(root).map(({ file }) => file)).toEqual(["brd.md"]);
+		writeFileSync(
+			join(root, "trume/00-inputs/INDEX.md"),
+			"| brd.md | 0123456789ab | trume/00-baseline/inputs/brd.md.md | digested: 2026-11-28 |\n",
+		);
+		writeFileSync(
+			join(root, "trume/00-baseline/inputs/brd.md.md"),
+			"## Source Headings\r\n\r\n- Login\r\n- Payment\r\n",
+		);
+		expect(unmappedHeadings(root)).toEqual(["brd.md Login", "brd.md Payment"]);
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}

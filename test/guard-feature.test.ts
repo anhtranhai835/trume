@@ -242,6 +242,58 @@ test("before Implement a write through an unexpanded shell variable is not block
 	});
 });
 
+test.each([
+	'tmp=$(mktemp); git diff > "$tmp"; rm -f "$tmp"',
+	"Remove-Item $env:TEMP\\x.txt",
+	"rm ~/scratch.txt",
+])("REQ-1: %s is not blocked before Implement or in REVIEW", (command) => {
+	const event = claudeBash(command);
+	expect(guard(event, root, opts(feature("spec")))).toEqual({ type: "allow" });
+	const review: GuardOptions = {
+		state: {
+			attempts: {},
+			task: {
+				id: "T01",
+				reqs: ["REQ-1"],
+				phase: "review",
+				lockedTests: {},
+				baseTestSnapshots: {},
+				reviewStatus: "pending",
+			},
+		},
+	};
+	expect(guard(event, root, review)).toEqual({ type: "allow" });
+});
+
+test("REQ-1: TEST allows editing the files a listed test folder holds", () => {
+	const project = mkdtempSync(join(tmpdir(), "trume-guard-"));
+	try {
+		mkdirSync(join(project, "test"));
+		const run = (folder: string) =>
+			guard(
+				claudeBash(`grep -rl foo ${folder} | xargs sed -i s/a/b/`, project),
+				project,
+				{
+					state: {
+						attempts: {},
+						task: {
+							id: "T01",
+							reqs: ["REQ-1"],
+							phase: "test",
+							lockedTests: {},
+							baseTestSnapshots: {},
+							reviewStatus: "pending",
+						},
+					},
+				},
+			);
+		expect(run("test")).toEqual({ type: "allow" });
+		expect(run("src")).toMatchObject({ type: "block", targets: ["src"] });
+	} finally {
+		rmSync(project, { recursive: true, force: true });
+	}
+});
+
 test.each(["rm -rf .", "find . -delete"])(
 	"blocks %s before Implement",
 	(command) => {

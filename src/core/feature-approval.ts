@@ -219,6 +219,14 @@ export function approveDoc(
 	return `trume: approved ${file} after review`;
 }
 
+// The user can only decide on what they were already shown: in a turn that
+// began, or a question they answered, after trume asked.
+// State from older versions has no request time for a design or cutover.
+function requireLaterAnswer(feature: Feature, prompt: UserPrompt | undefined) {
+	if (prompt && (prompt.answeredAt ?? prompt.at) <= (feature.planAskedAt ?? ""))
+		throw new Error(needsUserAnswer);
+}
+
 export function approveFeature(
 	projectRoot: string,
 	args: readonly string[],
@@ -245,6 +253,7 @@ export function approveFeature(
 			(featureId && featureId.toUpperCase() !== feature.id)
 		)
 			throw new Error("The feature is not waiting for migration cutover.");
+		requireLaterAnswer(feature, prompt);
 		const proof = cutoverEvidence(projectRoot, feature);
 		const report = readEvaluation(projectRoot, feature);
 		const version = cutoverApprovalVersion(proof.version, report);
@@ -279,7 +288,7 @@ export function approveFeature(
 	}
 	const choice = designChoice(option);
 	if (doc?.toLowerCase() === "design" && choice && !extra.length) {
-		return approveDesign(projectRoot, featureId, choice, sessionId);
+		return approveDesign(projectRoot, featureId, choice, sessionId, prompt);
 	}
 	throw new Error(
 		"Usage: trume approve baseline | trume approve [F001] spec|plan|cutover | trume approve [F001] design A|B|C|reject",
@@ -307,14 +316,14 @@ function approvePlan(
 		"Present the current valid plan before asking the user to approve it.";
 	if (
 		version !== feature.approvalAsked ||
+		!feature.planAskedAt ||
 		version === feature.planToRevise ||
 		!planSpecCurrent(root, feature) ||
 		!planDesignCurrent(root, feature) ||
 		docProblems(root, feature, "plan", content).length
 	)
 		throw new Error(changed);
-	if (!feature.planAskedAt || prompt.at <= feature.planAskedAt)
-		throw new Error(needsUserAnswer);
+	requireLaterAnswer(feature, prompt);
 	if (
 		!setFeature(
 			root,
@@ -354,6 +363,7 @@ function approveDesign(
 	featureId: string | undefined,
 	choice: DesignOption | "reject",
 	sessionId?: string,
+	prompt?: UserPrompt,
 ) {
 	const feature = openFeature(projectRoot);
 	if (
@@ -377,6 +387,7 @@ function approveDesign(
 			"The current spec and three design options must be ready and presented before you choose.",
 		);
 	}
+	requireLaterAnswer(feature, prompt);
 	if (choice === "reject") {
 		const rejections = design.rejections + 1;
 		const blocked = rejections === maxAttempts;

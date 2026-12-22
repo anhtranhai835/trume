@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { sha256 } from "../core/hash.ts";
 import type {
 	HookDecision,
 	HookEvent,
@@ -19,6 +20,7 @@ const subagentFields = {
 	subagent_id: z.string().optional(),
 	subagent_type: z.string(),
 	parent_conversation_id: z.string().optional(),
+	task: z.string().optional(),
 };
 const payloadSchema = z.discriminatedUnion("hook_event_name", [
 	base.extend({ hook_event_name: z.literal("sessionStart") }),
@@ -96,11 +98,15 @@ export function cursorToEvent(raw: unknown): HookEvent {
 		payload.hook_event_name === "subagentStop"
 			? payload
 			: undefined;
+	// Cursor names the run only when it starts. Its stop repeats the task text,
+	// so both events carry a digest of it: "<subagent_id>#<digest>".
+	const label = subagent?.task ? `#${sha256(subagent.task).slice(0, 16)}` : "";
+	const agentId = `${subagent?.subagent_id ?? ""}${label}`;
 	const metadata = {
 		cli: "cursor" as const,
 		sessionId: subagent?.parent_conversation_id ?? payload.conversation_id,
 		cwd: payload.cwd ?? payload.workspace_roots?.[0] ?? "",
-		...(subagent?.subagent_id ? { agentId: subagent.subagent_id } : {}),
+		...(agentId ? { agentId } : {}),
 		...(subagent ? { agentType: subagent.subagent_type } : {}),
 		...(payload.model ? { model: payload.model } : {}),
 		...(payload.transcript_path
