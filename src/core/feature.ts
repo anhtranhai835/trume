@@ -295,8 +295,10 @@ function refreshPausedTestBaseline(
 	task: TaskState,
 	changes: string[],
 ): void {
-	if (!isInTest(task))
-		return refreshPausedLocks(projectRoot, config, task, changes);
+	if (!isInTest(task)) {
+		refreshPausedLocks(projectRoot, config, task, changes);
+		return;
+	}
 	const { paths } = config;
 	const pending = new Set(changes);
 	const snapshots = snapshotTestFiles(projectRoot, paths.tests, paths.ignore);
