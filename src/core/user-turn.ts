@@ -34,10 +34,10 @@ const mergeRefusals = [
 	// A comma ends the refusal ("don't wait, merge it") unless it follows the
 	// refusing word itself or a list goes on ("don't push, deploy or merge").
 	String.raw`(?<![\p{L}\p{N}_])(?:not|never|without|cannot|(?:do|ca|wo|should|must)n['’]?t|(?:should|shall)\s+(?:we|i|you)|đừng|có\s+nên)(?![\p{L}\p{N}_])(?:[^.!?,\n]{0,20}|\s*,[^.!?\n]{0,20}|[^.!?\n]{0,60}(?:or|nor|hay|hoặc)\s+)${mergeWord}`,
-	String.raw`(?<![\p{L}\p{N}_])(?:hold\s+off|khoan|not\s+(?:yet|now)|before|until|avoid|skip|leave|trước\s+khi)(?![\p{L}\p{N}_])[^.!?\n]{0,20}${mergeWord}`,
+	String.raw`(?<![\p{L}\p{N}_])(?:hold\s+off|khoan|not\s+(?:yet|now)|before|until(?![^.!?\n]*\bthen\b)|avoid|skip|leave|trước\s+khi)(?![\p{L}\p{N}_])[^.!?\n]{0,20}${mergeWord}`,
 	// These must sit next to the merge: "không có lỗi thì merge" asks for it.
 	String.raw`(?<![\p{L}\p{N}_])(?:no(?:\s+need\s+(?:to|for))?|(?:không|khong|ko|chưa|chua)(?:\s+(?:được|phép|nên|cần|muốn|phải|cho|vội)){0,2})\s+${mergeWord}`,
-	String.raw`${mergeWord},?\s+(?:or|nor|hay|hoặc)\b`,
+	String.raw`${mergeWord},?\s+(?:(?:or|nor|hay|hoặc)\b|thì\s+để\s+(?:tôi|mình|anh|em)(?![\p{L}]))`,
 	// The user merges, or has to answer first.
 	String.raw`(?<![\p{L}\p{N}_])(?:i(?:['’]ll|\s+will)[^.!?,\n]{0,20}|let\s+me\s+|để\s+\S+\s+|(?:tôi|mình|anh|em)\s+(?:sẽ|tự|sẽ\s+tự)\s+)${mergeWord}`,
 	String.raw`(?<![\p{L}\p{N}_])(?:(?:when|once|after|until)\s+i\b|wait\s+for\s+my\b|(?:chờ|đợi|khi)\s+(?:tôi|mình|anh)(?![\p{L}]))[^.!?\n]{0,40}${mergeWord}`,

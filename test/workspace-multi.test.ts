@@ -1471,6 +1471,7 @@ test("output the workspace root ignores is neither reviewed nor merged", () => {
 	git(root, "init", "-q");
 	startTaskWorktree(root, "T01");
 	const inside = readState(stateFilePath(workspace)).task;
+	if (!inside) throw new Error("Expected T01");
 	const before = productSnapshot(workspace, inside);
 	mkdirSync(join(workspace, "coverage"));
 	writeFileSync(join(workspace, "coverage/lcov.info"), "task run\n");

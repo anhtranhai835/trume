@@ -1939,6 +1939,8 @@ test("gh pr merge follows the whole message and the latest answer", () => {
 		["allow", "don't merge yet", "Yes, merge it"],
 		["block", "I'll merge it myself"],
 		["block", "để tôi tự merge"],
+		["block", "merge thì để anh"],
+		["allow", "wait until CI is green, then merge #42"],
 		["block", "No need to merge"],
 		["block", "ask me before you merge"],
 		["block", "hỏi tôi trước khi merge"],
