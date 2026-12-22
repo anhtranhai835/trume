@@ -391,24 +391,206 @@ function parseCommands(
 
 function commands(command: string): Command[] {
 	const posix = parseCommands(command, true);
-	if (posix.complete) return connectPipes(posix.commands);
+	if (posix.complete) return trace(posix.commands).commands;
 	// Retry the whole command so an escaped Windows path separator cannot
 	// consume the opening quote of the next operand.
 	const windows = parseCommands(command, false);
-	return connectPipes((windows.complete ? windows : posix).commands);
+	return trace((windows.complete ? windows : posix).commands).commands;
 }
 
-// Give each piped command the text its producer is known to print, and give
-// xargs and PowerShell deletes the paths they read from it.
-function connectPipes(list: Command[]): Command[] {
+type Variables = Map<string, string[]>;
+
+// Follow values the command line itself shows: variables, loops, and the text
+// a producer prints into a pipe for xargs or a PowerShell delete to read.
+function trace(
+	list: Command[],
+	variables: Variables = new Map(),
+): { commands: Command[]; printed: string | undefined } {
 	let printed: string | undefined;
-	return list.flatMap((parsed) => {
-		const command = splitEnvString(parsed);
-		if (!command.words.length) return [command];
-		if (command.piped && printed) command.stdin.push(printed);
-		printed = printedText(command);
+	const traced = list.flatMap((parsed, index) => {
+		const { words, piped } = parsed;
+		if (!words.length) return [expandCommand(parsed, words, variables)];
+		const stdin = [...parsed.stdin];
+		if (piped && printed) stdin.push(printed);
+		const target = assignedVariable(words);
+		// The variable being set keeps its name; only its value expands.
+		const expanded = [
+			...words.slice(0, target?.skip ?? 0),
+			...words
+				.slice(target?.skip ?? 0)
+				.flatMap((word) => expandWord(word, variables)),
+		];
+		const { start } = commandStart(expanded);
+		const name = wrapperName(expanded[start]);
+		const input = stdin.join("\n");
+		const scope = new Map(variables);
+		if (/^(?:foreach-object|foreach|%|where-object|where|\?)$/.test(name))
+			setVariable(scope, "_", input.split("\n"));
+		const command = splitEnvString(
+			expandCommand({ ...parsed, stdin }, expanded, scope),
+		);
+		if (target) {
+			// `$f = (Get-Item a)` puts the value in the next command.
+			const source = target.value
+				? expandWord(target.value, variables)
+				: expanded.slice(target.skip);
+			const value = source.length ? source : (list[index + 1]?.words ?? []);
+			const text =
+				printedText({ ...command, words: value, stdin: [] }) ??
+				value.map((word) => word.value).join("\n");
+			setVariable(variables, target.name, text.split("\n"));
+		} else if (name === "for" && expanded[start + 2]?.value === "in") {
+			setVariable(
+				variables,
+				expanded[start + 1]?.value ?? "",
+				expanded.slice(start + 3).map(({ value }) => value),
+			);
+		} else if (name === "read") {
+			const names = operands(
+				expanded.slice(start + 1).map(({ value }) => value),
+				/^-\w*[dinNptu]$/,
+			);
+			// `while read f; do ...; done <<< a` reads what follows the loop.
+			const text =
+				input ||
+				(list
+					.slice(index + 1)
+					.find((next) => next.words[0]?.raw === "done")
+					?.stdin.join("\n") ??
+					"");
+			for (const variable of names)
+				setVariable(
+					variables,
+					variable,
+					text.split(names.length > 1 ? /\s+/ : "\n"),
+				);
+		} else if (
+			start === expanded.length ||
+			/^(?:export|local|declare|typeset|readonly)$/.test(name)
+		) {
+			for (const { value, raw } of expanded) {
+				const assignment = /^([A-Za-z_]\w*)=/.exec(value);
+				if (!assignment?.[1]) continue;
+				const { length } = assignment[0];
+				const values = expandWord(
+					{ value: value.slice(length), raw: raw.slice(length) },
+					variables,
+				);
+				setVariable(
+					variables,
+					assignment[1],
+					values.map((word) => word.value),
+				);
+			}
+		}
+		printed = target ? undefined : printedText(command);
 		return withInputArguments(command);
 	});
+	return { commands: traced, printed };
+}
+
+function setVariable(variables: Variables, name: string, values: string[]) {
+	const known = values.map((value) => value.trim()).filter(Boolean);
+	// The output of a command that only runs later is unknown.
+	if (known.length && !known.some((value) => /^(?:\$\(|\x60)/.test(value)))
+		variables.set(name, known);
+	else variables.delete(name);
+}
+
+// PowerShell `$f = ...`, `$f=...` and the `$f in ...` of a foreach.
+function assignedVariable(
+	words: Word[],
+): { name: string; skip: number; value?: Word } | undefined {
+	const [first, second] = words;
+	const attached = /^\$(\w+)(?:=|$)/.exec(first?.raw ?? "");
+	if (!first || !attached?.[1]) return undefined;
+	const name = attached[1];
+	const { length } = attached[0];
+	if (attached[0].endsWith("="))
+		return {
+			name,
+			skip: 1,
+			value: { value: first.value.slice(length), raw: first.raw.slice(length) },
+		};
+	return second && /^(?:=|in)$/i.test(second.raw)
+		? { name, skip: 2 }
+		: undefined;
+}
+
+// $f, ${f} and PowerShell's $f.FullName or $($f.FullName).
+const variableUse =
+	/\$\(\$(\w+)(?:\.(?:FullName|PSPath|Path|Name))?\)|\$\{(\w+)\}|\$(\w+)(?:\.(?:FullName|PSPath|Path|Name)\b)?/gi;
+const variableName = (match: readonly (string | undefined)[]) => {
+	const name = match[1] ?? match[2] ?? match[3] ?? "";
+	return /^psitem$/i.test(name) ? "_" : name;
+};
+const quote = (text: string) => `'${text.replaceAll("'", "''")}'`;
+
+function expandText(text: string, variables: Variables): string[] {
+	let texts = [text];
+	for (const name of new Set(
+		[...text.matchAll(variableUse)].map(variableName),
+	)) {
+		const values = variables.get(name);
+		if (!values) continue;
+		// ponytail: 1000 combinations at most; raise it if real loops need more.
+		texts = texts
+			.flatMap((current) =>
+				values.map((value) =>
+					current.replace(variableUse, (use, ...groups) =>
+						variableName([use, ...groups.slice(0, 3)]) === name ? value : use,
+					),
+				),
+			)
+			.slice(0, 1000);
+		// Repeated `f=$f$f` would otherwise double without end.
+		if (texts.some(({ length }) => length > 100_000)) return [text];
+	}
+	return texts;
+}
+
+function expandWord(word: Word, variables: Variables): Word[] {
+	const { value, raw } = word;
+	// Single quotes keep a dollar sign literal, and assignments expand later.
+	if (/^'[^']*'$/.test(raw) || /^[A-Za-z_]\w*=/.test(value)) return [word];
+	const body = /^(?:\$\((.*)\)|\x60(.*)\x60)$/s.exec(value);
+	const inner = body?.[1] ?? body?.[2];
+	// "$($f.FullName)" reads a variable, not a command's output.
+	const script = /^\$\w+(?:\.\w+)*$/.test(inner ?? "") ? undefined : inner;
+	const output =
+		script === undefined
+			? undefined
+			: trace(parseCommands(script, true).commands, new Map(variables)).printed;
+	const texts = output ? [output.trim()] : expandText(value, variables);
+	if (texts.length === 1 && texts[0] === value) return [word];
+	return texts
+		.flatMap((text) => (/["']/.test(raw[0] ?? "") ? [text] : text.split(/\s+/)))
+		.filter(Boolean)
+		.map((text) => ({ value: text, raw: quote(text) }));
+}
+
+// A nested script starts with the variables it uses, as a loop header.
+function expandCommand(
+	command: Command,
+	words: Word[],
+	variables: Variables,
+): Command {
+	return {
+		...command,
+		words,
+		redirects: command.redirects.flatMap((path) => expandText(path, variables)),
+		inputs: command.inputs.flatMap((path) => expandText(path, variables)),
+		substitutions: command.substitutions.map((script) => {
+			const used = new Set([...script.matchAll(variableUse)].map(variableName));
+			const headers = [...used].flatMap((name) => {
+				const values = variables.get(name);
+				return values
+					? [`for ${name} in ${values.map(quote).join(" ")}\n`]
+					: [];
+			});
+			return headers.join("") + script;
+		}),
+	};
 }
 
 const pipeFilters =

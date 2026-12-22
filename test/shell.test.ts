@@ -403,10 +403,34 @@ test.each([
 	["echo a.ts | xargs -I {} rm src/{}", ["src/a.ts"]],
 	["echo a.ts | xargs -i sh -c 'rm {}'", ["a.ts"]],
 	["printf 'a\\nb\\n' | xargs -I% rm %", ["a", "b"]],
+	["Get-Item a | ForEach-Object { Remove-Item $_ }", ["a"]],
+	["'a','b' | % { Remove-Item \"$($_.FullName)\" }", ["a", "b"]],
+	['ls a b | while IFS= read -r f; do rm "$f"; done', ["a", "b"]],
+	["while read x y; do rm $y; done <<< 'a b'", ["a", "b"]],
+	["read f; rm $f", ["$f"]],
+	['for f in a b; do rm "src/${f}"; done', ["src/a", "src/b"]],
+	["for f in $(find trume -type f); do rm $f; done", ["trume"]],
+	["foreach ($f in 'a','b') { Remove-Item $f.FullName }", ["a", "b"]],
+	["foreach ($f in (Get-ChildItem a)) { Remove-Item $f }", ["a"]],
+	["$f = 'a'; $f = 'b c'; Remove-Item \"$f\"", ["b c"]],
+	["$f='a'; $f | Remove-Item", ["a"]],
+	['f=a; g="$f/b"; rm $g', ["a/b"]],
+	["export f='a b'; rm $f", ["a", "b"]],
+	["f=a; echo $(rm $f)", ["a"]],
+	["rm `echo a`", ["a"]],
+	["f=a; rm '$f'", ["$f"]],
+	["f=a rm $f", ["$f"]],
+	["f=a; f=$(git status); rm $f", ["$f"]],
 ])("REQ-1: %s deletes each replaced path", (command, targets) => {
 	expect(shellDeleteActions(command).flatMap((a) => a.targets)).toEqual(
 		targets,
 	);
+});
+
+test("REQ-1: writes through a variable name the real path", () => {
+	expect(shellWriteTargets("f=.trume/s; echo x > $f")).toEqual([
+		{ target: ".trume/s", via: "redirect" },
+	]);
 });
 
 test.each(deleteCases)("%s finds the delete targets", (command, expected) => {
