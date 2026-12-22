@@ -374,6 +374,41 @@ test("REQ-1: PowerShell blocks do not hide the commands inside them", () => {
 	).toEqual([{ target: "trume/project.yaml", via: "set-content" }]);
 });
 
+test.each([
+	["echo trume/project.yaml | xargs rm", ["trume/project.yaml"]],
+	["echo -e 'a\\nb' |\n sudo xargs -n 1 rm -f", ["a", "b"]],
+	["printf '%s\\0' 'a b' c | xargs -0 rm", ["a b", "c"]],
+	["printf 'src/%s ' a b | xargs rm", ["src/a", "src/b"]],
+	["echo a,b | xargs -d , rm", ["a", "b"]],
+	["xargs rm <<< '\"a\" b'", ["a", "b"]],
+	["cat <<EOF | sort | xargs rm\na\nb\nEOF", ["a", "b"]],
+	["find -L trume -name '*.yaml' | xargs rm", ["trume"]],
+	["find a b | xargs rm", ["a", "b"]],
+	["ls trume/*.yaml | xargs rm", ["trume/*.yaml"]],
+	["git -C src ls-files a.ts | xargs rm", ["src/a.ts"]],
+	["Get-ChildItem -Path a,b -Recurse | Remove-Item -Force", ["a", "b"]],
+	["'a b','c' | Remove-Item", ["a b", "c"]],
+	["echo 'rm a' | bash", ["a"]],
+	["find . -name '*.tmp' | xargs rm", []],
+	["git status | xargs rm", []],
+	["echo a; xargs rm", []],
+	["echo rm a | xargs echo", []],
+])("REQ-1: %s deletes the paths it reads from the pipe", (command, targets) => {
+	expect(shellDeleteActions(command).flatMap((a) => a.targets)).toEqual(
+		targets,
+	);
+});
+
+test.each([
+	["echo a.ts | xargs -I {} rm src/{}", ["src/a.ts"]],
+	["echo a.ts | xargs -i sh -c 'rm {}'", ["a.ts"]],
+	["printf 'a\\nb\\n' | xargs -I% rm %", ["a", "b"]],
+])("REQ-1: %s deletes each replaced path", (command, targets) => {
+	expect(shellDeleteActions(command).flatMap((a) => a.targets)).toEqual(
+		targets,
+	);
+});
+
 test.each(deleteCases)("%s finds the delete targets", (command, expected) => {
 	expect(shellDeleteActions(command)).toEqual(expected);
 });

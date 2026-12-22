@@ -8,7 +8,7 @@ type Word = { value: string; raw: string };
 // `substitutions` holds the bodies of $(...) and `...`: they run as commands
 // of their own. `stdin` holds heredoc and `<<<` bodies: a shell or
 // interpreter with no script argument runs them. `depth` counts the subshell
-// parentheses around the command.
+// parentheses around the command. `piped` means the previous command feeds it.
 type Command = {
 	words: Word[];
 	redirects: string[];
@@ -16,6 +16,7 @@ type Command = {
 	substitutions: string[];
 	stdin: string[];
 	depth: number;
+	piped: boolean;
 };
 
 // A shell delete: its targets get the same protected-path checks as writes.
@@ -170,6 +171,7 @@ function parseCommands(
 		substitutions: [],
 		stdin: [],
 		depth,
+		piped: false,
 	});
 	let result = fresh();
 	let redirect: "input" | "output" | "string" | undefined;
@@ -362,7 +364,11 @@ function parseCommands(
 				list.push(result);
 				if (char === "(") depth++;
 				else if (char === ")") depth = Math.max(0, depth - 1);
-				result = fresh();
+				// A pipe at the end of a line continues on the next one.
+				const piped =
+					match[0] === "|" ||
+					(/[\r\n]/.test(char) && result.piped && !result.words.length);
+				result = { ...fresh(), piped };
 				redirect = undefined;
 				if (char === "\n" && bodyStart !== undefined) {
 					i = Math.max(i, bodyStart);
@@ -385,11 +391,131 @@ function parseCommands(
 
 function commands(command: string): Command[] {
 	const posix = parseCommands(command, true);
-	if (posix.complete) return posix.commands.map(splitEnvString);
+	if (posix.complete) return connectPipes(posix.commands);
 	// Retry the whole command so an escaped Windows path separator cannot
 	// consume the opening quote of the next operand.
 	const windows = parseCommands(command, false);
-	return (windows.complete ? windows : posix).commands.map(splitEnvString);
+	return connectPipes((windows.complete ? windows : posix).commands);
+}
+
+// Give each piped command the text its producer is known to print, and give
+// xargs and PowerShell deletes the paths they read from it.
+function connectPipes(list: Command[]): Command[] {
+	let printed: string | undefined;
+	return list.flatMap((parsed) => {
+		const command = splitEnvString(parsed);
+		if (!command.words.length) return [command];
+		if (command.piped && printed) command.stdin.push(printed);
+		printed = printedText(command);
+		return withInputArguments(command);
+	});
+}
+
+const pipeFilters =
+	/^(?:cat|tee|grep|egrep|fgrep|rg|sort|uniq|head|tail|where-object|where|\?|sort-object|select-object)$/;
+const unescapeText = (text: string) =>
+	text.replace(/\\([nrt0])/g, (_, code) => (code === "0" ? "\0" : "\n"));
+
+// What a command prints, when its own words show it. Path listings count as
+// the paths they were given, like the targets of `find -delete`.
+function printedText({ words, stdin }: Command): string | undefined {
+	const { start } = commandStart(words);
+	const name = wrapperName(words[start]);
+	const args = words.slice(start + 1).map(({ value }) => value);
+	const listed = (paths: string[]) =>
+		paths.filter((path) => !/^\.[\\/]?$/.test(path)).join("\n");
+	if (pipeFilters.test(name)) return stdin.join("\n");
+	if (name === "echo" || name === "write-output") {
+		const text = args.filter((arg) => !/^-[neE]+$/.test(arg)).join(" ");
+		return args.some((arg) => /^-n?e/.test(arg)) ? unescapeText(text) : text;
+	}
+	if (name === "printf") {
+		const [format = "", ...values] = args.filter((arg) => arg !== "--");
+		const placeholder = /%[-\d.]*[a-z]/gi;
+		let text = "";
+		do
+			text += unescapeText(format).replace(
+				placeholder,
+				() => values.shift() ?? "",
+			);
+		while (values.length && format.search(placeholder) !== -1);
+		return text;
+	}
+	if (name === "find") {
+		const paths = args.filter((arg) => !/^-[HLP]$/.test(arg));
+		const end = paths.findIndex((arg) => /^[-(!]/.test(arg));
+		return listed(end === -1 ? paths : paths.slice(0, end));
+	}
+	if (/^(?:ls|dir|gci|gi|get-childitem|get-item)$/.test(name)) {
+		const { paths, positional } = powerShellArgs(args);
+		return listed(paths ?? positional);
+	}
+	if (name === "git") {
+		const parsed = gitSubcommand(args);
+		return parsed?.sub === "ls-files"
+			? listed(operands(parsed.rest).map((path) => within(parsed.dir, path)))
+			: undefined;
+	}
+	// PowerShell prints a bare string: 'a.txt','b.txt' | Remove-Item.
+	return words.every(({ raw }) => /^['"]/.test(raw))
+		? words.map(({ value }) => value.replaceAll(",", "\n")).join("\n")
+		: undefined;
+}
+
+function withInputArguments(command: Command): Command[] {
+	const { words, stdin } = command;
+	const input = stdin.join("\n");
+	if (!input) return [command];
+	const { start } = commandStart(words);
+	const toWords = (items: string[]) =>
+		items
+			.map((item) => item.trim().replace(/^(['"])(.*)\1$/, "$2"))
+			.filter(Boolean)
+			.map((value) => ({ value, raw: value }));
+	const xargs = words.findIndex(
+		(word, i) =>
+			i < start &&
+			wrapperName(word) === "xargs" &&
+			commandStart(words.slice(0, i)).start === i,
+	);
+	if (xargs === -1)
+		return command.piped && deleteCommands.test(wrapperName(words[start]))
+			? [{ ...command, words: [...words, ...toWords(input.split("\n"))] }]
+			: [command];
+	const options = words.slice(xargs + 1, start).map(({ value }) => value);
+	const option = (pattern: RegExp) => {
+		const at = options.findIndex((arg) => pattern.test(arg));
+		if (at === -1) return undefined;
+		return options[at]?.replace(pattern, "") || options[at + 1];
+	};
+	const delimiter = option(/^(?:-d|--delimiter=?)/);
+	const optional = options.find((arg) => /^(?:-i|--replace)/.test(arg));
+	const replace =
+		optional !== undefined
+			? optional.replace(/^(?:-i|--replace=?)/, "") || "{}"
+			: option(/^-I/);
+	const whole =
+		replace ||
+		delimiter ||
+		options.some((arg) => /^(?:-\w*0|--null$)/.test(arg));
+	const items = toWords(
+		(delimiter?.length === 1 ? input.replaceAll(delimiter, "\n") : input).split(
+			whole ? /[\n\0]/ : /[\s\0]+/,
+		),
+	);
+	if (!replace) return [{ ...command, words: [...words, ...items] }];
+	// With -I the program runs once for each input line.
+	return items.map(({ value: item }) => ({
+		...command,
+		words: words.map((word, i) =>
+			i < start
+				? word
+				: {
+						value: word.value.replaceAll(replace, () => item),
+						raw: word.raw.replaceAll(replace, () => item),
+					},
+		),
+	}));
 }
 
 // `env -S "trume done"` runs the words inside the string.
