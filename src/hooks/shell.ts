@@ -396,7 +396,7 @@ function commands(command: string): Command[] {
 function splitEnvString(command: Command): Command {
 	const { words } = command;
 	for (const [i, { value }] of words.entries()) {
-		const option = /^(?:-[iv0]*S|--split-string(?:=|$))([^]*)$/.exec(value);
+		const option = /^(?:-[iv0]*S|--split-string(?:=|$))(.*)$/s.exec(value);
 		const before = words.slice(0, i);
 		if (
 			!option ||
