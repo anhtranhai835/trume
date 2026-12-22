@@ -8,7 +8,7 @@ type Word = { value: string; raw: string };
 // `substitutions` holds the bodies of $(...) and `...`: they run as commands
 // of their own. `stdin` holds heredoc and `<<<` bodies: a shell or
 // interpreter with no script argument runs them. `depth` counts the subshell
-// parentheses around the command. `piped` means the previous command feeds it.
+// parentheses around the command. `after` is the separator or brace before it.
 type Command = {
 	words: Word[];
 	redirects: string[];
@@ -16,7 +16,7 @@ type Command = {
 	substitutions: string[];
 	stdin: string[];
 	depth: number;
-	piped: boolean;
+	after: string;
 };
 
 // A shell delete: its targets get the same protected-path checks as writes.
@@ -171,7 +171,7 @@ function parseCommands(
 		substitutions: [],
 		stdin: [],
 		depth,
-		piped: false,
+		after: "",
 	});
 	let result = fresh();
 	let redirect: "input" | "output" | "string" | undefined;
@@ -326,7 +326,7 @@ function parseCommands(
 			if (word && blockWord.test(word.raw) && atCommandStart()) finishWord();
 			if (!word && atCommandStart()) {
 				list.push(result);
-				result = fresh();
+				result = { ...fresh(), after: "{" };
 				blocks++;
 				i++;
 				continue;
@@ -346,7 +346,7 @@ function parseCommands(
 			else if (blocks) {
 				finishWord();
 				list.push(result);
-				result = fresh();
+				result = { ...fresh(), after: "}" };
 				blocks--;
 				i++;
 				continue;
@@ -364,11 +364,15 @@ function parseCommands(
 				list.push(result);
 				if (char === "(") depth++;
 				else if (char === ")") depth = Math.max(0, depth - 1);
-				// A pipe at the end of a line continues on the next one.
-				const piped =
-					match[0] === "|" ||
-					(/[\r\n]/.test(char) && result.piped && !result.words.length);
-				result = { ...fresh(), piped };
+				// A pipe, && or || at the end of a line continues on the next one.
+				const continued =
+					/[\r\n]/.test(char) &&
+					/^(?:\|\|?|&&)$/.test(result.after) &&
+					!result.words.length;
+				result = {
+					...fresh(),
+					after: continued ? result.after : match[0],
+				};
 				redirect = undefined;
 				if (char === "\n" && bodyStart !== undefined) {
 					i = Math.max(i, bodyStart);
@@ -400,6 +404,53 @@ function commands(command: string): Command[] {
 
 type Variables = Map<string, string[]>;
 
+// An assignment in a branch, a loop, a subshell or after && may not run, or
+// may not outlast it. Inside, its value replaces the old one; after the
+// branch ends, the variable can hold either.
+function branchTracker(variables: Variables): (command: Command) => void {
+	const open: { kind: string; saved: Variables }[] = [];
+	const start = (kind: string) =>
+		open.push({ kind, saved: new Map(variables) });
+	const join = (saved: Variables) => {
+		for (const [name, values] of saved)
+			variables.set(name, [
+				...new Set([...values, ...(variables.get(name) ?? [])]),
+			]);
+	};
+	// Another branch starts: keep what this one could have set.
+	const alternate = () => {
+		const last = open.at(-1);
+		if (!last) return;
+		join(last.saved);
+		last.saved = new Map(variables);
+	};
+	const end = (kind: string) => {
+		const index = open.findLastIndex((entry) => entry.kind === kind);
+		if (index === -1) return false;
+		for (const { saved } of open.splice(index).reverse()) join(saved);
+		return true;
+	};
+	return ({ after, words }) => {
+		const inChain = open.at(-1)?.kind === "chain";
+		if (after === "(" || after === "{") start(after);
+		else if (after === "}") end("{");
+		else if (after === ")") {
+			// Without an opening one, it ends a case pattern.
+			if (!end("(")) alternate();
+		} else if (/^(?:\|\|?|&&)$/.test(after)) {
+			if (!inChain) start("chain");
+			if (after === "||") alternate();
+		} else if (inChain) end("chain");
+		for (const { raw } of words) {
+			if (/^(?:if|while|until|for|foreach|select|case)$/i.test(raw))
+				start("keyword");
+			else if (/^(?:else|elif)$/i.test(raw)) alternate();
+			else if (/^(?:fi|done|esac)$/.test(raw)) end("keyword");
+			else if (!/^(?:then|do|!)$/.test(raw)) break;
+		}
+	};
+}
+
 // Follow values the command line itself shows: variables, loops, and the text
 // a producer prints into a pipe for xargs or a PowerShell delete to read.
 function trace(
@@ -407,11 +458,13 @@ function trace(
 	variables: Variables = new Map(),
 ): { commands: Command[]; printed: string | undefined } {
 	let printed: string | undefined;
+	const trackBranches = branchTracker(variables);
 	const traced = list.flatMap((parsed, index) => {
-		const { words, piped } = parsed;
+		const { words } = parsed;
+		trackBranches(parsed);
 		if (!words.length) return [expandCommand(parsed, words, variables)];
 		const stdin = [...parsed.stdin];
-		if (piped && printed) stdin.push(printed);
+		if (parsed.after === "|" && printed) stdin.push(printed);
 		const target = assignedVariable(words);
 		// The variable being set keeps its name; only its value expands.
 		const expanded = [
@@ -533,18 +586,18 @@ function expandText(text: string, variables: Variables): string[] {
 	)) {
 		const values = variables.get(name);
 		if (!values) continue;
-		// ponytail: 1000 combinations at most; raise it if real loops need more.
+		// ponytail: about 1000 combinations; raise it if real loops need more.
 		texts = texts
+			.slice(0, Math.ceil(1000 / values.length))
 			.flatMap((current) =>
 				values.map((value) =>
 					current.replace(variableUse, (use, ...groups) =>
 						variableName([use, ...groups.slice(0, 3)]) === name ? value : use,
 					),
 				),
-			)
-			.slice(0, 1000);
+			);
 		// Repeated `f=$f$f` would otherwise double without end.
-		if (texts.some(({ length }) => length > 100_000)) return [text];
+		if (texts.join("").length > 100_000) return [text];
 	}
 	return texts;
 }
@@ -661,7 +714,8 @@ function withInputArguments(command: Command): Command[] {
 			commandStart(words.slice(0, i)).start === i,
 	);
 	if (xargs === -1)
-		return command.piped && deleteCommands.test(wrapperName(words[start]))
+		return command.after === "|" &&
+			deleteCommands.test(wrapperName(words[start]))
 			? [{ ...command, words: [...words, ...toWords(input.split("\n"))] }]
 			: [command];
 	const options = words.slice(xargs + 1, start).map(({ value }) => value);

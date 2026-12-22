@@ -422,6 +422,14 @@ test.each([
 	["f=a rm $f", ["$f"]],
 	["f=a; f=$(git status); rm $f", ["$f"]],
 	["echo $(rm $f)", ["$f"]],
+	["f=a; false && f=b; rm $f", ["a", "b"]],
+	["f=a; true &&\n f=b && rm $f", ["b"]],
+	["test -e x && f=a || f=b; rm $f", ["a", "b"]],
+	["if x; then f=a; elif y; then f=b; else f=c; fi; rm $f", ["a", "b", "c"]],
+	["case $x in 1) f=a;; *) f=b;; esac; rm $f", ["a", "b"]],
+	["f=a; (f=b); rm $f", ["a", "b"]],
+	["f=a; if x; then f=$(git status); fi; rm $f", ["a"]],
+	["if ($x) { $f='a' } else { $f='b' }; Remove-Item $f", ["a", "b"]],
 ])("REQ-1: %s deletes each replaced path", (command, targets) => {
 	expect(shellDeleteActions(command).flatMap((a) => a.targets)).toEqual(
 		targets,

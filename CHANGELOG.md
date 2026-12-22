@@ -9,7 +9,7 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 - Guard checks commands inside PowerShell blocks such as `try { }`, `Else { }` and `ForEach-Object { }`.
 - Vietnamese refusals, "can't merge", "should we merge?" and refusals after the request ("merge #42? Not yet") no longer authorize `gh pr merge`.
 - Guard checks commands run through `env -S` and `xargs`, including paths piped into `xargs`, `Remove-Item` or a shell.
-- Guard follows paths held in variables, loops and `$_` when the same command line shows their value.
+- Guard follows paths held in variables, loops and `$_` when the same command line shows their value, including values set in a branch that may not run.
 - agy-only projects record independent reviews and subagent runs. Run `trume upgrade` to install the updated agy hooks.
 - agy tool calls that report an empty error count as successful, so answers to `ask_question` are recorded.
 - RED ignores lines a test prints that look like a Bun file heading, such as `config.json:`.
