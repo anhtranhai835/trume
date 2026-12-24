@@ -803,9 +803,6 @@ test.each([
 	["((echo $(ls) > src/a.ts))", [["src/a.ts", "redirect"]]],
 ])("REQ-1 only the commands inside %s write", (command, expected) => {
 	expect(
-		shellWriteTargets(command, "claude").map(({ target, via }) => [
-			target,
-			via,
-		]),
+		shellWriteTargets(command).map(({ target, via }) => [target, via]),
 	).toEqual(expected);
 });
