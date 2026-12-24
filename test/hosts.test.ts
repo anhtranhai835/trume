@@ -8,7 +8,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { agyResponse, agyToEvent } from "../src/adapters/agy.ts";
 import { cursorResponse, cursorToEvent } from "../src/adapters/cursor.ts";
 import { startFeature } from "../src/core/feature.ts";
@@ -40,7 +40,7 @@ const hook = (host: string, payload: object) =>
 	runCli(
 		root,
 		["hook", host, "--from", "project"],
-		JSON.stringify({ ...payload, cwd: root }),
+		JSON.stringify({ cwd: root, ...payload }),
 	);
 
 test.each([
@@ -280,6 +280,67 @@ test("REQ-1 a Cursor reviewer's verdict counts only for the run that gave it", a
 	expect(review()).toBeUndefined();
 	await stop("fourth");
 	expect(review()).toBeDefined();
+
+	// Cursor 3.22 and later name the run's conversation but send no summary.
+	edit("## Goal\nLog in, out and in again.\n");
+	await start("run-5", "fifth");
+	const before = review();
+	const chat = join(root, "chat");
+	const childStop = () =>
+		send("subagentStop", "fifth", {
+			transcript_path: join(chat, "main.jsonl"),
+			agent_transcript_path: null,
+			child_conversation_id: "child-5",
+		});
+	await childStop();
+	expect(review()).toBe(before);
+	mkdirSync(join(chat, "subagents"), { recursive: true });
+	const says = (text: string) =>
+		JSON.stringify({
+			role: "assistant",
+			message: { content: [{ type: "text", text }] },
+		});
+	writeFileSync(
+		join(chat, "subagents/child-5.jsonl"),
+		[
+			says("Reading the spec."),
+			says(`Reviewed: ${spec}\nVERDICT: pass`),
+			'{"type":"turn_ended","status":"success"}',
+			"",
+		].join("\n"),
+	);
+	await start("run-6", "fifth");
+	await childStop();
+	expect(review()).toBeDefined();
+	expect(review()).not.toBe(before);
+});
+
+test("REQ-1 a turn that trume or a background task starts is no user answer", async () => {
+	project("cursor, agy");
+	const prompts = () => readState(stateFilePath(root)).userPrompts ?? {};
+	// The project is the second folder of the Cursor window.
+	const cursorPrompt = (prompt: string) =>
+		hook("cursor", {
+			hook_event_name: "beforeSubmitPrompt",
+			conversation_id: "cur",
+			cwd: undefined,
+			workspace_roots: [tmpdir(), root],
+			prompt,
+		});
+	await cursorPrompt("build login");
+	await cursorPrompt("trume: PLAN — the plan needs user approval.");
+	expect(prompts().cur?.prompt).toBe("build login");
+
+	const agySend = (hookEventName: string, fields: object) =>
+		hook("agy", { hookEventName, conversationId: "agy", cwd: root, ...fields });
+	await agySend("PreInvocation", { lastUserInput: "ok" });
+	const at = prompts().agy?.at;
+	expect(at).toBeDefined();
+	await agySend("Stop", { fullyIdle: false });
+	await agySend("PreInvocation", { lastUserInput: "ok" });
+	expect(prompts().agy?.at).toBe(at);
+	await agySend("Stop", { fullyIdle: true });
+	expect(prompts().agy).toBeUndefined();
 });
 
 test("the Claude hooks Cursor imports from .claude/settings.json stay silent", async () => {
@@ -436,6 +497,16 @@ test.each([
 	],
 	[
 		cursorToEvent,
+		{
+			...cursor,
+			hook_event_name: "preToolUse",
+			tool_name: "Shell",
+			tool_input: { command: "rm a.test.ts", working_directory: "test" },
+		},
+		{ kind: "tool-pre", cwd: resolve("/p", "test") },
+	],
+	[
+		cursorToEvent,
 		{ ...cursor, hook_event_name: "stop" },
 		{ kind: "stop", stopHookActive: false },
 	],
@@ -579,7 +650,10 @@ test.each([
 		agyResponse,
 		"prompt",
 		{ type: "block", reason },
-		{ errorMessage: { userMessage: reason }, terminationBehavior: "terminate" },
+		{
+			injectSteps: [{ errorMessage: { userMessage: reason } }],
+			terminationBehavior: "terminate",
+		},
 	],
 	[
 		agyResponse,

@@ -1,3 +1,4 @@
+import { dirname, join, resolve } from "node:path";
 import { z } from "zod";
 import { sha256 } from "../core/hash.ts";
 import type {
@@ -40,6 +41,11 @@ const payloadSchema = z.discriminatedUnion("hook_event_name", [
 		status: z.string().optional(),
 		loop_count: z.number().optional(),
 		agent_transcript_path: z.string().nullish(),
+		child_conversation_id: z
+			.string()
+			.regex(/^[\w-]+$/)
+			.nullish()
+			.catch(null),
 	}),
 	base.extend({
 		hook_event_name: z.literal("stop"),
@@ -122,20 +128,42 @@ export function cursorToEvent(raw: unknown): HookEvent {
 		case "sessionStart":
 			return { ...metadata, kind: "session-start", source: "startup" };
 		case "beforeSubmitPrompt":
-			return { ...metadata, kind: "prompt", prompt: payload.prompt };
-		case "preToolUse":
+			// Cursor sends the follow-up of a stop hook as the next user message.
+			return /^trume(?: \([^)\n]*\))?: /.test(payload.prompt)
+				? { ...metadata, kind: "ignored", event }
+				: { ...metadata, kind: "prompt", prompt: payload.prompt };
+		case "preToolUse": {
+			const { working_directory: dir } = (payload.tool_input ?? {}) as Record<
+				string,
+				unknown
+			>;
 			return {
 				...metadata,
+				...(payload.tool_name === "Shell" &&
+					typeof dir === "string" &&
+					dir && { cwd: resolve(metadata.cwd, dir) }),
 				kind: "tool-pre",
 				tool: cursorTool(payload.tool_name, payload.tool_input),
 			};
+		}
 		case "subagentStart":
 			return {
 				...metadata,
 				kind: "subagent-start",
 				agentType: payload.subagent_type,
 			};
-		case "subagentStop":
+		case "subagentStop": {
+			// Cursor leaves summary and agent_transcript_path empty. The run's own
+			// transcript sits beside its parent's.
+			const transcript =
+				payload.agent_transcript_path ??
+				(payload.transcript_path && payload.child_conversation_id
+					? join(
+							dirname(payload.transcript_path),
+							"subagents",
+							`${payload.child_conversation_id}.jsonl`,
+						)
+					: undefined);
 			return {
 				...metadata,
 				kind: "subagent-stop",
@@ -143,12 +171,9 @@ export function cursorToEvent(raw: unknown): HookEvent {
 				stopHookActive: (payload.loop_count ?? 0) > 0,
 				...(broken(payload.status) && { failed: true }),
 				...(payload.summary ? { lastMessage: payload.summary } : {}),
-				...(payload.agent_transcript_path
-					? {
-							agentTranscriptPath: payload.agent_transcript_path,
-						}
-					: {}),
+				...(transcript ? { agentTranscriptPath: transcript } : {}),
 			};
+		}
 		case "stop":
 			// The user stopped the agent or sent a new message, or the run failed.
 			// That new message may be recorded already, so this ends no turn.

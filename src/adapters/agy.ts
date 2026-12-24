@@ -216,7 +216,7 @@ export function agyResponse(
 				}
 			: decision.type === "block" && kind === "prompt"
 				? {
-						errorMessage: { userMessage: decision.reason },
+						injectSteps: [{ errorMessage: { userMessage: decision.reason } }],
 						terminationBehavior: "terminate",
 					}
 				: decision.type === "continue"

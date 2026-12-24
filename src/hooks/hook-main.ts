@@ -190,10 +190,14 @@ export async function runHook(
 					(typeof fields.loop_count === "number" && fields.loop_count > 0),
 			};
 		const workspaces = fields.workspace_roots ?? fields.workspacePaths;
+		// Cursor on Windows names a workspace "/c:/project". A window can have
+		// several folders open, and the project need not be the first.
+		const roots = (Array.isArray(workspaces) ? workspaces : [])
+			.filter((root): root is string => typeof root === "string")
+			.map((root) => root.replace(/^\/(?=[a-z]:)/i, ""));
 		let cwd =
-			fields.cwd ?? (Array.isArray(workspaces) ? workspaces[0] : undefined);
-		// Cursor on Windows names a workspace "/c:/project".
-		if (source === "cursor" && typeof cwd === "string") {
+			fields.cwd || (roots.find((root) => findProjectRoot(root)) ?? roots[0]);
+		if ((source === "cursor" || source === "agy") && typeof cwd === "string") {
 			cwd = cwd.replace(/^\/(?=[a-z]:)/i, "");
 			fields.cwd = cwd;
 		}
@@ -342,7 +346,13 @@ export async function runHook(
 						reason: `${decision.reason}\n\n${repoNote}`,
 					};
 			}
-			if (!event.agentId && decision.type === "allow")
+			// agy stops while background work still runs, then repeats the user's
+			// old message when that work wakes it.
+			if (
+				!event.agentId &&
+				decision.type === "allow" &&
+				fields.fullyIdle !== false
+			)
 				endUserTurn(projectRoot, event.sessionId);
 		} else if (event.kind === "subagent-start") {
 			decision = handleSubagentStart(event, projectRoot);

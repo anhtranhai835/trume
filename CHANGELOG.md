@@ -9,6 +9,9 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 - A finished task whose Files or checklist grew while it ran stays done when you add a task to the plan. Before, it started again and got blocked.
 - A new requirement and its task can be added while the feature is in Evaluate. The feature goes back to SPEC for review, then to PLAN.
 - "Squash and merge" counts as a yes to "Merge PR 42?", and questions about the merge method or the branch no longer cancel a yes.
+- Cursor 3.22 and later: a reviewer's verdict is read from its transcript, because Cursor sends no summary. Before, every review failed and the task got blocked.
+- Cursor: trume's own follow-up message no longer counts as the user's answer, and a window with several folders finds the project when it is not the first one.
+- Antigravity: a background task that wakes the agent no longer counts as a new answer from the user, and an error in a prompt hook reaches the user.
 - With `tdd: shadow`, a workspace repo without a test command no longer blocks every stop, and CODE moves on in `execution: multi`.
 
 ## 1.0.3

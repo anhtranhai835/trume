@@ -401,17 +401,20 @@ function finishDocumentReview(
 	return { type: "allow" };
 }
 
+// The latest entry of a transcript first. An unreadable one has none.
+function transcriptLines(path: string): string[] {
+	try {
+		return readFileSync(path, "utf8").split("\n").reverse();
+	} catch {
+		return [];
+	}
+}
+
 // A Claude subagent that reports through SubagentHandback ends with closing
 // text after the report. Only use handback calls from the latest turn.
 function handbackReport(event: SubagentStopEvent): string | undefined {
 	if (event.cli !== "claude" || !event.agentTranscriptPath) return undefined;
-	let lines: string[];
-	try {
-		lines = readFileSync(event.agentTranscriptPath, "utf8").split("\n");
-	} catch {
-		return undefined;
-	}
-	for (const line of lines.reverse()) {
+	for (const line of transcriptLines(event.agentTranscriptPath)) {
 		if (!line.trim()) continue;
 		try {
 			const { role, content } = JSON.parse(line)?.message ?? {};
@@ -436,6 +439,25 @@ function handbackReport(event: SubagentStopEvent): string | undefined {
 	return undefined;
 }
 
+// A Cursor subagent's closing text is the last text of its own transcript.
+function cursorReport(event: SubagentStopEvent): string | undefined {
+	if (event.lastMessage || !event.agentTranscriptPath) return undefined;
+	for (const line of transcriptLines(event.agentTranscriptPath)) {
+		try {
+			const { role, message } = JSON.parse(line);
+			if (role !== "assistant") continue;
+			const text = message.content
+				.map((part: { text?: unknown }) => part.text)
+				.filter((part: unknown) => typeof part === "string")
+				.join("\n");
+			if (text.trim()) return text;
+		} catch {
+			// A line that is not a transcript entry cannot hold the report.
+		}
+	}
+	return undefined;
+}
+
 // agy's Stop carries no answer. A subagent reports through send_message, its
 // closing text or both, so read the latest turn of its own transcript.
 function agyReport(event: SubagentStopEvent): string | undefined {
@@ -445,18 +467,11 @@ function agyReport(event: SubagentStopEvent): string | undefined {
 		/transcript\.jsonl$/,
 		"transcript_full.jsonl",
 	);
-	let lines: string[];
-	try {
-		lines = readFileSync(
-			existsSync(full) ? full : event.transcriptPath,
-			"utf8",
-		).split("\n");
-	} catch {
-		return undefined;
-	}
 	const closing: string[] = [];
 	const sent: string[] = [];
-	for (const line of lines.reverse()) {
+	for (const line of transcriptLines(
+		existsSync(full) ? full : event.transcriptPath,
+	)) {
 		if (!line.trim()) continue;
 		try {
 			const { source, type, content, tool_calls } = JSON.parse(line) ?? {};
@@ -518,8 +533,11 @@ function finishSubagent(
 	projectRoot: string,
 ): SubagentStopDecision {
 	const lastMessage =
-		(stop.cli === "agy" ? agyReport(stop) : handbackReport(stop)) ??
-		stop.lastMessage;
+		(stop.cli === "agy"
+			? agyReport(stop)
+			: stop.cli === "cursor"
+				? cursorReport(stop)
+				: handbackReport(stop)) ?? stop.lastMessage;
 	const event: SubagentStopEvent = {
 		...stop,
 		...(lastMessage !== undefined && { lastMessage }),
