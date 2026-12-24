@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { claudeResponse, claudeToEvent } from "../src/adapters/claude.ts";
+import { cursorToEvent } from "../src/adapters/cursor.ts";
 import { codexResponse, codexToEvent } from "../src/adapters/codex.ts";
 import { applyGateLevel, type GuardCategory } from "../src/core/gates.ts";
 import { defaultIgnoreGlobs, defaultTestGlobs } from "../src/core/project.ts";
