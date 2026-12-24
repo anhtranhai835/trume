@@ -25,11 +25,16 @@ export const needsUserAnswer =
 	"this needs the user's answer; ask them in plain words and run it in the turn where they answer";
 
 const confirms = new Set(
-	"yes yep ok okay oke sure có co ừ đồng duyệt merge".split(" "),
+	"y yes yep yeah yup ok okay oke sure go do agreed approve approved có co ừ uh uk vâng dạ được đồng duyệt chốt merge 👍".split(
+		" ",
+	),
 );
 const confirmFillers = new Set(
-	"ý luôn đi nhé nhe please it now pr the this recommended".split(" "),
+	"ý luôn đi nhé nhe nha ạ rồi ngay em bạn cả hai please it now ahead and both all squash pr prs the this them recommended khuyến nghị".split(
+		" ",
+	),
 );
+const numbers = (text: string) => text.match(/\d+/g) ?? [];
 
 // trume asks before each merge, so a yes is a short reply made only of these
 // words. Any other reply merges nothing, and the agent has to ask again.
@@ -38,16 +43,33 @@ function confirmsMerge(reply: string, pending: readonly string[]): boolean {
 		reply
 			.normalize("NFC")
 			.toLowerCase()
-			.match(/[\p{L}\p{N}?]+/gu) ?? [];
+			.replace(/(?<!\p{L})(?:giúp|hộ|cho)\s+(?:tôi|mình|anh|em)(?!\p{L})/gu, "")
+			.match(/[\p{L}\p{N}?👍]+/gu) ?? [];
 	return (
-		confirms.has(words[0] ?? "") &&
+		words.some((word) => confirms.has(word)) &&
 		words.every(
 			(word) =>
 				confirms.has(word) ||
 				confirmFillers.has(word) ||
-				pending.some((target) => target.split(" ").at(-1) === word),
+				(pending.length > 1 && word === String(pending.length)) ||
+				pending.some((target) => numbers(target).at(-1) === word),
 		)
 	);
+}
+
+// The pull requests that a text names. Repos can share a number, and then the
+// text has to name the repo too.
+function namedMerges(text: string, targets: readonly string[]): string[] {
+	const named = new Set(numbers(text));
+	return targets.filter((target) => {
+		const [number = "", repo] = target.split(" ").reverse();
+		return (
+			named.has(number) &&
+			(targets.filter((other) => other.split(" ").at(-1) === number).length ===
+				1 ||
+				(repo !== undefined && text.toLowerCase().includes(repo)))
+		);
+	});
 }
 
 export function recordUserPrompt(
@@ -71,7 +93,12 @@ export function recordUserPrompt(
 			...state.userPrompts,
 			[sessionId]: {
 				...prompt,
-				...(pending && confirmsMerge(text, pending) && { merge: pending }),
+				...(pending &&
+					confirmsMerge(text, pending) && {
+						merge: numbers(text).some((n) => n !== String(pending.length))
+							? namedMerges(text, pending)
+							: pending,
+					}),
 			},
 		};
 		delete state.promptCommands?.[sessionId];
@@ -95,6 +122,7 @@ export function recordQuestionAnswer(
 	root: string,
 	sessionId: string,
 	output: unknown,
+	input?: unknown,
 ): void {
 	if (!sessionId.trim()) return;
 	if (typeof output === "string") {
@@ -106,7 +134,17 @@ export function recordQuestionAnswer(
 	}
 	const answers = (output as { answers?: unknown } | null)?.answers;
 	if (!answers || typeof answers !== "object" || Array.isArray(answers)) return;
-	const replies = Object.entries(answers).flatMap(([question, answer]) => {
+	// Claude keys an answer by its question, Codex by the question's ID.
+	const asked = (input as { questions?: unknown } | null | undefined)
+		?.questions;
+	const questions = new Map<unknown, unknown>(
+		(Array.isArray(asked) ? asked : []).map((item) => [
+			item?.id,
+			item?.question,
+		]),
+	);
+	const replies = Object.entries(answers).flatMap(([key, answer]) => {
+		const question = String(questions.get(key) ?? key);
 		const selected: unknown =
 			typeof answer === "string"
 				? [answer]
@@ -121,10 +159,6 @@ export function recordQuestionAnswer(
 	const text = replies.map(({ reply }) => reply).join("\n");
 	if (!text) return;
 	const answer = text.slice(0, 300);
-	// Claude keys an answer by its question, Codex by a short ID.
-	const about = replies.filter(
-		({ question }) => /merge/i.test(question) || !/\s/.test(question),
-	);
 	ensureRuntimeDir(root);
 	updateState(stateFilePath(root), (state) => {
 		const previous = Object.hasOwn(state.userPrompts ?? {}, sessionId)
@@ -132,13 +166,24 @@ export function recordQuestionAnswer(
 			: undefined;
 		const original = previous?.prompt ?? previous?.text.slice(0, 300) ?? "";
 		const answeredAt = new Date().toISOString();
-		const pending = state.pendingMerges?.[sessionId];
-		delete state.pendingMerges?.[sessionId];
-		const confirmed =
-			pending &&
-			about.length > 0 &&
-			about.every(({ reply }) => confirmsMerge(reply, pending));
-		const merge = confirmed ? pending : previous?.merge;
+		let pending = state.pendingMerges?.[sessionId] ?? [];
+		let merge = previous?.merge ?? [];
+		for (const { question, reply } of replies) {
+			if (!/merge/i.test(question)) continue;
+			const about = namedMerges(question, [...new Set([...pending, ...merge])]);
+			if (confirmsMerge(reply, about)) {
+				const granted = pending.filter((target) => about.includes(target));
+				merge = [...merge, ...granted];
+				pending = pending.filter((target) => !granted.includes(target));
+			}
+			// A no also takes back an earlier yes.
+			else
+				merge = merge.filter(
+					(target) => about.length > 0 && !about.includes(target),
+				);
+		}
+		if (state.pendingMerges)
+			state.pendingMerges = { ...state.pendingMerges, [sessionId]: pending };
 		state.userPrompts = {
 			...state.userPrompts,
 			[sessionId]: {
@@ -147,7 +192,7 @@ export function recordQuestionAnswer(
 				answeredAt,
 				text: original ? `${original}\n${answer}` : answer,
 				prompt: original,
-				...(merge && { merge }),
+				...(merge.length > 0 && { merge }),
 			},
 		};
 	});

@@ -481,7 +481,12 @@ export async function runHook(
 				event.result.ok !== false &&
 				!event.agentId
 			)
-				recordQuestionAnswer(projectRoot, event.sessionId, event.result.output);
+				recordQuestionAnswer(
+					projectRoot,
+					event.sessionId,
+					event.result.output,
+					event.tool.input,
+				);
 			if (event.kind === "tool-post" && event.result.ok === false) {
 				handleSubagentToolFailure(event, projectRoot);
 			}
@@ -544,7 +549,15 @@ export async function runHook(
 						latest.pendingMerges = withNewest(
 							latest.pendingMerges,
 							event.sessionId,
-							mergeTargets(guardedCommand),
+							[
+								...new Set([
+									...(latest.pendingMerges?.[event.sessionId] ?? []),
+									...mergeTargets(
+										guardedCommand,
+										config.repos !== undefined,
+									).filter(Boolean),
+								]),
+							],
 						);
 					});
 				appendGuardAudit(projectRoot, {

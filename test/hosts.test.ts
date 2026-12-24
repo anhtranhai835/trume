@@ -653,14 +653,15 @@ test("REQ-1 a merge waits for the user's yes in chat", async () => {
 		);
 	const say = (prompt: string) =>
 		send({ hook_event_name: "beforeSubmitPrompt", prompt });
-	const merge = () =>
+	const merge = (pr = 42) =>
 		send({
 			hook_event_name: "preToolUse",
 			tool_name: "Shell",
-			tool_input: { command: "gh pr merge 42" },
+			tool_input: { command: `gh pr merge ${pr}` },
 		});
 	await say("merge #42");
-	expect((await merge()).agent_message).toContain("Merge PR 42?");
+	await merge(41);
+	expect((await merge()).agent_message).toContain("Merge PR 41, 42?");
 	await say("không");
 	expect((await merge()).permission).toBe("deny");
 	await say("có");

@@ -1940,46 +1940,56 @@ test("enforces debugger read-only without an active task", () => {
 test("REQ-1 gh pr merge runs after the user confirms that PR once", () => {
 	const root = mkdtempSync(join(tmpdir(), "trume-merge-"));
 	const ask = "Merge PR 42?";
-	const cases: ["allow" | "block", string, string?, string?][] = [
-		["allow", ask, "Yes"],
-		["allow", ask, "Có, merge luôn đi"],
-		["allow", "confirm", "Yes (Recommended)"],
-		["block", ask, "No"],
-		["block", ask, "Có, nhưng đợi CI"],
-		["block", ask, "merge 43"],
-		["block", ask, "có không?"],
-		["block", "Run the tests first?", "Yes"],
-		["block", ask, "Yes", "gh pr merge 43"],
-		["block", ask, "Yes", "gh pr merge 42 -R other/repo"],
-		["block", ask, "Yes", "gh pr merge"],
+	const api = "https://github.com/acme/api/pull/42";
+	// The PRs that wait for an answer, the answers, and the PRs they allow.
+	const cases: [string[], Record<string, string> | string, string[]][] = [
+		[["42"], { [ask]: "Yes (Recommended)" }, ["42"]],
+		[["42"], { [ask]: "Có, merge giúp mình đi" }, ["42"]],
+		[["42"], { [ask]: "No" }, []],
+		[["42"], { [ask]: "Có, nhưng đợi CI" }, []],
+		[["42"], { [ask]: "có không?" }, []],
+		[["42"], { "Run the tests of PR 42 first?": "Yes" }, []],
+		[["42"], { merge_pr: "Yes", rerun_ci: "No" }, ["42"]],
+		[["42"], { rerun_ci: "Yes" }, []],
+		[["42", "43"], { [ask]: "Yes" }, ["42"]],
+		[["42", "43"], { "Merge PR 42, 43?": "Yes, both" }, ["42", "43"]],
+		[["42", "43"], { [ask]: "Yes", "Merge PR 43?": "No" }, ["42"]],
+		[["42"], { [ask]: "Yes", "CI is red. Still merge PR 42?": "No" }, []],
+		[["acme/api 42", "acme/web 42"], { "Merge acme/api 42?": "Yes" }, [api]],
+		[["42"], "yes, go ahead", ["42"]],
+		[["42"], "merge 43", []],
+		[["42", "43"], "merge 43", ["43"]],
+		[["42", "43"], "merge cả 2", ["42", "43"]],
 	];
+	const session = mainToolEvent("claude", "Bash", { command: "" }).sessionId;
+	const allowed = (command: string) =>
+		guard(mainToolEvent("claude", "Bash", { command }), root, {
+			state: readState(stateFilePath(root)),
+		}).type === "allow";
 	try {
-		for (const [
-			expected,
-			question,
-			reply,
-			command = "gh pr merge 42",
-		] of cases) {
-			const { sessionId } = mainToolEvent("claude", "Bash", { command });
-			const pend = () =>
-				updateState(stateFilePath(root), (state) => {
-					state.pendingMerges = { [sessionId]: ["42"] };
-				});
-			const run = () =>
-				guard(mainToolEvent("claude", "Bash", { command }), root, {
-					state: readState(stateFilePath(root)),
-				}).type;
-			recordUserPrompt(root, sessionId, "merge #42");
-			expect(run()).toBe("block");
-			pend();
-			recordQuestionAnswer(root, sessionId, { answers: { [question]: reply } });
-			expect([question, reply, command, run()]).toEqual([
-				question,
+		for (const [pending, reply, expected] of cases) {
+			recordUserPrompt(root, session, "Fix the bug");
+			expect(allowed("gh pr merge 42")).toBe(false);
+			updateState(stateFilePath(root), (state) => {
+				state.pendingMerges = { [session]: pending };
+			});
+			if (typeof reply === "string") recordUserPrompt(root, session, reply);
+			else
+				recordQuestionAnswer(
+					root,
+					session,
+					{ answers: reply },
+					{ questions: [{ id: "merge_pr", question: ask }] },
+				);
+			expect([
 				reply,
-				command,
-				expected,
-			]);
+				["42", "43", api, "42 -R acme/web"].filter((pr) =>
+					allowed(`gh pr merge ${pr} --squash`),
+				),
+			]).toEqual([reply, expected]);
 		}
+		for (const command of ["gh pr merge", "gh pr merge $PR"])
+			expect(allowed(command)).toBe(false);
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}

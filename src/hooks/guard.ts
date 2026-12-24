@@ -109,18 +109,19 @@ export function needsPrompt(
 }
 
 // The pull requests a command merges: "42" or "owner/repo 42". Empty for one
-// that it does not name, which nobody can confirm.
-export function mergeTargets(command: string): string[] {
+// that nobody can confirm: it has no number, or its repo is unclear.
+export function mergeTargets(command: string, needsRepo = false): string[] {
 	return shellGhPrActions(command)
 		.filter(({ subcommand }) => subcommand === "merge")
-		.map(({ operands: [target = ""], repo }) =>
-			target
-				? [repo, target.replace(/^#/, "")]
-						.filter(Boolean)
-						.join(" ")
-						.toLowerCase()
-				: "",
-		);
+		.map(({ operands: [target = ""], repo }) => {
+			const [, linked, number] =
+				/^(?:https?:\/\/([^\s$`]+)\/pull\/|#)?(\d+)\/?$/.exec(target) ?? [];
+			const name = (linked ?? repo)
+				?.toLowerCase()
+				.replace(/^(?:https?:\/\/)?github\.com\//, "");
+			if (!number || /[$`]/.test(name ?? "") || (needsRepo && !name)) return "";
+			return name ? `${name} ${number}` : number;
+		});
 }
 
 function entryNames(folder: string): Set<string> | undefined {
@@ -238,12 +239,14 @@ export function guard(
 			: undefined;
 	const subagent = Boolean(event.agentId);
 	// The user confirms each merge once, regardless of gate levels.
-	const merges = command === undefined ? [] : mergeTargets(command);
-	if (
-		merges.some(
-			(target) => !target || subagent || !userPrompt?.merge?.includes(target),
-		)
-	) {
+	const manyRepos = options.testConfig?.repos !== undefined;
+	const merges = command === undefined ? [] : mergeTargets(command, manyRepos);
+	const unconfirmed = merges.filter(
+		(target) => !target || subagent || !userPrompt?.merge?.includes(target),
+	);
+	if (unconfirmed.length) {
+		const waiting =
+			(event.sessionId && state.pendingMerges?.[event.sessionId]) || [];
 		return {
 			...blockDecision(
 				"gh-pr-merge",
@@ -252,10 +255,10 @@ export function guard(
 					.map(({ detail }) => detail),
 				"The user confirms each PR merge once.",
 				merges.includes("")
-					? "Name the PR: gh pr merge <number>."
+					? `Name the PR by its number: gh pr merge <number>${manyRepos ? " -R <owner/repo>" : ""}.`
 					: subagent
 						? "Leave the merge to the main agent."
-						: `Ask the user "Merge PR ${merges.join(", ")}?" with the options Yes and No, in their language and with the word merge in the question. Use the question tool if there is one. On Yes, run the same command again in that turn. On No, leave the PR open.`,
+						: `Ask the user "Merge PR ${[...new Set([...waiting, ...unconfirmed])].join(", ")}?" with the options Yes and No, in their language, keeping the word merge and the PR in the question. ${cli === "claude" || cli === "codex" ? "Use the question tool if there is one." : "Ask in chat and end your turn, not with a question tool."} trume accepts a short yes such as Yes, OK or Có. Then run the same command again in that turn. On No, leave the PR open.`,
 			),
 			requiresAuthorization: true,
 		};

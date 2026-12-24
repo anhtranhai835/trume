@@ -148,7 +148,7 @@ test("question answers provide user context through the end of the turn", () => 
 		state.pendingMerges = { [sessionId]: ["42"] };
 	});
 	recordQuestionAnswer(root, sessionId, {
-		answers: { Merge: "Yes, merge PR #42 now." },
+		answers: { "Merge PR 42?": "Yes, merge PR #42 now." },
 	});
 	expect(readState(stateFilePath(root)).userPrompts?.[sessionId]?.text).toBe(
 		"Check the PR.\nYes, merge PR #42 now.",
