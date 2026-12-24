@@ -32,10 +32,10 @@ import { hashFile } from "./test-lock.ts";
 import {
 	catalog,
 	catalogBase,
-	planBase,
 	checkWorkspaceRepoPaths,
 	copiedDirs,
 	generatedExcludes,
+	planBase,
 	workspaceDirectory,
 } from "./worktree-paths.ts";
 import { removeWorkspaceCopies } from "./worktree-prune.ts";
