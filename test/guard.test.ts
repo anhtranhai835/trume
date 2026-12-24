@@ -1274,7 +1274,10 @@ test("code phase allows the implementer to edit production code and blocks other
 		"mkdir -p test",
 	]) {
 		expect(
-			guard(mainToolEvent("claude", "Bash", { command }), root, opts),
+			guard(mainToolEvent("claude", "Bash", { command }), root, {
+				...opts,
+				execution: "single",
+			}),
 		).toEqual({ type: "allow" });
 	}
 	for (const command of [
