@@ -34,7 +34,7 @@ const confirmFillers = new Set(
 		" ",
 	),
 );
-const numbers = (text: string) => text.match(/\d+/g) ?? [];
+const numbers = (text: string): string[] => text.match(/\d+/g) ?? [];
 
 // trume asks before each merge, so a yes is a short reply made only of these
 // words. Any other reply merges nothing, and the agent has to ask again.
