@@ -160,8 +160,10 @@ function projectCommand(
 ): string {
 	const command = `trume hook ${cli} --from project`;
 	if (install === "link") return command;
+	// Claude Code runs hooks in PowerShell when Git Bash is missing, where
+	// $CLAUDE_PROJECT_DIR is not the environment variable.
 	if (cli === "claude")
-		return `node "$CLAUDE_PROJECT_DIR/${vendorEntry}" hook claude --from project`;
+		return `node -e "process.exitCode=require('node:child_process').spawnSync(process.execPath,[require('node:path').join(process.env.CLAUDE_PROJECT_DIR,'${vendorEntry}'),...'${command}'.split(' ').slice(1)],{stdio:'inherit'}).status??1"`;
 	return `node -e "const p=require('node:path'),f=require('node:fs');let d=process.cwd();for(;;){const s=p.join(d,'${vendorEntry}');if(f.existsSync(s)){const r=require('node:child_process').spawnSync(process.execPath,[s,...'${command}'.split(' ').slice(1)],{stdio:'inherit'});process.exit(r.status??1)}const u=p.dirname(d);if(u===d)process.exit(0);d=u}"`;
 }
 
@@ -180,6 +182,8 @@ function projectHooks(
 	const ownedCommands = new Set([
 		projectCommand(cli, "link"),
 		projectCommand(cli, "vendor"),
+		// Up to 1.0.2.
+		`node "$CLAUDE_PROJECT_DIR/${vendorEntry}" hook claude --from project`,
 	]);
 	return Object.fromEntries(
 		[...new Set([...Object.keys(existing), ...Object.keys(bundled)])].flatMap(

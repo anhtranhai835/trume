@@ -2,6 +2,7 @@ import { existsSync, lstatSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { readDoc, specStillApproved } from "./feature-documents.ts";
+import { git, gitOutput } from "./git.ts";
 import { matchesAnyGlob } from "./globs.ts";
 import { matchesHash, sha256 } from "./hash.ts";
 import { taskEscalation } from "./layout.ts";
@@ -14,6 +15,7 @@ import {
 } from "./plan.ts";
 import { readProjectConfig } from "./project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
+import { repoOf } from "./repos.ts";
 import { skillSignalContext } from "./skill-signals.ts";
 import {
 	adviceFilePath,
@@ -43,13 +45,14 @@ const syntaxErrorPattern =
 // Compiler errors for a file that cannot be parsed. They count only next to
 // the new test's name: the TEST step cannot fix broken product code.
 const parseErrorPattern =
-	/^\s*error: (?:Unexpected (?:end of file|[^\w\s]{1,3})|Syntax Error)\s*$|^E\s+(?:SyntaxError|IndentationError|TabError)\b|\bTransform failed with\b|\berror TS1(?:0\d|1[0-6])\d\b|:\d+: syntax error: |:\d+:\d+: expected .+, found |\berror CS(?:100[1-3]|1010|102[26]|151[349]|1525)\b|\bcontent contains invalid JS syntax\b|\.java:(?:\d+:|\[\d+,\d+\]) .{0,200}\bexpected\s*$/i;
+	/^\s*error: (?:Unexpected (?:end of file|[^\w\s]{1,3})|Syntax Error)\s*$|^E\s+(?:SyntaxError|IndentationError|TabError)\b|\bTransform failed with\b|\berror TS1(?:0\d|1[0-6])\d\b|:\d+: syntax error: |:\d+:\d+: expected .+, found |\berror CS(?:100[1-3]|1010|102[26]|151[349]|1525)\b|\bcontent contains invalid JS syntax\b|\bsyntax error, unexpected\b|\bNo test suite found in file\b|\btest suite must contain at least one test\b|\.java:(?:\d+:|\[\d+,\d+\]) .{0,200}\bexpected\s*$/i;
 
 // Lines that name a test without saying it failed: a pytest progress line
 // with no F or E, a skipped test, a TAP heading, a pass mark behind a workspace
-// prefix, and the source of something the test printed.
+// prefix, Cargo's heading for a test file, and the source of something the
+// test printed.
 const neutralLine =
-	/\.py [.sx]+(?:\s+\[\s*\d+%\])?\s*$|\.py::.* (?:skipped|xfail)\b|^\s*# subtest:|^\s*skipped \[|(?:^|:)\s*[✓√✔↓]\s|^\s*(?:stdout|stderr) \||^\s*at object\.(?:log|info|warn|error|debug) \(/;
+	/\.py [.sx]+(?:\s+\[\s*\d+%\])?\s*$|\.py::.* (?:skipped|xfail)\b|^\s*# subtest:|^\s*skipped \[|^\s*running (?:unittests )?\S+\.rs \(|(?:^|:)\s*[✓√✔↓]\s|^\s*(?:stdout|stderr) \||^\s*at object\.(?:log|info|warn|error|debug) \(/;
 
 export function hashFile(absolutePath: string): string {
 	return sha256(readFileSync(absolutePath));
@@ -272,15 +275,20 @@ export function classifyRedRun(
 	}
 	// A pytest warning names a test whatever its result. Monorepo runners put
 	// the package and script before each line: "packages/a test: ", "a:test: ".
+	// TAP prints an error as comments, and Maven names a class with dots.
 	const readable = (output: string) =>
 		stripVTControlCharacters(output)
 			.replace(/^=+ warnings summary =+$.*?(?=^=+ |(?![\s\S]))/gms, "")
-			.replace(/^@?[\w./-]+[ :]test(?::[\w-]+)?: ?/gm, "");
+			.replace(/^@?[\w./-]+[ :]test(?::[\w-]+)?: ?/gm, "")
+			.replace(/^#(?: (?=\s*(?:SyntaxError\b|at ))|$)/gm, "")
+			.replace(/(?<=<<< (?:FAILURE|ERROR)! -- in )\S+/g, (name) =>
+				name.replaceAll(".", "/"),
+			);
 	const plain = readable(result.output);
 	const syntaxError = {
 		ok: false,
 		reason:
-			"the tests have a syntax error — fix the test syntax before they are locked",
+			"the tests have a syntax error, or the runner finds no tests in the file — fix the test file before it is locked",
 	} as const;
 	if (syntaxErrorPattern.test(plain)) return syntaxError;
 	// ponytail: runners name the failing file (or its basename) in the output;
@@ -398,6 +406,47 @@ export function verifyLockedTestHashes(
 		}
 	}
 	return tampered.sort((a, b) => a.localeCompare(b));
+}
+
+// A task also locks the tests it did not write. When its worktree merges the
+// feature branch, those take the version a sibling task had reviewed there.
+export function acceptSyncedTests(projectRoot: string): void {
+	const { task, parent, feature } = readState(stateFilePath(projectRoot));
+	if (!task || !parent) return;
+	const config = readProjectConfig(projectRoot);
+	const synced = verifyLockedTestHashes(projectRoot, task.lockedTests).filter(
+		(file) => {
+			const absolute = join(projectRoot, file);
+			if (
+				task.lockedTests[file] !== task.baseTestSnapshots[file] ||
+				!existsSync(absolute)
+			)
+				return false;
+			const { repo, path } = repoOf(projectRoot, config, file);
+			const branch = config.repos
+				? repo && feature?.repos?.[repo.key]?.branch
+				: parent.branch;
+			const dir = join(projectRoot, repo?.prefix ?? "");
+			return (
+				branch !== undefined &&
+				["HEAD", "MERGE_HEAD"].some((head) => {
+					const base = git(dir, ["merge-base", head, `refs/heads/${branch}`]);
+					const merged =
+						base.ok && gitOutput(dir, ["show", `${base.out}:./${path}`]);
+					return merged && matchesHash(merged, hashFile(absolute));
+				})
+			);
+		},
+	);
+	if (!synced.length) return;
+	updateState(stateFilePath(projectRoot), (state) => {
+		if (state.task?.id !== task.id) return;
+		for (const file of synced) {
+			const hash = hashFile(join(projectRoot, file));
+			state.task.lockedTests[file] = hash;
+			state.task.baseTestSnapshots[file] = hash;
+		}
+	});
 }
 
 // While the user has the test lock open, edits to locked tests are accepted:

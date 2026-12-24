@@ -30,6 +30,7 @@ const payloadSchema = z.discriminatedUnion("hookEventName", [
 	base.extend({
 		hookEventName: z.literal("Stop"),
 		continuationActive: z.boolean().optional(),
+		terminationReason: z.string().optional(),
 	}),
 ]);
 
@@ -151,8 +152,19 @@ export function agyToEvent(raw: unknown): HookEvent {
 		case "Stop": {
 			// A subagent runs in its own conversation under the root one.
 			const stopHookActive = payload.continuationActive === true;
-			return metadata.agentId
-				? { ...metadata, kind: "subagent-stop", agentType: "", stopHookActive }
+			const failed = /^(?:USER_CANCELED|ERROR)$/.test(
+				payload.terminationReason ?? "",
+			);
+			if (metadata.agentId)
+				return {
+					...metadata,
+					kind: "subagent-stop",
+					agentType: "",
+					stopHookActive,
+					...(failed && { failed }),
+				};
+			return failed
+				? { ...metadata, kind: "ignored", event: "Interrupt" }
 				: { ...metadata, kind: "stop", stopHookActive };
 		}
 	}

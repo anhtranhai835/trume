@@ -30,11 +30,15 @@ export const emptyInputIndex = [
 type InputFingerprint = { file: string; sha256: string };
 
 // "trume inputs changed" prints paths from the project root, so a File cell
-// may keep that prefix.
+// may keep that prefix. A file from a Mac can spell an accented letter as two
+// characters, so names are compared in one form.
+const sameForm = (name: string) => name.normalize("NFC");
 const inputName = (cell: string) =>
-	cell.startsWith(`${inputsDirectory}/`)
-		? cell.slice(inputsDirectory.length + 1)
-		: cell;
+	sameForm(
+		cell.startsWith(`${inputsDirectory}/`)
+			? cell.slice(inputsDirectory.length + 1)
+			: cell,
+	);
 
 export function changedInputs(
 	index: string,
@@ -53,7 +57,7 @@ export function changedInputs(
 			);
 	}
 	return files.filter(({ file, sha256 }) => {
-		const digested = known.get(file);
+		const digested = known.get(sameForm(file));
 		if (!digested) return true;
 		return folder
 			? !matchesHash(readFileSync(join(folder, file)), digested)
@@ -406,7 +410,7 @@ function validDigestDate(value?: string): boolean {
 // With `current`, a file edited since its digest is not counted.
 export function digestedFiles(root: string, current = false): Set<string> {
 	const stale = new Set(
-		current ? pendingInputs(root).map(({ file }) => file) : [],
+		current ? pendingInputs(root).map(({ file }) => sameForm(file)) : [],
 	);
 	return new Set(
 		indexedInputs(root).flatMap(([file, , , date]) =>
@@ -429,7 +433,7 @@ export function pendingInitialInputs(
 	const digested = digestedFiles(root);
 	return pendingInputs(root)
 		.map(({ file }) => file)
-		.filter((file) => files.includes(file) && !digested.has(file));
+		.filter((file) => files.includes(file) && !digested.has(sameForm(file)));
 }
 
 function sourceRows(root: string) {
@@ -483,7 +487,7 @@ export function unmappedHeadings(root: string, docs = false): string[] {
 				(heading) =>
 					!rows.some(
 						([, source, label]) =>
-							(source === file || source === copy) &&
+							(source === sameForm(file) || source === sameForm(copy)) &&
 							plainHeading(label) === plainHeading(heading),
 					),
 			)
@@ -491,7 +495,8 @@ export function unmappedHeadings(root: string, docs = false): string[] {
 	const unmapped = indexedInputs(root).flatMap(([file, , path, date]) => {
 		if (!file || !validDigestDate(date)) return [];
 		if (
-			path !== `${digestDirectory}/${file}.md` ||
+			!path ||
+			sameForm(path) !== `${digestDirectory}/${file}.md` ||
 			file.split("/").includes("..") ||
 			file.includes("\\")
 		)

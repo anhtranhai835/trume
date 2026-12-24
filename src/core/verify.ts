@@ -38,6 +38,7 @@ import { taskContextLine, taskTestIds } from "./task.ts";
 import { filesOutsideScope } from "./task-changes.ts";
 import { parallelResumeProblem, withTaskParentLock } from "./task-locks.ts";
 import {
+	acceptSyncedTests,
 	classifyRedRun,
 	fileMatches,
 	findChangedTestFiles,
@@ -256,6 +257,7 @@ export async function verifyStop(
 	const config = readProjectConfig(projectRoot);
 	const test = testLabel(projectRoot, config);
 	const statePath = stateFilePath(projectRoot);
+	acceptSyncedTests(projectRoot);
 	let current = readState(statePath);
 	const single = config.execution === "single";
 	const escalationPath = join(

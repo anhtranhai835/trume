@@ -45,6 +45,8 @@ export type HookEvent = HookMetadata &
 				kind: "subagent-stop";
 				agentType: string;
 				stopHookActive: boolean;
+				// The run was stopped or broke off, so it finished nothing.
+				failed?: boolean;
 				lastMessage?: string;
 				agentTranscriptPath?: string;
 		  }

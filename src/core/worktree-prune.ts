@@ -11,7 +11,7 @@ import { removeTaskWorkspaceInstall } from "../install/project-install.ts";
 import { git, gitOutput, unsavedRepos } from "./git.ts";
 import { escapeGitGlob } from "./globs.ts";
 import { sha256 } from "./hash.ts";
-import { isInstallAsset, skillDir } from "./install-paths.ts";
+import { isInstallAsset, skillDir, skillDirs } from "./install-paths.ts";
 import { agentFilePath, agentMarker, agentRoles } from "./models.ts";
 import { type ProjectConfig, readProjectConfig } from "./project.ts";
 import { projectRepos, type Repo } from "./repos.ts";
@@ -23,6 +23,7 @@ import {
 	withWorkspaceWorktrees,
 } from "./task-locks.ts";
 import {
+	agentPaths,
 	checkWorkspaceRepoPaths,
 	copiedDirs,
 	generatedExcludes,
@@ -170,10 +171,29 @@ const rebuiltFolders = new Set([
 	"venv",
 ]);
 
+const hostFolders = new Set(
+	[...agentPaths, ...skillDirs].map((path) => path.split("/")[0]),
+);
+
 // Status paths that block a prune. Rebuilt output folders and trume's own
 // ignored install folders are skipped; every other ignored file or folder may
 // be the only copy, so it counts.
-function hasKeptFiles(status: Buffer, prefix = ""): boolean {
+function hasKeptFiles(status: Buffer, checkout: string, prefix = ""): boolean {
+	// A project that ignores .claude/ lists the folder, not what trume put in it.
+	const generated = (folder: string): boolean =>
+		readdirSync(join(checkout, prefix, folder), { withFileTypes: true }).every(
+			(entry) => {
+				const rel = `${folder}/${entry.name}`;
+				if (isInstallAsset(rel)) return true;
+				if (entry.isDirectory()) return generated(rel);
+				return (
+					agentPaths.includes(rel) &&
+					readFileSync(join(checkout, prefix, rel), "utf8").includes(
+						agentMarker,
+					)
+				);
+			},
+		);
 	return status
 		.toString("utf8")
 		.split("\0")
@@ -186,6 +206,7 @@ function hasKeptFiles(status: Buffer, prefix = ""): boolean {
 			if (folderPath.startsWith(prefix)) {
 				const rel = folderPath.slice(prefix.length);
 				if (rel === ".trume" || isInstallAsset(rel)) return false;
+				if (hostFolders.has(rel.split("/")[0] ?? "")) return !generated(rel);
 			}
 			return !rebuiltFolders.has(posix.basename(folderPath));
 		});
@@ -350,7 +371,7 @@ function pruneWorkspace(
 			const status = pruneStatus(path);
 			const kept =
 				status &&
-				(hasKeptFiles(status) || unsavedRepos(path, repo.dir).length > 0);
+				(hasKeptFiles(status, path) || unsavedRepos(path, repo.dir).length > 0);
 			if (!current.ok || current.out !== lock.branch || !status || kept) {
 				if (kept && !left.includes(retained)) left.push(retained);
 				removed = false;
@@ -432,7 +453,7 @@ function pruneWorktrees(
 				!current.ok ||
 				current.out !== lock.branch ||
 				!status ||
-				hasKeptFiles(status, prefix) ||
+				hasKeptFiles(status, checkout, prefix) ||
 				unsavedRepos(lock.worktree, root).length
 			) {
 				left.push(`left ${lock.worktree}: it has changes that were not merged`);

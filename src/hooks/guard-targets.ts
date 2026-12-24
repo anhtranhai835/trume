@@ -78,7 +78,8 @@ export const ignoredTargets = new Set([
 
 // A target that starts with a shell variable ($path, ${dir}, $env:F) is not
 // expanded here, so its real path is unknown: only read-only roles still block it.
-const shellVariable = /^\$/;
+// Env:, Variable: and the like are PowerShell drives, not files.
+const shellVariable = /^\$|^(?:env|variable|function|alias):/i;
 const unknownPath = (target: string) =>
 	/^~(?:[/\\]|$)/.test(target) || shellVariable.test(target);
 
@@ -112,7 +113,7 @@ function inlineTargets(
 // open("a") and open("a", "r") only read. replace() changes a string, unless
 // Python's os, pathlib or fileinput gives it a file.
 const inlineWriteCall =
-	/\bopen\w*\s*\((?!\s*(['"])[^'"]*\1\s*(?:,\s*(['"])r[bt]?\2\s*)?\))|\b(?:write|append|copy|cp|rename|rm|unlink|truncate|create|move|save|touch|chmod)\w*\s*\(|\b(?:Bun\.write|os\.replace)\s*\(|\b(?:pathlib|import\s+replace|inplace)\b[\s\S]*(?<!\bread(?:_text)?\([^)]*\)\.)\breplace\s*\(/i;
+	/\bopen\w*\s*\((?!\s*r?(['"])[^'"]*\1\s*(?:,\s*(?:mode\s*=\s*)?(['"])r[bt]?\2\s*)?(?:,\s*(?:encoding|errors|newline)\s*=\s*(['"])[^'"]*\3\s*)*\))|\b(?:(?<!\bstd(?:out|err)\.)write|append|copy|cp|rename|rm|unlink|truncate|create|move|save|touch|chmod)\w*\s*\(|\b(?:Bun\.write|os\.replace)\s*\(|\b(?:pathlib|import\s+replace|inplace)\b[\s\S]*(?<!\bread(?:_text)?\([^)]*\)\.)\breplace\s*\(/i;
 
 export function guardPaths(cwd: string, projectRoot: string) {
 	const windows = process.platform === "win32";
@@ -167,7 +168,12 @@ type TargetContext = {
 	command: string | undefined;
 	dangerousActions: ReturnType<typeof shellDeleteActions>;
 	enforceReadOnly: boolean;
-	extraPathChecks: { target: string; via: string; isDelete: boolean }[];
+	extraPathChecks: {
+		target: string;
+		via: string;
+		isDelete: boolean;
+		names?: string[];
+	}[];
 	needsTester: boolean;
 	options: GuardOptions;
 	patchDeletes: string[];
@@ -233,8 +239,21 @@ export function collectGuardTargets(
 	const trumeMethods = new Set<string>();
 	const lockedTargets = new Map<string, string>();
 	// Creating a folder that exists leaves the files in it alone.
-	const checkLocked = (key: string, createsFolder = false) => {
+	// `find . -name __pycache__ -delete` reaches only paths with that name.
+	const checkLocked = (
+		key: string,
+		createsFolder = false,
+		names: string[] = [],
+	) => {
 		for (const entry of lockedEntries) {
+			const parts = entry.rel.toLowerCase().split("/");
+			if (
+				names.some(
+					(name) =>
+						!parts.some((part) => matchesGlob(part, name.toLowerCase())),
+				)
+			)
+				continue;
 			if (
 				contains(entry.key, key) ||
 				(!createsFolder && contains(key, entry.key))
@@ -408,8 +427,9 @@ export function collectGuardTargets(
 	};
 	const pathChecks: (ReturnType<typeof shellWriteTargets>[number] & {
 		isDelete?: boolean;
+		names?: string[];
 	})[] = [...writes, ...extraPathChecks];
-	for (const { target, via, dir, isDelete } of pathChecks) {
+	for (const { target, via, dir, isDelete, names } of pathChecks) {
 		if (isInlineInterpreter(via)) {
 			// Relative literals start where a previous cd left the script.
 			const base = dir === undefined ? cwd : path.resolve(cwd, hostPath(dir));
@@ -471,7 +491,7 @@ export function collectGuardTargets(
 		const relKey = compare(rel);
 		const overlayDraft = isOverlayDraft(relKey, via);
 		const inProject = contains(rootKey, key);
-		if (inProject) checkLocked(key, folderCommand.test(via));
+		if (inProject) checkLocked(key, folderCommand.test(via), names);
 		const movesOrGit = /^(?:mv|move|move-item|ren|rni|rename-item|git)$/.test(
 			via,
 		);
@@ -537,7 +557,7 @@ export function collectGuardTargets(
 			for (const target of action.targets) {
 				const absolute = resolve(target);
 				const key = compare(absolute);
-				checkLocked(key);
+				checkLocked(key, false, action.names);
 			}
 		}
 	}

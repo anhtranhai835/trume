@@ -131,8 +131,12 @@ function stageAll(dir: string): { ok: boolean; out: string } {
 			!existsSync(file) || readFileSync(file, "utf8").includes(agentMarker)
 		);
 	});
+	// While a merge is open, the merged branch has the newer generated files.
+	const from = git(dir, ["rev-parse", "--verify", "-q", "MERGE_HEAD"]).ok
+		? "MERGE_HEAD"
+		: "HEAD";
 	return added.ok
-		? git(dir, ["reset", "-q", "--", ...unstaged, ...generated])
+		? git(dir, ["reset", "-q", from, "--", ...unstaged, ...generated])
 		: added;
 }
 
@@ -419,13 +423,9 @@ function taskEvidenceProblem(
 				workspace.inputs[file] === copies[file]
 			)
 				continue;
-			// Older copies hashed only content. Upgrade only when parent and
-			// task agree on both content and executable bits.
-			if (
-				current &&
-				workspace.inputs[file] === current &&
-				copies[file] === hashFile(join(parent, file))
-			) {
+			// Parent and task agree on content and executable bits: the task copied
+			// the parent's change, or its older record hashed only content.
+			if (current && workspace.inputs[file] === current) {
 				workspace.upgraded[file] = current;
 				continue;
 			}
@@ -518,20 +518,23 @@ function mergeIntoParent(
 	);
 	if (commitFailure) return commitFailure;
 	const head = git(projectRoot, ["rev-parse", "HEAD"]).out;
+	const subject = `Merge ${task.id} (${feature.id}) into ${parent.branch}`;
 	if (
 		head !== state.task?.baseCommits?.default &&
-		alreadyIntegrated(parent.root, parent.branch, head)
+		alreadyIntegrated(parent.root, parent.branch, head) &&
+		!mergedByTrume(parent.root, parent.branch, head, subject)
 	)
 		return "the task branch was integrated outside trume; review the integration before completing the task";
 	const before = git(parent.root, ["rev-parse", "HEAD"]);
 	if (!before.ok) return `could not read parent HEAD: ${before.out}`;
+	const overwritten = ignoredFilesProblem(parent.root, head);
+	if (overwritten) return overwritten;
 	const merge = git(parent.root, [
 		"merge",
 		"--no-ff",
 		"--no-edit",
-		"--no-overwrite-ignore",
 		"-m",
-		`Merge ${task.id} (${feature.id}) into ${parent.branch}`,
+		subject,
 		head,
 	]);
 	if (!merge.ok) {
@@ -659,6 +662,70 @@ function onlyFastForwarded(dir: string, branch: string, base: string): boolean {
 	);
 }
 
+// trume's own merge commit of this task: a Stop that was killed after the
+// commit left it without a record.
+function mergedByTrume(
+	root: string,
+	branch: string,
+	taskHead: string,
+	subject: string,
+): boolean {
+	const log = git(root, [
+		"log",
+		"--first-parent",
+		"--merges",
+		"--format=%P %s",
+		`${taskHead}..refs/heads/${branch}`,
+	]);
+	return (
+		log.ok &&
+		log.out
+			.split(/\r?\n/)
+			.some(
+				(line) =>
+					line.slice(line.indexOf(" ") + 1) === `${taskHead} ${subject}`,
+			)
+	);
+}
+
+// Git overwrites ignored files in a merge that is not a fast-forward, whatever
+// --no-overwrite-ignore says, and aborting the merge then deletes them.
+function ignoredFilesProblem(root: string, head: string): string | undefined {
+	const top = git(root, ["rev-parse", "--show-toplevel"]).out;
+	const added = gitOutput(top, [
+		"diff",
+		"--name-only",
+		"--no-renames",
+		"--diff-filter=A",
+		"-z",
+		"HEAD",
+		head,
+	]);
+	if (!added) return "could not list the files the merge adds";
+	const present = added
+		.toString("utf8")
+		.split("\0")
+		.filter(
+			(file) => file && lstatSync(join(top, file), { throwIfNoEntry: false }),
+		);
+	if (!present.length) return undefined;
+	const ignored = git(top, [
+		"--literal-pathspecs",
+		"-c",
+		"core.quotePath=false",
+		"ls-files",
+		"--others",
+		"--ignored",
+		"--exclude-standard",
+		"--",
+		...present,
+	]);
+	if (!ignored.ok) return `git ls-files failed: ${ignored.out}`;
+	return ignored.out
+		? `the merge would overwrite files that Git ignores in the main checkout: ${ignored.out.split(/\r?\n/).join(", ")}. Ask the user to move them away, then stop again`
+		: undefined;
+}
+
 function mergeFailure(root: string, output: string): string {
 	const conflicts = git(root, ["diff", "--name-only", "--diff-filter=U"]).out;
 	return conflicts
@@ -698,7 +765,16 @@ function mergeWorkspaceRepos(
 
 		const base = recorded.branch;
 		if (alreadyIntegrated(repo.dir, base, childHead.out)) {
-			if (onlyFastForwarded(child, branch, recorded.lastCommit)) continue;
+			if (
+				onlyFastForwarded(child, branch, recorded.lastCommit) ||
+				mergedByTrume(
+					repo.dir,
+					base,
+					childHead.out,
+					`Merge ${task.id} (${feature.id}) into ${base}`,
+				)
+			)
+				continue;
 			return `${repo.key}: the task branch was integrated outside trume; review the integration before completing the task`;
 		}
 		const current = git(repo.dir, ["symbolic-ref", "--short", "HEAD"]);
@@ -719,6 +795,8 @@ function mergeWorkspaceRepos(
 			return `${repo.key}: the parent checkout has uncommitted changes or a merge in progress`;
 		const head = git(repo.dir, ["rev-parse", "HEAD"]);
 		if (!head.ok) return `${repo.key}: could not read parent HEAD: ${head.out}`;
+		const overwritten = ignoredFilesProblem(repo.dir, childHead.out);
+		if (overwritten) return `${repo.key}: ${overwritten}`;
 		targets.push({ repo, base, head: head.out, taskHead: childHead.out });
 	}
 
@@ -741,7 +819,6 @@ function mergeWorkspaceRepos(
 				"merge",
 				"--no-ff",
 				"--no-commit",
-				"--no-overwrite-ignore",
 				target.taskHead,
 			]);
 			// An already merged branch succeeds without leaving a MERGE_HEAD.

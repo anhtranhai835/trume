@@ -233,6 +233,7 @@ describe("task lifecycle and test locking", () => {
 			`packages/a test: ${file}:\npackages/a test: (fail) REQ-1 adds`,
 			`a:test: FAIL ${file}`,
 			`error: Expected status 200, found 404\n    at /app/${file}:5:9\n(fail) REQ-1`,
+			`[ERROR] REQ-1 -- Time elapsed: 0.1 s <<< ERROR! -- in test.new.test\njava.lang.IllegalStateException`,
 		])
 			expect(classifyRedRun({ output, passed: false }, [file])).toEqual({
 				ok: true,
@@ -248,6 +249,10 @@ describe("task lifecycle and test locking", () => {
 			`/app/${file}(5,10): error CS1002: ; expected`,
 			`${file}:5:2: expected ')', found newline`,
 			`FAIL ${file} [ ${file} ]\nError: Failed to parse source for import analysis because the content contains invalid JS syntax.`,
+			`PHP Parse error:  syntax error, unexpected token "}" in /app/${file} on line 9`,
+			`FAIL ${file} [ ${file} ]\nError: No test suite found in file /app/${file}`,
+			`FAIL ${file}\n  ● Test suite failed to run\n\n    Your test suite must contain at least one test.`,
+			`# /app/${file}:3\n# \n# SyntaxError: Unexpected end of input\n#     at compileSourceTextModule (node:internal/modules/esm/utils:317:16)\nnot ok 1 - ${file}`,
 		])
 			expect(classifyRedRun({ output, passed: false }, [file])).toEqual({
 				ok: false,

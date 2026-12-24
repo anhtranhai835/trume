@@ -97,6 +97,18 @@ test("a digest counts as current only while its input is unchanged", () => {
 		writeFileSync(input, "# Scope\n# Changed\n");
 		expect(digestedFiles(root).has("requirements.md")).toBe(true);
 		expect(digestedFiles(root, true).has("requirements.md")).toBe(false);
+		// A Mac spells the accents of a file name as separate characters.
+		const name = "Yêu cầu.md".normalize("NFC");
+		rmSync(input);
+		writeFileSync(
+			join(root, "trume/00-inputs", name.normalize("NFD")),
+			"# Scope\n",
+		);
+		writeFileSync(
+			join(root, "trume/00-inputs/INDEX.md"),
+			`| ${name} | ${fingerprint} | trume/00-baseline/inputs/${name}.md | digested: 2026-11-28 |\n`,
+		);
+		expect(pendingInputs(root)).toEqual([]);
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}

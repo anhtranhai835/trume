@@ -22,7 +22,8 @@ type Command = {
 // A shell delete: its targets get the same protected-path checks as writes.
 // Whether deleting ordinary files is allowed is left to the CLI's own
 // permission rules and sandbox.
-export type DeleteAction = { via: string; targets: string[] };
+// `names` are the -name patterns that every path a find deletes has to match.
+export type DeleteAction = { via: string; targets: string[]; names?: string[] };
 
 const singleQuoted = /'(?:''|[^'])*'/y;
 // A lone `&` (bash background, PowerShell call operator) and subshell
@@ -868,8 +869,9 @@ function printedText(
 			? listed(operands(parsed.rest).map((path) => within(parsed.dir, path)))
 			: undefined;
 	}
-	// PowerShell prints a bare string: 'a.txt','b.txt' | Remove-Item.
-	return words.every(({ raw }) => /^['"]/.test(raw))
+	// PowerShell prints a bare string: 'a.txt','b.txt' | Remove-Item. A
+	// here-string starts with @.
+	return words.every(({ raw }) => /^@?['"]/.test(raw))
 		? words
 				.flatMap(arrayItems)
 				.map(({ value }) => value)
@@ -1216,7 +1218,13 @@ function gitWorktreePaths(sub: string, args: string[]): string[] {
 		return [...paths, ...stateTargets];
 	}
 	if (sub === "stash") {
-		const [action] = operands(args);
+		const [action, ...paths] = operands(args, /^(?:-m|--message)$/);
+		if (
+			action === "push" &&
+			paths.length &&
+			!args.some((arg) => arg.startsWith("--pathspec-from-file"))
+		)
+			return paths;
 		return !action || /^(?:push|save|pop|apply|branch)$/.test(action)
 			? ["."]
 			: [];
@@ -1521,16 +1529,28 @@ function deleteAction(
 			argValues.includes("-delete") ||
 			(exec !== -1 && deleteCommands.test(execProgram ?? ""))
 		)
-			return { via: "find", targets: findRoots(argValues) };
+			return {
+				via: "find",
+				targets: findRoots(argValues),
+				// Alternatives and negations can reach paths without the name.
+				...(!argValues.some((arg) => /^(?:!|-not|-o|-or|,)$/.test(arg)) && {
+					names: argValues.filter((_, index) =>
+						/^-i?name$/.test(argValues[index - 1] ?? ""),
+					),
+				}),
+			};
 	}
 }
 
 const cdCommands = /^(?:cd|chdir|pushd|popd|(?:set|push|pop)-location|sl)$/;
 const unprefixed = /^(?:[A-Za-z]:[\\/]|[\\/]|~(?:[\\/]|$)|\$null$|nul$|&\d$)/i;
 
+const workingFolder = /^\$(?:PWD|\{PWD\}|\(pwd\))(?=[\\/])/i;
+
 // Joins a path onto the directory a previous cd moved to; absolute and null
 // targets stay as they are.
-export function within(dir: string | undefined, target: string): string {
+export function within(dir: string | undefined, path: string): string {
+	const target = path.replace(workingFolder, ".");
 	return dir === undefined || unprefixed.test(target)
 		? target
 		: `${dir}/${target}`;

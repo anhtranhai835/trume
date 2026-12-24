@@ -37,11 +37,13 @@ const payloadSchema = z.discriminatedUnion("hook_event_name", [
 		hook_event_name: z.literal("subagentStop"),
 		...subagentFields,
 		summary: z.string().nullish(),
+		status: z.string().optional(),
 		loop_count: z.number().optional(),
 		agent_transcript_path: z.string().nullish(),
 	}),
 	base.extend({
 		hook_event_name: z.literal("stop"),
+		status: z.string().optional(),
 		loop_count: z.number().optional(),
 	}),
 	base.extend({
@@ -73,6 +75,9 @@ function cursorTool(name: string, raw: unknown): HookTool {
 		};
 	return { name, kind: "other", input: raw, writes: [] };
 }
+
+const broken = (status?: string) =>
+	status !== undefined && status !== "completed";
 
 export function cursorToEvent(raw: unknown): HookEvent {
 	const { hook_event_name: event } = z
@@ -136,6 +141,7 @@ export function cursorToEvent(raw: unknown): HookEvent {
 				kind: "subagent-stop",
 				agentType: payload.subagent_type,
 				stopHookActive: (payload.loop_count ?? 0) > 0,
+				...(broken(payload.status) && { failed: true }),
 				...(payload.summary ? { lastMessage: payload.summary } : {}),
 				...(payload.agent_transcript_path
 					? {
@@ -144,6 +150,10 @@ export function cursorToEvent(raw: unknown): HookEvent {
 					: {}),
 			};
 		case "stop":
+			// The user stopped the agent or sent a new message, or the run failed.
+			// That new message may be recorded already, so this ends no turn.
+			if (broken(payload.status))
+				return { ...metadata, kind: "ignored", event: "stop" };
 			return {
 				...metadata,
 				kind: "stop",

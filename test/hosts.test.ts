@@ -516,6 +516,31 @@ test.each([
 	],
 	[
 		agyToEvent,
+		{ ...agy, hookEventName: "Stop", terminationReason: "USER_CANCELED" },
+		{ kind: "ignored", event: "Interrupt" },
+	],
+	[
+		agyToEvent,
+		{
+			...agy,
+			rootConversationId: "root",
+			hookEventName: "Stop",
+			terminationReason: "ERROR",
+		},
+		{ kind: "subagent-stop", failed: true },
+	],
+	[
+		cursorToEvent,
+		{ ...cursor, hook_event_name: "stop", status: "aborted" },
+		{ kind: "ignored", event: "stop" },
+	],
+	[
+		cursorToEvent,
+		{ ...cursor, hook_event_name: "stop", status: "completed" },
+		{ kind: "stop" },
+	],
+	[
+		agyToEvent,
 		{ ...agy, rootConversationId: "root", hookEventName: "Stop" },
 		{ kind: "subagent-stop", sessionId: "root", agentId: "c" },
 	],
@@ -666,4 +691,36 @@ test("REQ-1 a merge waits for the user's yes in chat", async () => {
 	expect((await merge()).permission).toBe("deny");
 	await say("có");
 	expect((await merge()).permission).toBeUndefined();
+});
+
+test("REQ-1 a Cursor subagent that was stopped finishes no step", async () => {
+	project("cursor");
+	updateState(stateFilePath(root), (state) => {
+		state.task = {
+			id: "T01",
+			phase: "refactor",
+			reqs: ["REQ-1"],
+			baseTestSnapshots: {},
+			lockedTests: {},
+			reviewStatus: "pending",
+		};
+	});
+	const run = async (status: string) => {
+		const send = (hook_event_name: string) =>
+			hook("cursor", {
+				conversation_id: "main",
+				hook_event_name,
+				subagent_id: "run",
+				subagent_type: "code-simplifier",
+				task: "Simplify",
+				status,
+				summary: "No edit helps",
+			});
+		await send("subagentStart");
+		await send("subagentStop");
+		const { task, agentTypes } = readState(stateFilePath(root));
+		return [Boolean(task?.refactorFinished), Object.keys(agentTypes ?? {})];
+	};
+	expect(await run("aborted")).toEqual([false, []]);
+	expect(await run("completed")).toEqual([true, []]);
 });

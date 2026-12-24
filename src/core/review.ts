@@ -483,7 +483,9 @@ export function handleSubagentStop(
 	projectRoot: string,
 ): SubagentStopDecision {
 	const run = cursorRun(stop);
-	if (!run) return finishSubagent(stop, projectRoot);
+	const finish = (event: SubagentStopEvent): SubagentStopDecision =>
+		event.failed ? { type: "allow" } : finishSubagent(event, projectRoot);
+	if (!run) return finish(stop);
 	const path = stateFilePath(projectRoot);
 	const types = readState(path).agentTypes ?? {};
 	const open = Object.keys(types).filter(
@@ -492,14 +494,14 @@ export function handleSubagentStop(
 	// Two open runs with the same task text cannot be told apart. Keep both:
 	// dropping one would let the other's late answer pass as a newer run's.
 	if (open.length > 1) {
-		if (stop.stopHookActive) return { type: "allow" };
+		if (stop.stopHookActive || stop.failed) return { type: "allow" };
 		return {
 			type: "continue",
 			reason: `trume: more than one ${stop.agentType} run has this task text, so this result cannot be matched to its run and was not recorded.\nNext: Start one ${stop.agentType} again with a different task text.`,
 		};
 	}
 	const agentId = open[0] ?? run;
-	const decision = finishSubagent({ ...stop, agentId }, projectRoot);
+	const decision = finish({ ...stop, agentId });
 	if (open.length && decision.type === "allow")
 		updateState(path, (state) => {
 			delete state.agentTypes?.[agentId];

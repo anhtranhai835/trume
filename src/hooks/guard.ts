@@ -197,9 +197,25 @@ export function guard(
 		command !== undefined ? shellDeleteActions(command) : [];
 	const ghPrActions = command !== undefined ? shellGhPrActions(command) : [];
 
+	// trume tells a task with a merge conflict to merge its feature branch. Stop
+	// checks the locked tests and the code again after it.
+	const synced =
+		/^(?:cd [^;&|<>$`]+&& *)?git merge (?:--no-edit +)?([\w./-]+)$/.exec(
+			command?.trim() ?? "",
+		)?.[1];
+	const syncsFeature =
+		synced !== undefined &&
+		state.parent !== undefined &&
+		(options.testConfig?.repos
+			? Object.values(feature?.repos ?? {}).some(
+					({ branch }) => branch === synced,
+				)
+			: state.parent.branch === synced);
 	const writes: ReturnType<typeof shellWriteTargets> =
 		command !== undefined
-			? shellWriteTargets(command)
+			? syncsFeature
+				? []
+				: shellWriteTargets(command)
 			: tool.kind === "patch"
 				? tool.writes.map((target) => ({ target, via: "apply_patch" }))
 				: tool.kind === "write" || tool.kind === "edit"
@@ -213,6 +229,7 @@ export function guard(
 			target,
 			via: action.via,
 			isDelete: true,
+			names: action.names,
 		})),
 	);
 
@@ -443,7 +460,9 @@ export function guard(
 						path.relative(resolve(inputsDirectory, root), resolve(target)),
 					);
 					return !initialInputs.some(
-						(input) => compare(input) === compare(file) && !indexed.has(input),
+						(input) =>
+							compare(input) === compare(file) &&
+							!indexed.has(input.normalize("NFC")),
 					);
 				});
 		if (readDenied.length) {

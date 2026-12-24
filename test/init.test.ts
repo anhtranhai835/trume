@@ -1848,7 +1848,7 @@ describe("project install with the Node bundle", () => {
 		expect(read(".gitignore")).not.toContain("/skills/trume-*/");
 		expect(existsSync(join(child, ".codex/hooks.json"))).toBe(false);
 		expect(read(".claude/settings.json")).toContain(
-			'node \\"$CLAUDE_PROJECT_DIR/trume/vendor/dist/trume.js\\" hook claude --from project',
+			"join(process.env.CLAUDE_PROJECT_DIR,'trume/vendor/dist/trume.js')",
 		);
 
 		cli("feature", "Vendor Stop");

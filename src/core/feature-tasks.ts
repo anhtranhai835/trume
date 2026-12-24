@@ -47,6 +47,7 @@ import {
 	readLocks,
 } from "./task-locks.ts";
 import {
+	acceptSyncedTests,
 	carryTestBaseline,
 	changedLockedTests,
 	featureTestReqs,
@@ -191,6 +192,7 @@ export async function featureTaskStop(
 	explicit = false,
 	syncBranches = syncRepoBranches,
 ): Promise<StopDecision | undefined> {
+	acceptSyncedTests(projectRoot);
 	const state = readState(stateFilePath(projectRoot));
 	let feature = state.feature;
 	if (feature?.route !== "feature") return undefined;
