@@ -132,12 +132,13 @@ export function decisionRows(content: string): string[][] {
 	return lines
 		.slice(2)
 		.map(tableCells)
-		.filter(
-			(row) =>
-				row.length === 6 &&
-				row.every(Boolean) &&
-				/^(user|doc|code|assumed)$/.test(row[5] ?? ""),
-		);
+		.flatMap((row) => {
+			// "Assumed" and "doc (PRD §3)" name their source too.
+			const source = /^(?:user|doc|code|assumed)\b/i.exec(row[5] ?? "")?.[0];
+			return row.length === 6 && row.every(Boolean) && source
+				? [[...row.slice(0, 5), source.toLowerCase()]]
+				: [];
+		});
 }
 
 const reqPattern = /\bREQ-\d+\b/g;

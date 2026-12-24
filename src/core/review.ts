@@ -353,9 +353,13 @@ function finishDocumentReview(
 			: reviewed && projectPath(root, reviewed);
 	// A plan or branch reviewer can start while documents await review.
 	// Only a named, tracked document needs a verdict. Keep the task retry.
+	// So does one whose path carries extra words.
+	const named = Object.keys(versions).some(
+		(file) => file === target || reviewed?.includes(file),
+	);
 	if (
 		(target
-			? Object.hasOwn(versions, target) && !verdict
+			? named && !(verdict && Object.hasOwn(versions, target))
 			: current.task?.reviewerRuns?.[agent]) &&
 		!event.stopHookActive
 	)

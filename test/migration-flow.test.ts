@@ -349,10 +349,16 @@ test("REQ-5 delivery verifies backticked GitHub proof against HTTPS and SSH orig
 			"https://x-access-token:T@github.com/example/app.git",
 			"ssh://git@github.com:22/example/app.git",
 			"git@github.com:example/app.git",
+			"org-1@github.com:example/app.git",
+			"git@github-work:example/app.git",
+			"ssh://git@ssh.github.com:443/example/app.git",
 		]) {
 			git(root, "remote", "set-url", "origin", remote);
 			expect(problems()).toEqual([]);
 		}
+		git(root, "remote", "set-url", "origin", "git@github-work:other/app.git");
+		expect(problems()).toEqual([expect.stringContaining("must belong")]);
+		git(root, "remote", "set-url", "origin", "git@github.com:example/app.git");
 		status = 1;
 		expect(problems()).toEqual([
 			expect.stringContaining("gh could not verify the pull request"),

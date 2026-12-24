@@ -28,16 +28,22 @@ export function pullRequestProof(
 	return result.stdout.toString().trimEnd() || undefined;
 }
 
+// GitHub's host and path, or only the path when the remote names an SSH alias
+// such as github-work.
 export function deliveryRepository(root: string, configured?: string): string {
 	const remote = gitOutput(root, ["remote", "get-url", "origin"])
 		?.toString()
 		.trim();
 	const url = parseRemoteUrl(
-		(remote ?? configured ?? "").replace(/^git@([^/:]+):/i, "ssh://git@$1/"),
+		(remote ?? configured ?? "").replace(
+			/^(?:[^@/:\s]+@)?([^@/:\s]{2,}):(?!\/\/)\/?/,
+			"ssh://git@$1/",
+		),
 	);
 	if (!url || !["https:", "ssh:"].includes(url.protocol)) return "";
 	const path = url.pathname.replace(/\/$/, "").replace(/\.git$/i, "");
+	const host = url.hostname.replace(/^(?:ssh|www)\.(?=github\.com$)/i, "");
 	return /^\/[\w.-]+\/[\w.-]+$/.test(path)
-		? `${url.hostname}${path}`.toLowerCase()
+		? `${host.includes(".") ? host : ""}${path}`.toLowerCase()
 		: "";
 }

@@ -25,6 +25,7 @@ import {
 	parsePlan,
 	planTestCases,
 	sameTaskScope,
+	sectionBodies,
 	specReqs,
 	testCaseChange,
 	testCaseVersion,
@@ -599,7 +600,8 @@ function evaluateFeature(
 		return remindOnce(
 			projectRoot,
 			feature,
-			`ship:${closeProblems.join(",")}`,
+			// A new attempt at the table that is still wrong gets an answer.
+			`ship:${closeProblems.join(",")}:${sectionBodies(report).get("Delivery")}`,
 			`trume: EVALUATE — verification passed and the delivery record is incomplete. ${closeProblems.join(". ")}.\nNext: Use ${skillName("ship", config.install)} and record the commit, branch, PR and green CI in ## Delivery of ${stagePath(feature, "evaluation")}, then stop to continue evaluation.`,
 			explicit,
 		);

@@ -494,12 +494,16 @@ function targetSource(
 }
 
 function deliveryRows(section = "") {
-	return section.replaceAll("`", "").split(/\r?\n/).map(tableCells);
+	return section
+		.replaceAll("`", "")
+		.split(/\r?\n/)
+		.filter((line) => line.includes("|"))
+		.map(tableCells);
 }
 
 function deliveryPullRequest(value = "") {
 	const match =
-		/^(https:\/\/([\w.-]+\/[\w.-]+\/[\w.-]+)\/pull\/\d+)(?:[/?#].*)?$/.exec(
+		/^(?:\[[^\]]*\]\(|<)?(https:\/\/([\w.-]+\/[\w.-]+\/[\w.-]+)\/pull\/\d+)(?:[/?#].*)?[)>]?$/.exec(
 			value,
 		);
 	if (!match?.[1] || !match[2]) return undefined;
@@ -540,13 +544,17 @@ export function staleDeliveryRows(
 				`Delivery commit ${commit} for ${key} does not hold the current code; commit and push every change, then record the commit CI passed on`,
 			];
 		const pull = deliveryPullRequest(pr);
+		const origin = deliveryRepository(repo.dir, config.repos?.[key]?.remote);
 		if (
 			!branch ||
 			!pull ||
-			pull.repo !== deliveryRepository(repo.dir, config.repos?.[key]?.remote)
+			!origin ||
+			(origin.startsWith("/")
+				? !pull.repo.endsWith(origin)
+				: pull.repo !== origin)
 		)
 			return [
-				`Delivery pull request for ${key} must belong to its GitHub repository`,
+				`Delivery pull request for ${key} must belong to its GitHub repository (remote origin: ${origin || "none"})`,
 			];
 		const proof = pullRequestProof(repo.dir, pull.url);
 		if (proof === undefined)
@@ -601,11 +609,11 @@ export function evaluationReportProblems(
 				!branch ||
 				!deliveryPullRequest(pr) ||
 				!ci ||
-				!/^(?:pass|passed|green|success)(?:\s|$)/i.test(ci),
+				!/^\W*(?:pass(?:ed|ing)?|green|success(?:ful)?)\b/i.test(ci),
 		)
 	)
 		problems.push(
-			"Delivery needs a Repository | Commit | Branch | PR | CI table with a row for each shipped repository",
+			"Delivery needs a Repository | Commit | Branch | PR | CI table with a row for each shipped repository: the commit SHA, the pull request URL on GitHub and green in the CI cell",
 		);
 	if (!workspace) return problems;
 	const listed = entries.map(([repo]) => repo ?? "");

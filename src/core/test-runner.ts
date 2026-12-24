@@ -8,6 +8,7 @@ import { gitOutput } from "./git.ts";
 import { expandGlobBraces, matchesAnyGlob, matchesGlob } from "./globs.ts";
 import { sha256 } from "./hash.ts";
 import { installPathspecs } from "./install-paths.ts";
+import { stageDirectory } from "./layout.ts";
 import {
 	defaultTestGlobs,
 	type ProjectConfig,
@@ -85,6 +86,12 @@ export function inGitCheckout(
 	);
 }
 
+// Ticking the plan or saving feedback during a review changes no code.
+const reviewNotes = [stageDirectory("plan"), "trume/FEEDBACK.md"];
+
+const isExcluded = (path: string, excluded: string[]) =>
+	excluded.some((skip) => path === skip || path.startsWith(`${skip}/`));
+
 // allRepos: the review covers the diff of every repo, tested or not.
 export function suiteFingerprint(
 	projectRoot: string,
@@ -93,12 +100,16 @@ export function suiteFingerprint(
 	excludedFile?: string,
 ): string | undefined {
 	const rootTest = config.commands.test;
+	const excluded = [
+		...(excludedFile ? [excludedFile] : []),
+		...(allRepos ? reviewNotes : []),
+	];
 	if (!config.repos)
 		return fingerprint(
 			projectRoot,
 			rootTest ?? "",
 			testInputs(config),
-			excludedFile,
+			excluded,
 		);
 	// The workspace root is no git checkout: a root command covers every repo
 	// and the root's own files (its scripts, configs).
@@ -111,12 +122,12 @@ export function suiteFingerprint(
 				repo.dir,
 				rootTest ?? repo.commands.test ?? "",
 				testInputs(config, repo.prefix),
-				excludedFile?.startsWith(repo.prefix)
-					? excludedFile.slice(repo.prefix.length)
-					: undefined,
+				excluded
+					.filter((path) => path.startsWith(repo.prefix))
+					.map((path) => path.slice(repo.prefix.length)),
 			),
 		]);
-	parts.push(["(root)", rootInputs(projectRoot, config, repos, excludedFile)]);
+	parts.push(["(root)", rootInputs(projectRoot, config, repos, excluded)]);
 	if (parts.some(([, part]) => part === undefined)) return undefined;
 	return sha256(JSON.stringify(parts));
 }
@@ -132,12 +143,12 @@ function rootInputs(
 	projectRoot: string,
 	config: ProjectConfig,
 	repos: Repo[],
-	excludedFile?: string,
+	excluded: string[] = [],
 	command = "",
 ): string {
 	const { tests, ignore } = config.paths;
 	const outsideRepos = (path: string) =>
-		path !== excludedFile &&
+		!isExcluded(path, excluded) &&
 		!repos.some((repo) => path.startsWith(repo.prefix));
 	const files = snapshotFiles(
 		projectRoot,
@@ -500,14 +511,14 @@ function fingerprint(
 	cwd: string,
 	command: string,
 	inputs?: TestInputs,
-	excludedFile?: string,
+	excluded: string[] = [],
 ): string | undefined {
 	const paths = [
 		"--",
 		".",
 		":(exclude).trume",
 		...installPathspecs,
-		...(excludedFile ? [`:(exclude,literal)${excludedFile}`] : []),
+		...excluded.map((path) => `:(exclude,literal)${path}`),
 	];
 	try {
 		const status = gitOutput(cwd, [
@@ -563,7 +574,7 @@ function fingerprint(
 			),
 		];
 		for (const [filename, path] of files.filter(
-			([name]) => name !== excludedFile,
+			([name]) => !isExcluded(name, excluded),
 		)) {
 			add(Buffer.from(filename));
 			const entry = lstatSync(path, { throwIfNoEntry: false });

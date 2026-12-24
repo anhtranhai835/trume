@@ -757,6 +757,7 @@ test("a change in a workspace repo voids the review", async () => {
 	const task = readState(stateFilePath(root)).task;
 	expect(task?.phase).toBe("review");
 	if (!task) throw new Error("missing task");
+	write("trume/05-plans/F001-login.md", "- [x] done\n");
 	expect(reviewedCodeChanged(root, task)).toBe(false);
 	write("frontend/src/app.js", "export const f = 2;\n");
 	expect(reviewedCodeChanged(root, task)).toBe(true);

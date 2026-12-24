@@ -420,6 +420,14 @@ describe("handleSubagentStop", () => {
 			lastMessage: `Reviewed: ${document}\nLooks fine.`,
 		});
 		expect(handleSubagentStop(stop, root).type).toBe("continue");
+		expect(
+			handleSubagentStop(
+				subagentStopEvent({
+					lastMessage: `Reviewed: ${document} (revision 2)\nVERDICT: pass`,
+				}),
+				root,
+			).type,
+		).toBe("continue");
 		handleSubagentStop(
 			{ ...stop, stopHookActive: true, lastMessage: "VERDICT: pass" },
 			root,

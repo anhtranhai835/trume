@@ -2637,8 +2637,12 @@ describe("tasks from the plan", () => {
 
 	test("REQ-1 other work does not take away the closed features to revise", () => {
 		const close = (name: string) => {
-			startFeature(root, name);
-			fill(doc("spec"));
+			const opened = startFeature(root, name);
+			for (const stage of ["spec", "plan"] as const) {
+				const file = join(root, stagePath(opened, stage));
+				mkdirSync(dirname(file), { recursive: true });
+				writeFileSync(file, "# Doc\n");
+			}
 			updateState(stateFilePath(root), (state) => {
 				if (state.feature) state.feature.phase = "closed";
 			});

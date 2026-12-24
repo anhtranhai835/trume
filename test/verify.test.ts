@@ -784,6 +784,10 @@ describe("verifyStop", () => {
 		expect(first).toBeString();
 		writeFileSync(join(root, "tests", "local.json"), "b");
 		expect(suiteFingerprint(root, project)).not.toBe(first);
+		const review = suiteFingerprint(root, project, true);
+		mkdirSync(join(root, "trume/05-plans"), { recursive: true });
+		writeFileSync(join(root, "trume/05-plans/F001-login.md"), "- [x] done\n");
+		expect(suiteFingerprint(root, project, true)).toBe(review);
 	});
 
 	test.skipIf(process.platform === "win32")(

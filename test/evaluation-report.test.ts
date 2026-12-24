@@ -41,6 +41,18 @@ test("workspace Delivery needs a real row for each changed repo only", () => {
 	).toContain("Fill ## What Was Built");
 	// An unchanged web repo needs no PR.
 	expect(evaluationReportProblems(report([row("api")]), workspace)).toEqual([]);
+	for (const written of [
+		row("api").replace("green", "✅ passing, run 12"),
+		row("api").replace(/https:\S+/, "[#1]($&)"),
+		`${row("api")}\n\nThe pipeline ran twice.`,
+	])
+		expect(evaluationReportProblems(report([written]), workspace)).toEqual([]);
+	expect(
+		evaluationReportProblems(
+			report([row("api").replace("green", "not green")]),
+			workspace,
+		),
+	).toContainEqual(expect.stringContaining("Delivery needs"));
 	expect(evaluationReportProblems(report([row("app")]), workspace)).toEqual([
 		"Delivery names app, which is not a workspace repo (api, web)",
 		"Delivery has no row for api",
