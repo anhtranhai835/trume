@@ -21,6 +21,12 @@ runs:
     - name: Build plugin
       shell: bash
       run: bun run build
+    # Some branches, such as executable file modes, cannot run on Windows, so
+    # only Linux enforces the coverage threshold.
+    - name: Drop the coverage threshold on Windows
+      if: runner.os == 'Windows'
+      shell: bash
+      run: sed -i '/^coverageThreshold/d' bunfig.toml
     - name: Test source and built plugin
       shell: bash
       run: bun run --parallel ci:suite ci:smoke
