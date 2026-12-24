@@ -1,6 +1,9 @@
 ---
 name: to-questionnaire
-description: "Turn a Grill question into a questionnaire when another person has the answer. Save it under trume/questionnaires/."
+description: "Use when another person must answer a Grill question. Turn it into a questionnaire saved under trume/questionnaires/."
+metadata:
+  author: trume
+  tags: [trume, questionnaire]
 ---
 
 # To questionnaire (trume)
@@ -15,5 +18,11 @@ Ask about the recipient and the decision the answers must support. Use the open 
 4. Keep the affected Grill decision open. When answers come back, cite the questionnaire for each settled decision with source `doc` and return unresolved points to the next Grill round.
 
 Order questions most important first, since async may give only one pass. Group them under `##` theme headings once there are more than a handful. Each question is one idea, with an answer stub beneath it.
+
+## Troubleshooting
+
+- **The user cannot name a recipient:** ask who owns the system or decision; without one, keep the question in Grill.
+- **A question fails the no-chat test:** put the missing context in the document, not in the chat.
+- **Answers come back partial or contradictory:** settle only what they support and return the rest to the next Grill round.
 
 <!-- Adapted from to-questionnaire in mattpocock/skills 1.3.2 (MIT). See NOTICE. -->

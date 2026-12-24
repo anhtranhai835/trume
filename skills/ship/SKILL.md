@@ -1,6 +1,9 @@
 ---
 name: ship
-description: "Ship trume changes to GitHub with review, tests, a PR, and green CI. Merge only when the user asks."
+description: "Use to ship trume changes to GitHub with review, tests, a PR and green CI. Merge only when the user asks."
+metadata:
+  author: trume
+  tags: [trume, github]
 argument-hint: "[--base <branch>] [--skip-tests] [--skip-review] [--no-watch] [--dry-run]"
 ---
 

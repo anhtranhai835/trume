@@ -1,6 +1,9 @@
 ---
 name: release
-description: "Plan the deployment order of merged features across repos, with a verification and rollback step for each deployment."
+description: "Use when merged features need deploying. Plan the deployment order across repos, with a verification and rollback step for each."
+metadata:
+  author: trume
+  tags: [trume, deployment]
 ---
 
 # Release (trume)
@@ -17,3 +20,8 @@ The agent coordinates release execution. Get the user’s plain-word go-ahead be
 7. Mark the release `released` after every step verifies successfully.
 
 Seed data and examples in the plan use synthetic data only.
+
+## Troubleshooting
+
+- **A dependency is not released:** release it first or include it in this release; never order around it.
+- **The user withholds the go-ahead for a cutover:** stop at that step, keep the earlier verified steps, and leave the release unmarked.

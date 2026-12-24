@@ -1,6 +1,9 @@
 ---
 name: design
-description: "At Design, ask UI questions and prepare three options for a spec with Screens. Use its modern web and UI review rules when building."
+description: "Use when a spec has Screens: at Design, ask UI questions and prepare three options. Apply its web and UI review rules when building."
+metadata:
+  author: trume
+  tags: [trume, ui]
 ---
 
 # Design (trume)
@@ -16,3 +19,9 @@ In single mode prepare the options yourself. In multi mode delegate the previews
 7. If the user rejects all options, record their feedback and update the round in `grill-ui.md` before preparing three replacement previews. After the third rejection, tell the user about the escalation.
 
 In Plan, include `DESIGN.md` (or `<ui-repo>/DESIGN.md` in the repo that owns the UI in a multi-repo workspace) in Files for the first UI task. In that task's CODE step, write the chosen option's tokens and rules into that `DESIGN.md` so later UI tasks merge and reuse the same values.
+
+## Troubleshooting
+
+- **The spec has no `## Screens`:** return to Spec to add them before preparing options.
+- **The three options look alike:** vary layout, navigation and visual language, not only color, and rebuild before review.
+- **A preview fails at 360px, with the keyboard, or in an empty or error state:** fix it before presenting the options.

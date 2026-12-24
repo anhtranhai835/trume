@@ -1,6 +1,9 @@
 ---
 name: research
-description: "Investigate code, inputs, and primary sources. Record cited findings during Research or Baseline."
+description: "Use to start every feature or the Baseline. Investigate code, inputs and primary sources, and record cited findings."
+metadata:
+  author: trume
+  tags: [trume, research]
 ---
 
 # Research (trume)
