@@ -11,7 +11,9 @@ import {
 	statSync,
 	unlinkSync,
 	writeFileSync,
+	writeSync,
 } from "node:fs";
+import { hostname } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import { runtimeState } from "./layout.ts";
@@ -496,11 +498,25 @@ export function writeAtomic(
 	}
 }
 
+// A killed hook leaves its lock behind. Only a process of this machine can be
+// checked; any other lock waits for trume doctor.
+function ownerIsGone(lock: string): boolean {
+	try {
+		const [host, pid] = readFileSync(lock, "utf8").split("\n");
+		if (host !== hostname() || !Number(pid)) return false;
+		process.kill(Number(pid), 0);
+	} catch (error) {
+		return (error as NodeJS.ErrnoException).code === "ESRCH";
+	}
+	return false;
+}
+
 export function withFileLock<T>(
 	path: string,
 	label: string,
 	operation: () => T,
-	waitMs = 1_000,
+	// A Stop in a large project holds the state lock for several seconds.
+	waitMs = 20_000,
 ): T {
 	const lock = `${path}.lock`;
 	const delay = new Int32Array(new SharedArrayBuffer(4));
@@ -509,11 +525,18 @@ export function withFileLock<T>(
 	for (;;) {
 		try {
 			handle = openSync(lock, "wx");
+			writeSync(handle, `${hostname()}\n${process.pid}`);
 			break;
 		} catch (error) {
 			// Windows reports a lock file that is being deleted as busy.
 			const code = (error as NodeJS.ErrnoException).code ?? "";
 			if (code !== "EEXIST" && !busyCodes.includes(code)) throw error;
+			// ponytail: two waiters can race here in the instant after a crash;
+			// take the lock over by rename if that ever happens.
+			if (code === "EEXIST" && ownerIsGone(lock)) {
+				rmSync(lock, { force: true });
+				continue;
+			}
 			if (Date.now() >= deadline)
 				throw new Error(`could not lock ${label}`, { cause: error });
 			Atomics.wait(delay, 0, 0, 10);

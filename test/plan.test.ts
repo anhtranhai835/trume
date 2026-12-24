@@ -566,6 +566,21 @@ describe("fenced examples", () => {
 		expect(merged).toBe(`## Tasks\n${block("x")}### T02 Next\n`);
 	});
 
+	test("REQ-1 copyTaskBlock merges the last task after main added another", () => {
+		const block = (id: string, mark: string) =>
+			`### ${id} Do\n\n- [${mark}] Tests: TC\n`;
+		const base = `## Tasks\n\n${block("T02", " ")}`;
+		const added = `\n${block("T03", " ")}`;
+		expect(
+			copyTaskBlock(
+				base + added,
+				`## Tasks\n\n${block("T02", "x")}`,
+				"T02",
+				base,
+			),
+		).toBe(`## Tasks\n\n${block("T02", "x")}${added}`);
+	});
+
 	test("copyTaskBlock copies the task in ## Tasks, not a same-named note", () => {
 		const doc = (mark: string) =>
 			`## Notes\n\n### T01 history\n- [ ] old note\n\n## Tasks\n\n### T01 Do\n- [${mark}] check\n`;

@@ -938,7 +938,13 @@ export function copyTaskBlock(
 		const next = lines
 			.slice(index + 1)
 			.find(({ line }) => /^#{2,3} /.test(line));
-		return [first.start, next?.start ?? text.length];
+		// The blank lines after a block belong to what follows: a task added
+		// after this one is no change to it.
+		const end = next?.start ?? text.length;
+		return [
+			first.start,
+			first.start + text.slice(first.start, end).trimEnd().length,
+		];
 	};
 	const from = range(source);
 	const to = range(target);

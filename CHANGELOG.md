@@ -12,6 +12,8 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 - Cursor 3.22 and later: a reviewer's verdict is read from its transcript, because Cursor sends no summary. Before, every review failed and the task got blocked.
 - Cursor: trume's own follow-up message no longer counts as the user's answer, and a window with several folders finds the project when it is not the first one.
 - Antigravity: a background task that wakes the agent no longer counts as a new answer from the user, and an error in a prompt hook reaches the user.
+- A hook that was killed no longer blocks every later prompt with `could not lock .trume/state.json`, and a second session waits for the first one.
+- With `execution: multi`, a task that is last in the plan merges after you add another task behind it.
 - With `tdd: shadow`, a workspace repo without a test command no longer blocks every stop, and CODE moves on in `execution: multi`.
 
 ## 1.0.3

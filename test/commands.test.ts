@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { spawnSync } from "node:child_process";
 import {
 	existsSync,
 	mkdirSync,
@@ -8,7 +9,7 @@ import {
 	utimesSync,
 	writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { startNextTask } from "../src/core/feature-tasks.ts";
 import { type SkillLesson, skillLessonReport } from "../src/core/feedback.ts";
@@ -899,6 +900,17 @@ describe("doctor", () => {
 		const result = doctor(root);
 		expect(result.ok).toBe(false);
 		expect(result.lines.join("\n")).toContain(".trume/worktrees.lock");
+	});
+
+	test("REQ-1 the lock of a killed hook does not block the next one", async () => {
+		const lock = `${stateFilePath(root)}.lock`;
+		mkdirSync(join(root, ".trume"), { recursive: true });
+		const { pid } = spawnSync(process.execPath, ["--version"]);
+		writeFileSync(lock, `${hostname()}\n${pid}`);
+		const started = Date.now();
+		expect((await runCli(root, ["fix", "Typo"])).code).toBe(0);
+		expect(Date.now() - started).toBeLessThan(5_000);
+		expect(existsSync(lock)).toBe(false);
 	});
 
 	test("reports a state lock held right now as busy, not stale", () => {
