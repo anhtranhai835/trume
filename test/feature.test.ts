@@ -2635,6 +2635,72 @@ describe("tasks from the plan", () => {
 		expect(feature()?.phase).toBe("evaluate");
 	});
 
+	test("REQ-1 other work does not take away the closed features to revise", () => {
+		const close = (name: string) => {
+			startFeature(root, name);
+			fill(doc("spec"));
+			updateState(stateFilePath(root), (state) => {
+				if (state.feature) state.feature.phase = "closed";
+			});
+		};
+		const revise = (...args: string[]) => userCommand(root, "revise", args)?.();
+		expect(revise).toThrow("Revision requires a closed feature.");
+		close("Login");
+		startFix(root, "typo");
+		expect(revise).toThrow("still open");
+		closeWork(root);
+		expect(revise()).toContain("reopened F001");
+		updateState(stateFilePath(root), (state) => {
+			if (state.feature) state.feature.phase = "closed";
+		});
+		close("Export");
+		expect(() => revise("F009")).toThrow("one of: F001");
+		expect(revise("f001")).toContain("reopened F001");
+		expect(feature()?.name).toBe("Login");
+	});
+
+	test("REQ-2 tasks that the user adds or changes between tasks go back to PLAN for approval", async () => {
+		toImplement();
+		const plan = readFileSync(doc("plan"), "utf8");
+		updateState(stateFilePath(root), (state) => {
+			if (!state.feature?.tasks?.[0]) throw new Error("Expected tasks");
+			state.feature.tasks[0].done = true;
+			state.feature.approvals = {
+				...state.feature.approvals,
+				plan: sha256(plan),
+			};
+		});
+		const saved = feature();
+		const stop = () =>
+			featureTaskStop(root, "s2", readProjectConfig(root), false);
+		// Ticking a finished task's checklist revises nothing.
+		writeFileSync(doc("plan"), plan.replace("- [ ]", "- [x]"));
+		await stop();
+		expect(feature()?.phase).toBe("implement");
+		const added = `${plan}\n### T03: Audit\n- REQ: REQ-2\n- Files: src/audit.ts\n- [ ] Log it\n`;
+		for (const [phase, revised] of [
+			["implement", plan.replace("src/errors.ts", "src/failures.ts")],
+			["implement", added],
+			["evaluate", added],
+		] as const) {
+			if (!saved) throw new Error("Expected a feature");
+			featureState.setFeature(root, { ...saved, phase });
+			writeFileSync(doc("plan"), revised);
+			expect(await stop()).toMatchObject({
+				reason: expect.stringContaining("back at PLAN"),
+			});
+			expect(feature()).toMatchObject({ phase: "plan" });
+			expect(feature()?.approvals?.plan).toBeUndefined();
+		}
+		featureState.setFeature(root, saved);
+		writeFileSync(
+			doc("spec"),
+			readFileSync(doc("spec"), "utf8").replace("Show an error", "Show a code"),
+		);
+		expect(startNextTask(root, "s2")).toContain("its spec is not approved");
+		expect(feature()?.phase).toBe("implement");
+	});
+
 	test("D8: REQ-1 TC-1 reopening adopts the revised outcome and checklist", () => {
 		toImplement();
 		const plan = layeredLoginPlan

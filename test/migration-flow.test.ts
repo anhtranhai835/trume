@@ -552,7 +552,7 @@ test("a migration feature needs legacy runs before Implement and the user's cuto
 	const current = feature();
 	if (!current) throw new Error("Expected a migration feature");
 	expect(
-		cutoverEvidence(root, { ...current, migrationUnits: [] }).problems,
+		cutoverEvidence(root, { ...current, migrationUnits: [] }).problems.join(),
 	).toContain(
 		"the current unit map differs from the units assigned to this feature",
 	);

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import {
 	approveBaseline,
@@ -7,7 +7,14 @@ import {
 	requireBaseline,
 } from "./baseline.ts";
 import { type DesignOption, designChoice } from "./design.ts";
-import { openFeature, setFeature, writeDesignEscalation } from "./feature.ts";
+import {
+	assertCanOpenFeature,
+	closedFeaturePath,
+	keepClosedFeature,
+	openFeature,
+	setFeature,
+	writeDesignEscalation,
+} from "./feature.ts";
 import {
 	designChanged,
 	docProblems,
@@ -48,7 +55,7 @@ import {
 	type UserPrompt,
 	writeAtomic,
 } from "./state.ts";
-import { discardTask, unfinishedTaskError } from "./task.ts";
+import { discardTask } from "./task.ts";
 import type { FeatureDoc } from "./templates.ts";
 import { unknownTestRequirements } from "./test-lock.ts";
 import {
@@ -58,10 +65,30 @@ import {
 	supportingDocsVersion,
 } from "./user-turn.ts";
 
-export function reviseFeature(projectRoot: string): string {
-	const feature = openFeature(projectRoot);
-	if (feature?.route !== "feature" || feature.phase !== "closed")
-		throw new Error("Revision requires a closed feature.");
+// The closed feature to revise: the last one, or an earlier one by its ID.
+function closedFeature(projectRoot: string, current?: Feature, id?: string) {
+	if (current && current.phase !== "closed")
+		throw new Error(
+			`Revision requires a closed feature. ${current.id} (${current.name}) is still open.`,
+		);
+	if (current?.route === "feature" && (!id || id === current.id))
+		return current;
+	const kept = readdirSync(join(projectRoot, ".trume")).flatMap(
+		(file) => /^closed-(F\d+)\.json$/.exec(file)?.[1] ?? [],
+	);
+	const wanted = id ?? (kept.length === 1 ? kept[0] : undefined);
+	if (wanted && kept.includes(wanted)) {
+		const { feature } = readState(closedFeaturePath(projectRoot, wanted));
+		if (feature) return feature;
+	}
+	throw new Error(
+		`Revision requires a closed feature.${kept.length ? ` Run trume revise with one of: ${kept.join(", ")}.` : ""}`,
+	);
+}
+
+export function reviseFeature(projectRoot: string, id?: string): string {
+	const current = openFeature(projectRoot);
+	const feature = closedFeature(projectRoot, current, id?.toUpperCase());
 	const migration = readProjectConfig(projectRoot).mode === "migration";
 	if (migration) requireBaseline(projectRoot, feature.id);
 	const next: Feature = {
@@ -84,10 +111,11 @@ export function reviseFeature(projectRoot: string): string {
 	};
 	const file = join(projectRoot, stagePath(feature, "evaluation"));
 	if (
-		!setFeature(projectRoot, next, feature, (state) => {
+		!setFeature(projectRoot, next, current, (state) => {
 			// An unfinished task is not the closed feature's to discard.
-			if (state.task && state.task.phase !== "done")
-				throw unfinishedTaskError(state.task);
+			assertCanOpenFeature(state);
+			if (feature !== current) keepClosedFeature(projectRoot, state);
+			rmSync(closedFeaturePath(projectRoot, feature.id), { force: true });
 			discardTask(projectRoot, state);
 			const { mode } = readProjectConfig(projectRoot);
 			const baseline =

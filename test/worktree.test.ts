@@ -1695,6 +1695,24 @@ test("REQ-1 a task merge never replaces a file that the main checkout ignores", 
 	expect(readFileSync(join(root, "local.json"), "utf8")).toBe("mine\n");
 }, 30_000);
 
+test("REQ-1 a file that the feature branch stopped tracking blocks no other task", () => {
+	const file = join(root, "cache.json");
+	writeFileSync(file, "old\n");
+	git(root, "add", ".");
+	git(root, "commit", "-qm", "cache");
+	const t01 = startTaskWorktree(root, "T01");
+	writeFileSync(join(t01.path, "src", "a.js"), "export const a = 1;\n");
+	git(root, "rm", "-q", "--cached", "cache.json");
+	writeFileSync(join(root, ".gitignore"), ".trume/\ncache.json\n");
+	git(root, "commit", "-qam", "untrack");
+	writeFileSync(file, "new\n");
+	const inside = readState(stateFilePath(t01.path));
+	const planned = inside.feature?.tasks?.[0];
+	if (!planned) throw new Error("missing T01");
+	expect(mergeTaskWorktree(t01.path, inside, planned)).toBeUndefined();
+	expect(readFileSync(file, "utf8")).toBe("new\n");
+}, 30_000);
+
 test("REQ-1 a merge that was committed but not recorded is completed", () => {
 	const t01 = startTaskWorktree(root, "T01");
 	const inside = readState(stateFilePath(t01.path));
@@ -1738,10 +1756,14 @@ test("REQ-1 merging the feature branch keeps a sibling task's test and relocks i
 	writeFileSync(copy, "// weaker\n");
 	expect(lock()).toBe(old);
 	git(t01.path, "checkout", "-q", "--", file);
+	const added = "test/new.test.js";
 	writeFileSync(join(root, file), "// base\n// sibling\n");
-	git(root, "commit", "-qam", "sibling");
+	writeFileSync(join(root, added), "// new\n");
+	git(root, "add", ".");
+	git(root, "commit", "-qm", "sibling");
 	for (const [command, type] of [
 		["git merge main", "block"],
+		[`cd .\nsed -i s/a/b/ ${file} && git merge feat`, "block"],
 		["git merge feat", "allow"],
 	] as const)
 		expect(
@@ -1759,5 +1781,10 @@ test("REQ-1 merging the feature branch keeps a sibling task's test and relocks i
 			).type,
 		).toBe(type);
 	git(t01.path, "merge", "-q", "feat");
+	// An edit made before the next Stop does not become the locked version.
+	writeFileSync(join(t01.path, added), "// weak\n");
 	expect(lock()).toBe(hashFile(join(root, file)));
+	expect(readState(stateFilePath(t01.path)).task?.lockedTests[added]).toBe(
+		hashFile(join(root, added)),
+	);
 }, 30_000);

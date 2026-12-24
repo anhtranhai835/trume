@@ -36,7 +36,10 @@ test.each(["grill", "spec", "design", "plan"] as const)(
 	"stack files stay writable in %s while the foundation is incomplete",
 	(phase) => {
 		expect(
-			guard(write("C:/proj/package.json"), "C:/proj", options(phase, true)),
+			guard(write("C:/proj/package.json"), "C:/proj", {
+				...options(phase, true),
+				needsCharacterization: () => true,
+			}),
 		).toEqual({ type: "allow" });
 	},
 );

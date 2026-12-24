@@ -252,8 +252,13 @@ function debuggerHint(
 export async function verifyStop(
 	event: Extract<HookEvent, { kind: "stop" }>,
 	projectRoot: string,
+	enforce = true,
 ): Promise<VerifyDecision> {
-	const recordFailure = recordVerifyFailure.bind(undefined, projectRoot);
+	// A shadowed tdd gate blocks nothing and needs no red run, but the task still
+	// moves on, or it could never be done.
+	const recordFailure = enforce
+		? recordVerifyFailure.bind(undefined, projectRoot)
+		: () => allow;
 	const config = readProjectConfig(projectRoot);
 	const test = testLabel(projectRoot, config);
 	const statePath = stateFilePath(projectRoot);
@@ -477,7 +482,7 @@ export async function verifyStop(
 			redPaths,
 			(path) => repoOf(projectRoot, config, path).repo?.key,
 		);
-		if (!red.ok) {
+		if (!red.ok && enforce) {
 			const log = failurePreview(projectRoot, result.output);
 			const details = `${red.reason}\n${log}`;
 			return updateState(statePath, (state) => {
@@ -565,7 +570,7 @@ export async function verifyStop(
 			delete state.lastPassFingerprint;
 			return {
 				type: "continue",
-				reason: `trume: the new tests fail as expected; locked ${changedPaths.length} test files (${changedPaths.join(", ")}). Next: CODE step — ${single ? "write product code until every test passes" : `call ${subagentCall("implementer")} to write product code until every test passes`} (locked test files may not be edited).${uiReference}`,
+				reason: `trume: ${red.ok ? "the new tests fail as expected" : "no red run was needed"}; locked ${changedPaths.length} test files (${changedPaths.join(", ")}). Next: CODE step — ${single ? "write product code until every test passes" : `call ${subagentCall("implementer")} to write product code until every test passes`} (locked test files may not be edited).${uiReference}`,
 			};
 		});
 	}

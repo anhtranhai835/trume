@@ -165,7 +165,7 @@ function requireMainCheckout({ parent }: RuntimeState): void {
 // together with its task (as trume done would close it). Otherwise an
 // unfinished task blocks it, and a finished one is dropped, or the new work
 // would inherit its phase and test locks (discardTask, once the work opens).
-function assertCanOpenFeature(state: RuntimeState): void {
+export function assertCanOpenFeature(state: RuntimeState): void {
 	const current = state.feature;
 	if (current?.route === "feature" && current.phase !== "closed")
 		throw new Error(
@@ -192,6 +192,20 @@ export function startBacklogFeature(projectRoot: string): Feature | undefined {
 
 function pausedFeaturePath(projectRoot: string, id: string): string {
 	return join(projectRoot, ".trume", `paused-${encodeURIComponent(id)}.json`);
+}
+
+export function closedFeaturePath(projectRoot: string, id: string): string {
+	return join(projectRoot, ".trume", `closed-${encodeURIComponent(id)}.json`);
+}
+
+// Other work replaces a closed feature in the state; trume revise needs it.
+export function keepClosedFeature(projectRoot: string, state: RuntimeState) {
+	const { feature } = state;
+	if (feature?.route === "feature" && feature.phase === "closed")
+		writeAtomic(
+			closedFeaturePath(projectRoot, feature.id),
+			`${JSON.stringify({ feature })}\n`,
+		);
 }
 
 function pausedWorktreesPath(root: string, id: string): string {
@@ -425,6 +439,7 @@ function openNewFeature(
 				if (changes && blockedTask)
 					refreshPausedTestBaseline(projectRoot, config, blockedTask, changes);
 			}
+			keepClosedFeature(projectRoot, state);
 			discardTask(projectRoot, state);
 			if (
 				feature.phase === "design" &&
@@ -471,6 +486,7 @@ export function startFix(projectRoot: string, goal: string): Feature {
 	updateState(stateFilePath(projectRoot), (state) => {
 		requireMainCheckout(state);
 		assertCanOpenFeature(state);
+		keepClosedFeature(projectRoot, state);
 		discardTask(projectRoot, state);
 		state.feature = fix;
 	});

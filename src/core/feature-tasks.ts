@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { hookClis } from "../hooks/types.ts";
 import { agentClashes, clashMessage } from "../install/agents.ts";
 import { backlogCloseLine, remindOnce, setFeature } from "./feature.ts";
-import { readDoc } from "./feature-documents.ts";
+import { readDoc, specStillApproved } from "./feature-documents.ts";
 import {
 	awaitingCutover,
 	cutoverApprovalVersion,
@@ -17,11 +17,15 @@ import {
 	writeEvaluation,
 } from "./feature-evaluation.ts";
 import { plannedFilesOverlap } from "./globs.ts";
+import { matchesHash } from "./hash.ts";
 import { stagePath, taskEscalation } from "./layout.ts";
 import { agentFilePath } from "./models.ts";
 import {
 	checklistProblems,
+	parsePlan,
 	planTestCases,
+	sameTaskScope,
+	specReqs,
 	testCaseChange,
 	testCaseVersion,
 } from "./plan.ts";
@@ -54,6 +58,7 @@ import {
 	verifyLockedTestHashes,
 } from "./test-lock.ts";
 import { evaluationFingerprint, suiteFingerprint } from "./test-runner.ts";
+import { specReviewVersion } from "./user-turn.ts";
 import type { StopDecision } from "./workflow.ts";
 import { mergeTaskWorktree } from "./worktree-merge.ts";
 import { pruneMergedWorktrees } from "./worktree-prune.ts";
@@ -62,6 +67,67 @@ import { pruneMergedWorktrees } from "./worktree-prune.ts";
 export const advanceTask =
 	"Run trume next yourself and continue with the next ready task.";
 
+// A plan that the user revised between tasks needs approval like the first one.
+// Finished tasks keep their result; reopen-test revises those.
+function revisedPlan(
+	projectRoot: string,
+	explicit: boolean,
+): StopDecision | undefined {
+	const { feature, task, parent } = readState(stateFilePath(projectRoot));
+	const approved = feature?.approvals?.plan;
+	if (
+		parent ||
+		!approved ||
+		(feature.phase !== "implement" && feature.phase !== "evaluate") ||
+		(task &&
+			(task.phase !== "done" ||
+				feature.tasks?.some(
+					({ id, done }) => !done && task.id === `${feature.id}-${id}`,
+				))) ||
+		hasWorktreeReservations(projectRoot)
+	)
+		return undefined;
+	const content = readDoc(projectRoot, feature, "plan");
+	if (matchesHash(content, approved)) return undefined;
+	const spec = readDoc(projectRoot, feature, "spec");
+	const before = feature.tasks ?? [];
+	const { tasks } = parsePlan(content, specReqs(spec), feature.layeredPlan);
+	const left = before.filter(({ done }) => !done);
+	if (
+		!tasks.length ||
+		(tasks.every(({ id }) => before.some((old) => old.id === id)) &&
+			left.every((old) =>
+				tasks.some((now) => now.id === old.id && sameTaskScope(old, now)),
+			))
+	)
+		return undefined;
+	if (!specStillApproved(projectRoot, feature, spec))
+		return remindOnce(
+			projectRoot,
+			feature,
+			`revised-plan:${content}:${spec}`,
+			`trume: the plan of ${feature.id} changed and its spec is not approved.\nNext: Run the independent reviewer on ${stagePath(feature, "spec")}. On a pass, run trume approve ${feature.id} spec, then trume next.`,
+			explicit,
+		);
+	const { plan: _, ...approvals } = feature.approvals ?? {};
+	const saved = setFeature(
+		projectRoot,
+		{
+			...feature,
+			phase: "plan",
+			approvals,
+			approvalAsked: undefined,
+			planSpecVersion: specReviewVersion(projectRoot, feature),
+		},
+		feature,
+	);
+	if (!saved) return undefined;
+	return {
+		type: "continue",
+		reason: `trume: the tasks in ${stagePath(feature, "plan")} changed, so ${feature.id} is back at PLAN. Finished tasks stay done.\nNext: Run trume next to check the plan and ask the user to approve it.`,
+	};
+}
+
 // Start the next plan task whose dependencies are done, in a session other
 // than the one that finished the previous step unless the user forces it.
 export function startNextTask(
@@ -69,6 +135,8 @@ export function startNextTask(
 	sessionId: string,
 	force = false,
 ): string | undefined {
+	const revised = revisedPlan(projectRoot, true);
+	if (revised?.type === "continue") return revised.reason;
 	const state = readState(stateFilePath(projectRoot));
 	const feature = state.feature;
 	if (state.parent) return undefined;
@@ -193,6 +261,8 @@ export async function featureTaskStop(
 	syncBranches = syncRepoBranches,
 ): Promise<StopDecision | undefined> {
 	acceptSyncedTests(projectRoot);
+	const revised = revisedPlan(projectRoot, explicit);
+	if (revised) return revised;
 	const state = readState(stateFilePath(projectRoot));
 	let feature = state.feature;
 	if (feature?.route !== "feature") return undefined;

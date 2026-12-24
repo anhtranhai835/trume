@@ -692,22 +692,20 @@ function mergedByTrume(
 // --no-overwrite-ignore says, and aborting the merge then deletes them.
 function ignoredFilesProblem(root: string, head: string): string | undefined {
 	const top = git(root, ["rev-parse", "--show-toplevel"]).out;
-	const added = gitOutput(top, [
-		"diff",
-		"--name-only",
-		"--no-renames",
-		"--diff-filter=A",
-		"-z",
-		"HEAD",
-		head,
-	]);
+	const changed = (...args: string[]) =>
+		gitOutput(top, ["diff", "--name-only", "--no-renames", "-z", ...args])
+			?.toString("utf8")
+			.split("\0");
+	const added = changed("--diff-filter=A", "HEAD", head);
+	// A file that only the feature branch removed is not the task's to add.
+	const own = new Set(changed(`HEAD...${head}`));
 	if (!added) return "could not list the files the merge adds";
-	const present = added
-		.toString("utf8")
-		.split("\0")
-		.filter(
-			(file) => file && lstatSync(join(top, file), { throwIfNoEntry: false }),
-		);
+	const present = added.filter(
+		(file) =>
+			file &&
+			own.has(file) &&
+			lstatSync(join(top, file), { throwIfNoEntry: false }),
+	);
 	if (!present.length) return undefined;
 	const ignored = git(top, [
 		"--literal-pathspecs",

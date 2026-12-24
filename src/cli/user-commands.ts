@@ -280,7 +280,7 @@ async function runUserCli(
 			);
 			if (!action) {
 				console.error(
-					["next", "done", "revise"].includes(command)
+					["next", "done"].includes(command)
 						? `trume ${command} takes no argument.`
 						: `trume ${command} needs an argument.`,
 				);

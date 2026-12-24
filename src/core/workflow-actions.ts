@@ -120,7 +120,8 @@ export function userCommand(
 				: "trume: no task is ready to start. Run trume status for the next action.";
 		};
 	if (verb === "done" && !text) return () => closeWork(projectRoot);
-	if (verb === "revise" && !text) return () => reviseFeature(projectRoot);
+	if (verb === "revise" && rest.length < 2)
+		return () => reviseFeature(projectRoot, rest[0]);
 	if (verb === "improve")
 		return () =>
 			improveOverlayInstructions(

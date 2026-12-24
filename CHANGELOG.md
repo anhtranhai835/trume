@@ -11,6 +11,11 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 
 ### Fixed
 
+- A plan that you change between tasks goes back to PLAN for approval, so added and changed tasks run. Finished tasks stay done.
+- `trume revise` works after a quick fix, and `trume revise F001` reopens a feature that was closed earlier.
+- With `tdd: shadow` or `trume override tdd`, a task moves on through its steps instead of staying in TEST. It needs no failing run first.
+- In `mode: inherit`, trume says how to accept an inherited file that changed without a verified test, and the guard allows stack files such as `package.json` while the test runner is being set up.
+- `trume status` names the baseline step that is still open.
 - Resolving a task's merge conflict keeps the tests that a parallel task added to a shared file, and the guard allows `git merge <feature branch>` in the task's worktree.
 - A task merge no longer overwrites or deletes a file that the main checkout ignores.
 - A task merge that was interrupted after its commit can be completed. A task that copied a changed workspace root file from the main checkout can merge.

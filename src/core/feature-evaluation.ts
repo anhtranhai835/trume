@@ -80,7 +80,7 @@ export function cutoverEvidence(root: string, feature: Feature) {
 			JSON.stringify(migrationUnits(root, feature.id).sort())
 		)
 			proof.problems.push(
-				"the current unit map differs from the units assigned to this feature",
+				"the current unit map differs from the units assigned to this feature; to take in the new units, pause with trume done and resume with trume feature <name> in the user's turn",
 			);
 	} catch (error) {
 		proof.problems.push(error instanceof Error ? error.message : String(error));

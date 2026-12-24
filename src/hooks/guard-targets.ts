@@ -396,7 +396,12 @@ export function collectGuardTargets(
 		return undefined;
 	};
 	const checkFeature = (rel: string, wholeFolder = false) => {
-		if (rel && options.needsCharacterization?.(rel))
+		const foundationFile =
+			options.foundationPending &&
+			/^(?:.*\/)?(?:package\.json|(?:bun|uv|poetry|Cargo)\.lockb?|(?:pnpm-lock|yarn\.lock)\.ya?ml|package-lock\.json|yarn\.lock|pyproject\.toml|requirements[^/]*\.txt|go\.(?:mod|sum)|Cargo\.toml|(?:vite|vitest|jest)\.config\.[\w.]+)$/.test(
+				rel,
+			);
+		if (rel && !foundationFile && options.needsCharacterization?.(rel))
 			legacyTargets.set(compare(rel), rel);
 		const directOwner =
 			rel &&
@@ -414,11 +419,6 @@ export function collectGuardTargets(
 		const owner =
 			directOwner || (candidates.length && ownedDescendant(rel, candidates));
 		if (owner) otherTaskTargets.set(compare(rel), `${rel} (${owner})`);
-		const foundationFile =
-			options.foundationPending &&
-			/^(?:.*\/)?(?:package\.json|(?:bun|uv|poetry|Cargo)\.lockb?|(?:pnpm-lock|yarn\.lock)\.ya?ml|package-lock\.json|yarn\.lock|pyproject\.toml|requirements[^/]*\.txt|go\.(?:mod|sum)|Cargo\.toml|(?:vite|vitest|jest)\.config\.[\w.]+)$/.test(
-				rel,
-			);
 		const reason =
 			rel && !foundationFile && featureWriteReason(rel, feature, compare);
 		if (!reason) return;

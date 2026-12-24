@@ -398,6 +398,19 @@ describe("verifyStop", () => {
 		});
 	});
 
+	test("REQ-1 a task without the tdd gate needs no red run and still moves on", async () => {
+		writeFileSync(config, "commands:\n  test: node green.test.cjs\n");
+		startTask(root, { id: "T01", reqs: ["REQ-1"] });
+		for (let i = 0; i < 4; i++)
+			expect(await verifyStop(event, root, false)).toEqual({ type: "allow" });
+		expect(readState(state).task?.phase).toBe("test");
+		writeFileSync(join(root, "green.test.cjs"), "// REQ-1\n");
+		expect(await verifyStop(event, root, false)).toMatchObject({
+			reason: expect.stringContaining("no red run was needed"),
+		});
+		expect(readState(state).task?.phase).toBe("code");
+	});
+
 	test("TEST drops a baseline file from the lock when it is excluded but still exists", async () => {
 		const command = "commands:\n  test: node red.test.cjs\n";
 		writeFileSync(config, command);

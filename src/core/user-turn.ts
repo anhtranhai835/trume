@@ -85,6 +85,13 @@ export function recordUserPrompt(
 		text: original,
 		prompt: original,
 	};
+	// A number that is no waiting PR counts them: "merge both 2".
+	const chosen = (pending: string[]) =>
+		pending.some((target) =>
+			numbers(text).includes(target.split(" ").at(-1) ?? ""),
+		)
+			? namedMerges(text, pending)
+			: pending;
 	ensureRuntimeDir(root);
 	updateState(stateFilePath(root), (state) => {
 		const pending = state.pendingMerges?.[sessionId];
@@ -94,11 +101,7 @@ export function recordUserPrompt(
 			[sessionId]: {
 				...prompt,
 				...(pending &&
-					confirmsMerge(text, pending) && {
-						merge: numbers(text).some((n) => n !== String(pending.length))
-							? namedMerges(text, pending)
-							: pending,
-					}),
+					confirmsMerge(text, pending) && { merge: chosen(pending) }),
 			},
 		};
 		delete state.promptCommands?.[sessionId];
@@ -168,19 +171,30 @@ export function recordQuestionAnswer(
 		const answeredAt = new Date().toISOString();
 		let pending = state.pendingMerges?.[sessionId] ?? [];
 		let merge = previous?.merge ?? [];
+		let agreed = false;
+		let refused = false;
 		for (const { question, reply } of replies) {
-			if (!/merge/i.test(question)) continue;
+			// "Which merge method?" is no question about whether to merge.
+			if (!/merge/i.test(question) || /^(?:squash|rebase)\b/i.test(reply))
+				continue;
 			const about = namedMerges(question, [...new Set([...pending, ...merge])]);
 			if (confirmsMerge(reply, about)) {
 				const granted = pending.filter((target) => about.includes(target));
+				agreed ||= about.length > 0;
 				merge = [...merge, ...granted];
 				pending = pending.filter((target) => !granted.includes(target));
 			}
 			// A no also takes back an earlier yes.
-			else
-				merge = merge.filter(
-					(target) => about.length > 0 && !about.includes(target),
-				);
+			else if (about.length) {
+				merge = merge.filter((target) => !about.includes(target));
+				pending = pending.filter((target) => !about.includes(target));
+			} else refused = true;
+		}
+		// A no that names no PR is about all of them, unless the same form agreed
+		// to a merge: "Delete the branch after the merge?".
+		if (refused && !agreed) {
+			merge = [];
+			pending = [];
 		}
 		if (state.pendingMerges)
 			state.pendingMerges = { ...state.pendingMerges, [sessionId]: pending };

@@ -515,9 +515,18 @@ export async function characterizationStop(
 		});
 		return { type: "continue", reason };
 	};
-	const warning = changed.length
-		? ` Inherited files changed without valid characterization evidence (${changed.join(", ")}). Ask the user to review those changes.`
-		: "";
+	const proven = changed.filter((file) => Object.hasOwn(proofs, file));
+	const unproven = changed.filter((file) => !Object.hasOwn(proofs, file));
+	const warning = [
+		changed.length &&
+			` Inherited files changed without valid characterization evidence (${changed.join(", ")}). Ask the user to review those changes.`,
+		proven.length &&
+			` To edit ${proven.join(", ")} again, commit the change and stop to rerun its test.`,
+		unproven.length &&
+			` Tests of ${unproven.join(", ")} do not count until the change is accepted: restore the file, or commit it and run trume init --mode inherit in the turn the user accepts it, then stop.`,
+	]
+		.filter(Boolean)
+		.join("");
 	if (!candidates.size) {
 		const reason = required.length
 			? `trume: TEST — the inherited files in this task's Files need a passing characterization test (${required.join(", ")}).${warning}\nNext: Add a trume-characterizes comment in each test and run it on the existing behavior before the red requirement tests.`

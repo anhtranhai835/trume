@@ -1532,8 +1532,11 @@ function deleteAction(
 			return {
 				via: "find",
 				targets: findRoots(argValues),
-				// Alternatives and negations can reach paths without the name.
-				...(!argValues.some((arg) => /^(?:!|-not|-o|-or|,)$/.test(arg)) && {
+				// Alternatives and negations can reach paths without the name, and
+				// the value of a variable is unknown.
+				...(!argValues.some((arg) =>
+					/^(?:!|-not|-o|-or|,)$|[$`]/.test(arg),
+				) && {
 					names: argValues.filter((_, index) =>
 						/^-i?name$/.test(argValues[index - 1] ?? ""),
 					),

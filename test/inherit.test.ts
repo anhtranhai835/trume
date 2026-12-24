@@ -32,6 +32,7 @@ import { reviseFeature } from "../src/core/feature-approval.ts";
 import { sha256 } from "../src/core/hash.ts";
 import { stagePath } from "../src/core/layout.ts";
 import { readProjectConfig } from "../src/core/project.ts";
+import { statusReport } from "../src/core/project-commands.ts";
 import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
 import {
 	type RuntimeState,
@@ -542,6 +543,7 @@ test("linked tests cannot combine passes from different characterization command
 });
 
 test("Stop spots unverified edits and does not accept tests on changed source", async () => {
+	expect(statusReport(root)).toContain("BASELINE");
 	write(source, "module.exports = (value) => value.toUpperCase();\n");
 	expect(await characterizationStop(root, config(), runTest)).toMatchObject({
 		reason: expect.stringContaining(
@@ -551,6 +553,20 @@ test("Stop spots unverified edits and does not accept tests on changed source", 
 	write(testFile, originalTest);
 	expect(await characterizationStop(root, config(), runTest)).toBeUndefined();
 	expect(state().characterized).toBeUndefined();
+	// A task that needs the file learns how to have the change accepted.
+	updateState(stateFilePath(root), (state) => {
+		state.task = {
+			id: "T01",
+			phase: "test",
+			reqs: [],
+			files: [source],
+			baseTestSnapshots: {},
+			lockedTests: {},
+		};
+	});
+	expect(await characterizationStop(root, config(), runTest)).toMatchObject({
+		reason: expect.stringContaining("trume init --mode inherit"),
+	});
 });
 
 test("characterization in a task preserves the red requirement-test phase", async () => {

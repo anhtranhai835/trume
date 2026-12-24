@@ -15,7 +15,7 @@ import {
 } from "./plan.ts";
 import { readProjectConfig } from "./project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
-import { repoOf } from "./repos.ts";
+import { projectRepos } from "./repos.ts";
 import { skillSignalContext } from "./skill-signals.ts";
 import {
 	adviceFilePath,
@@ -409,43 +409,56 @@ export function verifyLockedTestHashes(
 }
 
 // A task also locks the tests it did not write. When its worktree merges the
-// feature branch, those take the version a sibling task had reviewed there.
+// feature branch, it takes over the tests that sibling tasks had reviewed there.
 export function acceptSyncedTests(projectRoot: string): void {
 	const { task, parent, feature } = readState(stateFilePath(projectRoot));
 	if (!task || !parent) return;
 	const config = readProjectConfig(projectRoot);
-	const synced = verifyLockedTestHashes(projectRoot, task.lockedTests).filter(
-		(file) => {
-			const absolute = join(projectRoot, file);
-			if (
-				task.lockedTests[file] !== task.baseTestSnapshots[file] ||
-				!existsSync(absolute)
-			)
-				return false;
-			const { repo, path } = repoOf(projectRoot, config, file);
-			const branch = config.repos
-				? repo && feature?.repos?.[repo.key]?.branch
-				: parent.branch;
-			const dir = join(projectRoot, repo?.prefix ?? "");
-			return (
-				branch !== undefined &&
-				["HEAD", "MERGE_HEAD"].some((head) => {
-					const base = git(dir, ["merge-base", head, `refs/heads/${branch}`]);
-					const merged =
-						base.ok && gitOutput(dir, ["show", `${base.out}:./${path}`]);
-					return merged && matchesHash(merged, hashFile(absolute));
-				})
-			);
-		},
+	const { baseTestSnapshots: base, lockedTests: locked } = task;
+	const held = task.phase === "test" ? base : locked;
+	const changed = new Set(
+		verifyLockedTestHashes(projectRoot, held).filter(
+			(file) => held[file] === base[file],
+		),
 	);
-	if (!synced.length) return;
+	const synced: Record<string, string> = {};
+	const repos = config.repos
+		? projectRepos(projectRoot, config).map(({ key, prefix }) => ({
+				prefix,
+				branch: feature?.repos?.[key]?.branch,
+			}))
+		: [{ prefix: "", branch: parent.branch }];
+	for (const { prefix, branch } of repos) {
+		const dir = join(projectRoot, prefix);
+		const merging = git(dir, ["rev-parse", "--verify", "-q", "MERGE_HEAD"]).ok;
+		const common = git(dir, [
+			"merge-base",
+			merging ? "MERGE_HEAD" : "HEAD",
+			`refs/heads/${branch}`,
+		]);
+		const files = common.ok
+			? gitOutput(dir, ["ls-tree", "-r", "--name-only", "-z", common.out])
+			: undefined;
+		for (const path of files?.toString("utf8").split("\0") ?? []) {
+			const file = `${prefix}${path}`;
+			const known = Object.hasOwn(base, file) || Object.hasOwn(locked, file);
+			if (
+				!path ||
+				(known && !changed.has(file)) ||
+				!inTestScope(file, config.paths.tests, config.paths.ignore)
+			)
+				continue;
+			const merged = gitOutput(dir, ["show", `${common.out}:./${path}`]);
+			if (merged && !matchesHash(merged, base[file] ?? ""))
+				synced[file] = sha256(merged);
+		}
+	}
+	if (!Object.keys(synced).length) return;
 	updateState(stateFilePath(projectRoot), (state) => {
 		if (state.task?.id !== task.id) return;
-		for (const file of synced) {
-			const hash = hashFile(join(projectRoot, file));
-			state.task.lockedTests[file] = hash;
-			state.task.baseTestSnapshots[file] = hash;
-		}
+		Object.assign(state.task.baseTestSnapshots, synced);
+		if (state.task.phase !== "test")
+			Object.assign(state.task.lockedTests, synced);
 	});
 }
 

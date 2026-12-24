@@ -11,6 +11,7 @@ import {
 	duplicateLegacyOverlays,
 	savedOverlay,
 } from "../overlays/overlay-store.ts";
+import { baselineContext } from "./baseline.ts";
 import { featureContextLine } from "./feature-documents.ts";
 import { readSkillLessons, skillLessonReport } from "./feedback.ts";
 import { currentLevels, gates } from "./gates.ts";
@@ -265,8 +266,10 @@ export function statusReport(projectRoot: string): string {
 	);
 	if (feature) lines.push(feature);
 	if (!state.feature || state.feature.phase === "closed") {
+		const baseline = baselineContext(projectRoot, state);
 		const item = nextBacklogFeature(projectRoot, state.feature?.id);
-		if (item && "resume" in item)
+		if (baseline) lines.push(baseline);
+		else if (item && "resume" in item)
 			lines.push(
 				`Use trume next to resume paused feature ${item.id} ${item.name}.`,
 			);

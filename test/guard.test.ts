@@ -1960,6 +1960,14 @@ test("REQ-1 gh pr merge runs after the user confirms that PR once", () => {
 		[["42"], "merge 43", []],
 		[["42", "43"], "merge 43", ["43"]],
 		[["42", "43"], "merge cả 2", ["42", "43"]],
+		[["2", "42"], "ok merge 2", []],
+		[["42"], { [ask]: "Yes", "Which merge method?": "Squash" }, ["42"]],
+		[
+			["42"],
+			{ [ask]: "Yes", "Delete the branch after the merge?": "No" },
+			["42"],
+		],
+		[["42"], { "CI is red. Still merge?": "No" }, []],
 	];
 	const session = mainToolEvent("claude", "Bash", { command: "" }).sessionId;
 	const allowed = (command: string) =>
@@ -1987,6 +1995,11 @@ test("REQ-1 gh pr merge runs after the user confirms that PR once", () => {
 					allowed(`gh pr merge ${pr} --squash`),
 				),
 			]).toEqual([reply, expected]);
+			// Later small talk is no answer to a merge the user turned down.
+			if (typeof reply === "object" && /^No$/.test(reply[ask] ?? "")) {
+				recordUserPrompt(root, session, "ok");
+				expect(allowed("gh pr merge 42")).toBe(false);
+			}
 		}
 		for (const command of ["gh pr merge", "gh pr merge $PR"])
 			expect(allowed(command)).toBe(false);
@@ -2479,6 +2492,7 @@ test("REQ-1 the guard tells reads and cleanup of locked tests from writes", () =
 		["find . -type d -name __pycache__ -exec rm -rf {} +", "allow"],
 		["find . -name '*.py' -delete", "block"],
 		["find . -not -name '*.pyc' -delete", "block"],
+		['find . -name "$X" -delete', "block"],
 		['Set-Content "$PWD/test/calc.test.ts" x', "block"],
 		["Remove-Item Env:FOO", "allow"],
 		["git stash push -m wip -- src/calc.ts", "allow"],

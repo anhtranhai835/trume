@@ -41,7 +41,7 @@ During the stack Grill, configure the test runner. Init only discovers test comm
 | “continue”, “tiếp”, “what's next?” | Use `{skill:next}`: resume the open step, or start the next backlog feature with `trume next`. |
 | “status”, “trạng thái” | Read `trume status` and the backlog. Report each feature's step and next action. Change nothing. |
 | A bug report | Run `trume fix <goal>`, reproduce it with a failing test, then fix it. |
-| “change X” after a close | Run `trume revise`. Update the spec and its Changelog first, then tests and code. |
+| “change X” after a close | Run `trume revise` (`trume revise F001` for a feature closed earlier). Update the spec and its Changelog first, then tests and code. |
 | “merge”, “merge đi” | In that user turn, merge the green PR with `gh pr merge` using the repo default. Delete its branch, then switch to and pull the default branch. Follow `{skill:ship}` to close an open quick fix. Features close through Evaluate. Give the merged diff and SHA to the read-only `docs-manager` for a docs, README and CHANGELOG audit. Report the commit and any gaps. |
 
 ## Reply and housekeeping

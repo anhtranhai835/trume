@@ -322,9 +322,13 @@ export async function runHook(
 					false,
 					syncStopRepos,
 				)) ??
-				(levels[stopGate] === "shadow"
+				(levels.verify === "shadow" && stopGate === "verify"
 					? { type: "allow" }
-					: await verifyStop(event, projectRoot));
+					: await verifyStop(
+							event,
+							projectRoot,
+							levels[stopGate] !== "shadow",
+						));
 			// Workspace repos get the feature branch on their first change; a
 			// rewritten history is reported once, so it rides along with any
 			// other Stop reason instead of waiting for an allowed Stop.

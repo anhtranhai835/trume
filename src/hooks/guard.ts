@@ -200,7 +200,7 @@ export function guard(
 	// trume tells a task with a merge conflict to merge its feature branch. Stop
 	// checks the locked tests and the code again after it.
 	const synced =
-		/^(?:cd [^;&|<>$`]+&& *)?git merge (?:--no-edit +)?([\w./-]+)$/.exec(
+		/^(?:cd [^;&|<>$`\r\n]+&& *)?git merge (?:--no-edit +)?([\w./-]+)$/.exec(
 			command?.trim() ?? "",
 		)?.[1];
 	const syncsFeature =
@@ -709,7 +709,7 @@ export function guard(
 				"task-guard",
 				targets,
 				`Inherited source requires a passing characterization test before editing (${targets.join(", ")}).`,
-				"Add a trume-characterizes comment for each covered source file, run the test on the existing behavior and stop for verification. Restore a missing inventory with trume init --mode inherit.",
+				"Add a trume-characterizes comment for each covered source file, run the test on the existing behavior and stop for verification. Put tests of new behavior in another file. If the source changed since its test passed, commit it and stop to rerun the test. Restore a missing inventory with trume init --mode inherit.",
 			);
 		}
 		if (phaseWriteTargets.size && activeTask) {
