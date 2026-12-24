@@ -346,7 +346,10 @@ const deleteCases: [string, DeleteAction[]][] = [
 	],
 	["ri a.txt", [{ via: "ri", targets: ["a.txt"] }]],
 	["cd src && rm a.ts", [{ via: "rm", targets: ["src/a.ts"] }]],
-	["find . -name '*.tmp' -delete", [{ via: "find", targets: ["."] }]],
+	[
+		"find . -name '*.tmp' -delete",
+		[{ via: "find", targets: ["."], names: ["*.tmp"] }],
+	],
 	['bash -c "rm -rf a"', [{ via: "rm", targets: ["a"] }]],
 	['pwsh -c "Remove-Item a"', [{ via: "remove-item", targets: ["a"] }]],
 	['cmd /c "del seed-d.txt"', [{ via: "del", targets: ["seed-d.txt"] }]],

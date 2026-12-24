@@ -720,10 +720,8 @@ function ignoredFilesProblem(root: string, head: string): string | undefined {
 		"--",
 		...present,
 	]);
-	if (!ignored.ok) return `git ls-files failed: ${ignored.out}`;
-	return ignored.out
-		? `the merge would overwrite files that Git ignores in the main checkout: ${ignored.out.split(/\r?\n/).join(", ")}. Ask the user to move them away, then stop again`
-		: undefined;
+	if (ignored.ok && !ignored.out) return undefined;
+	return `the merge would overwrite files that Git ignores in the main checkout: ${ignored.out.split(/\r?\n/).join(", ")}. Ask the user to move them away, then stop again`;
 }
 
 function mergeFailure(root: string, output: string): string {

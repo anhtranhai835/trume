@@ -695,6 +695,11 @@ test("REQ-1 a merge waits for the user's yes in chat", async () => {
 
 test("REQ-1 a Cursor subagent that was stopped finishes no step", async () => {
 	project("cursor");
+	await hook("cursor", {
+		conversation_id: "main",
+		hook_event_name: "beforeSubmitPrompt",
+		prompt: "go",
+	});
 	updateState(stateFilePath(root), (state) => {
 		state.task = {
 			id: "T01",

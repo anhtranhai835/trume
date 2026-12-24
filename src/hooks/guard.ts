@@ -206,11 +206,9 @@ export function guard(
 	const syncsFeature =
 		synced !== undefined &&
 		state.parent !== undefined &&
-		(options.testConfig?.repos
-			? Object.values(feature?.repos ?? {}).some(
-					({ branch }) => branch === synced,
-				)
-			: state.parent.branch === synced);
+		[state.parent, ...Object.values(feature?.repos ?? {})].some(
+			({ branch }) => branch === synced,
+		);
 	const writes: ReturnType<typeof shellWriteTargets> =
 		command !== undefined
 			? syncsFeature

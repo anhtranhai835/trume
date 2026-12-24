@@ -233,7 +233,6 @@ describe("task lifecycle and test locking", () => {
 			`packages/a test: ${file}:\npackages/a test: (fail) REQ-1 adds`,
 			`a:test: FAIL ${file}`,
 			`error: Expected status 200, found 404\n    at /app/${file}:5:9\n(fail) REQ-1`,
-			`[ERROR] REQ-1 -- Time elapsed: 0.1 s <<< ERROR! -- in test.new.test\njava.lang.IllegalStateException`,
 		])
 			expect(classifyRedRun({ output, passed: false }, [file])).toEqual({
 				ok: true,
@@ -266,6 +265,10 @@ describe("task lifecycle and test locking", () => {
 			[`${file}:2: error: ';' expected`, false],
 			[`[ERROR] /app/${file}:[10,20] ';' expected`, false],
 			[`${file}:2: error: cannot find symbol`, true],
+			[
+				"[ERROR] adds -- Time elapsed: 0.1 s <<< ERROR! -- in java.FooTest",
+				true,
+			],
 		] as const)
 			expect(classifyRedRun({ output: line, passed: false }, [file]).ok).toBe(
 				ok,
