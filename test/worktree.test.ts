@@ -1519,6 +1519,7 @@ test("REQ-1 an emptied or deleted worktree folder does not block cleanup or a re
 }, 30_000);
 
 test("REQ-4 TC-1 refuses conflicting Test Plan rows outside the checklist", () => {
+	git(root, "config", "core.autocrlf", "false");
 	const feature = readState(stateFilePath(root)).feature;
 	if (!feature) throw new Error("missing feature");
 	const plan = stagePath(feature, "plan");
@@ -1545,6 +1546,7 @@ test("REQ-4 TC-1 refuses conflicting Test Plan rows outside the checklist", () =
 }, 30_000);
 
 test("REQ-4 refuses a stale checklist tick over a revised parent task", () => {
+	git(root, "config", "core.autocrlf", "false");
 	const feature = readState(stateFilePath(root)).feature;
 	if (!feature) throw new Error("missing feature");
 	const plan = stagePath(feature, "plan");
@@ -1596,6 +1598,7 @@ test("REQ-4 reopening a legacy merged lock preserves unmerged task commits", () 
 }, 30_000);
 
 test("REQ-1 merges feedback from parallel tasks and the user's own agent file", () => {
+	git(root, "config", "core.autocrlf", "false");
 	const feedback = "trume/FEEDBACK.md";
 	const agent = ".claude/agents/reviewer.md";
 	fs.mkdirSync(dirname(join(root, agent)), { recursive: true });
