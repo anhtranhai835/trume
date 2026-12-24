@@ -122,9 +122,8 @@ export function suiteFingerprint(
 				repo.dir,
 				rootTest ?? repo.commands.test ?? "",
 				testInputs(config, repo.prefix),
-				excluded
-					.filter((path) => path.startsWith(repo.prefix))
-					.map((path) => path.slice(repo.prefix.length)),
+				// Only a repo at the workspace root holds trume/.
+				repo.prefix ? [] : excluded,
 			),
 		]);
 	parts.push(["(root)", rootInputs(projectRoot, config, repos, excluded)]);

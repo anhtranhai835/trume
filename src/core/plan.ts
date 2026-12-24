@@ -134,10 +134,9 @@ export function decisionRows(content: string): string[][] {
 		.map(tableCells)
 		.flatMap((row) => {
 			// "Assumed" and "doc (PRD §3)" name their source too.
-			const source = /^(?:user|doc|code|assumed)\b/i.exec(row[5] ?? "")?.[0];
-			return row.length === 6 && row.every(Boolean) && source
-				? [[...row.slice(0, 5), source.toLowerCase()]]
-				: [];
+			const named = /^(?:user|doc|code|assumed)\b/i.exec(row[5] ?? "")?.[0];
+			const source = row.length === 6 && row.every(Boolean) && named;
+			return source ? [[...row.slice(0, 5), source.toLowerCase()]] : [];
 		});
 }
 
