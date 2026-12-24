@@ -144,6 +144,9 @@ test("question answers provide user context through the end of the turn", () => 
 		answers: { Merge: "No, don't merge PR #42." },
 	});
 	expect(check("gh pr merge 42").type).toBe("block");
+	updateState(stateFilePath(root), (state) => {
+		state.pendingMerges = { [sessionId]: ["42"] };
+	});
 	recordQuestionAnswer(root, sessionId, {
 		answers: { Merge: "Yes, merge PR #42 now." },
 	});
@@ -866,71 +869,14 @@ test("workflow checks name a next action without a command for the user", () => 
 		type: "continue",
 		reason: expect.stringContaining("Next: Keep those headings"),
 	});
+	updateState(stateFilePath(root), (state) => {
+		state.pendingMerges = { [sessionId]: ["42"] };
+	});
 	recordUserPrompt(root, sessionId, "merge đi");
 	expect(check("gh pr merge 42")).toEqual({ type: "allow" });
 	expect(check("gh pr merge 42", "child").type).toBe("block");
 	endUserTurn(root, sessionId);
 	expect(check("gh pr merge 42").type).toBe("block");
-});
-
-test("B2 REQ-5: a named merge requires the same repository and PR", () => {
-	const url = "https://github.com/acme/api/pull/42";
-	recordUserPrompt(root, sessionId, `merge ${url}`);
-	for (const [command, decision] of [
-		[`gh pr merge ${url}`, "allow"],
-		["gh pr merge https://github.com/acme/web/pull/42", "block"],
-		["gh pr merge --squash", "block"],
-		["gh pr merge 42", "block"],
-		["gh -R acme/web pr merge 42", "block"],
-		["gh pr merge 42 --repo acme/api", "allow"],
-	] as const) {
-		expect(check(command).type).toBe(decision);
-	}
-});
-
-test("gh pr merge needs a user message that asks for that merge", () => {
-	for (const text of [
-		"Looks good, thanks.",
-		"do not merge yet",
-		"can't merge #42 yet",
-		"hold off on the merge of #42",
-		"Should we merge #42?",
-		"đừng merge #42",
-		"chưa merge #42 nhé",
-		"không merge #42",
-		"khoan merge đã",
-		"merge #42 thì chưa",
-		"merge #42? Not yet.",
-		"merge #42 sau nhé",
-		"fix the merge conflict, then push",
-		"revert the merge commit",
-		"merge #7",
-		"merge https://github.com/acme/app/pull/7",
-	]) {
-		recordUserPrompt(root, sessionId, text);
-		expect(check("gh pr merge 42").type).toBe("block");
-	}
-	recordUserPrompt(root, sessionId, "merge #42");
-	for (const command of [
-		"gh pr merge --squash 7",
-		"gh pr merge -b 'for #42' --squash 7",
-		"gh pr merge 42 && gh pr merge 7",
-	]) {
-		expect(check(command).type).toBe("block");
-	}
-	for (const text of [
-		"merge it",
-		"I want to merge #42",
-		"không có lỗi thì merge #42",
-		"merge #42 sau khi CI xanh",
-		"merge #42 and deploy later",
-		"Merge #42 please",
-		"fix the merge conflict, then merge #42",
-	]) {
-		recordUserPrompt(root, sessionId, text);
-		expect(check("gh pr merge 42")).toEqual({ type: "allow" });
-		expect(check("gh pr merge --squash 42")).toEqual({ type: "allow" });
-	}
 });
 
 test("a questions subsection does not satisfy the research Options check", () => {
@@ -1159,22 +1105,4 @@ test("Guard allows DESIGN.md writes only from Implement", () => {
 			execution: "single",
 		}),
 	).toEqual({ type: "allow" });
-});
-
-test("REQ-1 R6-02: only PRs in affirmative merge sentences are authorized", () => {
-	for (const [text, pr, type] of [
-		["Merge #42 only. Leave #43 open.", 43, "block"],
-		["Merge #42 only. Leave #43 open.", 42, "allow"],
-		["Merge #42! Check PR 43", 43, "block"],
-		["Review #43? Merge #42", 43, "block"],
-		["Merge #42; don't merge #43", 42, "block"],
-		["Merge #42; don't merge #43", 43, "block"],
-		["Merge it\nDiscuss #43", 43, "block"],
-		["Merge #42 and #43", 42, "allow"],
-		["Merge #42 and #43", 43, "allow"],
-		["Merge all except #43", 43, "block"],
-	] as const) {
-		recordUserPrompt(root, sessionId, text);
-		expect(check(`gh pr merge ${pr}`).type).toBe(type);
-	}
 });

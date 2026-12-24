@@ -24,16 +24,8 @@ import {
 	subagentCall,
 } from "../core/models.ts";
 import type { GateLevel, ProjectConfig } from "../core/project.ts";
-import {
-	isClosingTask,
-	type RuntimeState,
-	type UserPrompt,
-} from "../core/state.ts";
-import {
-	approvalArgs,
-	mergeTargets,
-	needsUserAnswer,
-} from "../core/user-turn.ts";
+import { isClosingTask, type RuntimeState } from "../core/state.ts";
+import { approvalArgs, needsUserAnswer } from "../core/user-turn.ts";
 import { workflowFile } from "../core/workflow.ts";
 import type { HookEvent } from "./event.ts";
 import {
@@ -116,34 +108,19 @@ export function needsPrompt(
 	}
 }
 
-// The user's message must ask for the merge, and may not name another PR.
-function asksForMerge(
-	prompt: UserPrompt,
-	mergeOperands: readonly string[],
-	repo?: string,
-): boolean {
-	// A prompt saved by an older version has only its text.
-	const named =
-		prompt.merge === undefined ? mergeTargets(prompt.text) : prompt.merge;
-	if (!named) return false;
-	const target =
-		/^(?:https:\/\/([\w.-]+\/[\w.-]+\/[\w.-]+)\/pull\/|#)?(\d+)\/?$/i.exec(
-			mergeOperands[0] ?? "",
+// The pull requests a command merges: "42" or "owner/repo 42". Empty for one
+// that it does not name, which nobody can confirm.
+export function mergeTargets(command: string): string[] {
+	return shellGhPrActions(command)
+		.filter(({ subcommand }) => subcommand === "merge")
+		.map(({ operands: [target = ""], repo }) =>
+			target
+				? [repo, target.replace(/^#/, "")]
+						.filter(Boolean)
+						.join(" ")
+						.toLowerCase()
+				: "",
 		);
-	const repository = (name?: string) =>
-		name?.toLowerCase().replace(/^github\.com\//, "");
-	for (const reference of named) {
-		const [requested, number] = reference.split("#");
-		if (!target || target[2] !== number) continue;
-		if (!requested) return true;
-		const expected = repository(requested);
-		if (
-			repository(target[1] ?? repo) === expected &&
-			(!repo || repository(repo) === expected)
-		)
-			return true;
-	}
-	return !named.length;
 }
 
 function entryNames(folder: string): Set<string> | undefined {
@@ -260,21 +237,25 @@ export function guard(
 			? state.userPrompts?.[event.sessionId]
 			: undefined;
 	const subagent = Boolean(event.agentId);
-	// Merging requires current user authorization regardless of gate levels.
-	const blockedMerge = ghPrActions.find(
-		(action) =>
-			action.subcommand === "merge" &&
-			(!userPrompt ||
-				subagent ||
-				!asksForMerge(userPrompt, action.operands, action.repo)),
-	);
-	if (blockedMerge) {
+	// The user confirms each merge once, regardless of gate levels.
+	const merges = command === undefined ? [] : mergeTargets(command);
+	if (
+		merges.some(
+			(target) => !target || subagent || !userPrompt?.merge?.includes(target),
+		)
+	) {
 		return {
 			...blockDecision(
 				"gh-pr-merge",
-				[blockedMerge.detail],
-				"Merging a PR requires the user to ask for that merge in their current message.",
-				"Wait for the user to request the merge in plain words, then run gh pr merge in that turn.",
+				ghPrActions
+					.filter(({ subcommand }) => subcommand === "merge")
+					.map(({ detail }) => detail),
+				"The user confirms each PR merge once.",
+				merges.includes("")
+					? "Name the PR: gh pr merge <number>."
+					: subagent
+						? "Leave the merge to the main agent."
+						: `Ask the user "Merge PR ${merges.join(", ")}?" with the options Yes and No, in their language and with the word merge in the question. Use the question tool if there is one. On Yes, run the same command again in that turn. On No, leave the PR open.`,
 			),
 			requiresAuthorization: true,
 		};

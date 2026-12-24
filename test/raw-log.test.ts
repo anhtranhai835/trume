@@ -309,11 +309,9 @@ test("records and honors the prompt of a main thread started with --agent", asyn
 				tool_use_id: "toolu_main_agent",
 			}),
 		);
-	for (const command of ["gh pr merge 42", "trume add taste"]) {
-		const allowed = await tool("architect", command);
-		expect(allowed.exitCode).toBe(0);
-		expect(allowed.stdout).toBe("");
-	}
+	const allowed = await tool("architect", "trume add taste");
+	expect(allowed.exitCode).toBe(0);
+	expect(allowed.stdout).toBe("");
 	const readOnly = await tool("reviewer", "trume feedback note");
 	expect(readOnly.exitCode).toBe(0);
 	expect(

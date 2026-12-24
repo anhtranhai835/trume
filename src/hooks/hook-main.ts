@@ -69,7 +69,7 @@ import {
 	OverlayConflict,
 } from "../overlays/overlay-store.ts";
 import type { HookDecision, HookEvent, HookResponse } from "./event.ts";
-import { guard, needsPrompt } from "./guard.ts";
+import { guard, mergeTargets, needsPrompt } from "./guard.ts";
 import { claudePlanExit } from "./plan-approval.ts";
 import { trumeInvocations } from "./shell.ts";
 import { askBlocks, type HookCli } from "./types.ts";
@@ -535,6 +535,18 @@ export async function runHook(
 				(guardDecision.type === "ask" || guardDecision.type === "block")
 			) {
 				const { command: guardedCommand } = guardDecision;
+				if (
+					guardDecision.category === "gh-pr-merge" &&
+					guardedCommand &&
+					!event.agentId
+				)
+					updateState(stateFilePath(projectRoot), (latest) => {
+						latest.pendingMerges = withNewest(
+							latest.pendingMerges,
+							event.sessionId,
+							mergeTargets(guardedCommand),
+						);
+					});
 				appendGuardAudit(projectRoot, {
 					...((gated.type === "block" ||
 						(gated.type === "ask" && askBlocks(source))) &&

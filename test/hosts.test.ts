@@ -643,3 +643,26 @@ test("REQ-1 a Cursor tool call in a subagent's conversation has the role of its 
 	expect(await write("child")).toBeUndefined();
 	expect(await write("main")).toBe("deny");
 });
+
+test("REQ-1 a merge waits for the user's yes in chat", async () => {
+	project("cursor");
+	const send = async (fields: object) =>
+		JSON.parse(
+			(await hook("cursor", { conversation_id: "c", ...fields })).stdout ||
+				"{}",
+		);
+	const say = (prompt: string) =>
+		send({ hook_event_name: "beforeSubmitPrompt", prompt });
+	const merge = () =>
+		send({
+			hook_event_name: "preToolUse",
+			tool_name: "Shell",
+			tool_input: { command: "gh pr merge 42" },
+		});
+	await say("merge #42");
+	expect((await merge()).agent_message).toContain("Merge PR 42?");
+	await say("không");
+	expect((await merge()).permission).toBe("deny");
+	await say("có");
+	expect((await merge()).permission).toBeUndefined();
+});

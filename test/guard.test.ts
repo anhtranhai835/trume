@@ -7,7 +7,12 @@ import { codexResponse, codexToEvent } from "../src/adapters/codex.ts";
 import { cursorToEvent } from "../src/adapters/cursor.ts";
 import { applyGateLevel, type GuardCategory } from "../src/core/gates.ts";
 import { defaultIgnoreGlobs, defaultTestGlobs } from "../src/core/project.ts";
-import { readState, stateFilePath, type TaskState } from "../src/core/state.ts";
+import {
+	readState,
+	stateFilePath,
+	type TaskState,
+	updateState,
+} from "../src/core/state.ts";
 import {
 	recordQuestionAnswer,
 	recordUserPrompt,
@@ -1932,78 +1937,46 @@ test("enforces debugger read-only without an active task", () => {
 	}
 });
 
-test("REQ-1 gh pr merge follows the whole message and the latest answer", () => {
+test("REQ-1 gh pr merge runs after the user confirms that PR once", () => {
 	const root = mkdtempSync(join(tmpdir(), "trume-merge-"));
-	const long = "Update the README with the new install steps. ".repeat(8);
-	const merge = mainToolEvent("claude", "Bash", {
-		command: "gh pr merge 42",
-	});
-	const cases: ["allow" | "block", string, string?][] = [
-		["block", "merge #42", "No"],
-		["block", "merge #42", "Chưa"],
-		["block", "merge #42", "Leave it open"],
-		["block", "fix the bug", "No, I'll merge it"],
-		["allow", "merge #42", "Squash"],
-		["allow", "don't merge yet", "Yes, merge it"],
-		["block", "I'll merge it myself"],
-		["block", "để tôi tự merge"],
-		["block", "merge thì để anh"],
-		["allow", "wait until CI is green, then merge #42"],
-		["block", "No need to merge"],
-		["block", "ask me before you merge"],
-		["block", "hỏi tôi trước khi merge"],
-		["block", "After I approve, merge it"],
-		["block", "merge #42 but ask me first"],
-		["block", "ask me first, then merge"],
-		["block", "merge #42 but wait for my OK"],
-		["block", "I want to merge it myself"],
-		["block", "tôi muốn tự merge"],
-		["block", "keep the merge for me"],
-		["block", "cancel the merge"],
-		["block", "merge #42. Actually, no."],
-		["block", "merge #42. Actually don't"],
-		["block", "do not, under any circumstances, merge this PR"],
-		["allow", "không cần hỏi tôi, merge luôn"],
-		["allow", "merge #42 luôn, không cần hỏi tôi"],
-		["allow", "merge #42, no need to wait for my review"],
-		["block", "merge #42, but you need to wait for my review"],
-		["block", "không được tự merge mà không hỏi tôi"],
-		["block", "Sao lại tự merge #42 mà không cần hỏi tôi"],
-		["block", "không ai được tự merge mà không cần hỏi tôi"],
-		["allow", "nếu không sao thì merge #42"],
-		["block", "merge #42, if there is any comment ask me"],
-		["allow", "merge #42. Don't delete the branch"],
-		["block", "Is PR #42 ready to merge?"],
-		["block", "có cần merge không?"],
-		["block", "có merge được không"],
-		["block", "Don't touch main, merge or push anything"],
-		["block", "do not push, deploy or merge"],
-		["block", "fix the merge button on the PR page"],
-		["block", "merge main into this branch"],
-		["allow", "don't wait, merge it"],
-		["allow", "đừng đợi nữa, merge luôn"],
-		["allow", "Can you please merge #42?"],
-		["allow", "looks good, merge it. Is the release next?"],
-		["allow", `${long}Then merge #42`],
-		["block", `Prepare to merge #42. ${long}Do not merge before I reply.`],
-		["block", "The merge failed, look into it"],
-		["block", "merge PR number 12"],
-		["allow", "merge 12, #13 and #42"],
-		["allow", "squash-merge #42"],
-		["allow", "PR 42 is green. Merge it"],
-		["block", "merge #12 only, leave #42 open"],
-		["block", "Merge this PR, ok? Actually, no"],
-		["allow", "Merge this PR, ok?"],
+	const ask = "Merge PR 42?";
+	const cases: ["allow" | "block", string, string?, string?][] = [
+		["allow", ask, "Yes"],
+		["allow", ask, "Có, merge luôn đi"],
+		["allow", "confirm", "Yes (Recommended)"],
+		["block", ask, "No"],
+		["block", ask, "Có, nhưng đợi CI"],
+		["block", ask, "merge 43"],
+		["block", ask, "có không?"],
+		["block", "Run the tests first?", "Yes"],
+		["block", ask, "Yes", "gh pr merge 43"],
+		["block", ask, "Yes", "gh pr merge 42 -R other/repo"],
+		["block", ask, "Yes", "gh pr merge"],
 	];
 	try {
-		for (const [expected, prompt, answer] of cases) {
-			recordUserPrompt(root, merge.sessionId, prompt);
-			if (answer)
-				recordQuestionAnswer(root, merge.sessionId, { answers: { q: answer } });
-			const state = readState(stateFilePath(root));
-			expect([prompt, answer, guard(merge, root, { state }).type]).toEqual([
-				prompt,
-				answer,
+		for (const [
+			expected,
+			question,
+			reply,
+			command = "gh pr merge 42",
+		] of cases) {
+			const { sessionId } = mainToolEvent("claude", "Bash", { command });
+			const pend = () =>
+				updateState(stateFilePath(root), (state) => {
+					state.pendingMerges = { [sessionId]: ["42"] };
+				});
+			const run = () =>
+				guard(mainToolEvent("claude", "Bash", { command }), root, {
+					state: readState(stateFilePath(root)),
+				}).type;
+			recordUserPrompt(root, sessionId, "merge #42");
+			expect(run()).toBe("block");
+			pend();
+			recordQuestionAnswer(root, sessionId, { answers: { [question]: reply } });
+			expect([question, reply, command, run()]).toEqual([
+				question,
+				reply,
+				command,
 				expected,
 			]);
 		}

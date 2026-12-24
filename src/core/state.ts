@@ -26,7 +26,7 @@ const userPromptSchema = z.strictObject({
 	prompt: z.string().max(300).optional(),
 	// The last question the user answered in this turn.
 	answeredAt: z.iso.datetime().optional(),
-	// Pull requests the message asks to merge, null when it asks for none.
+	// Pull requests the user confirmed to merge in this turn.
 	merge: z.array(z.string()).nullable().optional(),
 });
 export type UserPrompt = z.infer<typeof userPromptSchema>;
@@ -170,6 +170,8 @@ const stateSchema = z.strictObject({
 	retainedWorkspaces: z.array(z.string()).optional(),
 	userPrompts: sessionMap(userPromptSchema).optional(),
 	promptCommands: sessionMap(z.array(z.string())).optional(),
+	// Pull requests the agent tried to merge and now has to ask the user about.
+	pendingMerges: sessionMap(z.array(z.string())).optional(),
 	inputDigestSession: z.string().optional(),
 	documentReviews: z.record(z.string(), fingerprintSchema).optional(),
 	documentReviewRuns: sessionMap(
