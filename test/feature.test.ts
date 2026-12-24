@@ -13,10 +13,12 @@ import {
 } from "../src/core/feature.ts";
 import { approveDoc, approveFeature } from "../src/core/feature-approval.ts";
 import {
+	designVersion,
 	ensureDoc,
 	featureContextLine,
 	missingSections,
 	missingSourceCitations,
+	validDesignEvidence,
 } from "../src/core/feature-documents.ts";
 import * as featureEvaluation from "../src/core/feature-evaluation.ts";
 import {
@@ -408,13 +410,27 @@ describe("UI design", () => {
 	test("REQ-1 line endings do not void a design choice", () => {
 		beginDesign();
 		prepareDesign();
-		const { version } = designEvidence(root);
+		const folder = dirname(design("design.md"));
+		const { version, problems } = designEvidence(folder);
+		expect(problems).toEqual([]);
 		for (const file of ["grill-ui.md", "design.md"])
 			writeFileSync(
 				design(file),
 				readFileSync(design(file), "utf8").replace(/\r?\n/g, "\r\n"),
 			);
-		expect(designEvidence(root).version).toBe(version);
+		const evidence = designEvidence(folder);
+		expect(evidence.version).toBe(version);
+		// An approval that 1.0.2 saved for these documents stays valid.
+		const current = feature();
+		if (!current) throw new Error("missing feature");
+		expect(evidence.legacyVersion).not.toBe(version);
+		const approved = designVersion(current, evidence.legacyVersion);
+		expect(
+			validDesignEvidence(root, {
+				...current,
+				approvals: { ...current.approvals, design: approved },
+			}).version,
+		).toBe(approved);
 	});
 
 	test("records the design choice in an indented Changelog table", () => {

@@ -43,7 +43,7 @@ const syntaxErrorPattern =
 // Compiler errors for a file that cannot be parsed. They count only next to
 // the new test's name: the TEST step cannot fix broken product code.
 const parseErrorPattern =
-	/^\s*error: (?:Unexpected (?:end of file|[^\w\s]{1,3})|Syntax Error)\s*$|^E\s+(?:SyntaxError|IndentationError|TabError)\b|\bTransform failed with\b|\berror TS1(?:0\d|1[0-6])\d\b|:\d+: syntax error: |:\d+:\d+: expected .+, found |\berror CS(?:100[1-3]|1010|102[26]|151[349]|1525)\b|\bcontent contains invalid JS syntax\b|\.java:(?:\d+:|\[\d+,\d+\]) .*\bexpected\s*$|^\s*error: expected .+, found /i;
+	/^\s*error: (?:Unexpected (?:end of file|[^\w\s]{1,3})|Syntax Error)\s*$|^E\s+(?:SyntaxError|IndentationError|TabError)\b|\bTransform failed with\b|\berror TS1(?:0\d|1[0-6])\d\b|:\d+: syntax error: |:\d+:\d+: expected .+, found |\berror CS(?:100[1-3]|1010|102[26]|151[349]|1525)\b|\bcontent contains invalid JS syntax\b|\.java:(?:\d+:|\[\d+,\d+\]) .{0,200}\bexpected\s*$/i;
 
 // Lines that name a test without saying it failed: a pytest progress line
 // with no F or E, a skipped test, a TAP heading, a pass mark behind a workspace

@@ -1271,6 +1271,7 @@ test("code phase allows the implementer to edit production code and blocks other
 		"cat test/calc.test.ts",
 		"node -e \"console.log(require('fs').readFileSync('test/calc.test.ts','utf8').replace('a','b'))\"",
 		"python -c \"print(open('test/calc.test.ts').read())\"",
+		"python -c \"from pathlib import Path; print(Path('test/calc.test.ts').read_text().replace('a','b'))\"",
 		"mkdir -p test",
 	]) {
 		expect(
@@ -1282,6 +1283,7 @@ test("code phase allows the implementer to edit production code and blocks other
 	}
 	for (const command of [
 		"python -c \"import os; os.replace('a','test/calc.test.ts')\"",
+		"python -c \"from pathlib import Path; p=Path('b'); p.replace(Path('test/calc.test.ts'))\"",
 		"rm -r test",
 	]) {
 		expect(
@@ -1965,6 +1967,9 @@ test("REQ-1 gh pr merge follows the whole message and the latest answer", () => 
 		["allow", "merge #42 luôn, không cần hỏi tôi"],
 		["allow", "merge #42, no need to wait for my review"],
 		["block", "merge #42, but you need to wait for my review"],
+		["block", "không được tự merge mà không hỏi tôi"],
+		["block", "Sao lại tự merge #42 mà không hỏi tôi"],
+		["block", "merge #42, if there is any comment ask me"],
 		["allow", "merge #42. Don't delete the branch"],
 		["block", "Is PR #42 ready to merge?"],
 		["block", "có cần merge không?"],

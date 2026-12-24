@@ -109,9 +109,10 @@ function inlineTargets(
 	);
 }
 
-// open("a") and open("a", "r") only read.
+// open("a") and open("a", "r") only read. replace() changes a string, unless
+// Python's os, pathlib or fileinput gives it a file.
 const inlineWriteCall =
-	/\bopen\w*\s*\((?!\s*(['"])[^'"]*\1\s*(?:,\s*(['"])r[bt]?\2\s*)?\))|\b(?:write|append|copy|cp|rename|rm|unlink|truncate|create|move|save|touch|chmod)\w*\s*\(|\b(?:Bun\.write|os\.replace)\s*\(|\bPath\([^)]*\)\.replace\s*\(/i;
+	/\bopen\w*\s*\((?!\s*(['"])[^'"]*\1\s*(?:,\s*(['"])r[bt]?\2\s*)?\))|\b(?:write|append|copy|cp|rename|rm|unlink|truncate|create|move|save|touch|chmod)\w*\s*\(|\b(?:Bun\.write|os\.replace)\s*\(|\b(?:pathlib|import\s+replace|inplace)\b[\s\S]*(?<!\bread(?:_text)?\([^)]*\)\.)\breplace\s*\(/i;
 
 export function guardPaths(cwd: string, projectRoot: string) {
 	const windows = process.platform === "win32";

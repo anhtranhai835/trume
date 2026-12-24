@@ -263,7 +263,13 @@ export function validDesignEvidence(projectRoot: string, feature: Feature) {
 		join(projectRoot, stagePath(feature, "design")),
 		feature.design?.rejectedOptions,
 	);
-	return { ...evidence, version: designVersion(feature, evidence.version) };
+	const legacy = designVersion(feature, evidence.legacyVersion);
+	return {
+		...evidence,
+		version: [feature.approvals?.design, feature.approvalAsked].includes(legacy)
+			? legacy
+			: designVersion(feature, evidence.version),
+	};
 }
 
 export const designVersion = (feature: Feature, evidenceVersion: string) =>

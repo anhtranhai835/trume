@@ -194,6 +194,10 @@ export function designEvidence(
 				fingerprints,
 			]),
 		),
+		// Up to 1.0.2 the line endings of the two documents counted.
+		legacyVersion: digest(
+			JSON.stringify([grill, withChoice(designs, "pending"), fingerprints]),
+		),
 		// Retain the exact text so a decision only records the reviewed content.
 		document: designs,
 		chosen:

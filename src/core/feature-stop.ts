@@ -125,7 +125,9 @@ function stopDesign(
 			if (!specStillApproved(projectRoot, feature, spec)) return false;
 			// A mockup changed since the check: present the new set instead.
 			const current = designEvidence(root, feature.design?.rejectedOptions);
-			if (designVersion(feature, current.version) !== evidence.version)
+			if (
+				validDesignEvidence(projectRoot, feature).version !== evidence.version
+			)
 				return false;
 			if (!recordDesignChoice(root, evidence.document, choice)) return false;
 			if (!feature.legacySpec) {

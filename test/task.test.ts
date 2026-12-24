@@ -232,6 +232,7 @@ describe("task lifecycle and test locking", () => {
 			`FAIL ${file}\n  ● REQ-1\n    ParseError: bad price${frame}\n      at parse (src/price.js:3:9)`,
 			`packages/a test: ${file}:\npackages/a test: (fail) REQ-1 adds`,
 			`a:test: FAIL ${file}`,
+			`error: Expected status 200, found 404\n    at /app/${file}:5:9\n(fail) REQ-1`,
 		])
 			expect(classifyRedRun({ output, passed: false }, [file])).toEqual({
 				ok: true,
@@ -247,7 +248,6 @@ describe("task lifecycle and test locking", () => {
 			`/app/${file}(5,10): error CS1002: ; expected`,
 			`${file}:5:2: expected ')', found newline`,
 			`FAIL ${file} [ ${file} ]\nError: Failed to parse source for import analysis because the content contains invalid JS syntax.`,
-			`error: expected \`;\`, found \`}\`\n --> ${file}:4:20`,
 		])
 			expect(classifyRedRun({ output, passed: false }, [file])).toEqual({
 				ok: false,
