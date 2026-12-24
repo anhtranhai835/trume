@@ -2665,6 +2665,13 @@ describe("tasks from the plan", () => {
 		updateState(stateFilePath(root), (state) => {
 			if (!state.feature?.tasks?.[0]) throw new Error("Expected tasks");
 			state.feature.tasks[0].done = true;
+			state.task = {
+				id: "F001-T01",
+				phase: "done",
+				reqs: ["REQ-1"],
+				baseTestSnapshots: {},
+				lockedTests: {},
+			};
 			state.feature.approvals = {
 				...state.feature.approvals,
 				plan: sha256(plan),

@@ -73,7 +73,8 @@ function closedFeature(projectRoot: string, current?: Feature, id?: string) {
 		);
 	if (current?.route === "feature" && (!id || id === current.id))
 		return current;
-	const kept = readdirSync(join(projectRoot, ".trume")).flatMap(
+	const runtime = join(projectRoot, ".trume");
+	const kept = (existsSync(runtime) ? readdirSync(runtime) : []).flatMap(
 		(file) => /^closed-(F\d+)\.json$/.exec(file)?.[1] ?? [],
 	);
 	const wanted = id ?? (kept.length === 1 ? kept[0] : undefined);
