@@ -22,6 +22,7 @@ import { stagePath, taskEscalation } from "./layout.ts";
 import { agentFilePath } from "./models.ts";
 import {
 	checklistProblems,
+	finishedScope,
 	parsePlan,
 	planTestCases,
 	sameTaskScope,
@@ -70,10 +71,7 @@ export const advanceTask =
 
 // A plan that the user revised between tasks needs approval like the first one.
 // Finished tasks keep their result; reopen-test revises those.
-function revisedPlan(
-	projectRoot: string,
-	explicit: boolean,
-): StopDecision | undefined {
+function revisedPlan(projectRoot: string): StopDecision | undefined {
 	const { feature, task, parent } = readState(stateFilePath(projectRoot));
 	const approved = feature?.approvals?.plan;
 	if (
@@ -102,20 +100,15 @@ function revisedPlan(
 			))
 	)
 		return undefined;
-	if (!specStillApproved(projectRoot, feature, spec))
-		return remindOnce(
-			projectRoot,
-			feature,
-			`revised-plan:${content}:${spec}`,
-			`trume: the plan of ${feature.id} changed and its spec is not approved.\nNext: Run the independent reviewer on ${stagePath(feature, "spec")}. On a pass, run trume approve ${feature.id} spec, then trume next.`,
-			explicit,
-		);
+	// Evaluate refuses to approve a spec whose new REQs have no tests yet, so an
+	// edited spec goes back to its own step first.
+	const phase = specStillApproved(projectRoot, feature, spec) ? "plan" : "spec";
 	const { plan: _, ...approvals } = feature.approvals ?? {};
 	const saved = setFeature(
 		projectRoot,
 		{
 			...feature,
-			phase: "plan",
+			phase,
 			approvals,
 			approvalAsked: undefined,
 			planSpecVersion: specReviewVersion(projectRoot, feature),
@@ -123,9 +116,13 @@ function revisedPlan(
 		feature,
 	);
 	if (!saved) return undefined;
+	const next =
+		phase === "plan"
+			? "Run trume next to check the plan and ask the user to approve it."
+			: `The spec changed too. Run the independent reviewer on ${stagePath(feature, "spec")}. On a pass, run trume approve ${feature.id} spec, then trume next.`;
 	return {
 		type: "continue",
-		reason: `trume: the tasks in ${stagePath(feature, "plan")} changed, so ${feature.id} is back at PLAN. Finished tasks stay done.\nNext: Run trume next to check the plan and ask the user to approve it.`,
+		reason: `trume: the tasks in ${stagePath(feature, "plan")} changed, so ${feature.id} is back at ${phase.toUpperCase()}. Finished tasks stay done.\nNext: ${next}`,
 	};
 }
 
@@ -136,7 +133,7 @@ export function startNextTask(
 	sessionId: string,
 	force = false,
 ): string | undefined {
-	const revised = revisedPlan(projectRoot, true);
+	const revised = revisedPlan(projectRoot);
 	if (revised?.type === "continue") return revised.reason;
 	const state = readState(stateFilePath(projectRoot));
 	const feature = state.feature;
@@ -262,7 +259,7 @@ export async function featureTaskStop(
 	syncBranches = syncRepoBranches,
 ): Promise<StopDecision | undefined> {
 	acceptSyncedTests(projectRoot);
-	const revised = revisedPlan(projectRoot, explicit);
+	const revised = revisedPlan(projectRoot);
 	if (revised) return revised;
 	const state = readState(stateFilePath(projectRoot));
 	let feature = state.feature;
@@ -377,7 +374,12 @@ export async function featureTaskStop(
 		const evidence = state.task.testReqs;
 		const tasks = (feature.tasks ?? []).map((task) =>
 			task.id === planTask.id
-				? { ...task, done: true, testReqs: evidence }
+				? {
+						...task,
+						...finishedScope(planText, task),
+						done: true,
+						testReqs: evidence,
+					}
 				: { ...task },
 		);
 		if (state.parent) {

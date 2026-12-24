@@ -368,6 +368,14 @@ export function taskRevision(task: PlanTask) {
 	return { reqs, checkItems, tests, path, interfaces, testCaseVersion };
 }
 
+// A finished task keeps the Files and checklist its plan ended with: trume asks
+// for files that the work turned out to need, and they are no new work.
+export function finishedScope(plan: string, task: PlanTask) {
+	const { tasks } = parsePlan(plan, [], true);
+	const now = tasks.find(({ id }) => id === task.id) ?? task;
+	return { files: now.files, checkItems: now.checkItems };
+}
+
 export function sameTaskScope(previous: PlanTask, current: PlanTask): boolean {
 	const scope = (task: PlanTask) => [
 		task.title,

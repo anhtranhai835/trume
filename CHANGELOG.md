@@ -2,6 +2,15 @@
 
 Each section lists what changed in one release, newest first. `trume upgrade` prints the sections between the project's old version and the new one.
 
+## 1.0.4
+
+### Fixed
+
+- A finished task whose Files or checklist grew while it ran stays done when you add a task to the plan. Before, it started again and got blocked.
+- A new requirement and its task can be added while the feature is in Evaluate. The feature goes back to SPEC for review, then to PLAN.
+- "Squash and merge" counts as a yes to "Merge PR 42?", and questions about the merge method or the branch no longer cancel a yes.
+- With `tdd: shadow`, a workspace repo without a test command no longer blocks every stop, and CODE moves on in `execution: multi`.
+
 ## 1.0.3
 
 ### Changed

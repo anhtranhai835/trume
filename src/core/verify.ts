@@ -303,7 +303,8 @@ export async function verifyStop(
 	const uiReference = designReference(current.feature);
 	if (activeTask && activeTask.phase !== "done") {
 		const problem = workspaceTestProblem(config);
-		if (problem) return { type: "continue", reason: `trume: ${problem}` };
+		if (problem && enforce)
+			return { type: "continue", reason: `trume: ${problem}` };
 	}
 
 	if (activeTask?.phase === "test") {
@@ -615,7 +616,9 @@ export async function verifyStop(
 		const role = refactoring ? "code-simplifier" : "implementer";
 		const editor = subagentCall(role);
 		const finished = (task: typeof activeTask) =>
-			refactoring ? task.refactorFinished : single || task.codeVerifiedBy;
+			refactoring
+				? task.refactorFinished
+				: single || !enforce || task.codeVerifiedBy;
 		if (!finished(activeTask)) {
 			ensureRuntimeDir(projectRoot);
 			const rejected = refactoring

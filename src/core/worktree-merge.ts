@@ -21,6 +21,7 @@ import { stagePath, taskReview } from "./layout.ts";
 import { agentMarker } from "./models.ts";
 import {
 	copyTaskBlock,
+	finishedScope,
 	type PlanTask,
 	planTestCases,
 	taskRevision,
@@ -926,6 +927,7 @@ function markTaskMerged(
 				? {
 						...planTask,
 						...taskRevision(completed ?? task),
+						...finishedScope(readDoc(projectRoot, feature, "plan"), planTask),
 						done: true,
 						testReqs: child.task?.testReqs,
 					}

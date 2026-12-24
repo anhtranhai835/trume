@@ -2703,13 +2703,40 @@ describe("tasks from the plan", () => {
 			expect(feature()).toMatchObject({ phase: "plan" });
 			expect(feature()?.approvals?.plan).toBeUndefined();
 		}
-		featureState.setFeature(root, saved);
+		// Evaluate cannot approve a spec with a REQ that has no tests yet.
+		if (!saved) throw new Error("Expected a feature");
+		featureState.setFeature(root, { ...saved, phase: "evaluate" });
 		writeFileSync(
 			doc("spec"),
 			readFileSync(doc("spec"), "utf8").replace("Show an error", "Show a code"),
 		);
-		expect(startNextTask(root, "s2")).toContain("its spec is not approved");
-		expect(feature()?.phase).toBe("implement");
+		expect(startNextTask(root, "s2")).toContain("back at SPEC");
+		expect(feature()?.phase).toBe("spec");
+	});
+
+	test("REQ-1 a finished task keeps the Files that its plan ended with", async () => {
+		toImplement();
+		updateState(stateFilePath(root), (state) => {
+			state.task = {
+				id: "F001-T01",
+				phase: "done",
+				reqs: ["REQ-1"],
+				baseTestSnapshots: {},
+				lockedTests: {},
+			};
+		});
+		writeFileSync(
+			doc("plan"),
+			planText
+				.replace("src/login.ts", "src/login.ts, src/helper.ts")
+				.replace("- [ ] write login", "- [x] write login\n- [x] add helper"),
+		);
+		await featureTaskStop(root, "s2", readProjectConfig(root), false);
+		expect(feature()?.tasks?.[0]).toMatchObject({
+			done: true,
+			files: ["src/login.ts", "src/helper.ts"],
+			checkItems: expect.arrayContaining(["add helper"]),
+		});
 	});
 
 	test("D8: REQ-1 TC-1 reopening adopts the revised outcome and checklist", () => {

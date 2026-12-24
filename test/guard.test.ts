@@ -1968,6 +1968,10 @@ test("REQ-1 gh pr merge runs after the user confirms that PR once", () => {
 			["42"],
 		],
 		[["42"], { "CI is red. Still merge?": "No" }, []],
+		[["42"], { [ask]: "Squash and merge" }, ["42"]],
+		[["42"], { "Which merge method?": "Merge commit", [ask]: "Yes" }, ["42"]],
+		[["42"], { "Xóa nhánh sau khi merge?": "Không", [ask]: "Yes" }, ["42"]],
+		[["42"], { "Delete the branch after merging PR 42?": "Yes" }, []],
 	];
 	const session = mainToolEvent("claude", "Bash", { command: "" }).sessionId;
 	const allowed = (command: string) =>

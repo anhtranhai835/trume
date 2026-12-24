@@ -409,6 +409,20 @@ describe("verifyStop", () => {
 			reason: expect.stringContaining("no red run was needed"),
 		});
 		expect(readState(state).task?.phase).toBe("code");
+		// No implementer is needed in CODE either, and a workspace repo without a
+		// test command does not block.
+		writeFileSync(
+			config,
+			"execution: multi\ncommands:\n  test: node green.test.cjs\n",
+		);
+		await verifyStop(event, root, false);
+		expect(readState(state).task?.phase).not.toBe("code");
+		writeFileSync(
+			config,
+			"repos:\n  api:\n    path: api\n    commands:\n      test: node a.cjs\n  web:\n    path: web\n",
+		);
+		startTask(root, { id: "T02", reqs: ["REQ-1"] });
+		expect(await verifyStop(event, root, false)).toEqual({ type: "allow" });
 	});
 
 	test("TEST drops a baseline file from the lock when it is excluded but still exists", async () => {

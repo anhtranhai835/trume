@@ -57,6 +57,14 @@ function confirmsMerge(reply: string, pending: readonly string[]): boolean {
 	);
 }
 
+// Questions about how to merge or what comes after it, not about whether to:
+// "Which merge method?", "Delete the branch after the merge?". When a question
+// names a PR, only its first word tells: "Merge PR 42 after CI passes?".
+const asksHow =
+	/^\W*(?:which|how|what|delete|remove|cách|xo[áa]|xóa)(?!\p{L})/iu;
+const asksAside =
+	/(?<!\p{L})(?:which|how|what|delete|remove|branch|method|strategy|after|cách|kiểu|nhánh|sau khi|xo[áa]|xóa)(?!\p{L})/iu;
+
 // The pull requests that a text names. Repos can share a number, and then the
 // text has to name the repo too.
 function namedMerges(text: string, targets: readonly string[]): string[] {
@@ -171,30 +179,22 @@ export function recordQuestionAnswer(
 		const answeredAt = new Date().toISOString();
 		let pending = state.pendingMerges?.[sessionId] ?? [];
 		let merge = previous?.merge ?? [];
-		let agreed = false;
-		let refused = false;
 		for (const { question, reply } of replies) {
-			// "Which merge method?" is no question about whether to merge.
-			if (!/merge/i.test(question) || /^(?:squash|rebase)\b/i.test(reply))
-				continue;
+			if (!/merge/i.test(question)) continue;
 			const about = namedMerges(question, [...new Set([...pending, ...merge])]);
+			if ((about.length ? asksHow : asksAside).test(question)) continue;
 			if (confirmsMerge(reply, about)) {
 				const granted = pending.filter((target) => about.includes(target));
-				agreed ||= about.length > 0;
 				merge = [...merge, ...granted];
 				pending = pending.filter((target) => !granted.includes(target));
+				continue;
 			}
-			// A no also takes back an earlier yes.
-			else if (about.length) {
-				merge = merge.filter((target) => !about.includes(target));
-				pending = pending.filter((target) => !about.includes(target));
-			} else refused = true;
-		}
-		// A no that names no PR is about all of them, unless the same form agreed
-		// to a merge: "Delete the branch after the merge?".
-		if (refused && !agreed) {
-			merge = [];
-			pending = [];
+			// A no also takes back an earlier yes. One that names no PR is about all
+			// of them.
+			const refused = (target: string) =>
+				!about.length || about.includes(target);
+			merge = merge.filter((target) => !refused(target));
+			pending = pending.filter((target) => !refused(target));
 		}
 		if (state.pendingMerges)
 			state.pendingMerges = { ...state.pendingMerges, [sessionId]: pending };
