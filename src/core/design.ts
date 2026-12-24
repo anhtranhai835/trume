@@ -188,7 +188,11 @@ export function designEvidence(
 	const metadata = metadataPattern.exec(designs);
 	return {
 		version: digest(
-			JSON.stringify([grill, withChoice(designs, "pending"), fingerprints]),
+			JSON.stringify([
+				grill.replace(/\r\n/g, "\n"),
+				withChoice(designs, "pending").replace(/\r\n/g, "\n"),
+				fingerprints,
+			]),
 		),
 		// Retain the exact text so a decision only records the reviewed content.
 		document: designs,

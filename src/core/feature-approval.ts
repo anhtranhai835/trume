@@ -25,7 +25,7 @@ import {
 	markBacklog,
 	readEvaluation,
 } from "./feature-evaluation.ts";
-import { sha256 } from "./hash.ts";
+import { matchesHash, sha256 } from "./hash.ts";
 import { markBaselineBacklogOpen } from "./inputs.ts";
 import {
 	designDoc,
@@ -315,9 +315,9 @@ function approvePlan(
 	const changed =
 		"Present the current valid plan before asking the user to approve it.";
 	if (
-		version !== feature.approvalAsked ||
+		!matchesHash(content, feature.approvalAsked ?? "") ||
 		!feature.planAskedAt ||
-		version === feature.planToRevise ||
+		matchesHash(content, feature.planToRevise ?? "") ||
 		!planSpecCurrent(root, feature) ||
 		!planDesignCurrent(root, feature) ||
 		docProblems(root, feature, "plan", content).length

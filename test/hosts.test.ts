@@ -577,3 +577,69 @@ test.each([
 	expect(response.exitCode).toBe(0);
 	expect(JSON.parse(response.stdout)).toEqual(expected);
 });
+
+test("REQ-1 a byte order mark before a Cursor payload is skipped", async () => {
+	project("cursor");
+	const { code, stdout } = await runCli(
+		root,
+		["hook", "cursor", "--from", "project"],
+		`\uFEFF${JSON.stringify({ hook_event_name: "preToolUse", conversation_id: "c", tool_name: "Shell", tool_input: { command: "ls" }, cwd: root })}`,
+	);
+	expect({ code, stdout: stdout.trim() }).toEqual({ code: 0, stdout: "{}" });
+});
+
+test.skipIf(process.platform !== "win32")(
+	"REQ-1 a Cursor workspace root such as /c:/project finds the project",
+	async () => {
+		project("cursor");
+		await runCli(
+			root,
+			["hook", "cursor", "--from", "project"],
+			JSON.stringify({
+				hook_event_name: "beforeSubmitPrompt",
+				conversation_id: "c",
+				prompt: "trume status",
+				workspace_roots: [`/${root.replaceAll("\\", "/")}`],
+			}),
+		);
+		expect(readState(stateFilePath(root)).userPrompts?.c).toBeDefined();
+	},
+);
+
+test("REQ-1 a Cursor tool call in a subagent's conversation has the role of its run", async () => {
+	project("cursor");
+	writeFileSync(
+		join(root, "trume", "project.yaml"),
+		"mode: idea\ninstall: link\nexecution: multi\nclis: [cursor]\n",
+	);
+	const send = async (conversation_id: string, fields: object) =>
+		JSON.parse(
+			(await hook("cursor", { conversation_id, ...fields })).stdout || "{}",
+		).permission;
+	const write = (conversation: string) =>
+		send(conversation, {
+			hook_event_name: "preToolUse",
+			tool_name: "Write",
+			tool_input: { file_path: join(root, "test/a.test.ts"), content: "x" },
+		});
+	await send("main", { hook_event_name: "beforeSubmitPrompt", prompt: "go" });
+	updateState(stateFilePath(root), (state) => {
+		state.task = {
+			id: "T01",
+			phase: "test",
+			reqs: ["REQ-1"],
+			baseTestSnapshots: {},
+			lockedTests: {},
+			reviewStatus: "pending",
+		};
+	});
+	expect(await write("child")).toBe("deny");
+	await send("main", {
+		hook_event_name: "subagentStart",
+		subagent_id: "run-1",
+		subagent_type: "tester",
+		task: "Write the test",
+	});
+	expect(await write("child")).toBeUndefined();
+	expect(await write("main")).toBe("deny");
+});

@@ -103,6 +103,7 @@ describe("spec validator", () => {
 			["REQ-2 — b", [unread]],
 			["  - **REQ-2**: b", [unread]],
 			["REQ-1 also covers b.", []],
+			["### Non-Functional\n- None.", []],
 			["  - REQ-1 applies here too", []],
 			["  - REQ-1: b", ["REQ-1 is duplicated"]],
 			[

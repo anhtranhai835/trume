@@ -4,6 +4,7 @@ import { sha256 } from "./hash.ts";
 import { backlogEntries } from "./inputs.ts";
 import {
 	baselineFile,
+	baselineVersion,
 	migrationEvidence,
 	migrationUnits,
 	readBaselineDocument,
@@ -59,11 +60,7 @@ function designPaths(
 	];
 }
 
-type BaselineEvidence = ReturnType<typeof migrationEvidence> & {
-	legacyVersion?: string;
-};
-
-export function baselineEvidence(root: string, mode: string): BaselineEvidence {
+export function baselineEvidence(root: string, mode: string) {
 	if (mode === "migration") return migrationEvidence(root);
 	const content = readBaselineDocument(root, baselineFile);
 	const sections = sectionBodies(content);
@@ -103,34 +100,39 @@ export function baselineEvidence(root: string, mode: string): BaselineEvidence {
 	) {
 		problems.push("resolve all Open Questions");
 	}
-	const versionFor = (text: string) => sha256(JSON.stringify([text, designs]));
+	const versionFor = (text: string) => baselineVersion([text, designs]);
 	return {
 		problems,
 		targets: [baselineFile, ...designs.map(([path]) => path)],
 		content,
 		version: versionFor(content),
 		versionFor,
-		legacyVersion: paths.some(
-			(path) => path !== designFile && existsSync(join(root, path)),
-		)
-			? undefined
-			: sha256(
-					JSON.stringify([
-						content,
-						designs.find(([path]) => path === designFile)?.[1] ?? "",
+		legacyVersions: [
+			sha256(JSON.stringify([content, designs])),
+			...(paths.some(
+				(path) => path !== designFile && existsSync(join(root, path)),
+			)
+				? []
+				: [
+						sha256(
+							JSON.stringify([
+								content,
+								designs.find(([path]) => path === designFile)?.[1] ?? "",
+							]),
+						),
 					]),
-				),
+		],
 	};
 }
 
 export function baselineApproved(
-	proof: BaselineEvidence,
+	proof: ReturnType<typeof baselineEvidence>,
 	approval?: string,
 ): boolean {
 	return (
 		!proof.problems.length &&
 		approval !== undefined &&
-		(approval === proof.version || approval === proof.legacyVersion)
+		[proof.version, ...proof.legacyVersions].includes(approval)
 	);
 }
 

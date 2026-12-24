@@ -278,3 +278,46 @@ test("REQ-1 an example in a comment is not a backlog entry", () => {
 		backlogEntries("<!-- - F099: Example -->\n- F001: Login\n"),
 	).toMatchObject([{ id: "F001", name: "Login" }]);
 });
+
+test.each([
+	[
+		"a path as inputs changed prints it",
+		"trume/00-inputs/",
+		"- Login",
+		"Login",
+	],
+	["an escaped heading from Word", "", "- 1\\. Login", "1. Login"],
+	["a numbered list", "", "1. Login", "Login"],
+	["a nested list", "", "- Login\n  - Refunds", "Login", "brd.md Refunds"],
+])(
+	"REQ-1 the source map accepts %s",
+	(_name, prefix, digest, label, ...left) => {
+		const root = mkdtempSync(join(tmpdir(), "trume-map-"));
+		try {
+			mkdirSync(join(root, "trume/00-inputs"), { recursive: true });
+			mkdirSync(join(root, "trume/00-baseline/inputs"), { recursive: true });
+			writeFileSync(join(root, "trume/00-inputs/brd.md"), "x");
+			const hash = pendingInputs(root)[0]?.sha256.slice(0, 12);
+			for (const [file, text] of [
+				[
+					"trume/00-inputs/INDEX.md",
+					`| ${prefix}brd.md | ${hash} | trume/00-baseline/inputs/brd.md.md | digested: 2026-11-28 |\n`,
+				],
+				[
+					"trume/00-baseline/inputs/brd.md.md",
+					`## Source Headings\n${digest}\n`,
+				],
+				["trume/00-baseline/backlog.md", "- F001 Login\n"],
+				[
+					"trume/00-baseline/source-map.md",
+					`| SRC-1 | ${prefix}brd.md | ${label} | F001 | |\n`,
+				],
+			] as const)
+				writeFileSync(join(root, file), text);
+			expect(pendingInputs(root)).toEqual([]);
+			expect(unmappedHeadings(root)).toEqual(left);
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+	},
+);

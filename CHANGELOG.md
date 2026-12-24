@@ -2,6 +2,29 @@
 
 Each section lists what changed in one release, newest first. `trume upgrade` prints the sections between the project's old version and the new one.
 
+## 1.0.3
+
+### Changed
+
+- Jest and Vitest snapshot files (`*.snap`) are no longer locked with the tests, because a passing run adds new entries to them. Their changes show in the review diff.
+
+### Fixed
+
+- Cursor on Windows: hooks accept a payload that starts with a byte order mark, and find the project when Cursor writes its folder as `/c:/project`.
+- Cursor subagents can edit the files of their role, so `execution: multi` and the REFACTOR step work there.
+- Approved baselines, designs and plans survive a checkout that only changes line endings, and an outdated plan stays outdated.
+- The guard allows `mkdir -p` on a folder with locked tests, inline scripts that only read a locked test, and `(( $(wc -l < file) > 300 ))`.
+- "Merge it, no need to ask me" allows the merge in either word order.
+- TEST accepts a syntax error that product code throws under Vitest and Jest, reads the output of monorepo runners that prefix each line, and rejects more test files that cannot be parsed.
+- A reviewer's verdict counts when the subject names the task as `T01`, `F001-T01` or with its title.
+- Git commands may take ten minutes and print 64 MB, so large checkouts, slow pre-commit hooks and merges of thousands of files work.
+- Cleaning up a merged worktree finishes when a program on Windows had a file in it open.
+- `trume docs read` no longer cuts a long document when its output goes to a pipe on Linux or macOS.
+- The input index and source map accept paths as `trume inputs changed` prints them, plain text for escaped Word headings, and numbered lists. Nested headings in a digest must be mapped too.
+- A spec may write `- None.` under a requirements heading.
+- `trume init` skips folders it may not read when it looks for workspace repos.
+- `install.ps1` works under the Restricted execution policy.
+
 ## 1.0.2
 
 ### Changed

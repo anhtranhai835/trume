@@ -193,6 +193,13 @@ test("Inherit initializes the baseline and binds approval to the existing UI inv
 	);
 	expect(state().documentReviews?.[baselineFile]).toBeDefined();
 	approveBaseline(root);
+	// Git can check the approved documents out with other line endings.
+	for (const file of [baselineFile, "DESIGN.md"])
+		write(
+			file,
+			readFileSync(join(root, file), "utf8").replace(/\r?\n/g, "\r\n"),
+		);
+	expect(baselineContext(root, state())).toBeUndefined();
 	write("DESIGN.md", "# Existing UI\n\nThe form uses larger labels.\n");
 	expect(() => startFeature(root, "Update logic")).toThrow("approve baseline");
 	approveBaseline(root);

@@ -167,7 +167,11 @@ export async function runHook(
 		| undefined;
 	let rootForError: string | undefined;
 	try {
-		const payload: unknown = JSON.parse(input ?? readFileSync(0, "utf8"));
+		// On Windows, Cursor pipes the payload through PowerShell 5.1, which
+		// starts it with a byte order mark.
+		const payload: unknown = JSON.parse(
+			(input ?? readFileSync(0, "utf8")).replace(/^\uFEFF/, ""),
+		);
 		const fields =
 			typeof payload === "object" && payload !== null
 				? (payload as Record<string, unknown>)
@@ -186,8 +190,13 @@ export async function runHook(
 					(typeof fields.loop_count === "number" && fields.loop_count > 0),
 			};
 		const workspaces = fields.workspace_roots ?? fields.workspacePaths;
-		const cwd =
+		let cwd =
 			fields.cwd ?? (Array.isArray(workspaces) ? workspaces[0] : undefined);
+		// Cursor on Windows names a workspace "/c:/project".
+		if (source === "cursor" && typeof cwd === "string") {
+			cwd = cwd.replace(/^\/(?=[a-z]:)/i, "");
+			fields.cwd = cwd;
+		}
 		// Claude's cwd follows the agent out of the project (a sibling
 		// checkout); the project dir stays where the hooks are configured.
 		const owner =
@@ -217,6 +226,15 @@ export async function runHook(
 				?.prompt === event.prompt.trim().slice(0, 300)
 		)
 			event = { ...event, kind: "ignored", event: "PreInvocation" };
+		// Cursor's tool calls do not name their subagent. A subagent has its own
+		// conversation, where the user never typed a prompt, so a call from there
+		// belongs to the run that started last.
+		if (source === "cursor" && event.kind === "tool-pre") {
+			const { agentTypes, userPrompts } = readState(stateFilePath(projectRoot));
+			const run = Object.entries(agentTypes ?? {}).at(-1);
+			if (run && !Object.hasOwn(userPrompts ?? {}, event.sessionId))
+				event = { ...event, agentId: run[0], agentType: run[1] };
+		}
 		if (source === "agy") {
 			const agentType =
 				event.agentId &&

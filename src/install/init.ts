@@ -136,8 +136,16 @@ function reposBlock(root: string): string {
 			)
 			.map((entry) => (dir ? `${dir}/${entry.name}` : entry.name));
 	const isRepo = (path: string) => existsSync(join(root, path, ".git"));
+	const nestedRepos = (path: string) => {
+		try {
+			return folders(path).filter(isRepo);
+		} catch {
+			// A folder init may not list, such as a database volume.
+			return [];
+		}
+	};
 	const paths = folders("")
-		.flatMap((path) => (isRepo(path) ? [path] : folders(path).filter(isRepo)))
+		.flatMap((path) => (isRepo(path) ? [path] : nestedRepos(path)))
 		.sort();
 	if (!paths.length) return "";
 	const lines = [

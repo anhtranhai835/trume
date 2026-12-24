@@ -109,8 +109,9 @@ function inlineTargets(
 	);
 }
 
+// open("a") and open("a", "r") only read.
 const inlineWriteCall =
-	/\b(?:write|append|copy|cp|rename|rm|unlink|truncate|open|create|move|save|touch|replace|chmod)\w*\s*\(|\bBun\.write\s*\(/i;
+	/\bopen\w*\s*\((?!\s*(['"])[^'"]*\1\s*(?:,\s*(['"])r[bt]?\2\s*)?\))|\b(?:write|append|copy|cp|rename|rm|unlink|truncate|create|move|save|touch|chmod)\w*\s*\(|\b(?:Bun\.write|os\.replace)\s*\(|\bPath\([^)]*\)\.replace\s*\(/i;
 
 export function guardPaths(cwd: string, projectRoot: string) {
 	const windows = process.platform === "win32";
@@ -230,9 +231,13 @@ export function collectGuardTargets(
 	const trumeTargets = new Map<string, string>();
 	const trumeMethods = new Set<string>();
 	const lockedTargets = new Map<string, string>();
-	const checkLocked = (key: string) => {
+	// Creating a folder that exists leaves the files in it alone.
+	const checkLocked = (key: string, createsFolder = false) => {
 		for (const entry of lockedEntries) {
-			if (contains(entry.key, key) || contains(key, entry.key))
+			if (
+				contains(entry.key, key) ||
+				(!createsFolder && contains(key, entry.key))
+			)
 				lockedTargets.set(entry.key, entry.rel);
 		}
 	};
@@ -465,7 +470,7 @@ export function collectGuardTargets(
 		const relKey = compare(rel);
 		const overlayDraft = isOverlayDraft(relKey, via);
 		const inProject = contains(rootKey, key);
-		if (inProject) checkLocked(key);
+		if (inProject) checkLocked(key, folderCommand.test(via));
 		const movesOrGit = /^(?:mv|move|move-item|ren|rni|rename-item|git)$/.test(
 			via,
 		);

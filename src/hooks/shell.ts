@@ -362,6 +362,31 @@ function parseCommands(
 			}
 		}
 
+		// In (( $(wc -l < a) > 3 )), only the inner commands can write.
+		if (char === "(" && next === "(" && !word) {
+			const end = closingEnd(command, i + 2, "(", ")");
+			const subs: string[] = [];
+			let rest = command.slice(i + 1, end);
+			for (let at = rest.indexOf("$("); at !== -1; at = rest.indexOf("$(")) {
+				const close = substitutionEnd(rest, at);
+				subs.push(rest.slice(at + 2, close - 1));
+				rest = rest.slice(0, at) + rest.slice(close);
+			}
+			if (
+				subs.length &&
+				command[end] === ")" &&
+				arithmetic.exec(rest)?.[0] === rest
+			) {
+				const raw = command.slice(i, end + 1);
+				result.substitutions.push(
+					...subs.filter((body) => !arithmetic.test(body)),
+				);
+				append(raw, raw);
+				i = end + 1;
+				continue;
+			}
+		}
+
 		const compared =
 			char === "(" && !word && arithmetic.exec(command.slice(i + 1))?.[0];
 		if (compared && command[i + 1 + compared.length] === ")") {

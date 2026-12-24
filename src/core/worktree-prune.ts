@@ -272,8 +272,20 @@ function removeBranchWorktree(
 	}
 	const worktree = git(repoDir, ["worktree", "remove", "--force", checkout]);
 	if (!worktree.ok && existsSync(checkout)) {
-		left.push(`left ${displayPath}: ${worktree.out}`);
-		return false;
+		if (git(checkout, ["rev-parse", "--git-dir"]).ok) {
+			left.push(`left ${displayPath}: ${worktree.out}`);
+			return false;
+		}
+		// On Windows, a file that a program holds open stops the deletion after
+		// Git has unregistered the worktree, so no later prune could finish it.
+		// The caller checked that nothing in it needs keeping.
+		try {
+			rmSync(checkout, { recursive: true, force: true });
+		} catch {
+			left.push(
+				`left ${displayPath}: a program has a file in it open. Close the program, then delete the folder.`,
+			);
+		}
 	}
 	// Let Git recheck ancestry at deletion, using a per-command upstream
 	// for the recorded receiving branch even when HEAD is elsewhere.

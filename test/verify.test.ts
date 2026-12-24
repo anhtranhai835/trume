@@ -792,6 +792,34 @@ describe("verifyStop", () => {
 		},
 	);
 
+	test("REQ-1 a snapshot file that the passing run extends is not locked", async () => {
+		writeFileSync(
+			config,
+			"execution: single\ncommands:\n  test: node run.cjs\n",
+		);
+		mkdirSync(join(root, "test"));
+		const snapshot = "test/calc.test.cjs.snap";
+		writeFileSync(join(root, snapshot), "old\n");
+		writeFileSync(
+			join(root, "run.cjs"),
+			`const fs = require("node:fs");
+if (!fs.existsSync("app.js")) { console.log("FAIL test/calc.test.cjs"); process.exit(1); }
+fs.writeFileSync("${snapshot}", "old\\nnew\\n");`,
+		);
+		initGit();
+		startTask(root, { id: "T01", reqs: ["REQ-1"] });
+		writeFileSync(join(root, "test/calc.test.cjs"), "// REQ-1\n");
+		await verifyStop(event, root);
+		expect(Object.keys(readState(state).task?.lockedTests ?? {})).toEqual([
+			"test/calc.test.cjs",
+		]);
+		writeFileSync(join(root, "app.js"), "0");
+		// The first green run writes the snapshot; the next one is stable.
+		await verifyStop(event, root);
+		await verifyStop(event, root);
+		expect(readState(state).task?.phase).toBe("refactor");
+	});
+
 	test("keeps CODE open for unstable tests, changed locks and incomplete review diffs", async () => {
 		writeFileSync(
 			config,

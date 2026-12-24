@@ -49,7 +49,7 @@ const mergeRefusals = [
 	String.raw`(?<![\p{L}\p{N}_])(?:cancel|stop|abort|keep|giữ(?:\s+lại)?)\s+(?:(?:the|this|that|việc)\s+)?${mergeWord}`,
 	String.raw`(?<![\p{L}\p{N}_])(?<!(?:not|n['’]?t|need\s+to|không|khỏi|đừng)(?:\s+(?:cần|phải))?\s+)(?:(?:ask|check\s+with)\s+me|hỏi\s+(?:tôi|mình|anh))(?![\p{L}])[^.!?\n]{0,40}${mergeWord}`,
 	String.raw`(?<![\p{L}\p{N}_])(?:(?:when|once|after|until)\s+i\b|wait\s+for\s+my\b|(?:chờ|đợi|khi)\s+(?:tôi|mình|anh)(?![\p{L}]))[^.!?\n]{0,40}${mergeWord}`,
-	String.raw`${mergeWord}[^.!?\n]{0,40}(?<![\p{L}])(?:(?:when|once|after|until|if)\s+i\b|myself\b|(?:ask|check\s+with)\s+me\b|wait\s+for\s+my\b|(?:khi|chờ|đợi)\s+(?:tôi|mình|anh)(?![\p{L}])|hỏi\s+tôi)`,
+	String.raw`${mergeWord}[^.!?\n]{0,40}(?<![\p{L}])(?:(?:when|once|after|until|if)\s+i\b|myself\b|khi\s+(?:tôi|mình|anh)(?![\p{L}])|(?<!(?:not|n['’]?t|no\s+need\s+to|không|khỏi|đừng)(?:\s+(?:cần|phải))?\s+)(?:(?:ask|check\s+with)\s+me\b|wait\s+for\s+my\b|(?:chờ|đợi)\s+(?:tôi|mình|anh)(?![\p{L}])|hỏi\s+tôi))`,
 	// A question asks nothing of the agent, except "can you merge it?".
 	String.raw`(?:^|[.!?]\s|\n)(?!\s*(?:please|(?:can|could|would|will)\s+you\s+(?:(?:please|now|just|(?:go\s+ahead|squash|rebase)\s+and)\s+)*merge)\b)(?:[^.!?\n]|[.](?=\S))*${mergeWord}(?:[^.!?\n]|[.](?=\S))*(?<!,\s*(?:ok|okay|alright|please|nhé)\s*)\?(?=\s|$)`,
 	String.raw`${mergeWord}[^.!?,\n]{0,40}(?<![\p{L}])(?:không|khong)\s*(?:[.!,\n]|$)`,

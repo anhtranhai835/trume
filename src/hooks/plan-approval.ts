@@ -8,7 +8,7 @@ import {
 	planSpecCurrent,
 } from "../core/feature-documents.ts";
 import { planEntryProblem, planLegacyEvidence } from "../core/feature-stop.ts";
-import { sha256 } from "../core/hash.ts";
+import { matchesHash, sha256 } from "../core/hash.ts";
 import { stagePath } from "../core/layout.ts";
 import { appendTaskAudit } from "../core/raw-log.ts";
 import { writeAtomic } from "../core/state.ts";
@@ -87,7 +87,7 @@ export function claudePlanExit(
 		"",
 	);
 	const content = featureDocFrontmatter("plan", feature.id) + body;
-	if (feature.planToRevise === sha256(content))
+	if (matchesHash(content, feature.planToRevise ?? ""))
 		return rejection("Update the plan to match the current spec and design.");
 	const problems = docProblems(root, feature, "plan", content);
 	if (problems.length)

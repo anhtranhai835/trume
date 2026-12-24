@@ -9,6 +9,7 @@ import {
 	test,
 } from "bun:test";
 import * as childProcess from "node:child_process";
+import * as fs from "node:fs";
 import {
 	chmodSync,
 	closeSync,
@@ -690,6 +691,25 @@ describe("trume init", () => {
 			tests: ["code/api (npm run test)"],
 			gitWarning: undefined,
 		});
+	});
+
+	test("REQ-1 a folder init may not list does not stop the repo search", () => {
+		write("api/index.ts", "export {};\n");
+		git(join(root, "api"), "init");
+		mkdirSync(join(root, "data"));
+		const list = fs.readdirSync;
+		const denied = spyOn(fs, "readdirSync").mockImplementation(((
+			path: string,
+			options: never,
+		) => {
+			if (path === join(root, "data")) throw new Error("EACCES");
+			return list(path, options);
+		}) as never);
+		try {
+			expect(detectInit(root).location).toContain("api");
+		} finally {
+			denied.mockRestore();
+		}
 	});
 
 	test("reports configured workspace repos even before they are cloned", () => {
@@ -2393,6 +2413,8 @@ test("installer scripts fail when the installed package has no bin even if an ol
 				join(stubBin, "npm.cmd"),
 				'@echo off\r\nif "%1"=="prefix" (echo %TRUME_STUB_PREFIX%& exit /b 0)\r\nif "%1"=="root" (echo %TRUME_STUB_ROOT%& exit /b 0)\r\nexit /b 0\r\n',
 			);
+			// Node also ships npm.ps1, which the Restricted policy blocks.
+			writeFileSync(join(stubBin, "npm.ps1"), "exit 1\r\n");
 			writeFileSync(join(prefix, "trume.cmd"), "@echo 1.2.3\r\n");
 		}
 		writeFileSync(

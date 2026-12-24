@@ -1265,24 +1265,26 @@ test("code phase allows the implementer to edit production code and blocks other
 		reason: expect.stringContaining("only the main thread"),
 	});
 
-	// Reading locked test files stays allowed.
-	expect(
-		guard(
-			mainToolEvent("claude", "Bash", { command: "cat test/calc.test.ts" }),
-			root,
-			opts,
-		),
-	).toEqual({ type: "allow" });
-	expect(
-		guard(
-			mainToolEvent("claude", "Bash", {
-				command:
-					"node -e \"console.log(require('fs').readFileSync('test/calc.test.ts','utf8'))\"",
-			}),
-			root,
-			opts,
-		),
-	).toEqual({ type: "allow" });
+	// Reading locked test files, or creating their existing folder, stays
+	// allowed.
+	for (const command of [
+		"cat test/calc.test.ts",
+		"node -e \"console.log(require('fs').readFileSync('test/calc.test.ts','utf8').replace('a','b'))\"",
+		"python -c \"print(open('test/calc.test.ts').read())\"",
+		"mkdir -p test",
+	]) {
+		expect(
+			guard(mainToolEvent("claude", "Bash", { command }), root, opts),
+		).toEqual({ type: "allow" });
+	}
+	for (const command of [
+		"python -c \"import os; os.replace('a','test/calc.test.ts')\"",
+		"rm -r test",
+	]) {
+		expect(
+			guard(mainToolEvent("claude", "Bash", { command }), root, opts),
+		).toMatchObject({ type: "block", category: "locked-test" });
+	}
 
 	// Implementer subagent with matching small model IS allowed to edit production code.
 	expect(
@@ -1957,6 +1959,9 @@ test("REQ-1 gh pr merge follows the whole message and the latest answer", () => 
 		["block", "merge #42. Actually don't"],
 		["block", "do not, under any circumstances, merge this PR"],
 		["allow", "không cần hỏi tôi, merge luôn"],
+		["allow", "merge #42 luôn, không cần hỏi tôi"],
+		["allow", "merge #42, no need to wait for my review"],
+		["block", "merge #42, but you need to wait for my review"],
 		["allow", "merge #42. Don't delete the branch"],
 		["block", "Is PR #42 ready to merge?"],
 		["block", "có cần merge không?"],

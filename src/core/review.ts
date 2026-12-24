@@ -316,6 +316,20 @@ function projectPath(root: string, path: string): string {
 	return relative(root, absolute).replaceAll("\\", "/");
 }
 
+// "F001-T01", "task T01" and "task `F001-T01` (Login)" all name F001-T01.
+function namesTask(subject: string, taskId: string): boolean {
+	const named = subject
+		.toLowerCase()
+		.replace(/[`"'*]/g, "")
+		.replace(/^the /, "")
+		.replace(/^task\s+/, "");
+	const id = taskId.toLowerCase();
+	return [id, id.replace(/^f\d+-(?=t\d+$)/, "")].some(
+		(name) =>
+			named.startsWith(name) && /^(?:$|[\s:,(])/.test(named.slice(name.length)),
+	);
+}
+
 function finishDocumentReview(
 	event: SubagentStopEvent,
 	root: string,
@@ -522,8 +536,7 @@ function finishSubagent(
 		Object.hasOwn(current.task?.reviewerRuns ?? {}, agent);
 	const reviewsTask =
 		current.task?.phase === "review" &&
-		(named?.toLowerCase().replace(/^the /, "") ===
-			`task ${current.task.id}`.toLowerCase() ||
+		((named !== undefined && namesTask(named, current.task.id)) ||
 			(registeredReviewer &&
 				current.task.reviewerRuns?.[agent] === "task-verdict" &&
 				event.stopHookActive &&

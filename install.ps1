@@ -21,21 +21,23 @@
 		return
 	}
 
+	$onWindows = ($PSVersionTable.PSVersion.Major -lt 6) -or $IsWindows
+	# The Restricted policy, the Windows default, blocks npm.ps1 but not npm.cmd.
+	$npm = if ($onWindows) { 'npm.cmd' } else { 'npm' }
 	Write-Host "Installing trume from github:anhtranhai835/trume#$ref ..."
-	npm install -g "github:anhtranhai835/trume#$ref"
+	& $npm install -g "github:anhtranhai835/trume#$ref"
 	if ($LASTEXITCODE -ne 0) {
 		Write-Host "npm install failed (exit code $LASTEXITCODE)." -ForegroundColor Red
 		return
 	}
 
-	$prefix = (npm prefix -g).Trim()
+	$prefix = (& $npm prefix -g).Trim()
 	# pwsh on macOS/Linux installs into <prefix>/bin like npm on any Unix.
-	$onWindows = ($PSVersionTable.PSVersion.Major -lt 6) -or $IsWindows
 	$binDir = if ($onWindows) { $prefix } else { Join-Path $prefix 'bin' }
 	$installed = if ($onWindows) { Join-Path $binDir 'trume.cmd' } else { Join-Path $binDir 'trume' }
 	# An older install leaves its trume command behind, so ask the package that
 	# was just installed whether it provides one.
-	$package = Join-Path (npm root -g).Trim() '@anhtranhai835/trume/package.json'
+	$package = Join-Path (& $npm root -g).Trim() '@anhtranhai835/trume/package.json'
 	if (-not (Test-Path $installed) -or -not (Test-Path $package) -or -not (Get-Content -Raw $package | ConvertFrom-Json).bin) {
 		Write-Host "npm installed github:anhtranhai835/trume#$ref, but it has no trume command. Set TRUME_REF to the release branch or a commit on it." -ForegroundColor Red
 		return
@@ -56,5 +58,6 @@
 	}
 
 	Write-Host "Installed trume $(& $installed --version)."
-	Write-Host 'Next: cd your-project; trume init'
+	$command = if ($onWindows -and (Get-ExecutionPolicy) -in 'Restricted', 'AllSigned') { 'trume.cmd' } else { 'trume' }
+	Write-Host "Next: cd your-project; $command init"
 }

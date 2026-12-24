@@ -25,7 +25,10 @@ export function git(cwd: string, args: string[]): { ok: boolean; out: string } {
 	const result = spawnSync("git", args, {
 		cwd,
 		encoding: "utf8",
-		timeout: 60_000,
+		// A large checkout or a pre-commit hook that runs the tests takes
+		// minutes, and a merge of thousands of files prints megabytes.
+		timeout: 600_000,
+		maxBuffer: 64 * 1024 * 1024,
 		env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
 	});
 	return {

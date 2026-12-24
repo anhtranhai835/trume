@@ -1518,6 +1518,48 @@ test("REQ-1 an emptied or deleted worktree folder does not block cleanup or a re
 	expect(git(root, "branch", "--list", t01.branch)).toBe("");
 }, 30_000);
 
+test.each([
+	["was released", false],
+	["stays open", true],
+])(
+	"REQ-1 prune finishes when Git could not delete a file that %s",
+	(_name, open) => {
+		const { path, branch } = startTaskWorktree(root, "T01");
+		const inside = readState(stateFilePath(path));
+		writeFileSync(join(path, "src", "a.js"), "export const a = 1;\n");
+		expect(
+			mergeTaskWorktree(path, inside, task("T01", ["src/a.js"])),
+		).toBeUndefined();
+		const run = gitCommands.git;
+		// Windows: Git unregisters the worktree, then fails on the open file.
+		const remove = spyOn(gitCommands, "git").mockImplementation((cwd, args) => {
+			if (args[1] !== "remove") return run(cwd, args);
+			rmSync(join(path, ".git"));
+			run(cwd, ["worktree", "prune"]);
+			return { ok: false, out: "failed to delete" };
+		});
+		const rm = fs.rmSync;
+		const locked = spyOn(fs, "rmSync").mockImplementation((target, options) => {
+			if (open && target === path) throw new Error("EBUSY");
+			rm(target, options);
+		});
+		const left: string[] = [];
+		try {
+			expect(pruneMergedWorktrees(root, left)).toEqual(["T01"]);
+		} finally {
+			remove.mockRestore();
+			locked.mockRestore();
+		}
+		expect(left).toEqual(
+			open ? [expect.stringContaining("delete the folder")] : [],
+		);
+		expect(existsSync(path)).toBe(open);
+		expect(readLocks(root).T01).toBeUndefined();
+		expect(git(root, "branch", "--list", branch)).toBe("");
+	},
+	30_000,
+);
+
 test("REQ-4 TC-1 refuses conflicting Test Plan rows outside the checklist", () => {
 	git(root, "config", "core.autocrlf", "false");
 	const feature = readState(stateFilePath(root)).feature;

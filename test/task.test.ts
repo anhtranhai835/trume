@@ -219,6 +219,7 @@ describe("task lifecycle and test locking", () => {
 	test("REQ-1 RED tells missing behavior from a test that cannot be parsed", () => {
 		const file = "test/new.test.ts";
 		const heading = `${file}:\n\n# Unhandled error between tests\n`;
+		const frame = "\n\n  1 | const parse = () => {\n> 2 |   throw bad;\n";
 		for (const output of [
 			`${heading}SyntaxError: Export named 'add' not found in module '/app/src/calc.ts'.`,
 			`SyntaxError: The requested module '../src/calc.ts' does not provide an export named 'add'\n✖ ${file}`,
@@ -227,6 +228,10 @@ describe("task lifecycle and test locking", () => {
 			`${file}:\nerror: Unexpected status 500\n    at ${file}:3:1\n(fail) REQ-1`,
 			`${file}:1:8 - error TS1192: Module has no default export.`,
 			`SyntaxError: bad price\n    at parse (/app/src/price.js:3:9)\n    at /app/${file}:3:1\n✖ ${file}`,
+			`FAIL ${file} > REQ-1\nSyntaxError: Invalid regular expression: /(/: Unterminated group\n ❯ search src/search.ts:2:10`,
+			`FAIL ${file}\n  ● REQ-1\n    ParseError: bad price${frame}\n      at parse (src/price.js:3:9)`,
+			`packages/a test: ${file}:\npackages/a test: (fail) REQ-1 adds`,
+			`a:test: FAIL ${file}`,
 		])
 			expect(classifyRedRun({ output, passed: false }, [file])).toEqual({
 				ok: true,
@@ -241,11 +246,25 @@ describe("task lifecycle and test locking", () => {
 			`./${file}:5:2: syntax error: unexpected newline`,
 			`/app/${file}(5,10): error CS1002: ; expected`,
 			`${file}:5:2: expected ')', found newline`,
+			`FAIL ${file} [ ${file} ]\nError: Failed to parse source for import analysis because the content contains invalid JS syntax.`,
+			`error: expected \`;\`, found \`}\`\n --> ${file}:4:20`,
 		])
 			expect(classifyRedRun({ output, passed: false }, [file])).toEqual({
 				ok: false,
 				reason: expect.stringContaining("syntax error"),
 			});
+	});
+
+	test("REQ-1 a javac parse error is not red, but a missing symbol is", () => {
+		const file = "src/test/java/FooTest.java";
+		for (const [line, ok] of [
+			[`${file}:2: error: ';' expected`, false],
+			[`[ERROR] /app/${file}:[10,20] ';' expected`, false],
+			[`${file}:2: error: cannot find symbol`, true],
+		] as const)
+			expect(classifyRedRun({ output: line, passed: false }, [file]).ok).toBe(
+				ok,
+			);
 	});
 
 	test("REQ-1 explicit runner results ending in a colon identify the failing test", () => {
@@ -282,6 +301,7 @@ describe("task lifecycle and test locking", () => {
 			["tests/test_new.py", "SKIPPED [1] tests/test_new.py:3: later"],
 			["test/new.test.js", "# Subtest: test/new.test.js"],
 			["test/new.test.js", "    at Object.log (test/new.test.js:2:11)"],
+			["test/new.test.js", "a test: PASS test/new.test.js"],
 		] as const)
 			expect(
 				classifyRedRun({ output: `${line}\nFAIL old`, passed: false }, [file]),

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import {
 	existsSync,
 	mkdirSync,
@@ -11,7 +11,9 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import JSZip from "jszip";
-import { plainHeading, runDocs } from "../src/core/docs.ts";
+import { runCommand } from "../src/cli/user-commands.ts";
+import { plainHeading } from "../src/core/doc-source.ts";
+import { runDocs } from "../src/core/docs.ts";
 import { unmappedHeadings } from "../src/core/inputs.ts";
 import { runCli } from "./fixtures/cli.ts";
 
@@ -366,4 +368,24 @@ test("docs read --markdown refuses unknown flags and files it cannot convert", a
 	const result = await convert(["spec.doc"]);
 	expect(result.code).toBe(1);
 	expect(result.output).toContain("spec.doc: not a .docx or .pdf file");
+});
+
+test("REQ-1 docs read leaves the process running until a pipe took the whole document", async () => {
+	writeFileSync(source("requirements.docx"), await docxFixture());
+	const { exitCode } = process;
+	const directory = process.cwd();
+	const log = spyOn(console, "log").mockImplementation(() => {});
+	const exit = spyOn(process, "exit").mockImplementation(() => {
+		throw new Error("exit");
+	});
+	try {
+		process.chdir(root);
+		await runCommand("docs", ["read", source("requirements.docx")]);
+		expect(log.mock.calls.join()).toContain("Source paragraph.");
+	} finally {
+		process.chdir(directory);
+		process.exitCode = exitCode ?? 0;
+		log.mockRestore();
+		exit.mockRestore();
+	}
 });

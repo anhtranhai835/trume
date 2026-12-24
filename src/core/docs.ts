@@ -16,7 +16,7 @@ import mammoth from "mammoth";
 import TurndownService from "turndown";
 import { gfm } from "turndown-plugin-gfm";
 import { extractText, getDocumentProxy } from "unpdf";
-import { convertedMarker } from "./doc-source.ts";
+import { convertedMarker, plainHeading } from "./doc-source.ts";
 import { sha256 } from "./hash.ts";
 import { baselineSources, inputsDirectory } from "./layout.ts";
 import { writeAtomic } from "./state.ts";
@@ -140,17 +140,6 @@ function copyPath(source: string): string {
 	});
 	return join(folder, `${clash ? name : stem(name)}.md`);
 }
-
-// Word headings may come out bold (**Requirements**) or escaped
-// (1\. Scope): compare plain text. __Bold__ loses its markers; user_id
-// keeps its underscore.
-export const plainHeading = (text = "") =>
-	text
-		.replace(/\\([\\`*_{}[\]()#+\-.!>~|])/g, "$1")
-		.replace(/[*`]/g, "")
-		.replace(/(^|\W)_+|_+(?=\W|$)/g, "$1")
-		.trim()
-		.toLowerCase();
 
 function within(directory: string, file: string) {
 	const rel = relative(directory, file);

@@ -649,6 +649,26 @@ describe("handleSubagentStop", () => {
 		expect(readState(statePath).task?.phase).toBe("done");
 	});
 
+	test.each([
+		["T01", true],
+		["task `F001-T01` (Support tabs)", true],
+		["the task F001-T01: Support tabs", true],
+		["F002-T01", false],
+		["task F001-T012", false],
+	])("REQ-1 the subject %s names task F001-T01: %p", (subject, matches) => {
+		seedTask("review", 0);
+		updateState(statePath, (state) => {
+			if (state.task) state.task.id = "F001-T01";
+		});
+		handleSubagentStop(
+			subagentStopEvent({
+				lastMessage: `Reviewed: ${subject}\n\nVERDICT: fail`,
+			}),
+			root,
+		);
+		expect(readState(statePath).task?.phase).toBe(matches ? "code" : "review");
+	});
+
 	test.each(["pass", "fail"])(
 		"a stale %s review does not use a review attempt",
 		(verdict) => {

@@ -182,7 +182,10 @@ function untaggedRequirements(content: string): string[] {
 	const requirements = sectionBodies(content).get("Requirements") ?? "";
 	return unfencedLines(requirements)
 		.filter(
-			(line) => /^[-*]\s+\S/.test(line) && !/^[-*]\s*REQ-\d+\b/.test(line),
+			(line) =>
+				/^[-*]\s+\S/.test(line) &&
+				!/^[-*]\s*REQ-\d+\b/.test(line) &&
+				!noneLine.test(line.trim()),
 		)
 		.map((line) => line.replace(/^[-*]\s+/, "").trim());
 }

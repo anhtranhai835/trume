@@ -395,8 +395,11 @@ export async function runCommand(
 						commandArgs,
 					)
 				: runInputs(root, commandArgs);
+		// process.exit would drop the part of a long document that a pipe has
+		// not taken yet.
 		console.log(result.lines.join("\n"));
-		process.exit(result.code);
+		process.exitCode = result.code;
+		return;
 	}
 
 	if (command !== "hook") {

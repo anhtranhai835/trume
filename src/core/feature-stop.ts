@@ -262,7 +262,7 @@ export function featureStop(
 		content === renderFeatureDoc(doc, feature, projectRoot);
 	if (
 		doc === "plan" &&
-		feature.planToRevise === sha256(content) &&
+		matchesHash(content, feature.planToRevise ?? "") &&
 		!untouched
 	) {
 		return remindOnce(

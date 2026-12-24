@@ -43,6 +43,8 @@ import { carryTestBaseline, changedLockedTests } from "./test-lock.ts";
 
 // No state update takes this long, so an older lock was left by a dead hook.
 export const staleLockMs = 60_000;
+// The worktree lock is held while one git command runs, for up to ten minutes.
+export const staleWorktreeLockMs = 600_000;
 
 export function resume(projectRoot: string, givenId?: string): string {
 	const before = readState(stateFilePath(projectRoot));
@@ -410,7 +412,8 @@ export function doctor(projectRoot: string): { ok: boolean; lines: string[] } {
 		[".trume/worktrees.lock", "task worktree"],
 	] as const) {
 		const lock = statSync(join(projectRoot, file), { throwIfNoEntry: false });
-		if (lock && Date.now() - lock.mtimeMs < staleLockMs)
+		const staleMs = name === "state" ? staleLockMs : staleWorktreeLockMs;
+		if (lock && Date.now() - lock.mtimeMs < staleMs)
 			lines.push(
 				`… ${name === "state" ? "State is" : "Task worktrees are"} busy: another trume command is updating them; run trume doctor again.`,
 			);

@@ -20,6 +20,7 @@ import {
 	doctor,
 	resume,
 	staleLockMs,
+	staleWorktreeLockMs,
 	statusReport,
 } from "../src/core/project-commands.ts";
 import { appendLog } from "../src/core/raw-log.ts";
@@ -893,7 +894,7 @@ describe("doctor", () => {
 		installMissingAgents(root);
 		const lock = join(root, ".trume", "worktrees.lock");
 		writeFileSync(lock, "");
-		const old = new Date(Date.now() - staleLockMs - 1_000);
+		const old = new Date(Date.now() - staleWorktreeLockMs - 1_000);
 		utimesSync(lock, old, old);
 		const result = doctor(root);
 		expect(result.ok).toBe(false);

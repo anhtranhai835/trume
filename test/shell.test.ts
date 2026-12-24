@@ -796,3 +796,16 @@ test.each([
 		[...targets],
 	);
 });
+
+test.each([
+	["(( $(wc -l < src/a.ts) > 300 ))", []],
+	["(( $(echo $((1 > 0)) | tee n.txt) > 300 ))", [["n.txt", "tee"]]],
+	["((echo $(ls) > src/a.ts))", [["src/a.ts", "redirect"]]],
+])("REQ-1 only the commands inside %s write", (command, expected) => {
+	expect(
+		shellWriteTargets(command, "claude").map(({ target, via }) => [
+			target,
+			via,
+		]),
+	).toEqual(expected);
+});

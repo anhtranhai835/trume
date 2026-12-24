@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
-import { recordSpecDesign } from "../src/core/design.ts";
+import { designEvidence, recordSpecDesign } from "../src/core/design.ts";
 import * as featureState from "../src/core/feature.ts";
 import {
 	closeWork,
@@ -26,6 +26,7 @@ import {
 import { featureStop } from "../src/core/feature-stop.ts";
 import { featureTaskStop, startNextTask } from "../src/core/feature-tasks.ts";
 import { setOverride } from "../src/core/gates.ts";
+import { sha256 } from "../src/core/hash.ts";
 import {
 	inputBacklog,
 	nextBacklogFeature,
@@ -402,6 +403,18 @@ describe("UI design", () => {
 			type: "continue",
 			reason: expect.stringContaining("still matches a rejected option"),
 		});
+	});
+
+	test("REQ-1 line endings do not void a design choice", () => {
+		beginDesign();
+		prepareDesign();
+		const { version } = designEvidence(root);
+		for (const file of ["grill-ui.md", "design.md"])
+			writeFileSync(
+				design(file),
+				readFileSync(design(file), "utf8").replace(/\r?\n/g, "\r\n"),
+			);
+		expect(designEvidence(root).version).toBe(version);
 	});
 
 	test("records the design choice in an indented Changelog table", () => {
@@ -1208,7 +1221,8 @@ describe("spec and plan validation", () => {
 			layeredLoginPlan.replace("Keep the same writer.", "Reuse the writer."),
 		);
 		expect(() => approve?.()).toThrow("Present the current valid plan");
-		writeFileSync(doc("plan"), layeredLoginPlan);
+		// Git can check the presented plan out with other line endings.
+		writeFileSync(doc("plan"), layeredLoginPlan.replaceAll("\n", "\r\n"));
 		expect(approve?.()).toContain("approved trume/05-plans/F001-login.md");
 		expect(featureStop(root, "plan")).toMatchObject({
 			reason:
@@ -1235,6 +1249,20 @@ describe("spec and plan validation", () => {
 		expect(next?.()).toContain("the plan of F001 is valid (1 tasks)");
 		expect(feature()?.phase).toBe("implement");
 		expect(featureStop(root)).toBeUndefined();
+	});
+
+	test("REQ-2 a plan that predates the spec stays outdated with other line endings", () => {
+		toSpec();
+		fill(doc("spec"));
+		approveDoc(root, "F001", "spec");
+		featureStop(root, "plan");
+		runtimeState.updateState(runtimeState.stateFilePath(root), (state) => {
+			if (state.feature) state.feature.planToRevise = sha256(layeredLoginPlan);
+		});
+		writeFileSync(doc("plan"), layeredLoginPlan.replaceAll("\n", "\r\n"));
+		expect(featureStop(root, "plan", true)).toMatchObject({
+			reason: expect.stringContaining("the plan predates"),
+		});
 	});
 
 	test("REQ-3, Bug 12: Claude applies PLAN gates and saves the approved response with one header", async () => {

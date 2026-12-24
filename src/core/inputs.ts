@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { convertedSourceName } from "./doc-source.ts";
+import { convertedSourceName, plainHeading } from "./doc-source.ts";
 import { matchesHash, sha256 } from "./hash.ts";
 import { trumeCommand } from "./install-paths.ts";
 import {
@@ -29,6 +29,13 @@ export const emptyInputIndex = [
 
 type InputFingerprint = { file: string; sha256: string };
 
+// "trume inputs changed" prints paths from the project root, so a File cell
+// may keep that prefix.
+const inputName = (cell: string) =>
+	cell.startsWith(`${inputsDirectory}/`)
+		? cell.slice(inputsDirectory.length + 1)
+		: cell;
+
 export function changedInputs(
 	index: string,
 	files: readonly InputFingerprint[],
@@ -40,7 +47,10 @@ export function changedInputs(
 			line,
 		);
 		if (row?.[1] && row[2])
-			known.set(row[1].trim().replaceAll("\\|", "|"), row[2].toLowerCase());
+			known.set(
+				inputName(row[1].trim().replaceAll("\\|", "|")),
+				row[2].toLowerCase(),
+			);
 	}
 	return files.filter(({ file, sha256 }) => {
 		const digested = known.get(file);
@@ -385,7 +395,8 @@ function indexedInputs(root: string) {
 	return readOptional(join(root, inputIndex))
 		.split(/\r?\n/)
 		.map(tableCells)
-		.filter((cells) => /^[a-f0-9]{12}$/i.test(cells[1] ?? ""));
+		.filter((cells) => /^[a-f0-9]{12}$/i.test(cells[1] ?? ""))
+		.map(([file = "", ...cells]) => [inputName(file), ...cells]);
 }
 
 function validDigestDate(value?: string): boolean {
@@ -434,9 +445,10 @@ function sourceRows(root: string) {
 					target &&
 					(/^F\d+$/i.test(target)
 						? features.has(target.toUpperCase())
-						: target.toLowerCase() === "out of scope" && reason),
+						: /^out[ -]of[ -]scope$/i.test(target) && reason),
 			),
-		);
+		)
+		.map(([id = "", file = "", ...cells]) => [id, inputName(file), ...cells]);
 }
 
 export function inputSources(root: string, featureId: string) {
@@ -471,7 +483,8 @@ export function unmappedHeadings(root: string, docs = false): string[] {
 				(heading) =>
 					!rows.some(
 						([, source, label]) =>
-							(source === file || source === copy) && label === heading,
+							(source === file || source === copy) &&
+							plainHeading(label) === plainHeading(heading),
 					),
 			)
 			.map((heading) => `${file} ${heading}`);
@@ -508,7 +521,9 @@ function digestHeadings(content: string): string[] {
 	return markdownLines(
 		sectionBodies(content).get("Source Headings") ?? "",
 	).flatMap(({ line, fenced }) =>
-		fenced ? [] : (/^-\s+(.+)\r?$/.exec(line)?.[1]?.trim() ?? []),
+		fenced
+			? []
+			: (/^\s*(?:[-*+]|\d+[.)])\s+(.+)\r?$/.exec(line)?.[1]?.trim() ?? []),
 	);
 }
 

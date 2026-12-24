@@ -163,6 +163,11 @@ function inventoryProblems(backlog: string, map: string): string[] {
 	return problems;
 }
 
+// A checkout can rewrite the line endings of every document, so they do not
+// count. Up to 1.0.2 they did: legacyVersions keeps those approvals valid.
+export const baselineVersion = (documents: unknown) =>
+	sha256(JSON.stringify(documents).replaceAll("\\r\\n", "\\n"));
+
 export function migrationEvidence(root: string) {
 	const content = readBaselineDocument(root, baselineFile);
 	const map = readBaselineDocument(root, unitMap);
@@ -207,13 +212,13 @@ export function migrationEvidence(root: string) {
 	)
 		problems.push("restore the Deviations table in deviation-log.md");
 	// Approved deviations are recorded during implementation. They have a separate cutover review.
-	const versionFor = (text: string) =>
-		sha256(JSON.stringify([text, map, rules]));
+	const versionFor = (text: string) => baselineVersion([text, map, rules]);
 	return {
 		problems,
 		targets: [baselineFile, unitMap, semantics, deviationLog],
 		content,
 		version: versionFor(content),
 		versionFor,
+		legacyVersions: [sha256(JSON.stringify([content, map, rules]))],
 	};
 }
