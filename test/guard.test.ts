@@ -2458,3 +2458,38 @@ test("REQ-1 R5-08: Cursor Delete cannot remove the active plan or spec during re
 		});
 	}
 });
+
+test("REQ-1 the guard tells reads and cleanup of locked tests from writes", () => {
+	const lockedTests = {
+		"test/calc.test.ts": "a".repeat(64),
+		"tests/test_calc.py": "b".repeat(64),
+	};
+	const python = (code: string) => `python -c "${code}"`;
+	for (const [command, type] of [
+		[
+			python("print(open('tests/test_calc.py', encoding='utf-8').read())"),
+			"allow",
+		],
+		[python("open('tests/test_calc.py', encoding='utf-8', mode='w')"), "block"],
+		[
+			"node -e \"process.stdout.write(require('fs').readFileSync('test/calc.test.ts','utf8'))\"",
+			"allow",
+		],
+		["@'\nopen('tests/test_calc.py','w').write('x')\n'@ | python -", "block"],
+		["find . -type d -name __pycache__ -exec rm -rf {} +", "allow"],
+		["find . -name '*.py' -delete", "block"],
+		["find . -not -name '*.pyc' -delete", "block"],
+		['Set-Content "$PWD/test/calc.test.ts" x', "block"],
+		["Remove-Item Env:FOO", "allow"],
+		["git stash push -m wip -- src/calc.ts", "allow"],
+		["git stash push -m wip", "block"],
+	] as const)
+		expect([
+			command,
+			guard(mainToolEvent("claude", "Bash", { command }), "C:/proj", {
+				state: { attempts: {}, task: { ...codePhaseTask, lockedTests } },
+				execution: "single",
+				paths: defaultPaths,
+			}).type,
+		]).toEqual([command, type]);
+});

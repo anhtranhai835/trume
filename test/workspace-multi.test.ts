@@ -437,10 +437,15 @@ test("a task workspace runs a suite declared at the workspace root", async () =>
 	expect(
 		mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), task),
 	).toContain("workspace root test inputs differ from the parent");
-	writeFileSync(parentScript, originalScript);
+	// Copying the parent's version into the task settles the difference.
+	writeFileSync(
+		join(workspace, "scripts/checks/suite.cjs"),
+		readFileSync(parentScript),
+	);
 	expect(
 		mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), task),
 	).toBeUndefined();
+	writeFileSync(parentScript, originalScript);
 	updateState(stateFilePath(root), (state) => {
 		const feature = state.feature;
 		const reopened = feature?.tasks?.[0];

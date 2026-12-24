@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { claudeToEvent } from "../src/adapters/claude.ts";
 import {
 	characterizationGuard,
 	inventoryFile,
@@ -32,13 +33,19 @@ import {
 	readLocks,
 	updateLocks,
 } from "../src/core/task-locks.ts";
-import { hashFile, reopenTest } from "../src/core/test-lock.ts";
+import {
+	acceptSyncedTests,
+	hashFile,
+	reopenTest,
+} from "../src/core/test-lock.ts";
 import { suiteFingerprint } from "../src/core/test-runner.ts";
 import { verifyStop } from "../src/core/verify.ts";
 import { startTaskWorktree } from "../src/core/worktree.ts";
 import { mergeTaskWorktree } from "../src/core/worktree-merge.ts";
 import { pruneMergedWorktrees } from "../src/core/worktree-prune.ts";
+import { guard } from "../src/hooks/guard.ts";
 import { initProject } from "../src/install/init.ts";
+import claudePreTool from "./fixtures/claude-code/PreToolUse-subagent.json";
 import { runCli } from "./fixtures/cli.ts";
 import { git } from "./fixtures/git.ts";
 import { layeredLoginPlan } from "./fixtures/plan.ts";
@@ -1140,6 +1147,9 @@ test("a kept worktree of a closed feature does not block the next feature's T01"
 }, 30_000);
 
 test("cleanup keeps a worktree whose agent file is the user's own", () => {
+	// Git then lists the ignored folder, not the files in it.
+	writeFileSync(join(root, ".gitignore"), ".trume/\n.claude/\n");
+	git(root, "commit", "-qam", "ignore");
 	const t01 = startTaskWorktree(root, "T01");
 	const inside = readState(stateFilePath(t01.path));
 	const planT01 = inside.feature?.tasks?.[0];
@@ -1153,6 +1163,8 @@ test("cleanup keeps a worktree whose agent file is the user's own", () => {
 	expect(pruneMergedWorktrees(root, left)).toEqual([]);
 	expect(readFileSync(agent, "utf8")).toBe("# My implementer\n");
 	expect(left.join("\n")).toContain("not merged");
+	writeFileSync(agent, "trume-generated\n");
+	expect(pruneMergedWorktrees(root)).toEqual(["T01"]);
 }, 30_000);
 
 test("cleanup compares with the branch the task merged into, not its upstream", () => {
@@ -1668,3 +1680,84 @@ test("REQ-1 a tag named like the main branch does not open it for task merges", 
 	git(root, "tag", "main");
 	expect(() => startTaskWorktree(root, "T01")).toThrow("never into");
 });
+
+test("REQ-1 a task merge never replaces a file that the main checkout ignores", () => {
+	writeFileSync(join(root, ".gitignore"), ".trume/\nlocal.json\n");
+	git(root, "commit", "-qam", "ignore");
+	writeFileSync(join(root, "local.json"), "mine\n");
+	const t01 = startTaskWorktree(root, "T01");
+	writeFileSync(join(t01.path, ".gitignore"), ".trume/\n");
+	writeFileSync(join(t01.path, "local.json"), "default\n");
+	const inside = readState(stateFilePath(t01.path));
+	const planned = inside.feature?.tasks?.[0];
+	if (!planned) throw new Error("missing T01");
+	expect(mergeTaskWorktree(t01.path, inside, planned)).toContain("local.json");
+	expect(readFileSync(join(root, "local.json"), "utf8")).toBe("mine\n");
+}, 30_000);
+
+test("REQ-1 a merge that was committed but not recorded is completed", () => {
+	const t01 = startTaskWorktree(root, "T01");
+	const inside = readState(stateFilePath(t01.path));
+	const planned = inside.feature?.tasks?.[0];
+	if (!planned) throw new Error("missing T01");
+	writeFileSync(join(t01.path, "src", "a.js"), "export const a = 1;\n");
+	git(t01.path, "commit", "-qam", "work");
+	git(root, "merge", "-q", "--no-ff", "-m", "By hand", t01.branch);
+	expect(mergeTaskWorktree(t01.path, inside, planned)).toContain(
+		"integrated outside trume",
+	);
+	git(root, "commit", "-q", "--amend", "-m", "Merge T01 (F001) into feat");
+	expect(mergeTaskWorktree(t01.path, inside, planned)).toBeUndefined();
+	expect(readLocks(root).T01?.merged).toBe(true);
+}, 30_000);
+
+test("REQ-1 merging the feature branch keeps a sibling task's test and relocks it", () => {
+	git(root, "config", "core.autocrlf", "false");
+	const file = "test/base.test.js";
+	mkdirSync(join(root, "test"));
+	writeFileSync(join(root, file), "// base\n");
+	git(root, "add", ".");
+	git(root, "commit", "-qm", "test");
+	const t01 = startTaskWorktree(root, "T01");
+	const copy = join(t01.path, file);
+	const old = hashFile(copy);
+	updateState(stateFilePath(t01.path), (state) => {
+		state.task = {
+			id: "F001-T01",
+			phase: "code",
+			reqs: ["REQ-1"],
+			baseTestSnapshots: { [file]: old },
+			lockedTests: { [file]: old },
+			reviewStatus: "pending",
+		};
+	});
+	const lock = () => {
+		acceptSyncedTests(t01.path);
+		return readState(stateFilePath(t01.path)).task?.lockedTests[file];
+	};
+	writeFileSync(copy, "// weaker\n");
+	expect(lock()).toBe(old);
+	git(t01.path, "checkout", "-q", "--", file);
+	writeFileSync(join(root, file), "// base\n// sibling\n");
+	git(root, "commit", "-qam", "sibling");
+	for (const [command, type] of [
+		["git merge main", "block"],
+		["git merge feat", "allow"],
+	] as const)
+		expect(
+			guard(
+				claudeToEvent({
+					...claudePreTool,
+					agent_id: undefined,
+					agent_type: undefined,
+					cwd: t01.path,
+					tool_name: "Bash",
+					tool_input: { command },
+				}),
+				t01.path,
+				{ state: readState(stateFilePath(t01.path)) },
+			).type,
+		).toBe(type);
+	git(t01.path, "merge", "-q", "feat");
+	expect(lock()).toBe(hashFile(join(root, file)));
+}, 30_000);

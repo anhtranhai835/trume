@@ -6,11 +6,20 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 
 ### Changed
 
-- trume no longer guesses from the wording of a message whether the user wants a merge. The first `gh pr merge` of a pull request makes the agent ask "Merge PR 42?" once. On Yes it merges, and any other answer leaves the pull request open.
+- trume no longer guesses from the wording of a message whether the user wants a merge. The first `gh pr merge` of a pull request makes the agent ask "Merge PR 42?" once. On Yes it merges, and any other answer leaves the pull request open. Each pull request needs its own yes, and a workspace names the repo with `-R`.
 - Jest and Vitest snapshot files (`*.snap`) are no longer locked with the tests, because a passing run adds new entries to them. Their changes show in the review diff.
 
 ### Fixed
 
+- Resolving a task's merge conflict keeps the tests that a parallel task added to a shared file, and the guard allows `git merge <feature branch>` in the task's worktree.
+- A task merge no longer overwrites or deletes a file that the main checkout ignores.
+- A task merge that was interrupted after its commit can be completed. A task that copied a changed workspace root file from the main checkout can merge.
+- Merged worktrees are removed in projects that ignore `.claude/`.
+- Stopping the agent, or sending a message while it works, no longer counts as a failed attempt or drops the new message in Cursor and Antigravity. A subagent that was stopped finishes no step.
+- A vendored install runs its Claude Code hooks on Windows without Git Bash. Run `trume upgrade` to update the hook commands.
+- Input files whose accented names come from a Mac can be marked digested.
+- The guard sees PowerShell here-strings piped to an interpreter and paths that start with `$PWD`. It allows reading a locked test with `encoding=`, deleting by name with `find`, stashing named files, and PowerShell drives such as `Env:`.
+- TEST rejects a file in which Jest or Vitest finds no tests, and PHP and `node --test` files that cannot be parsed. It accepts a Maven failure that names only the class.
 - Cursor on Windows: hooks accept a payload that starts with a byte order mark, and find the project when Cursor writes its folder as `/c:/project`.
 - Cursor subagents can edit the files of their role, so `execution: multi` and the REFACTOR step work there.
 - Approved baselines, designs and plans survive a checkout that only changes line endings, and an outdated plan stays outdated.
