@@ -42,7 +42,9 @@ const mergeRefusals = [
 	String.raw`(?<![\p{L}\p{N}_])(?:not|never|without|cannot|\p{L}+n['’]t|(?:do|ca|wo|should|must)nt|(?:should|shall)\s+(?:we|i|you)|đừng|có\s+nên)(?![\p{L}\p{N}_])(?:[^.!?,\n]{0,20}|\s*,[^.!?\n]{0,40}|[^.!?\n]{0,60}(?:or|nor|hay|hoặc)\s+)${mergeWord}`,
 	String.raw`(?<![\p{L}\p{N}_])(?:hold\s+off|khoan|not\s+(?:yet|now)|before(?!\s*,)|until(?![^.!?\n]*\bthen\b)|avoid|(?:skip|leave)(?![^.!?\n]*\band\s+merge\b)|trước\s+khi)(?![\p{L}\p{N}_])[^.!?\n]{0,20}${mergeWord}`,
 	// These must sit next to the merge: "không có lỗi thì merge" asks for it.
-	String.raw`(?<![\p{L}\p{N}_])(?:no(?:\s+need\s+(?:to|for))?|(?:không|khong|ko|chưa|chua)(?:\s+(?:được|phép|nên|cần|muốn|phải|cho|vội|tự)){0,2})\s+${mergeWord}`,
+	String.raw`(?<![\p{L}\p{N}_])(?:no(?:\s+need\s+(?:to|for))?|(?:không|khong|ko|chưa|chua)(?:\s+(?:được|phép|nên|cần|muốn|phải|cho|vội|tự)){0,3})\s+${mergeWord}`,
+	// A complaint or a ban: "sao lại tự merge", "ai cho merge".
+	String.raw`(?<![\p{L}\p{N}_])(?:(?<!không\s+)sao|ai\s+(?:cho|bảo|được)|cấm)(?![\p{L}])[^.!?,\n]{0,20}${mergeWord}`,
 	String.raw`${mergeWord},?\s+(?:(?:or|nor|hay|hoặc)\b|thì\s+để\s+(?:tôi|mình|anh|em)(?![\p{L}]))`,
 	// The user merges, or has to answer first.
 	String.raw`(?<![\p{L}\p{N}_])(?:i(?:['’]ll|\s+will)[^.!?,\n]{0,20}|let\s+me\s+|để\s+\S+\s+|(?:tôi|mình|anh|em)\s+(?:sẽ|(?:(?:sẽ|muốn)\s+)?tự)\s+)${mergeWord}`,
