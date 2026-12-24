@@ -2225,7 +2225,7 @@ describe("tasks from the plan", () => {
 		["parked", "code"],
 		["active", "test"],
 	] as const)(
-		"resuming a feature leaves other committed work out of its %s %s task",
+		"REQ-1 resuming a feature leaves other committed work out of its %s %s task",
 		(location, phase) => {
 			const backlog = join(root, inputBacklog);
 			mkdirSync(dirname(backlog), { recursive: true });

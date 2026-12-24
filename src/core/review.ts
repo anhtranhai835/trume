@@ -518,7 +518,8 @@ function finishSubagent(
 		Object.hasOwn(current.task?.reviewerRuns ?? {}, agent);
 	const reviewsTask =
 		current.task?.phase === "review" &&
-		(named === `task ${current.task.id}` ||
+		(named?.toLowerCase().replace(/^the /, "") ===
+			`task ${current.task.id}`.toLowerCase() ||
 			(registeredReviewer &&
 				current.task.reviewerRuns?.[agent] === "task-verdict" &&
 				event.stopHookActive &&

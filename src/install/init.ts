@@ -8,7 +8,7 @@ import {
 	renderInheritInventory,
 } from "../core/characterize.ts";
 import { ensureFeedbackFile, feedbackFile } from "../core/feedback.ts";
-import { currentBranch, gitOutput, parseRemoteUrl } from "../core/git.ts";
+import { gitOutput, mainBranchName, parseRemoteUrl } from "../core/git.ts";
 import { sha256 } from "../core/hash.ts";
 import { appliedVersionFile, vendorDir } from "../core/install-paths.ts";
 import { migrationTemplates } from "../core/migration-baseline.ts";
@@ -132,8 +132,7 @@ function reposBlock(root: string): string {
 				(entry) =>
 					entry.isDirectory() &&
 					!entry.name.startsWith(".") &&
-					entry.name !== "node_modules" &&
-					/^[A-Za-z0-9_.-]+$/.test(entry.name),
+					entry.name !== "node_modules",
 			)
 			.map((entry) => (dir ? `${dir}/${entry.name}` : entry.name));
 	const isRepo = (path: string) => existsSync(join(root, path, ".git"));
@@ -147,18 +146,21 @@ function reposBlock(root: string): string {
 		"# gets the branch feat/<feature> in each repo it changes.",
 		"repos:",
 	];
-	const shorts = paths.map((path) => basename(path));
+	// A repo's key holds no spaces or other special characters; its path can.
+	const keyOf = (path: string) =>
+		path.replaceAll("/", "-").replace(/[^A-Za-z0-9_.-]+/g, "-");
+	const shorts = paths.map((path) => keyOf(basename(path)));
 	const reserved = new Set(shorts);
 	for (const path of paths) {
 		// The folder name is the key; a nested repo whose name clashes keeps
 		// its whole path (code/frontend -> code-frontend).
-		const short = basename(path);
+		const short = keyOf(basename(path));
 		let name = short;
 		if (
-			path.includes("/") &&
+			(path.includes("/") || short !== path) &&
 			shorts.indexOf(short) !== shorts.lastIndexOf(short)
 		) {
-			const prefix = path.replaceAll("/", "-");
+			const prefix = keyOf(path);
 			name = prefix;
 			for (let suffix = 2; reserved.has(name); suffix++) {
 				name = `${prefix}-${suffix}`;
@@ -168,7 +170,7 @@ function reposBlock(root: string): string {
 		lines.push(`  ${name}:`, `    path: ${yamlString(path)}`);
 		const remote = originUrl(join(root, path));
 		if (remote) lines.push(`    remote: ${yamlString(remote)}`);
-		const branch = currentBranch(join(root, path));
+		const branch = mainBranchName(join(root, path));
 		if (branch) lines.push(`    mainBranch: ${yamlString(branch)}`);
 		// Only the test runs per repo (Stop and Evaluate).
 		const commands = detectCommands(join(root, path)).filter((line) =>
@@ -207,11 +209,16 @@ export function originUrl(dir: string): string | undefined {
 // Clones a workspace repo a teammate does not have yet. "--" ends the options
 // and the ext transport is off, so a remote in project.yaml cannot run a
 // command.
-function cloneRepo(remote: string, target: string): string | undefined {
+function cloneRepo(
+	remote: string,
+	target: string,
+	cwd: string,
+): string | undefined {
 	const result = spawnSync(
 		"git",
 		["-c", "protocol.ext.allow=never", "clone", "--", remote, target],
-		{ encoding: "utf8", windowsHide: true, timeout: 600_000 },
+		// A relative remote starts at the project root, wherever init runs.
+		{ cwd, encoding: "utf8", windowsHide: true, timeout: 600_000 },
 	);
 	if (!result.error && result.status === 0) return undefined;
 	return (
@@ -405,7 +412,7 @@ export function initProject(
 			? (selectedConfig ?? currentConfig)
 			: generate(configPath, () => {
 					const repos = reposBlock(root);
-					const branch = repos ? undefined : currentBranch(root);
+					const branch = repos ? undefined : mainBranchName(root);
 					const sourcePaths =
 						options.mode === "inherit" ? '["**"]' : '["src/**"]';
 					return projectConfigTemplate
@@ -467,7 +474,7 @@ export function initProject(
 		}
 		plan.clone = [...(plan.clone ?? []), { path, remote }];
 		actions.push(() => {
-			const problem = cloneRepo(remote, join(root, path));
+			const problem = cloneRepo(remote, join(root, path), root);
 			lines.push(
 				problem
 					? `✗ could not clone ${key} from ${remote}: ${problem}`
@@ -616,7 +623,8 @@ export function initProject(
 		selectedConfig !== currentConfig
 	)
 		schedule(configPath, selectedConfig);
-	if (!lines.length && !plan.remove.length) lines.push("✓ already up to date");
+	if (!lines.length && !plan.remove.length && !plan.clone)
+		lines.push("✓ already up to date");
 	const nextManifest = `${JSON.stringify(manifest, null, 2)}\n`;
 	if (
 		nextManifest !== manifestText &&

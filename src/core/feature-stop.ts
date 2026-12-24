@@ -32,7 +32,7 @@ import {
 } from "./feature-documents.ts";
 import { advanceTask } from "./feature-tasks.ts";
 import { foundationProblems } from "./foundation.ts";
-import { sha256 } from "./hash.ts";
+import { matchesHash, sha256 } from "./hash.ts";
 import {
 	initialInputsForPhase,
 	pendingInitialInputs,
@@ -434,7 +434,7 @@ export function featureStop(
 	}
 	if (feature.layeredPlan) {
 		const version = sha256(content);
-		if (feature.approvals?.plan !== version)
+		if (!matchesHash(content, feature.approvals?.plan ?? ""))
 			return requestPlanApproval(projectRoot, feature, version, explicit);
 		if (!explicit)
 			return remindOnce(

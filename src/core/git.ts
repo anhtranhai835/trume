@@ -79,6 +79,17 @@ export function currentBranch(dir: string): string | undefined {
 	return branch || undefined;
 }
 
+// The main branch to record at init, which may run on a feature branch.
+export function mainBranchName(dir: string): string | undefined {
+	const show = (ref: string) =>
+		git(dir, ["rev-parse", "--verify", "-q", ref]).ok;
+	const remote = git(dir, ["symbolic-ref", "refs/remotes/origin/HEAD"]);
+	return remote.ok
+		? remote.out.replace("refs/remotes/origin/", "")
+		: (["main", "master"].find((name) => show(`refs/heads/${name}`)) ??
+				currentBranch(dir));
+}
+
 // The repository's main branch; a task worktree never merges into it. Projects
 // record their main branch in project.yaml at init, which adds to main, master
 // and origin/HEAD.
@@ -93,7 +104,10 @@ export function isDefaultBranch(
 		"refs/remotes/origin/HEAD",
 	]);
 	const remoteDefault = remote.ok ? remote.out.replace(/^origin\//, "") : "";
-	return [configured, "main", "master", remoteDefault]
-		.filter(Boolean)
-		.includes(branch);
+	return (
+		[configured, "main", "master", remoteDefault]
+			.filter(Boolean)
+			// Git writes heads/main when a tag is also named main.
+			.includes(branch.replace(/^heads\//, ""))
+	);
 }

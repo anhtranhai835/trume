@@ -427,6 +427,14 @@ export async function verifyStop(
 				feature,
 				changedPaths,
 				tests,
+				// Test case IDs restart in each plan, so an earlier feature's TC-2
+				// in the same file is not this task's.
+				(file, id, count, req = "") =>
+					!baseline ||
+					count > (baseline[file]?.[id] ?? 0) ||
+					Boolean(
+						previous?.[file]?.includes(req) || recorded?.[file]?.includes(req),
+					),
 			);
 			for (const [file, ids] of evidence.byFile)
 				added.set(file, [...new Set([...(added.get(file) ?? []), ...ids])]);

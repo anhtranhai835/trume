@@ -455,7 +455,7 @@ describe("trume init", () => {
 		expect(read("trume/architecture.md")).toContain("a$&b");
 	});
 
-	test("ignores the placeholder test script npm init writes", () => {
+	test("REQ-1 ignores the placeholder test script npm init writes", () => {
 		write(
 			"package.json",
 			'{"scripts":{"test":"echo \\"Error: no test specified\\" && exit 1"}}',
@@ -493,7 +493,7 @@ describe("trume init", () => {
 			Buffer.from('{"note":"caf\u00e9"}', "latin1"),
 			"UTF-8",
 		],
-	])("stops before writing on %s", (_name, path, content, reason) => {
+	])("REQ-1 stops before writing on %s", (_name, path, content, reason) => {
 		write(path, "");
 		writeFileSync(join(root, path), content);
 		const bytes = readFileSync(join(root, path));
@@ -505,7 +505,7 @@ describe("trume init", () => {
 		expect(readFileSync(join(root, path))).toEqual(bytes);
 	});
 
-	test("replaces only whole-line markers and reads settings with a BOM", () => {
+	test("REQ-1 replaces only whole-line markers and reads settings with a BOM", () => {
 		const prose = `The ${begin} and ${end} lines are managed.\n\nKeep me.\n`;
 		write("CLAUDE.md", `\uFEFF${prose}\n${begin}\r\nold\r\n${end}\r\n\nEnd.\n`);
 		write(".claude/settings.json", '\uFEFF{"model":"opus"}');
@@ -517,7 +517,7 @@ describe("trume init", () => {
 		expect(JSON.parse(read(".claude/settings.json")).model).toBe("opus");
 	});
 
-	test("a dropped host loses trume's hooks but not the user's empty files", async () => {
+	test("REQ-1 a dropped host loses trume's hooks but not the user's empty files", async () => {
 		expect(await runInitCli(["--yes", "--cli=both"], terminal())).toBe(0);
 		write(".codex/hooks.json", `\uFEFF${read(".codex/hooks.json")}`);
 		const empty = '{"version":1,"hooks":{}}';
@@ -1331,7 +1331,7 @@ describe("trume init", () => {
 		["\r", ["claude", "cursor"]],
 		["2\r", ["claude", "codex"]],
 	] as const)(
-		"a re-run offers the saved CLIs first and applies choice %j",
+		"REQ-1 a re-run offers the saved CLIs first and applies choice %j",
 		async (keys, clis) => {
 			expect(
 				await runInitCli(["--yes", "--cli=claude,cursor"], terminal()),
@@ -1454,7 +1454,7 @@ describe("trume init", () => {
 		}
 	});
 
-	test("upgrade refreshes an unedited agent file from an older release and a dropped host removes it", async () => {
+	test("REQ-1 upgrade refreshes an unedited agent file from an older release and a dropped host removes it", async () => {
 		expect(await runInitCli(["--yes", "--cli=both"], terminal())).toBe(0);
 		const file = ".codex/agents/tester.toml";
 		const current = read(file);

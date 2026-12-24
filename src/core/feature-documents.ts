@@ -11,7 +11,7 @@ import { isInheritedSource } from "./characterize.ts";
 import { designEvidence, designReference } from "./design.ts";
 import { foundationProblems } from "./foundation.ts";
 import { gitOutput } from "./git.ts";
-import { sha256 } from "./hash.ts";
+import { matchesHash, sha256 } from "./hash.ts";
 import {
 	duplicateSourceIds,
 	inputResearchGuide,
@@ -379,9 +379,10 @@ export function featureContextLine(
 		? ` Migration units: ${feature.migrationUnits.join(", ")}. Read the legacy semantics and capture legacy runs in the parity evidence under ${parityDirectory(feature)}/ before implementation.`
 		: "";
 	if (feature.phase === "plan" && feature.layeredPlan) {
-		const version = root && sha256(readDoc(root, feature, "plan"));
+		const content = root ? readDoc(root, feature, "plan") : "";
+		const version = root && sha256(content);
 		const guide =
-			version && feature.approvals?.plan === version
+			version && matchesHash(content, feature.approvals?.plan ?? "")
 				? "The current plan is approved. Run trume next."
 				: version && feature.approvalAsked === version
 					? planApprovalGuide(feature)

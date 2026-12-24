@@ -27,6 +27,11 @@ export const defaultTestGlobs = [
 	"**/*.test.*",
 	"**/test/**",
 	"**/tests/**",
+	"**/*.spec.*",
+	"**/__tests__/**",
+	"**/*_test.*",
+	"**/test_*.py",
+	"**/*.Tests/**",
 ] as const;
 
 export const defaultIgnoreGlobs = ["trume/**", ".trume/**", "**/*.md"] as const;

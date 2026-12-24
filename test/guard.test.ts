@@ -1924,7 +1924,7 @@ test("enforces debugger read-only without an active task", () => {
 	}
 });
 
-test("gh pr merge follows the whole message and the latest answer", () => {
+test("REQ-1 gh pr merge follows the whole message and the latest answer", () => {
 	const root = mkdtempSync(join(tmpdir(), "trume-merge-"));
 	const long = "Update the README with the new install steps. ".repeat(8);
 	const merge = mainToolEvent("claude", "Bash", {
@@ -1946,6 +1946,17 @@ test("gh pr merge follows the whole message and the latest answer", () => {
 		["block", "hỏi tôi trước khi merge"],
 		["block", "After I approve, merge it"],
 		["block", "merge #42 but ask me first"],
+		["block", "ask me first, then merge"],
+		["block", "merge #42 but wait for my OK"],
+		["block", "I want to merge it myself"],
+		["block", "tôi muốn tự merge"],
+		["block", "keep the merge for me"],
+		["block", "cancel the merge"],
+		["block", "merge #42. Actually, no."],
+		["block", "merge #42. Actually don't"],
+		["block", "do not, under any circumstances, merge this PR"],
+		["allow", "không cần hỏi tôi, merge luôn"],
+		["allow", "merge #42. Don't delete the branch"],
 		["block", "Is PR #42 ready to merge?"],
 		["block", "có cần merge không?"],
 		["block", "có merge được không"],
@@ -1977,7 +1988,7 @@ test("gh pr merge follows the whole message and the latest answer", () => {
 	}
 });
 
-test("finds a digested original through a relative path or a link", () => {
+test("REQ-1 finds a digested original through a relative path or a link", () => {
 	const root = mkdtempSync(join(tmpdir(), "trume-inputs-"));
 	const inputs = join(root, "trume/00-inputs");
 	mkdirSync(inputs, { recursive: true });

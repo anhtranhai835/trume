@@ -1458,7 +1458,7 @@ function reopenTask() {
 	});
 }
 
-test("output the workspace root ignores is neither reviewed nor merged", () => {
+test("REQ-1 output the workspace root ignores is neither reviewed nor merged", () => {
 	writeFileSync(
 		join(root, "trume/project.yaml"),
 		"commands:\n  test: node check.js\n",
@@ -1483,7 +1483,7 @@ test("output the workspace root ignores is neither reviewed nor merged", () => {
 	expect(existsSync(join(root, "coverage"))).toBe(false);
 }, 30_000);
 
-test("a restart refuses to overwrite documents edited in the task workspace", () => {
+test("REQ-1 a restart refuses to overwrite documents edited in the task workspace", () => {
 	const glossary = "trume/glossary.md";
 	writeFileSync(join(root, glossary), "# Glossary\n");
 	writeFileSync(join(root, "api/.git/info/exclude"), "local.json\n");
@@ -1500,7 +1500,7 @@ test("a restart refuses to overwrite documents edited in the task workspace", ()
 	expect(startTaskWorktree(root, "T01").path).toBe(workspace);
 }, 30_000);
 
-test("prune removes a document only the main checkout changed", () => {
+test("REQ-1 prune removes a document only the main checkout changed", () => {
 	const glossary = join(root, "trume/glossary.md");
 	writeFileSync(glossary, "# Glossary\n");
 	startTaskWorktree(root, "T01");
@@ -1516,7 +1516,7 @@ test.each([
 	["only caught up with the feature branch", false],
 	["was merged by hand", true],
 ])(
-	"a repo whose task branch %s: reported %s",
+	"REQ-1 a repo whose task branch %s: reported %s",
 	(_, byHand) => {
 		startTaskWorktree(root, "T01");
 		const web = join(root, "code/web");
@@ -1536,7 +1536,7 @@ test.each([
 );
 
 // Both spellings name one folder on Windows; elsewhere the paths stay as is.
-test("a different path casing on Windows still starts, restarts and prunes a task", () => {
+test("REQ-1 a different path casing on Windows still starts, restarts and prunes a task", () => {
 	const windows = process.platform === "win32";
 	const project = join(root, "trume/project.yaml");
 	writeFileSync(

@@ -699,7 +699,7 @@ describe("statusReport", () => {
 		expect(statusReport(root)).not.toContain("should be reviewed");
 	});
 
-	test("names a damaged overlay file and still reports the rest", () => {
+	test("REQ-1 names a damaged overlay file and still reports the rest", () => {
 		const overlays = join(root, "trume", "overlays");
 		mkdirSync(overlays);
 		writeFileSync(join(overlays, "skill--tdd.json"), "<<<<<<< HEAD\n{}\n");

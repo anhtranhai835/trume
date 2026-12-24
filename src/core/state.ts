@@ -254,6 +254,8 @@ const stateSchema = z.strictObject({
 			initialInputFiles: z.array(z.string()).optional(),
 			migrationUnits: z.array(z.string().min(1)).min(1).optional(),
 			legacyVersion: fingerprintSchema.optional(),
+			// Workspace root files its merged tasks delivered, by hash.
+			deliveredFiles: z.record(z.string(), fingerprintSchema).optional(),
 			// Workspace repos this feature changed: its branch there and the
 			// last commit trume saw, to spot a rewritten history.
 			repos: z

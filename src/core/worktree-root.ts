@@ -21,6 +21,10 @@ import { workspaceDirectory } from "./worktree-paths.ts";
 const reserved =
 	/^(?:trume|\.trume|\.claude|\.codex|\.cursor|\.agents)(?:\/|$)/i;
 
+// The documents under trume/ that a task can list in Files and deliver.
+const taskDocument =
+	/^trume\/(?:architecture\.md|06-implementation\/.+parity-evidence\.md)$/;
+
 export function workspaceRootInput(
 	file: string,
 	config: ProjectConfig,
@@ -28,7 +32,7 @@ export function workspaceRootInput(
 	all = config.execution === "single",
 ) {
 	if (reserved.test(file))
-		return file === "trume/architecture.md" && plannedFile(file, planned);
+		return taskDocument.test(file) && plannedFile(file, planned);
 	if (all && file === "DESIGN.md") return true;
 	return (
 		!matchesAnyGlob(file, config.paths.ignore) &&
@@ -171,7 +175,7 @@ export function removeWorkspaceRootFiles(
 	// Only the delivered version is disposable after a merge. The plan and
 	// catalog in the same record have their own cleanup under trume/.
 	for (const [file, hash] of Object.entries({ ...files, ...merged })) {
-		if (reserved.test(file) && file !== "trume/architecture.md") continue;
+		if (reserved.test(file) && !taskDocument.test(file)) continue;
 		const target = join(workspace, file);
 		const rel = relative(workspace, target);
 		if (!rel || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel))

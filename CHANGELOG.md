@@ -30,16 +30,17 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 - Changing the mode with `trume init --force --mode` replaces the baseline and keeps your other documents.
 - Running `trume init` again offers the project's saved CLIs first and applies the one you pick. It ignores the placeholder test script that `npm init` writes.
 - `trume upgrade` refreshes agent files from older releases that were never edited, and dropping a host removes them. Edited agent files stay. Dropping a host leaves hook files without a trume hook alone.
-- `trume add taste` fails with a clear message when the project uses neither Claude Code nor Codex, and `trume status` names a damaged overlay file and shows the rest.
+- `trume add taste` fails with a clear message when the project uses neither Claude Code nor Codex, and `trume status` names a damaged skill overlay and shows the rest.
 - Features opened before layered plans use their own plan and spec templates even when the project has an overlay for them.
-- The spec check reports requirements that are not bullets and `[NEEDS CLARIFICATION: …]` markers, and no longer calls a detail bullet a duplicate.
+- The spec check reports requirements that are not bullets and `[NEEDS CLARIFICATION: …]` markers, and no longer calls an indented bullet that mentions a requirement, such as `- REQ-1 applies here too`, a duplicate.
 - Input digests with CRLF line endings have every source heading checked, and system files such as `.DS_Store` no longer count as inputs.
 - Migration parity accepts the pass marker when the test runner indents it.
 - The guard no longer blocks a command because it misread the output of another command stored in a variable, such as `$p = Join-Path ...`, or because it deletes a temporary file through a variable or `~`.
-- The guard checks every file a loop writes, globs and braces that match locked tests or protected files, PowerShell path lists without `-Path`, commands whose result is assigned to a variable, and file lists from `grep -l` and `rg -l`.
+- The guard checks every file a loop writes, globs and braces that match locked tests or protected files, PowerShell path lists without `-Path`, commands whose result is assigned to a variable, and the paths named to `grep -l` and `rg -l` when their output is a file list.
 - The guard covers `perl -i`, `Rename-Item`, `Clear-Content`, `Tee-Object` and `[IO.File]::WriteAllText`.
 - A `>` in shell arithmetic, or in most PowerShell strings that use `` `n ``, no longer counts as a file write. PowerShell variables that hold a path with spaces are read as one path.
 - The guard is much faster on commands with long text.
+- A command that an interrupted session authorized more than five minutes ago no longer blocks the same command in another session.
 - Guard checks commands inside PowerShell blocks such as `try { }`, `Else { }` and `ForEach-Object { }`.
 - Vietnamese refusals, "can't merge", "should we merge?" and refusals after the request ("merge #42? Not yet") no longer authorize `gh pr merge`.
 - Guard checks commands run through `env -S` and `xargs`, including paths piped into `xargs`, `Remove-Item` or a shell.

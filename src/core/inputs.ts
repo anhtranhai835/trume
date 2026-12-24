@@ -244,8 +244,8 @@ export function backlogEntries(content: string) {
 	}[] = [];
 	let statusColumn = -1;
 	let dependsColumn = -1;
-	// A fenced example (- F099: Example) is not an entry.
-	for (const { line: raw, fenced } of markdownLines(content)) {
+	// An example (- F099: Example) in a fence or a comment is not an entry.
+	for (const { line: raw, fenced } of markdownLines(stripComments(content))) {
 		if (fenced) continue;
 		const line = raw.replace(/\r$/, "");
 		const bullet =
@@ -527,8 +527,17 @@ function docsSourceHeadings(root: string) {
 				? /^## (Page \d+)\s*$/
 				: /^ {0,3}#{1,6}[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*\r?$/;
 			const headings = markdownLines(stripComments(content)).flatMap(
-				({ line, fenced }) =>
-					fenced ? [] : (headingPattern.exec(line)?.[1]?.trim() ?? []),
+				({ line, fenced }, index, lines) => {
+					if (fenced) return [];
+					const heading = headingPattern.exec(line)?.[1]?.trim();
+					// One line of text underlined with === or --- is a heading too.
+					const underlined =
+						/^ {0,3}(?:=+|-{2,})\s*$/.test(lines[index + 1]?.line ?? "") &&
+						/^ {0,3}[^\s#>|=*+-]/.test(line) &&
+						!lines[index - 1]?.line.trim() &&
+						!/\.pdf$/i.test(file);
+					return heading ?? (underlined ? line.trim() : []);
+				},
 			);
 			return {
 				file,

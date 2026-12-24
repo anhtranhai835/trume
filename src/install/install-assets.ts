@@ -306,8 +306,19 @@ export function planAssets(
 				readInstallInventory(root, linkSkillInventory, isProjectSkillPath),
 			],
 		] as const) {
-			if (!inventory) continue;
-			for (const [path, digest] of Object.entries(inventory)) {
+			// Without .trume/ the record of the link copies is lost, but unchanged
+			// copies of this version can still be told by their content.
+			const files =
+				inventory ??
+				(inventoryPath === linkSkillInventory && previous === "link"
+					? Object.fromEntries(
+							[...skillCopies(root, [...clis, ...dropped], false)].map(
+								([path, bytes]) => [path, installDigest(bytes)],
+							),
+						)
+					: undefined);
+			if (!files) continue;
+			for (const [path, digest] of Object.entries(files)) {
 				const contents = readAsset(root, path, droppedPath(path));
 				if (contents && installDigest(contents) === digest)
 					plan.remove.set(path, digest);

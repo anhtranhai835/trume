@@ -755,7 +755,7 @@ const claudeBash = (sessionId: string, command: string) =>
 		tool_use_id: "toolu_1",
 	});
 
-test("a Claude background task notification is not a user turn", async () => {
+test("REQ-1 a Claude background task notification is not a user turn", async () => {
 	const prompt = (text: string) =>
 		claudeHook("s1", "UserPromptSubmit", { prompt: text });
 	await prompt(
@@ -766,7 +766,7 @@ test("a Claude background task notification is not a user turn", async () => {
 	expect((await claudeBash("s1", "trume resume")).stdout).toBe("");
 });
 
-test("an interrupted session does not hold back another session's command", async () => {
+test("REQ-1 an interrupted session does not hold back another session's command", async () => {
 	for (const session of ["interrupted", "live"]) {
 		await claudeHook(session, "UserPromptSubmit", { prompt: session });
 		await claudeBash(session, "trume resume");
@@ -781,7 +781,7 @@ test("an interrupted session does not hold back another session's command", asyn
 	expect(stdout).toContain('(user\'s message: "live")');
 });
 
-test("waits for a lock file that Windows is still deleting", () => {
+test("REQ-1 waits for a lock file that Windows is still deleting", () => {
 	const open = spyOn(fs, "openSync").mockImplementationOnce(() => {
 		throw Object.assign(new Error("not permitted"), { code: "EPERM" });
 	});

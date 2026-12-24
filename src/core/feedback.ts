@@ -107,6 +107,15 @@ function lessonEntry(root: string, message: string): string {
 	return `${new Date().toISOString()} skill:${skill}${feature ? ` feature:${feature}` : ""} | cue: ${match[2]} | lesson: ${match[3]} | evidence: ${evidence}`;
 }
 
+// The log with the lines another checkout added; the file is append-only.
+export function withFeedback(current: string, other: string): string {
+	const known = new Set(current.split(/\r?\n/));
+	const added = other.split(/\r?\n/).filter((line) => !known.has(line));
+	if (!added.length) return current;
+	const separator = current && !current.endsWith("\n") ? "\n" : "";
+	return `${current}${separator}${added.join("\n")}\n`;
+}
+
 export function appendFeedback(root: string, text: string): string {
 	const message = text.trim().replace(/\s+/g, " ");
 	if (!message) throw new Error('Usage: trume feedback "<text>"');

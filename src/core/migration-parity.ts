@@ -77,9 +77,11 @@ function document(root: string, path: string): string {
 function filled(value = ""): boolean {
 	return (
 		/[\p{L}\p{N}]/u.test(value) &&
-		!/^(?:[-*]\s+|\d+\.\s+)?(?:todo\b.*|tbd\b.*|pending|unknown|unassigned|\{[^}]*\})[.!]?$/i.test(
+		!/^(?:[-*]\s+|\d+\.\s+)?(?:todo(?:\s*[:(-].*)?|tbd\b.*|pending|unknown|unassigned|\{[^}]*\})[.!]?$/i.test(
 			value.trim(),
-		)
+		) &&
+		// "TODO write this" is a marker, "Todo items are sorted" is evidence.
+		!/^(?:[-*]\s+|\d+\.\s+)?TODO\b/.test(value.trim())
 	);
 }
 

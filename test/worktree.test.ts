@@ -1457,7 +1457,7 @@ test("cleanup keeps the lock of a branch with a late commit once its worktree is
 	expect(readLocks(root).T01?.merged).toBe(true);
 }, 30_000);
 
-test("work in a nested repository or submodule is never merged as a bare commit id or pruned", () => {
+test("REQ-1 work in a nested repository or submodule is never merged as a bare commit id or pruned", () => {
 	const remote = join(temp, "lib.git");
 	git(temp, "init", "-q", "--bare", "-b", "main", remote);
 	const t01 = startTaskWorktree(root, "T01");
@@ -1496,7 +1496,7 @@ test("work in a nested repository or submodule is never merged as a bare commit 
 	expect(pruneMergedWorktrees(root)).toEqual(["T01"]);
 }, 30_000);
 
-test("an emptied or deleted worktree folder does not block cleanup or a restart", () => {
+test("REQ-1 an emptied or deleted worktree folder does not block cleanup or a restart", () => {
 	const t01 = startTaskWorktree(root, "T01");
 	rmSync(t01.path, { recursive: true, force: true });
 	updateLocks(root, (locks) => {

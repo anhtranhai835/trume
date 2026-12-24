@@ -9,10 +9,12 @@ import {
 import { basename, dirname, join } from "node:path";
 import { carryCharacterizationProofs } from "./characterize.ts";
 import { readDoc } from "./feature-documents.ts";
+import { feedbackFile, withFeedback } from "./feedback.ts";
 import { git, gitOutput, isDefaultBranch, unsavedRepos } from "./git.ts";
 import { sha256 } from "./hash.ts";
 import { skillIgnores, vendorDir } from "./install-paths.ts";
 import { stagePath, taskReview } from "./layout.ts";
+import { agentMarker } from "./models.ts";
 import {
 	copyTaskBlock,
 	type PlanTask,
@@ -90,7 +92,6 @@ const unstaged = [
 	".trume",
 	vendorDir,
 	...skillIgnores.map((path) => `:(glob)${path}**`),
-	...agentPaths,
 ];
 
 function stageAll(dir: string): { ok: boolean; out: string } {
@@ -113,7 +114,16 @@ function stageAll(dir: string): { ok: boolean; out: string } {
 			out: "the Git index contains files outside the project",
 		};
 	const added = git(dir, ["add", "-A", "--", "."]);
-	return added.ok ? git(dir, ["reset", "-q", "--", ...unstaged]) : added;
+	// An agent file without the marker is the user's own, so it is merged.
+	const generated = agentPaths.filter((path) => {
+		const file = join(dir, path);
+		return (
+			!existsSync(file) || readFileSync(file, "utf8").includes(agentMarker)
+		);
+	});
+	return added.ok
+		? git(dir, ["reset", "-q", "--", ...unstaged, ...generated])
+		: added;
 }
 
 // A worktree task passed review with its checklist done: commit it, merge it
@@ -205,6 +215,13 @@ export function mergeTaskWorktree(
 							taskCatalog,
 						);
 						if (catalogFailure) return catalogFailure;
+						const feedback = read(join(projectRoot, feedbackFile));
+						const parentFeedback = join(parent.root, feedbackFile);
+						if (feedback)
+							writeAtomic(
+								parentFeedback,
+								withFeedback(read(parentFeedback), feedback),
+							);
 						return markTaskMerged(
 							projectRoot,
 							parent,
@@ -216,6 +233,7 @@ export function mergeTaskWorktree(
 								...mergedCopies,
 								[planFile]: sha256(taskText),
 								[catalog]: sha256(taskCatalog),
+								...(feedback && { [feedbackFile]: sha256(feedback) }),
 							},
 						);
 					},
@@ -309,6 +327,14 @@ function taskEvidenceProblem(
 			if (
 				!workspaceRootInput(file, config, state.task?.files) ||
 				copies[file] === current
+			)
+				continue;
+			// Another task of this feature delivered it, and this task left it
+			// alone: independent tasks merge in any order.
+			if (
+				current !== undefined &&
+				feature.deliveredFiles?.[file] === current &&
+				workspace.inputs[file] === copies[file]
 			)
 				continue;
 			// Older copies hashed only content. Upgrade only when parent and
@@ -495,7 +521,8 @@ function mergeTaskDocs(
 		prefix === undefined ||
 		!conflicts?.length ||
 		conflicts.some(
-			(file) => file !== prefix + catalog && file !== prefix + plan,
+			(file) =>
+				![catalog, plan, feedbackFile].some((doc) => file === prefix + doc),
 		)
 	)
 		return mergeFailure(root, output);
@@ -512,6 +539,8 @@ function mergeTaskDocs(
 				parent,
 			});
 			if (failure) return failure;
+		} else if (file === prefix + feedbackFile) {
+			writeAtomic(join(root, feedbackFile), withFeedback(parent, child));
 		} else {
 			const merged = copyTaskBlock(parent, child, id);
 			if (merged === undefined) return mergeFailure(root, output);
@@ -751,6 +780,12 @@ function markTaskMerged(
 		main.feature = {
 			...main.feature,
 			tasks,
+			...(mergedWorktreeDocs && {
+				deliveredFiles: {
+					...main.feature.deliveredFiles,
+					...mergedWorktreeDocs,
+				},
+			}),
 			...(testReqs !== undefined && { testReqs }),
 			phase: tasks.every((planTask) => planTask.done)
 				? "evaluate"

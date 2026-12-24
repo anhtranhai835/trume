@@ -28,7 +28,7 @@ const singleQuoted = /'(?:''|[^'])*'/y;
 // A lone `&` (bash background, PowerShell call operator) and subshell
 // parentheses end a command too; `>&2` and `2>&1` stay redirects.
 const operator =
-	/(?<output>(?:\d+|[&*])?>>?(?:&(?:\d+|-))?)|(?<input><)|(?<separator>&&|\|\|?|&|[;()\r\n])/y;
+	/(?<output>(?:\d+|[&*])?>>?(?:&(?:\d+|-)|\|)?)|(?<input><)|(?<separator>&&|\|\|?|&|[;()\r\n])/y;
 const heredocOpener = /^<<(-)?[ \t]*(['"]?)(\\?[\w.+/-]+)\2(?=[\s;|&<>)]|$)/;
 const escapable = /[;|&<>"'\s]/;
 
@@ -280,7 +280,9 @@ function parseCommands(
 				!(
 					contentCommands.test(name) ||
 					windowsPathCommands.test(name) ||
-					/-item$/.test(name)
+					/^(?:get|set|remove|new|copy|move|rename|clear|add|test|push|resolve)-[a-z]+$/.test(
+						name,
+					)
 				);
 			const end = doubleQuotedEnd(command, i, subs, backslash);
 			if (end === -1) return { commands: list, complete: false };
@@ -368,8 +370,14 @@ function parseCommands(
 			continue;
 		}
 
+		// Inside [[ … ]], < and > compare strings.
+		const comparison =
+			/[<>]/.test(char) &&
+			result.words.some(({ raw }) => raw === "[[") &&
+			!result.words.some(({ raw }) => raw === "]]");
 		operator.lastIndex = i;
 		const match =
+			!comparison &&
 			(word === undefined || /[><;()\r\n|&]/.test(char)) &&
 			operator.exec(command);
 		if (match) {
@@ -825,6 +833,12 @@ function printedText(
 	}
 	if (name === "git") {
 		const parsed = gitSubcommand(args);
+		if (parsed?.sub === "grep" && lists)
+			return listed(
+				operands(parsed.rest)
+					.slice(1)
+					.map((path) => within(parsed.dir, path)),
+			);
 		return parsed?.sub === "ls-files"
 			? listed(operands(parsed.rest).map((path) => within(parsed.dir, path)))
 			: undefined;
@@ -923,7 +937,7 @@ function splitEnvString(command: Command): Command {
 }
 
 const jsInterpreter = /^(?:node|bun|deno)$/;
-const pythonInterpreter = /^(?:python3?|py)$/;
+const pythonInterpreter = /^(?:python(?:3(?:\.\d+)?)?|py)$/;
 
 export function isInlineInterpreter(via: string): boolean {
 	return jsInterpreter.test(via) || pythonInterpreter.test(via);
@@ -950,7 +964,7 @@ const psPaths = /^-(?:path|literalpath|filepath|destination|name)$/;
 const psValues =
 	/^-(?:value|encoding|width|itemtype|filter|include|exclude|credential|outbuffer|newname|variable)$/;
 const psCommon =
-	/^-(?:(?:error|warning|information|progress)action|(?:error|warning|information|out|pipeline)variable)$/;
+	/^-(?:(?:error|warning|information|progress)action|(?:error|warning|information|out|pipeline)variable|ea|wa|infa|ev|wv|iv|ov|pv|ob)$/;
 
 function powerShellArgs(args: string[]) {
 	const named = new Map<string, string>();
@@ -991,9 +1005,9 @@ function powerShellArgs(args: string[]) {
 
 const contentCommands =
 	/^(?:set-content|add-content|clear-content|out-file|tee-object|rename-item|sc|ac|clc|ren|rni)$/;
-const windowsPathCommands = /^(?:copy|move|del|erase|rd|ri|md)$/;
-const pathCommands = /^(?:tee|touch|mkdir|md|new-item)$/;
-const transferCommands = /^(?:cp|copy|copy-item|mv|move|move-item)$/;
+const windowsPathCommands = /^(?:copy|cpi|move|mi|del|erase|rd|ri|md|ni)$/;
+const pathCommands = /^(?:tee|touch|mkdir|md|new-item|ni)$/;
+const transferCommands = /^(?:cp|cpi|copy|copy-item|mv|mi|move|move-item)$/;
 
 function transferTargets(name: string, args: string[]): string[] {
 	const copy = name.startsWith("c");
@@ -1016,7 +1030,17 @@ function transferTargets(name: string, args: string[]): string[] {
 			: args[targetOption + 1];
 	if (directory !== undefined)
 		return copy ? [directory] : [...files, directory];
-	return files.length < 2 ? [] : copy ? files.slice(-1) : files;
+	if (files.length < 2) return [];
+	const sources = files.slice(0, -1);
+	const to = files.at(-1) ?? "";
+	// "cp a.md docs/" writes docs/a.md, not the whole folder.
+	const written = /[\\/]$/.test(to)
+		? sources.map((file) => {
+				const base = file.split(/[\\/]/).pop();
+				return base && !/^\.\.?$/.test(base) ? to + base : to;
+			})
+		: [to];
+	return copy ? written : [...sources, ...written];
 }
 
 function sedTargets(args: string[]): string[] {
@@ -1044,7 +1068,38 @@ function sedTargets(args: string[]): string[] {
 	return hasScript ? files : files.slice(1);
 }
 
+// Options of touch and mkdir that take a value, not a path.
+const pathCommandValues: Record<string, RegExp> = {
+	touch: /^(?:-[acm]*[dtr]|--date|--reference)$/,
+	mkdir: /^(?:-[pv]*m|--mode)$/,
+};
+
+const findExec = /^-(?:exec|execdir|ok|okdir)$/;
+// Start paths come before the first test, action or operator.
+function findRoots(args: string[]): string[] {
+	const first = args.findIndex((arg) => /^[-(!]/.test(arg));
+	const roots = first === -1 ? args : args.slice(0, first);
+	return roots.length ? roots : ["."];
+}
+
 function commandTargets(name: string, args: string[]): string[] {
+	if (name === "find") {
+		// The files that "find src -exec sed -i … {} +" edits are below its roots.
+		const exec = args.findIndex((arg) => findExec.test(arg));
+		const program = wrapperName({ value: args[exec + 1] ?? "", raw: "" });
+		if (exec === -1 || program === "find" || deleteCommands.test(program))
+			return [];
+		const rest = args.slice(exec + 2);
+		const end = rest.findIndex((arg) => /^[;+]$/.test(arg));
+		return commandTargets(
+			program,
+			end === -1 ? rest : rest.slice(0, end),
+		).flatMap((target) =>
+			target.includes("{}")
+				? findRoots(args).filter((root) => !/^\.[\\/]?$/.test(root))
+				: [target],
+		);
+	}
 	if (contentCommands.test(name)) {
 		const { paths, positional } = powerShellArgs(args);
 		return paths ?? pathList(positional.slice(0, 1));
@@ -1052,8 +1107,19 @@ function commandTargets(name: string, args: string[]): string[] {
 	if (deleteCommands.test(name)) return deleteTargets(name, args);
 	if (pathCommands.test(name)) {
 		const { named, paths: given, positional } = powerShellArgs(args);
-		const paths = given ?? (named.size ? positional : operands(args));
-		const item = name === "new-item" ? named.get("-name") : undefined;
+		// `ni react` is also a package installer, so ni needs a path.
+		if (
+			name === "ni" &&
+			!named.size &&
+			!operands(args).every((arg) => /^[^@]*[\\/.]/.test(arg))
+		)
+			return [];
+		const paths =
+			given ??
+			(named.size ? positional : operands(args, pathCommandValues[name]));
+		const item = /^(?:new-item|ni)$/.test(name)
+			? named.get("-name")
+			: undefined;
 		if (item === undefined) return paths;
 		return paths.length ? paths.map((parent) => `${parent}/${item}`) : [item];
 	}
@@ -1061,6 +1127,12 @@ function commandTargets(name: string, args: string[]): string[] {
 	if (name === "sed") return sedTargets(args);
 	if (name === "perl" && args.some((arg) => /^-[\dlnpaws]*i/.test(arg)))
 		return operands(args, /^-[\w.]*[eE]$/);
+	if (name === "dd")
+		return args.flatMap((arg) => /^of=(.+)/.exec(arg)?.[1] ?? []);
+	if (name === "ln") {
+		const files = operands(args);
+		return files.length > 1 ? files.slice(-1) : [];
+	}
 	if (name === "truncate")
 		return operands(args, /^(?:-[co]*[sr]|--size|--reference)$/);
 	return [];
@@ -1079,8 +1151,13 @@ function gitWorktreePaths(sub: string, args: string[]): string[] {
 		if (args.some((arg) => /^(?:-[bB]|--orphan)$/.test(arg))) return [];
 		const files = operands(args);
 		if (files.length > 1)
-			return /^HEAD(?:[~^]\d*)*$/.test(files[0] ?? "") ? files.slice(1) : files;
-		return files.filter((file) => /[\\/.]/.test(file));
+			return /^(?:HEAD(?:[~^]\d*)*|main|master|origin\/.+|[\da-f]{7,40})$/.test(
+				files[0] ?? "",
+			)
+				? files.slice(1)
+				: files;
+		// "feature/login" is a branch; a file has an extension or a leading dot.
+		return files.filter((file) => /^\.|\.[A-Za-z]\w*$|[\\/]$|\\/.test(file));
 	}
 	if (sub === "restore") {
 		const paths = args;
@@ -1128,7 +1205,8 @@ function gitWorktreePaths(sub: string, args: string[]): string[] {
 		return reportOnly || flags.includes("--cached") ? [] : ["."];
 	}
 	if (sub === "reset" && args.includes("--hard")) return ["."];
-	if (/^(?:cherry-pick|revert|merge|rebase|am)$/.test(sub)) return ["."];
+	if (/^(?:cherry-pick|revert|merge|rebase|am)$/.test(sub))
+		return args.some((arg) => /^--(?:abort|quit)$/.test(arg)) ? [] : ["."];
 	return [];
 }
 
@@ -1325,6 +1403,7 @@ function commandStart(words: readonly Word[], dir?: string) {
 			)
 		)
 			skip = 1;
+		else if (/^(?:pnpm|yarn)$/.test(name) && next === "trume") skip = 1;
 		else if (
 			((name === "npm" || name === "pnpm" || name === "yarn") &&
 				(next === "exec" || next === "dlx")) ||
@@ -1401,16 +1480,14 @@ function deleteAction(
 	}
 	if (name === "git") {
 		const parsed = gitSubcommand(argValues);
-		if (parsed?.sub !== "rm") return;
+		if (parsed?.sub !== "rm" || parsed.rest.includes("--cached")) return;
 		const targets = operands(parsed.rest)
 			.filter(literalGitTarget)
 			.map((target) => within(parsed.dir, target));
 		return targets.length ? { via: "git rm", targets } : undefined;
 	}
 	if (name === "find") {
-		const exec = argValues.findIndex((arg) =>
-			/^-(?:exec|execdir|ok|okdir)$/.test(arg),
-		);
+		const exec = argValues.findIndex((arg) => findExec.test(arg));
 		const execProgram = (argValues[exec + 1] ?? "")
 			.split(/[\\/]/)
 			.pop()
@@ -1418,16 +1495,12 @@ function deleteAction(
 		if (
 			argValues.includes("-delete") ||
 			(exec !== -1 && deleteCommands.test(execProgram ?? ""))
-		) {
-			// Start paths come before the first test, action or operator.
-			const first = argValues.findIndex((arg) => /^[-(!]/.test(arg));
-			const roots = first === -1 ? argValues : argValues.slice(0, first);
-			return { via: "find", targets: roots.length ? roots : ["."] };
-		}
+		)
+			return { via: "find", targets: findRoots(argValues) };
 	}
 }
 
-const cdCommands = /^(?:cd|chdir|pushd|popd|set-location|sl)$/;
+const cdCommands = /^(?:cd|chdir|pushd|popd|(?:set|push|pop)-location|sl)$/;
 const unprefixed = /^(?:[A-Za-z]:[\\/]|[\\/]|~(?:[\\/]|$)|\$null$|nul$|&\d$)/i;
 
 // Joins a path onto the directory a previous cd moved to; absolute and null
@@ -1456,8 +1529,9 @@ function* located(command: string) {
 		const { start } = programLocation;
 		// env -C affects the program, not shell redirects or substitutions.
 		yield { ...entry, shellDir: dir, ...programLocation };
-		const program = wrapperName(entry.words[start]);
-		if (!cdCommands.test(program)) continue;
+		const command = wrapperName(entry.words[start]);
+		if (!cdCommands.test(command)) continue;
+		const program = command.replace(/^(push|pop)-location$/, "$1d");
 		const args = entry.words.slice(start + 1).map(({ value }) => value);
 		const { path, positional } = powerShellArgs(args);
 		const target = path ?? positional[0];
@@ -1504,13 +1578,19 @@ export function inlineWriteTargets(code: string) {
 		if (moves && arg) paths.push({ path: arg, removes: false });
 	}
 	const calls =
-		/\b(write\w*|append\w*|copy\w*|cp(?:Sync)?|rename\w*|os\.replace|mkdir\w*|rm\w*|unlink\w*|open\w*|creat(?:e|eWriteStream)\w*|move\w*|save\w*|touch\w*|truncate\w*|chmod\w*|remove\w*)\s*\(\s*(['"`])([^'"`]+)\2(?:\s*,\s*(?:mode\s*=\s*)?(['"`])([^'"`]*)\4)?/gi;
+		/\b(write\w*|append(?:File|All)\w*|copy\w*|cp(?:Sync)?|rename\w*|os\.replace|mkdir\w*|rm\w*|unlink\w*|open\w*|create(?:WriteStream|File\w*)?|move\w*|save\w*|touch\w*|truncate\w*|chmod\w*|remove\w*)\s*\(\s*(['"`])([^'"`]+)\2(?:\s*,\s*(?:mode\s*=\s*)?(['"`])([^'"`]*)\4)?/gi;
 	for (const match of source.matchAll(calls)) {
 		// A method on Path(...) was read above; its argument is content.
 		if (/\bPath\s*\([^()]*\)\s*\.\s*$/.test(source.slice(0, match.index)))
 			continue;
 		const [, name = "", , first = "", , second] = match;
-		if (/^createReadStream$/i.test(name)) continue;
+		// stdout.write("text") and file.write("text") take content, not a path.
+		if (
+			/^write$/i.test(name) &&
+			/\.$/.test(source.slice(0, match.index)) &&
+			!/\b(?:Bun|IO|File)\.$/.test(source.slice(0, match.index))
+		)
+			continue;
 		const copy = /^(?:copy|cp)/i.test(name);
 		const moves = /^(?:rename|os\.replace|move)/i.test(name);
 		if ((copy || moves) && second) paths.push({ path: second, removes: false });
@@ -1614,7 +1694,7 @@ export function shellWriteTargets(
 		if (repositoryPaths && deleteCommands.test(name))
 			paths = deleteTargets(name, values);
 		else if (repositoryPaths && name === "find")
-			paths = deleteAction(name, values)?.targets ?? [];
+			paths = deleteAction(name, values)?.targets ?? paths;
 		for (const target of paths) {
 			if (target) push(target, name);
 		}
@@ -1629,7 +1709,7 @@ function trumeArgs(
 	program: Word | undefined,
 	args: string[],
 ): string[] | undefined {
-	const name = wrapperName(program);
+	const name = wrapperName(program).replace(/@.+$/, "");
 	if (name === "trume") return args;
 	if (!runtimeInterpreters.test(name)) return;
 	const index = args.findIndex((arg) => trumeScript.test(arg));
@@ -1783,7 +1863,10 @@ export function trumeInvocations(command: string): string[][] {
 		}
 		const values = trumeArgs(
 			words[start],
-			args.map(({ value }) => value),
+			// The shell drops the backslash of \$ and an escaped backtick in double quotes.
+			args.map(({ value, raw }) =>
+				raw.startsWith('"') ? value.replace(/\\([$\x60])/g, "$1") : value,
+			),
 		);
 		if (values) invocations.push(values);
 	}

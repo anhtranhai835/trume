@@ -1,7 +1,7 @@
 // Code checks for the spec and the plan (0 tokens): REQ ids, open questions,
 // task structure, REQ coverage and per-task checklists.
 import { plannedFilesOverlap } from "./globs.ts";
-import { sha256 } from "./hash.ts";
+import { matchesHash, sha256 } from "./hash.ts";
 
 // Lines split on "\n" with their offset and whether they sit in a ``` or ~~~
 // fenced block (fence lines included), following CommonMark: a closer uses
@@ -160,12 +160,18 @@ export function specReqs(content: string): string[] {
 // specReqs reads only bullets, so these would reach no task and no test.
 // untaggedRequirements reports top-level bullets.
 const unreadRequirement =
-	/^(?![-*]\s)\s*(?:(?:[-+*]|\d+[.)]|#+|\|)\s*[*_`]*|[*_`]*(?=REQ-\d+[*_`]*:))(REQ-\d+)\b/;
+	/^(?![-*]\s)\s*(?:(?:>\s*)?(?:[-+*>]|\d+[.)]|#+|\|)\s*(?:\[[ xX]\]\s*)?[*_`]*|[*_`]*(?=REQ-\d+[*_`]*(?::|\s+[—–-]\s)))(REQ-\d+)\b/;
 
 function unreadRequirements(content: string, ids: string[]): string[] {
 	const requirements = sectionBodies(content).get("Requirements") ?? "";
 	const found = unfencedLines(requirements).flatMap(
-		(line) => unreadRequirement.exec(line)?.[1] ?? [],
+		(line) =>
+			// A bullet names one requirement: "- REQ-2, REQ-3: …" loses REQ-3.
+			/^\s*[-*]\s*REQ-\d+((?:\s*(?:,|&|\/|and)\s*REQ-\d+)+)\s*:/
+				.exec(line)?.[1]
+				?.match(reqPattern) ??
+			unreadRequirement.exec(line)?.[1] ??
+			[],
 	);
 	return [...new Set(found)].filter((id) => !ids.includes(id));
 }
@@ -287,7 +293,11 @@ export function specProblems(
 			problems.push(
 				"Interface Contracts needs exposed and required interfaces, or None for either",
 			);
-		if (!/^\s*-\s+\[[ xX]\]\s+/m.test(sections.get("Definition of Done") ?? ""))
+		if (
+			!/^\s*[-*+]\s+\[[ xX]\]\s+/m.test(
+				sections.get("Definition of Done") ?? "",
+			)
+		)
 			problems.push("Definition of Done needs a checklist");
 	}
 	const previous = options.previous;
@@ -295,7 +305,7 @@ export function specProblems(
 		const revision = approvedSpecRevision(content);
 		const priorRows = new Set(previous.rows);
 		if (
-			revision.hash !== previous.hash &&
+			!matchesHash(content, previous.hash) &&
 			(!revision.rows.some((row) => !priorRows.has(row)) ||
 				previous.rows.some((row, index) => revision.rows[index] !== row))
 		)
@@ -335,11 +345,11 @@ function checklistNoteStart(line: string) {
 const checkItem = (line: string) =>
 	line
 		.slice(0, checklistNoteStart(line))
-		.replace(/^\s*-\s*\[[ xX]\]\s*/, "")
+		.replace(/^\s*[-*+]\s*\[[ xX]\]\s*/, "")
 		.trim();
 
 const checklistItemDone = (line: string) =>
-	/^\s*-\s*\[[xX]\]/.test(line) || checklistNoteStart(line) !== undefined;
+	/^\s*[-*+]\s*\[[xX]\]/.test(line) || checklistNoteStart(line) !== undefined;
 
 type TaskBlock = PlanTask & {
 	hasReq: boolean;
@@ -398,7 +408,15 @@ function planFiles(value: string): string[] {
 		}
 	}
 	parts.push(value.slice(start));
-	return parts.map((file) => file.replaceAll("`", "").trim()).filter(Boolean);
+	return parts
+		.map((file) =>
+			// "src/a.ts (new)" names src/a.ts.
+			file
+				.replaceAll("`", "")
+				.trim()
+				.replace(/\s+\([^()/]*\)$/, ""),
+		)
+		.filter(Boolean);
 }
 
 function taskBlocks(tasks: string, layered = false): TaskBlock[] {
@@ -434,7 +452,7 @@ function taskBlocks(tasks: string, layered = false): TaskBlock[] {
 				invalidDependencies: depends.filter((id) => !/^T\d+$/i.test(id)),
 				hasReq: Boolean(req?.match(reqPattern)),
 				hasFiles: files.length > 0,
-				checklist: lines.filter((line) => /^\s*-\s*\[[ xX]\]/.test(line)),
+				checklist: lines.filter((line) => /^\s*[-*+]\s*\[[ xX]\]/.test(line)),
 			},
 		];
 	});
@@ -677,6 +695,20 @@ function layeredPlanProblems(
 	return problems;
 }
 
+// Headings that look like a task but that taskBlocks does not read, such as
+// "### t02 …", "### Task T02 …" or a task below a later ## heading.
+function unreadTasks(content: string, ids: readonly string[]): string[] {
+	const visible = stripComments(content);
+	const from = visible.search(/^## +Tasks\b/m);
+	const found = unfencedLines(from < 0 ? "" : visible.slice(from)).flatMap(
+		(line) =>
+			/^ {0,3}#{2,6}\s+[*_]*(?:Task\s+)?[*_]*(T\d+)\b/i
+				.exec(line)?.[1]
+				?.toUpperCase() ?? [],
+	);
+	return [...new Set(found)].filter((id) => !ids.includes(id));
+}
+
 export function parsePlan(
 	content: string,
 	specIds: readonly string[],
@@ -700,6 +732,8 @@ export function parsePlan(
 	for (const [index, id] of ids.entries()) {
 		if (ids.indexOf(id) !== index) problems.push(`${id} is duplicated`);
 	}
+	for (const id of unreadTasks(content, ids))
+		problems.push(`write the heading of ${id} as ### ${id} … under ## Tasks`);
 	for (const block of blocks) {
 		for (const dep of block.invalidDependencies)
 			problems.push(`${block.id} has an invalid dependency ID: ${dep}`);
@@ -924,7 +958,7 @@ export function checklistProblems(
 		];
 	const open = block.checklist
 		.filter((line) => !checklistItemDone(line))
-		.map((line) => line.replace(/^\s*-\s*\[ \]\s*/, "").trim());
+		.map((line) => line.replace(/^\s*[-*+]\s*\[ \]\s*/, "").trim());
 	return open.length
 		? [`${taskId}: not ticked and no reason given: ${open.join("; ")}`]
 		: [];

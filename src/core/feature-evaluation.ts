@@ -152,6 +152,7 @@ export function testCaseEvidence(
 	feature: Feature,
 	files: string[],
 	taskIds?: string[],
+	isOwn?: (file: string, id: string, count: number, req?: string) => boolean,
 ) {
 	const approvedIds = new Set(
 		taskIds ?? feature.tasks?.flatMap(({ tests }) => tests ?? []),
@@ -161,6 +162,13 @@ export function testCaseEvidence(
 	);
 	const owners = new Map(cases.map(({ id, req }) => [id, req]));
 	const casesByFile = testCaseCounts(projectRoot, files);
+	if (isOwn)
+		for (const [file, counts] of Object.entries(casesByFile))
+			casesByFile[file] = Object.fromEntries(
+				Object.entries(counts).filter(([id, count]) =>
+					isOwn(file, id, count, owners.get(id)),
+				),
+			);
 	const byFile = new Map<string, string[]>();
 	for (const [file, counts] of Object.entries(casesByFile)) {
 		const reqs = new Set<string>();

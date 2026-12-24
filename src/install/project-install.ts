@@ -184,7 +184,15 @@ function projectHooks(
 	return Object.fromEntries(
 		[...new Set([...Object.keys(existing), ...Object.keys(bundled)])].flatMap(
 			(event) => {
-				const user = (existing[event] ?? []).flatMap((group) => {
+				const groups = existing[event] ?? [];
+				if (
+					!Array.isArray(groups) ||
+					groups.some((group) => !Array.isArray(group?.hooks))
+				)
+					throw new Error(
+						`${nativeFiles[cli].settings} has a ${event} entry without a hooks list. Fix or remove it, then run trume again`,
+					);
+				const user = groups.flatMap((group) => {
 					const hooks = group.hooks.filter(
 						(hook) => !ownedCommands.has(hook.command?.trim() ?? ""),
 					);
@@ -315,6 +323,23 @@ function hasBlock(path: string, text: string, operation: string): boolean {
 	return markers.length > 0;
 }
 
+const allBlocks = new RegExp(markedBlock.source, "gm");
+
+function withoutBlocks(text: string): string {
+	let rest = text;
+	for (const [block] of text.matchAll(allBlocks)) {
+		const at = rest.indexOf(block);
+		const before = rest.slice(0, at);
+		const after = rest.slice(at + block.length);
+		const eol = before.endsWith("\r\n\r\n") ? "\r\n" : "\n";
+		// Installing put a blank line before the block and ended its last line.
+		rest = after.trim()
+			? before + after.replace(/^[ \t]*\r?\n/, "")
+			: before.trim() && `${before.trimEnd()}${eol}`;
+	}
+	return rest;
+}
+
 function withBlock(
 	path: string,
 	current: string | undefined,
@@ -322,9 +347,16 @@ function withBlock(
 	operation: string,
 ): string {
 	if (current === undefined) return `${block}\n`;
-	if (hasBlock(path, current, operation))
-		return current.replace(markedBlock, () => block);
-	return `${current.trimEnd()}\n\n${block}\n`;
+	if (hasBlock(path, current, operation)) {
+		let kept = false;
+		return current.replace(allBlocks, () => {
+			const next = kept ? "" : block;
+			kept = true;
+			return next;
+		});
+	}
+	const eol = current.includes("\r\n") ? "\r\n" : "\n";
+	return `${current.trimEnd()}${eol}${eol}${block}${eol}`;
 }
 
 function gitignore(
@@ -454,7 +486,7 @@ export function planProjectInstall(
 		const text = readAsset(root, guide, true)?.toString("utf8");
 		if (text !== undefined && hasBlock(guide, text, operation)) {
 			readUserText(root, guide, operation);
-			const rest = text.replace(markedBlock, "");
+			const rest = withoutBlocks(text);
 			if (rest.trim()) write.set(guide, rest);
 			else remove.set(guide, installDigest(text));
 		}

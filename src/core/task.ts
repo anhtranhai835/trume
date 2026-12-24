@@ -22,7 +22,7 @@ import {
 	updateState,
 } from "./state.ts";
 import { emptyTree, taskChanges } from "./task-changes.ts";
-import { snapshotTestFiles, testReqCounts } from "./test-lock.ts";
+import { snapshotTestFiles, testIdCounts } from "./test-lock.ts";
 import { workspaceRootFiles } from "./worktree-root.ts";
 
 export function taskBaseline(
@@ -74,7 +74,7 @@ export function newTask(
 		config.paths.tests,
 		config.paths.ignore,
 	);
-	const baseTestReqs = testReqCounts(
+	const baseTestReqs = testIdCounts(
 		projectRoot,
 		Object.keys(baseTestSnapshots),
 	);

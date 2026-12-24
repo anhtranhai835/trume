@@ -406,7 +406,7 @@ describe("task lifecycle and test locking", () => {
 		]);
 	});
 
-	test("a line-ending rewrite by Git does not break a test lock", () => {
+	test("REQ-1 a line-ending rewrite by Git does not break a test lock", () => {
 		mkdirSync(join(root, "test"), { recursive: true });
 		const path = "test/a.test.ts";
 		const file = join(root, path);

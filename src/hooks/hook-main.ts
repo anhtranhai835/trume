@@ -250,14 +250,9 @@ export async function runHook(
 		const turnBroken =
 			event.kind === "ignored" &&
 			(event.event === "Interrupt" || event.event === "StopFailure");
-		// agy repeats the last user input after a Stop that continues, so its turn
-		// ends only once Stop lets the agent go (below).
-		const agyStop = source === "agy" && event.kind === "stop";
-		if (
-			(event.kind === "stop" || event.kind === "session-end" || turnBroken) &&
-			!event.agentId &&
-			!agyStop
-		)
+		// A Stop that trume sends back continues the same turn, so the turn ends
+		// only once Stop lets the agent go (below).
+		if ((event.kind === "session-end" || turnBroken) && !event.agentId)
 			endUserTurn(projectRoot, event.sessionId);
 		let decision: HookDecision;
 		if (event.kind === "stop") {
@@ -325,7 +320,7 @@ export async function runHook(
 						reason: `${decision.reason}\n\n${repoNote}`,
 					};
 			}
-			if (agyStop && decision.type === "allow")
+			if (!event.agentId && decision.type === "allow")
 				endUserTurn(projectRoot, event.sessionId);
 		} else if (event.kind === "subagent-start") {
 			decision = handleSubagentStart(event, projectRoot);

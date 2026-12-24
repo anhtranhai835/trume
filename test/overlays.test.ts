@@ -394,7 +394,7 @@ test("uses the effective template for a new feature and keeps existing documents
 	);
 });
 
-test("a feature opened before layered plans uses its own plan template instead of the overlay", () => {
+test("REQ-1 a feature opened before layered plans uses its own plan template instead of the overlay", () => {
 	const asset = overlayAsset("template", "feature/plan");
 	applyOverlay(root, asset, `${asset.base}\nHouse rules.\n`);
 	const feature = { id: "F001", name: "Pickup" };

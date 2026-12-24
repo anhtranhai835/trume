@@ -49,7 +49,7 @@ import {
 	inTestScope,
 	relockTests,
 	snapshotTestFiles,
-	testReqCounts,
+	testIdCounts,
 	verifyLockedTestHashes,
 } from "./test-lock.ts";
 import { documentOrder as docOrder, type StopDecision } from "./workflow.ts";
@@ -93,9 +93,11 @@ function nextNamedFeature(
 	mode: ProjectConfig["mode"],
 ) {
 	const items = backlogItems(projectRoot);
-	const normalizedName = name.trim().toLowerCase();
+	const normalize = (text: string) =>
+		text.trim().normalize("NFC").toLowerCase();
+	const normalizedName = normalize(name);
 	const matches = (candidate: string) =>
-		candidate.trim().toLowerCase() === normalizedName;
+		normalize(candidate) === normalizedName;
 	const listed =
 		items.find((item) => matches(item.name)) ??
 		items.find((item) => item.aliases?.some(matches));
@@ -313,7 +315,7 @@ function refreshPausedTestBaseline(
 	};
 	if (!task.baseTestReqs) return;
 	task.baseTestReqs = {
-		...testReqCounts(projectRoot, Object.keys(snapshots)),
+		...testIdCounts(projectRoot, Object.keys(snapshots)),
 		...Object.fromEntries(
 			Object.entries(task.baseTestReqs).filter(([file]) => pending.has(file)),
 		),

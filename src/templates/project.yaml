@@ -27,7 +27,7 @@ commands:
 
 # How to tell test files and source files apart (globs).
 paths:
-  tests: ["**/*.test.*", "**/test/**", "**/tests/**"]
+  tests: ["**/*.test.*", "**/test/**", "**/tests/**", "**/*.spec.*", "**/__tests__/**", "**/*_test.*", "**/test_*.py", "**/*.Tests/**"]
   source: {sourcePaths}
   ignore: ["trume/**", ".trume/**", "**/*.md"]
 

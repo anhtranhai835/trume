@@ -59,7 +59,7 @@ describe("trimFailureLog", () => {
 		expect(trimFailureLog(lines.join("\n"))).toBe(lines.slice(-20).join("\n"));
 	});
 
-	test("starts at the failure, not at a passing test named after an error", () => {
+	test("REQ-1 starts at the failure, not at a passing test named after an error", () => {
 		const output = [
 			"(pass) returns an error for bad input",
 			...lines,
@@ -144,7 +144,7 @@ test("reports an exit for a missing test command as unverified", async () => {
 	});
 });
 
-test("takes the command's exit code when a background process keeps its output open", async () => {
+test("REQ-1 takes the command's exit code when a background process keeps its output open", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "trume-background-"));
 	try {
 		writeFileSync(
@@ -870,7 +870,7 @@ describe("verifyStop", () => {
 		}
 	});
 
-	test("counts code that returns to the last green run as passing", async () => {
+	test("REQ-1 counts code that returns to the last green run as passing", async () => {
 		writeFileSync(config, "commands:\n  test: node check.cjs\n");
 		writeFileSync(
 			join(root, "check.cjs"),
@@ -890,7 +890,7 @@ describe("verifyStop", () => {
 		}
 	}, 15_000);
 
-	test("ties a green run to an untracked repository inside the checkout", async () => {
+	test("REQ-1 ties a green run to an untracked repository inside the checkout", async () => {
 		writeFileSync(config, 'commands:\n  test: node -e "process.exit(0)"\n');
 		initGit();
 		const nested = join(root, "vendor");

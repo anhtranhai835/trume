@@ -33,19 +33,22 @@ import { sameSpecDocuments } from "./user-turn.ts";
 
 // Only an error line counts: a test named "rejects SyntaxError" or an
 // assertion message quoting one is a normal failure. So is an export that the
-// product module does not have yet, or product code that parses bad JSON.
+// product module does not have yet, or product code that parses bad JSON. An
+// error whose first stack frame is not the runtime's loader was thrown by code
+// that ran, such as new RegExp("(").
 const syntaxErrorPattern =
-	/^\s*(?:error:\s*)?(?:(?:SyntaxError|IndentationError|TabError|ParseError)\b(?!:.*(?:\bJSON\b|\bExport named\b|\brequested module\b))|Unterminated string|Unexpected token)|^\s*error:\s*Expected ["'`][^"'`]+["'`] but found/im;
+	/^\s*(?:error:\s*)?(?:(?:SyntaxError|IndentationError|TabError|ParseError)\b(?!:.*(?:\bJSON\b|\bExport named\b|\brequested module\b))(?!.*\r?\n\s*at (?!.*(?:node:|node_modules)))|Unterminated string|Unexpected token)|^\s*error:\s*Expected ["'`][^"'`]+["'`] but found/im;
 
 // Compiler errors for a file that cannot be parsed. They count only next to
 // the new test's name: the TEST step cannot fix broken product code.
 const parseErrorPattern =
-	/^\s*error: (?:Unexpected (?:end of file|[^\w\s]{1,3})|Syntax Error)\s*$|^E\s+(?:SyntaxError|IndentationError|TabError)\b|\bTransform failed with\b|\berror TS1(?:0\d|1[0-6])\d\b|:\d+: syntax error: |\berror CS(?:100[1-3]|1010|102[26]|151[349]|1525)\b/i;
+	/^\s*error: (?:Unexpected (?:end of file|[^\w\s]{1,3})|Syntax Error)\s*$|^E\s+(?:SyntaxError|IndentationError|TabError)\b|\bTransform failed with\b|\berror TS1(?:0\d|1[0-6])\d\b|:\d+: syntax error: |:\d+:\d+: expected .+, found |\berror CS(?:100[1-3]|1010|102[26]|151[349]|1525)\b/i;
 
 // Lines that name a test without saying it failed: a pytest progress line
-// with no F or E, and the source of something the test printed.
+// with no F or E, a skipped test, a TAP heading, a pass mark behind a workspace
+// prefix, and the source of something the test printed.
 const neutralLine =
-	/\.py [.sx]+(?:\s+\[\s*\d+%\])?\s*$|^\s*(?:stdout|stderr) \||^\s*at object\.(?:log|info|warn|error|debug) \(/;
+	/\.py [.sx]+(?:\s+\[\s*\d+%\])?\s*$|\.py::.* (?:skipped|xfail)\b|^\s*# subtest:|(?:^|:)\s*[✓√✔↓]\s|^\s*(?:stdout|stderr) \||^\s*at object\.(?:log|info|warn|error|debug) \(/;
 
 export function hashFile(absolutePath: string): string {
 	return sha256(readFileSync(absolutePath));
@@ -131,6 +134,16 @@ export function testReqCounts(projectRoot: string, files: readonly string[]) {
 	);
 }
 
+// What a task's tests start from, so that an ID an earlier feature left in the
+// file does not count as this task's own.
+export function testIdCounts(projectRoot: string, files: readonly string[]) {
+	return testReferenceCounts(
+		projectRoot,
+		files,
+		/(?<![A-Za-z0-9_-])(?:REQ|TC)-\d+(?![A-Za-z0-9_-])/g,
+	);
+}
+
 export function testCaseCounts(projectRoot: string, files: readonly string[]) {
 	return testReferenceCounts(
 		projectRoot,
@@ -148,7 +161,7 @@ export function carryTestBaseline(
 	if (baseTestReqs) {
 		const files = Object.keys(completedTests);
 		for (const file of files) delete baseTestReqs[file];
-		Object.assign(baseTestReqs, testReqCounts(root, files));
+		Object.assign(baseTestReqs, testIdCounts(root, files));
 	}
 	return {
 		...task,
@@ -250,7 +263,13 @@ export function classifyRedRun(
 				"the tests already pass — the Test step needs new tests that fail (red) before code is written",
 		};
 	}
-	const plain = stripVTControlCharacters(result.output);
+	// A pytest warning names a test whatever its result.
+	const readable = (output: string) =>
+		stripVTControlCharacters(output).replace(
+			/^=+ warnings summary =+$.*?(?=^=+ |(?![\s\S]))/gms,
+			"",
+		);
+	const plain = readable(result.output);
 	const syntaxError = {
 		ok: false,
 		reason:
@@ -305,7 +324,7 @@ export function classifyRedRun(
 		const repoRun = repoResults?.get(repoForTest?.(test) ?? "");
 		if (repoResults && repoRun?.passed !== false) return false;
 		const path = test.toLowerCase();
-		const output = repoRun ? stripVTControlCharacters(repoRun.output) : plain;
+		const output = repoRun ? readable(repoRun.output) : plain;
 		const lines = output.toLowerCase().split(/\r?\n/);
 		const file = path.split("/").pop() ?? "";
 		const stem = file.replace(/\.[^.]+$/, "");
