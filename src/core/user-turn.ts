@@ -54,7 +54,7 @@ const mergeRefusals = [
 	String.raw`(?:^|[.!?]\s|\n)(?!\s*(?:please|(?:can|could|would|will)\s+you\s+(?:(?:please|now|just|(?:go\s+ahead|squash|rebase)\s+and)\s+)*merge)\b)(?:[^.!?\n]|[.](?=\S))*${mergeWord}(?:[^.!?\n]|[.](?=\S))*(?<!,\s*(?:ok|okay|alright|please|nhé)\s*)\?(?=\s|$)`,
 	String.raw`${mergeWord}[^.!?,\n]{0,40}(?<![\p{L}])(?:không|khong)\s*(?:[.!,\n]|$)`,
 	// A refusal that closes the clause after the merge: "merge PR 12 thì chưa".
-	String.raw`${mergeWord}(?:(?!\b(?:and|then)\b|và|rồi)[^.!?,;\n]){0,40}(?:[.!?,;]\s*(?:(?:nhưng|but|actually)[\s,]+)*)?(?<![\p{L}\p{N}_])(?:(?:thì\s+)?(?:chưa|chua|khoan|đừng)|thì\s+(?:không|khong|ko)|(?<=[.!?,;]\s*(?:actually[\s,]+)?)no|(?<=\?\s*)(?:không|khong|ko)|(?:no[\s,]+)?wait|do(?:\s+not|n['’]?t)|never\s*mind|(?:để\s+)?sau|not\s+(?:yet|now)|later|hold\s+off)(?:\s+(?:đã|vội|đâu|được|nhé|nhe|nha|nhá|ạ))*\s*(?:[.!?,;\n]|$)`,
+	String.raw`${mergeWord}(?:(?!\b(?:and|then)\b|và|rồi)[^.!?,;\n]){0,40}(?:,\s*(?:ok|okay|alright|please|nhé)\s*(?=\?))?(?:[.!?,;]\s*(?:(?:nhưng|but|actually)[\s,]+)*)?(?<![\p{L}\p{N}_])(?:(?:thì\s+)?(?:chưa|chua|khoan|đừng)|thì\s+(?:không|khong|ko)|(?<=[.!?,;]\s*(?:actually[\s,]+)?)no|(?<=\?\s*)(?:không|khong|ko)|(?:no[\s,]+)?wait|do(?:\s+not|n['’]?t)|never\s*mind|(?:để\s+)?sau|not\s+(?:yet|now)|later|hold\s+off)(?:\s+(?:đã|vội|đâu|được|nhé|nhe|nha|nhá|ạ))*\s*(?:[.!?,;\n]|$)`,
 ].map((pattern) => new RegExp(pattern, "iu"));
 // An answer that turns down what the prompt asked for without naming it.
 const refusedAnswer =

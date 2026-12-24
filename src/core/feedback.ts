@@ -110,7 +110,7 @@ function lessonEntry(root: string, message: string): string {
 // The log with the lines another checkout added; the file is append-only.
 export function withFeedback(current: string, other: string): string {
 	const known = new Set(current.split(/\r?\n/));
-	const added = other.split(/\r?\n/).filter((line) => !known.has(line));
+	const added = other.split(/\r?\n/).filter((line) => line && !known.has(line));
 	if (!added.length) return current;
 	const separator = current && !current.endsWith("\n") ? "\n" : "";
 	return `${current}${separator}${added.join("\n")}\n`;

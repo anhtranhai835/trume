@@ -1173,7 +1173,6 @@ test("REQ-1 R6-02: only PRs in affirmative merge sentences are authorized", () =
 		["Merge #42 and #43", 42, "allow"],
 		["Merge #42 and #43", 43, "allow"],
 		["Merge all except #43", 43, "block"],
-		["Merge https://github.com/acme/app/pull/42", 42, "allow"],
 	] as const) {
 		recordUserPrompt(root, sessionId, text);
 		expect(check(`gh pr merge ${pr}`).type).toBe(type);

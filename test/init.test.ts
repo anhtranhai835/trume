@@ -65,7 +65,7 @@ import {
 } from "../src/install/project-install.ts";
 import { runUpgradeCli } from "../src/install/upgrade.ts";
 import * as overlayAssets from "../src/overlays/overlay-assets.ts";
-import { commitAll, git } from "./fixtures/git.ts";
+import { git } from "./fixtures/git.ts";
 
 const { ChildProcess, spawnSync } = childProcess;
 
@@ -529,7 +529,7 @@ describe("trume init", () => {
 
 	test("REQ-1 records the main branch when init runs on a feature branch", () => {
 		git(root, "init", "-q", "-b", "main");
-		commitAll(root);
+		git(root, "commit", "-q", "--allow-empty", "-m", "seed");
 		git(root, "switch", "-qc", "feat/login");
 		initProject(root, options);
 		expect(readProjectConfig(root).mainBranch).toBe("main");

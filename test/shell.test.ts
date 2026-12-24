@@ -780,6 +780,7 @@ test.each([
 	["cpi a.ts test/a.test.ts", ["test/a.test.ts"]],
 	["find test -exec sed -i s/a/b/ {} +", ["test"]],
 	["find . -exec grep x {} ;", []],
+	["find src -exec touch done.txt ;", ["done.txt"]],
 	["git grep -l old test | xargs sed -i s/a/b/", ["test"]],
 	["git checkout feature/login", [".git"]],
 	["git checkout main src/a.ts", ["src/a.ts", ".git"]],

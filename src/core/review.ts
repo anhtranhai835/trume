@@ -293,10 +293,10 @@ export function reviewedDocument(
 ): string | undefined {
 	if (!message) return undefined;
 	// Like the verdict, a quoted earlier review only counts without a plain line.
-	let plainVerdict = false;
+	const verdicts = { plain: false, quoted: false };
 	let quotedPath: string | undefined;
 	for (const { line, quoted } of reviewLines(message)) {
-		if (!quoted && verdictLine.test(line)) plainVerdict = true;
+		if (verdictLine.test(line)) verdicts[quoted ? "quoted" : "plain"] = true;
 		const path = /^Reviewed:\s*(.+)$/i
 			.exec(line)?.[1]
 			?.trim()
@@ -306,7 +306,8 @@ export function reviewedDocument(
 		if (!quoted) return path;
 		quotedPath ??= path;
 	}
-	return plainVerdict ? undefined : quotedPath;
+	// The quoted path belongs to the quoted verdict, not to the plain one.
+	return verdicts.plain && verdicts.quoted ? undefined : quotedPath;
 }
 
 // Reviewers also write ./paths, backslashes and absolute paths.

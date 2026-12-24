@@ -48,7 +48,7 @@ const parseErrorPattern =
 // with no F or E, a skipped test, a TAP heading, a pass mark behind a workspace
 // prefix, and the source of something the test printed.
 const neutralLine =
-	/\.py [.sx]+(?:\s+\[\s*\d+%\])?\s*$|\.py::.* (?:skipped|xfail)\b|^\s*# subtest:|(?:^|:)\s*[✓√✔↓]\s|^\s*(?:stdout|stderr) \||^\s*at object\.(?:log|info|warn|error|debug) \(/;
+	/\.py [.sx]+(?:\s+\[\s*\d+%\])?\s*$|\.py::.* (?:skipped|xfail)\b|^\s*# subtest:|^\s*skipped \[|(?:^|:)\s*[✓√✔↓]\s|^\s*(?:stdout|stderr) \||^\s*at object\.(?:log|info|warn|error|debug) \(/;
 
 export function hashFile(absolutePath: string): string {
 	return sha256(readFileSync(absolutePath));

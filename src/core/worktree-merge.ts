@@ -195,7 +195,7 @@ export function mergeTaskWorktree(
 					plan === undefined &&
 					copyTaskBlock(taskText, taskText, task.id) !== undefined
 				)
-					return `${task.id} is missing from ${planFile} in the main checkout, or both copies changed; reconcile them so the task's checklist is not lost`;
+					return `merge conflict: ${task.id} is missing from ${planFile} in the main checkout, or both copies changed; reconcile them so the task's checklist is not lost`;
 				// Every report of the task: a resumed task numbers them past the
 				// first attempts, and a failed one keeps its earlier reports.
 				const first = taskReview(feature, `${feature.id}-${task.id}`, 1);
@@ -304,10 +304,12 @@ function keepOnFailure(
 	files: string[],
 	run: () => string | undefined,
 ): string | undefined {
-	const originals = files.map((file) => ({
-		file,
-		contents: existsSync(file) ? readFileSync(file) : undefined,
-	}));
+	// A folder in the way fails the write in run; leave it alone.
+	const originals = files.flatMap((file) => {
+		const entry = lstatSync(file, { throwIfNoEntry: false });
+		if (entry && !entry.isFile()) return [];
+		return [{ file, contents: entry && readFileSync(file) }];
+	});
 	let complete = false;
 	try {
 		const failure = run();
