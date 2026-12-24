@@ -558,6 +558,8 @@ test.each([
 		undefined,
 	],
 	[`python3 -c "import os; os.system('trume add taste')"`, "add", "taste"],
+	["npx trume@latest approve plan", "approve", "plan"],
+	["pnpm trume approve plan", "approve", "plan"],
 ] as const)("%s recognizes trume %s", (command, verb, expected) => {
 	const invocations = trumeInvocations(command);
 	if (typeof expected === "boolean") {
@@ -764,4 +766,32 @@ test("an inline script in a substitution keeps the enclosing cd directory", () =
 	).toEqual([
 		{ target: "fs.writeFileSync('a.ts', 'x')", via: "node", dir: "src" },
 	]);
+});
+
+test.each([
+	["echo x >| src/a.ts", ["src/a.ts"]],
+	["[[ a > b ]] && echo ok", []],
+	[
+		"Push-Location test; Set-Content a.test.ts x; Pop-Location; Set-Content src/a.ts x",
+		["test/a.test.ts", "src/a.ts"],
+	],
+	["ni test/a.test.ts", ["test/a.test.ts"]],
+	["ni react", []],
+	["cpi a.ts test/a.test.ts", ["test/a.test.ts"]],
+	["find test -exec sed -i s/a/b/ {} +", ["test"]],
+	["find . -exec grep x {} ;", []],
+	["git grep -l old test | xargs sed -i s/a/b/", ["test"]],
+	["git checkout feature/login", [".git"]],
+	["git checkout main src/a.ts", ["src/a.ts", ".git"]],
+	["touch -r a.ts test/a.test.ts", ["test/a.test.ts"]],
+	["cp x.ts test/", ["test/x.ts"]],
+	["dd if=/dev/zero of=src/a.ts", ["src/a.ts"]],
+	["ln -sf ../a test/a.test.ts", ["test/a.test.ts"]],
+	["ln target", []],
+	["node -e \"process.stdout.write('src/a.ts')\"", []],
+	["python3.12 -c \"open('src/a.ts','w')\"", ["src/a.ts"]],
+] as const)("REQ-1 %s writes exactly its own targets", (command, targets) => {
+	expect(shellWriteTargets(command, true).map((write) => write.target)).toEqual(
+		[...targets],
+	);
 });

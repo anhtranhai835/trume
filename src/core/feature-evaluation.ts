@@ -498,11 +498,12 @@ function deliveryRows(section = "") {
 }
 
 function deliveryPullRequest(value = "") {
-	const match = /^https:\/\/([\w.-]+\/[\w.-]+\/[\w.-]+)\/pull\/\d+\/?$/.exec(
-		value,
-	);
-	if (!match?.[1]) return undefined;
-	return { repo: match[1].toLowerCase(), url: value.replace(/\/$/, "") };
+	const match =
+		/^(https:\/\/([\w.-]+\/[\w.-]+\/[\w.-]+)\/pull\/\d+)(?:[/?#].*)?$/.exec(
+			value,
+		);
+	if (!match?.[1] || !match[2]) return undefined;
+	return { repo: match[2].toLowerCase(), url: match[1] };
 }
 
 // Each row's commit must hold the code in the checkout now: CI on an older

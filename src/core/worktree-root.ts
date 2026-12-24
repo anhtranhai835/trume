@@ -48,7 +48,7 @@ function rootHash(hash: string, mode: number): string {
 	return executable ? sha256(`${executable}:${hash}`) : hash;
 }
 
-function rootFileHash(path: string, mode = statSync(path).mode): string {
+export function rootFileHash(path: string, mode = statSync(path).mode): string {
 	return rootHash(hashFile(path), mode);
 }
 
@@ -184,7 +184,8 @@ export function removeWorkspaceRootFiles(
 		if (!workspaceDirectory(workspace, parent)) continue;
 		if (
 			lstatSync(target, { throwIfNoEntry: false })?.isFile() &&
-			rootFileHash(target) === hash
+			// Older workspaces recorded executable files without their mode.
+			[rootFileHash(target), hashFile(target)].includes(hash)
 		)
 			rmSync(target);
 		for (let dir = parent; dir !== workspace; dir = dirname(dir))

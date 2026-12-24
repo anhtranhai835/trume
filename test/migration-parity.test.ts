@@ -215,3 +215,13 @@ test("requires each cited deviation to identify a unique approved row for that u
 		"DEV-002 needs a unique approved row",
 	);
 });
+
+test("REQ-1 evidence may talk about todo items but not be a TODO", () => {
+	const [file] = fillLegacy() as [string];
+	const text = read(file);
+	const filled = legacy().problems;
+	write(file, text.replace("Order 7 returned.", "Todo items are sorted."));
+	expect(legacy().problems).toEqual(filled);
+	write(file, text.replace("Order 7 returned.", "TODO write this"));
+	expect(legacy().problems.length).toBeGreaterThan(filled.length);
+});

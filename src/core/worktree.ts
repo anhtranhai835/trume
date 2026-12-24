@@ -7,6 +7,7 @@ import { git, isDefaultBranch } from "./git.ts";
 import { plannedFilesOverlap } from "./globs.ts";
 import { sha256 } from "./hash.ts";
 import { isInstallAsset } from "./install-paths.ts";
+import { stagePath } from "./layout.ts";
 import type { PlanTask } from "./plan.ts";
 import { type ProjectConfig, readProjectConfig } from "./project.ts";
 import { appendTaskAudit } from "./raw-log.ts";
@@ -31,6 +32,7 @@ import { hashFile } from "./test-lock.ts";
 import {
 	catalog,
 	catalogBase,
+	planBase,
 	checkWorkspaceRepoPaths,
 	copiedDirs,
 	generatedExcludes,
@@ -255,12 +257,11 @@ function reattachTaskWorktree(
 		parentBranch,
 	]).ok;
 	// Squash and rebase merges lose ancestry. Never discard work added
-	// after delivery. Older locks recorded only the merged flag.
+	// after delivery. Older locks recorded only the merged flag, so they
+	// cannot show whether such work exists.
 	if (
 		!ancestor &&
-		(!merged ||
-			(merged.mergedHeads &&
-				merged.mergedHeads[key] !== git(root, ["rev-parse", branch]).out))
+		merged?.mergedHeads?.[key] !== git(root, ["rev-parse", branch]).out
 	)
 		throw new Error(
 			`${branch} has commits that are not in ${parentBranch}. Merge or delete it, then run this again.`,
@@ -440,6 +441,8 @@ function addWorkspaceWorktrees(
 		});
 		// The catalog the task started from, to merge its entries back.
 		mkdirSync(join(path, ".trume"), { recursive: true });
+		const plan = join(root, stagePath(feature, "plan"));
+		if (existsSync(plan)) cpSync(plan, join(path, planBase));
 		const catalogFile = join(root, catalog);
 		if (existsSync(catalogFile)) cpSync(catalogFile, join(path, catalogBase));
 		if (!reopening) setupTaskWorkspaceInstall(path, config);

@@ -124,13 +124,15 @@ export function suiteFingerprint(
 // The root files outside the repos that a run reads. A root command covers
 // them all; otherwise the repos share only the root files that match
 // paths.tests, so output a repo's test writes into the root does not move the
-// fingerprint during its own run.
+// fingerprint during its own run. A saved repo pass covers them all, because
+// a repo's test command can run any shared root script.
 // ponytail: walks every root file outside the repos on each check.
 function rootInputs(
 	projectRoot: string,
 	config: ProjectConfig,
 	repos: Repo[],
 	excludedFile?: string,
+	all = config.commands.test !== undefined,
 ): string {
 	const { tests, ignore } = config.paths;
 	const outsideRepos = (path: string) =>
@@ -141,7 +143,7 @@ function rootInputs(
 		(path) =>
 			outsideRepos(path) &&
 			!matchesAnyGlob(path, ignore) &&
-			(config.commands.test !== undefined || matchesAnyGlob(path, tests)),
+			(all || matchesAnyGlob(path, tests)),
 		false,
 		true,
 	);
@@ -243,7 +245,12 @@ export async function runSuite(
 	// are unchanged; another repo's edits do not void it.
 	const passKey = (repo: Repo, test: string) => {
 		const own = fingerprint(repo.dir, test, testInputs(config, repo.prefix));
-		return own && sha256(`${own}\0${rootInputs(projectRoot, config, repos)}`);
+		return (
+			own &&
+			sha256(
+				`${own}\0${rootInputs(projectRoot, config, repos, undefined, true)}`,
+			)
+		);
 	};
 	const passes: Record<string, string> = {};
 	const outputs: string[] = [];

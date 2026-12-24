@@ -944,3 +944,92 @@ test("an unrecorded repo switching onto an existing ahead feature branch keeps p
 		"backend",
 	]);
 });
+
+test("REQ-4 a clean rewind of watched main needs no branch or delivery", () => {
+	git("backend", "commit", "--allow-empty", "-qm", "watched");
+	const watched = git("backend", "rev-parse", "HEAD");
+	startFeature(root, "Login");
+	expect(syncRepoBranches(root)).toBeUndefined();
+	git("backend", "reset", "-q", "--hard", "HEAD~1");
+	expect(syncRepoBranches(root)).toContain(
+		`commit ${watched.slice(0, 7)} that F001 built on is no longer in main's history`,
+	);
+	expect(git("backend", "branch", "--show-current")).toBe("main");
+	expect(syncRepoBranches(root)).toBeUndefined();
+	const feature = readState(stateFilePath(root)).feature;
+	if (!feature) throw new Error("Expected a feature");
+	expect(shippedRepos(root, readProjectConfig(root), feature)).toEqual([]);
+});
+
+test("REQ-4 a reset warns and moves dirty work off watched main", () => {
+	const resets = [
+		["backend", "--soft", ["--cached"]],
+		["frontend", "--hard", []],
+	] as const;
+	for (const [repo] of resets) {
+		write(`${repo}/src/app.js`, "export const login = 1;\n");
+		git(repo, "commit", "-qam", "watched");
+	}
+	startFeature(root, "Login");
+	syncRepoBranches(root);
+	for (const [repo, mode] of resets) git(repo, "reset", mode, "HEAD~1");
+	write("frontend/src/app.js", "export const login = 2;\n");
+	const warning = syncRepoBranches(root);
+	for (const [repo, , args] of resets) {
+		expect(warning).toContain(`${repo}: commit`);
+		expect(git(repo, "branch", "--show-current")).toBe("feat/F001-login");
+		expect(git(repo, "diff", ...args, "--name-only")).toBe("src/app.js");
+	}
+	expect(syncRepoBranches(root)).toBeUndefined();
+});
+
+test("REQ-4 commits on watched main follow the feature branch even after reset", () => {
+	git("frontend", "commit", "--allow-empty", "-qm", "watched");
+	startFeature(root, "Login");
+	expect(syncRepoBranches(root)).toBeUndefined();
+	// backend is changed and committed before the next Stop sees it.
+	git("backend", "branch", "feat/F001-login");
+	write("backend/src/app.js", "export const b = 2;\n");
+	git("backend", "commit", "-qam", "feat: backend");
+	const committed = git("backend", "rev-parse", "HEAD");
+	expect(syncRepoBranches(root)).toContain("the changes stay on main");
+	git("backend", "branch", "-m", "feat/F001-login", "old");
+	expect(syncRepoBranches(root)).toBeUndefined();
+	const backend = readState(stateFilePath(root)).feature?.repos?.backend;
+	expect(backend?.branch).toBe("feat/F001-login");
+	expect(git("backend", "branch", "--show-current")).toBe(
+		backend?.branch ?? "",
+	);
+	expect(backend?.lastCommit).toBe(committed);
+	expect(backend?.base).not.toBe(backend?.lastCommit);
+
+	git("frontend", "reset", "-q", "--hard", "HEAD~1");
+	write("frontend/src/app.js", "export const login = 1;\n");
+	git("frontend", "commit", "-qam", "feat: login");
+	expect(syncRepoBranches(root)).toContain("frontend: commit");
+	expect(git("frontend", "branch", "--show-current")).toBe("feat/F001-login");
+	const head = git("frontend", "rev-parse", "HEAD");
+	// Standing on main for a while is not a rewritten feature branch.
+	git("frontend", "switch", "-q", "main");
+	expect(syncRepoBranches(root)).toBeUndefined();
+	expect(
+		readState(stateFilePath(root)).feature?.repos?.frontend?.lastCommit,
+	).toBe(head);
+});
+
+test("REQ-1 R6-08: a commit on watched detached HEAD gets a feature branch", () => {
+	git("backend", "switch", "-q", "--detach", "HEAD");
+	const base = git("backend", "rev-parse", "HEAD");
+	startFeature(root, "Login");
+	expect(syncRepoBranches(root)).toBeUndefined();
+	write("backend/src/app.js", "export const login = 1;\n");
+	git("backend", "commit", "-qam", "feat: login");
+	const lastCommit = git("backend", "rev-parse", "HEAD");
+	expect(syncRepoBranches(root)).toBeUndefined();
+	expect(git("backend", "branch", "--show-current")).toBe("feat/F001-login");
+	expect(readState(stateFilePath(root)).feature?.repos?.backend).toEqual({
+		branch: "feat/F001-login",
+		lastCommit,
+		base,
+	});
+});

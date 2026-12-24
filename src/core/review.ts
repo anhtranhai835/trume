@@ -293,8 +293,10 @@ export function reviewedDocument(
 ): string | undefined {
 	if (!message) return undefined;
 	// Like the verdict, a quoted earlier review only counts without a plain line.
+	let plainVerdict = false;
 	let quotedPath: string | undefined;
 	for (const { line, quoted } of reviewLines(message)) {
+		if (!quoted && verdictLine.test(line)) plainVerdict = true;
 		const path = /^Reviewed:\s*(.+)$/i
 			.exec(line)?.[1]
 			?.trim()
@@ -304,7 +306,7 @@ export function reviewedDocument(
 		if (!quoted) return path;
 		quotedPath ??= path;
 	}
-	return quotedPath;
+	return plainVerdict ? undefined : quotedPath;
 }
 
 // Reviewers also write ./paths, backslashes and absolute paths.
@@ -445,7 +447,8 @@ function agyReport(event: SubagentStopEvent): string | undefined {
 			for (const call of Array.isArray(tool_calls) ? tool_calls : []) {
 				const message = call?.args?.Message;
 				if (call?.name === "send_message" && typeof message === "string")
-					sent.push(message);
+					// agy also writes tool arguments as JSON strings.
+					sent.push(message.startsWith('"') ? JSON.parse(message) : message);
 			}
 		} catch {
 			// A line that is not a transcript entry cannot hold the report.

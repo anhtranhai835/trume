@@ -65,7 +65,7 @@ import {
 } from "../src/install/project-install.ts";
 import { runUpgradeCli } from "../src/install/upgrade.ts";
 import * as overlayAssets from "../src/overlays/overlay-assets.ts";
-import { git } from "./fixtures/git.ts";
+import { commitAll, git } from "./fixtures/git.ts";
 
 const { ChildProcess, spawnSync } = childProcess;
 
@@ -527,6 +527,56 @@ describe("trume init", () => {
 		expect(read(".cursor/hooks.json")).toBe(empty);
 	});
 
+	test("REQ-1 records the main branch when init runs on a feature branch", () => {
+		git(root, "init", "-q", "-b", "main");
+		commitAll(root);
+		git(root, "switch", "-qc", "feat/login");
+		initProject(root, options);
+		expect(readProjectConfig(root).mainBranch).toBe("main");
+	});
+
+	test("REQ-1 a repo folder with a space joins the workspace", () => {
+		for (const repo of ["my api", "web"]) {
+			mkdirSync(join(root, repo));
+			git(join(root, repo), "init", "-q", "-b", "main");
+		}
+		initProject(root, options);
+		expect(readProjectConfig(root).repos).toMatchObject({
+			"my-api": { path: "my api" },
+			web: { path: "web" },
+		});
+	});
+
+	test("REQ-1 dropping a host restores the user's guide file", async () => {
+		const setup = async (cli: string) =>
+			expect(await runInitCli(["--yes", `--cli=${cli}`], terminal())).toBe(0);
+		for (const text of ["# Mine\r\n\r\nRules.\r\n", "# Mine\n"]) {
+			write("CLAUDE.md", text);
+			await setup("both");
+			await setup("codex");
+			expect(read("CLAUDE.md")).toBe(text);
+		}
+		// A copy pasted after the user's text leaves with the first one.
+		write(
+			"CLAUDE.md",
+			`Top.\n\n${begin}\na\n${end}\n\nMid.\n\n${begin}\nb\n${end}\n`,
+		);
+		await setup("both");
+		expect(read("CLAUDE.md").split(begin)).toHaveLength(2);
+		await setup("codex");
+		expect(read("CLAUDE.md")).toContain("Mid.");
+		expect(read("CLAUDE.md")).not.toContain(begin);
+	});
+
+	test("REQ-1 names the settings file with a hook entry it cannot read", () => {
+		for (const stop of ['{"a":1}', '[{"matcher":"x"}]']) {
+			write(".claude/settings.json", `{"hooks":{"Stop":${stop}}}`);
+			expect(() => initProject(root, options)).toThrow(
+				".claude/settings.json has a Stop entry",
+			);
+		}
+	});
+
 	test("stops on a settings.json it cannot parse", () => {
 		write(".claude/settings.json", "{ not json");
 		expect(() => initProject(root, options)).toThrow(".claude/settings.json");
@@ -934,6 +984,24 @@ describe("trume init", () => {
 		])
 			expect(read(path)).toContain("trume-review");
 		expect(read(editedPath)).toBe(edited);
+	}, 60_000);
+
+	test("REQ-1 switching to the plugin without .trume removes unchanged skill copies", async () => {
+		expect(await runInitCli(["--yes", "--install", "link"], terminal())).toBe(
+			0,
+		);
+		const copies = files(root).filter((path) =>
+			path.startsWith(".claude/skills/trume-"),
+		);
+		const [edited = ""] = copies;
+		write(edited, "mine\n");
+		rmSync(join(root, ".trume"), { recursive: true });
+		expect(await runInitCli(["--yes", "--install", "plugin"], terminal())).toBe(
+			0,
+		);
+		expect(copies.filter((path) => existsSync(join(root, path)))).toEqual([
+			edited,
+		]);
 	}, 60_000);
 
 	test("a plugin install creates no Claude settings file of its own", () => {

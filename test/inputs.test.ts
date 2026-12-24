@@ -272,3 +272,9 @@ test("names both rows when two sources share one SRC id", () => {
 		rmSync(root, { recursive: true, force: true });
 	}
 });
+
+test("REQ-1 an example in a comment is not a backlog entry", () => {
+	expect(
+		backlogEntries("<!-- - F099: Example -->\n- F001: Login\n"),
+	).toMatchObject([{ id: "F001", name: "Login" }]);
+});

@@ -207,6 +207,7 @@ describe("task lifecycle and test locking", () => {
 			["app/(auth)/page.test.ts", "FAIL app/(auth)/page.test.ts", true],
 			["src/my tests/page.test.ts", "FAIL ./src/my tests/page.test.ts", true],
 			["web/app/[id]/page.test.ts", "FAIL app/[id]/page.test.ts", true],
+			["test/login.test.ts", "Failed: login.test.ts.", true],
 			["app/[id]/page.test.ts", "FAIL app/[slug]/page.test.ts", false],
 			["web/app/[id]/page.test.ts", "FAIL api/app/[id]/page.test.ts", false],
 		] as const)
@@ -225,6 +226,7 @@ describe("task lifecycle and test locking", () => {
 			`SyntaxError: Unexpected token 'b', "bad" is not valid JSON\n    at ${file}:3:1`,
 			`${file}:\nerror: Unexpected status 500\n    at ${file}:3:1\n(fail) REQ-1`,
 			`${file}:1:8 - error TS1192: Module has no default export.`,
+			`SyntaxError: bad price\n    at parse (/app/src/price.js:3:9)\n    at /app/${file}:3:1\n✖ ${file}`,
 		])
 			expect(classifyRedRun({ output, passed: false }, [file])).toEqual({
 				ok: true,
@@ -238,6 +240,7 @@ describe("task lifecycle and test locking", () => {
 			`${file}:3:1 - error TS1005: ')' expected.`,
 			`./${file}:5:2: syntax error: unexpected newline`,
 			`/app/${file}(5,10): error CS1002: ; expected`,
+			`${file}:5:2: expected ')', found newline`,
 		])
 			expect(classifyRedRun({ output, passed: false }, [file])).toEqual({
 				ok: false,
@@ -245,10 +248,39 @@ describe("task lifecycle and test locking", () => {
 			});
 	});
 
+	test("REQ-1 explicit runner results ending in a colon identify the failing test", () => {
+		const file = "tests/login.test.ts";
+		for (const [line, ok] of [
+			[`FAIL ${file}:`, true],
+			[`FAILED ${file}:`, true],
+			[`PASS ${file}:`, false],
+			["FAIL other/login.test.ts:", false],
+		] as const) {
+			const output = `${line}\nAssertionError: missing session`;
+			expect(classifyRedRun({ output, passed: false }, [file]).ok).toBe(ok);
+		}
+	});
+
+	test("REQ-1 Bun headings with spaces require a failure in the new test", () => {
+		const file = "test/login flow.test.ts";
+		for (const [line, ok] of [
+			["(pass) login", false],
+			["(pass) login\nloaded test/login flow.test.ts", false],
+			["(fail) login", true],
+			["(fail) REQ-1 reads config.json:", true],
+			["(pass) reads config.json:\n(fail) login", true],
+		] as const) {
+			const output = `${file}:\n${line}\ntest/other.test.ts:\n(fail) old`;
+			expect(classifyRedRun({ output, passed: false }, [file]).ok).toBe(ok);
+		}
+	});
+
 	test("REQ-1 RED ignores lines that name a passing test without a failure", () => {
 		for (const [file, line] of [
 			["tests/test_new.py", "tests/test_new.py ..s   [ 50%]"],
 			["test/new.test.ts", "stdout | test/new.test.ts > REQ-1 adds"],
+			["tests/test_new.py", "SKIPPED [1] tests/test_new.py:3: later"],
+			["test/new.test.js", "# Subtest: test/new.test.js"],
 			["test/new.test.js", "    at Object.log (test/new.test.js:2:11)"],
 		] as const)
 			expect(

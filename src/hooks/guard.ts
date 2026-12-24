@@ -238,7 +238,7 @@ export function guard(
 		})),
 	);
 
-	const patchDeletes = tool.kind === "patch" ? (tool.deletes ?? []) : [];
+	const patchDeletes = tool.deletes ?? [];
 	// A blocked task still guards its locked tests until the user resumes it.
 	const activeTask = task?.phase === "done" ? undefined : task;
 	const invocations = command === undefined ? [] : trumeInvocations(command);

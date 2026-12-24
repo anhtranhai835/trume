@@ -1557,3 +1557,145 @@ test("REQ-1 a different path casing on Windows still starts, restarts and prunes
 	expect(pruneMergedWorktrees(root)).toEqual(["T01"]);
 	expect(existsSync(workspace)).toBe(false);
 }, 30_000);
+
+test("REQ-4 a workspace cannot replace a revised parent checklist", () => {
+	const plan = "trume/05-plans/F001-login.md";
+	const base = "## Tasks\n### T01 Login\n- [ ] check A\n- [ ] check C\n";
+	writeFileSync(join(root, plan), base);
+	startTaskWorktree(root, "T01");
+	writeFileSync(
+		join(workspace, plan),
+		base.replace("[ ] check A", "[x] check A"),
+	);
+	const revised = base.replace("check A", "check B");
+	writeFileSync(join(root, plan), revised);
+	const merge = () =>
+		mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), task);
+	expect(merge()).toContain("merge conflict");
+	expect(readFileSync(join(root, plan), "utf8")).toBe(revised);
+	expect(readLocks(root).T01?.merged).toBeUndefined();
+	writeFileSync(join(root, plan), base.replace("[ ] check C", "[x] check C"));
+	expect(merge()).toBeUndefined();
+	expect(readFileSync(join(root, plan), "utf8")).toBe(
+		base.replaceAll("[ ]", "[x]"),
+	);
+}, 30_000);
+
+test("REQ-1 R5-06: a shared root script change invalidates a repo pass", async () => {
+	const project = join(root, "trume/project.yaml");
+	writeFileSync(
+		project,
+		readFileSync(project, "utf8").replace(
+			"node test.cjs",
+			"node ../scripts/check.js",
+		),
+	);
+	mkdirSync(join(root, "scripts"));
+	const script = join(root, "scripts/check.js");
+	const config = readProjectConfig(root);
+	writeFileSync(script, "process.exit(0);");
+	expect((await runSuite(root, config)).passed).toBe(true);
+	writeFileSync(script, "process.exit(1);");
+	expect((await runSuite(root, config)).passed).toBe(false);
+}, 30_000);
+
+test("REQ-1 R5-09: a failed workspace merge restores parent reports, plan and catalog", () => {
+	const plan = "trume/05-plans/F001-login.md";
+	const original = "## Tasks\n### T01 Login\n- [ ] Login\n";
+	const catalog = "trume/component-catalog.md";
+	const reports = "trume/06-implementation/F001-login";
+	writeFileSync(join(root, plan), original);
+	writeFileSync(join(root, catalog), "Existing\n");
+	startTaskWorktree(root, "T01");
+	writeFileSync(join(workspace, plan), original.replace("[ ]", "[x]"));
+	writeFileSync(join(workspace, catalog), "Updated\n");
+	for (const dir of [root, workspace])
+		mkdirSync(join(dir, reports), { recursive: true });
+	writeFileSync(join(root, reports, "T01-review.md"), "Original\n");
+	writeFileSync(join(workspace, reports, "T01-review.md"), "Revised\n");
+	writeFileSync(join(workspace, reports, "T01-review-2.md"), "New\n");
+	updateState(stateFilePath(root), (state) => {
+		if (state.feature) delete state.feature.tasks;
+	});
+	expect(
+		mergeTaskWorktree(workspace, readState(stateFilePath(workspace)), task),
+	).toContain("no longer tracks F001");
+	expect(readFileSync(join(root, reports, "T01-review.md"), "utf8")).toBe(
+		"Original\n",
+	);
+	expect(existsSync(join(root, reports, "T01-review-2.md"))).toBe(false);
+	expect(readFileSync(join(root, plan), "utf8")).toBe(original);
+	expect(readFileSync(join(root, catalog), "utf8")).toBe("Existing\n");
+}, 30_000);
+
+test("REQ-4 reopening a legacy workspace refreshes copied and delivered executables", () => {
+	if (process.platform === "win32") return;
+	const copied = "check.sh";
+	const delivered = "check.test.js";
+	writeFileSync(join(root, copied), "#!/bin/sh\n", { mode: 0o755 });
+	startTaskWorktree(root, "T01");
+	writeFileSync(join(workspace, delivered), "// test\n", { mode: 0o755 });
+	const path = stateFilePath(workspace);
+	expect(mergeTaskWorktree(workspace, readState(path), task)).toBeUndefined();
+	updateState(path, (state) => {
+		state.workspaceRootCopies = { [copied]: hashFile(join(root, copied)) };
+		state.mergedWorktreeDocs = { [delivered]: hashFile(join(root, delivered)) };
+	});
+	updateState(stateFilePath(root), (state) => {
+		if (!state.feature?.tasks?.[0]) throw new Error("Expected T01");
+		state.feature.phase = "implement";
+		state.feature.tasks[0].done = false;
+	});
+	expect(startTaskWorktree(root, "T01").path).toBe(workspace);
+	for (const file of [copied, delivered])
+		expect(statSync(join(workspace, file)).mode & 0o111).toBe(0o111);
+}, 30_000);
+
+test("REQ-1 independent tasks merge after another one delivers a root file", () => {
+	const second = { ...task, id: "T02", files: ["code/web/other.js"] };
+	const first = { ...task, files: ["api/app.js", "check.test.js"] };
+	updateState(stateFilePath(root), (state) => {
+		if (state.feature) state.feature.tasks = [first, second];
+	});
+	startTaskWorktree(root, "T01");
+	const { path } = startTaskWorktree(root, "T02");
+	writeFileSync(join(workspace, "check.test.js"), "// REQ-1\n");
+	expect(mergeWorkspaceTask(workspace, first)).toBeUndefined();
+	expect(mergeWorkspaceTask(path, second)).toBeUndefined();
+	expect(existsSync(join(root, "check.test.js"))).toBe(true);
+}, 30_000);
+
+test("REQ-1 a workspace task delivers its feedback and parity evidence", () => {
+	const evidence =
+		"trume/06-implementation/F001-login/login-parity-evidence.md";
+	const feedback = "trume/FEEDBACK.md";
+	const planned = { ...task, files: [...task.files, evidence] };
+	updateState(stateFilePath(root), (state) => {
+		if (state.feature) state.feature.tasks = [planned];
+	});
+	mkdirSync(dirname(join(root, evidence)), { recursive: true });
+	writeFileSync(join(root, evidence), "empty\n");
+	writeFileSync(join(root, feedback), "- first\n");
+	startTaskWorktree(root, "T01");
+	writeFileSync(join(workspace, evidence), "order 7 matches\n");
+	writeFileSync(join(workspace, feedback), "- first\n- from the task\n");
+	writeFileSync(join(root, feedback), "- first\n- from the parent");
+	expect(mergeWorkspaceTask(workspace, planned)).toBeUndefined();
+	expect(readFileSync(join(root, evidence), "utf8")).toBe("order 7 matches\n");
+	expect(readFileSync(join(root, feedback), "utf8")).toBe(
+		"- first\n- from the parent\n- from the task\n",
+	);
+}, 30_000);
+
+test("REQ-1 refuses to drop a task's edit to a shared root script", () => {
+	mkdirSync(join(root, "scripts"));
+	writeFileSync(join(root, "scripts/check.js"), "original\n");
+	startTaskWorktree(root, "T01");
+	const script = join(workspace, "scripts/check.js");
+	writeFileSync(script, "changed\n");
+	expect(mergeWorkspaceTask()).toContain("shared root file scripts/check.js");
+	rmSync(script);
+	expect(mergeWorkspaceTask()).toContain("shared root file scripts/check.js");
+	writeFileSync(script, "original\n");
+	expect(mergeWorkspaceTask()).toBeUndefined();
+}, 30_000);

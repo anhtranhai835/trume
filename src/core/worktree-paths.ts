@@ -10,6 +10,7 @@ import type { Repo } from "./repos.ts";
 export const catalog = "trume/component-catalog.md";
 
 export const catalogBase = ".trume/catalog-base.md";
+export const planBase = ".trume/plan-base.md";
 
 export const agentPaths = hookClis.flatMap((cli) =>
 	agentRoles.map((role) => agentFilePath(cli, role)),

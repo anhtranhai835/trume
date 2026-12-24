@@ -123,6 +123,10 @@ function nextNamedFeature(
 		0,
 		...used,
 		...items.map((item) => Number(item.id.slice(1))),
+		// A paused feature keeps its id even when its documents are gone.
+		...readdirSync(join(projectRoot, ".trume")).map((file) =>
+			Number(/^paused-F(\d+)\.json$/.exec(file)?.[1] ?? 0),
+		),
 	);
 	return { id: `F${String(max + 1).padStart(3, "0")}`, name, resume: false };
 }

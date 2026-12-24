@@ -1517,3 +1517,109 @@ test("REQ-1 an emptied or deleted worktree folder does not block cleanup or a re
 	expect(existsSync(t01.path)).toBe(false);
 	expect(git(root, "branch", "--list", t01.branch)).toBe("");
 }, 30_000);
+
+test("REQ-4 TC-1 refuses conflicting Test Plan rows outside the checklist", () => {
+	const feature = readState(stateFilePath(root)).feature;
+	if (!feature) throw new Error("missing feature");
+	const plan = stagePath(feature, "plan");
+	mkdirSync(dirname(join(root, plan)), { recursive: true });
+	writeFileSync(join(root, plan), layeredLoginPlan);
+	git(root, "add", plan);
+	git(root, "commit", "-qm", "plan");
+	const { path } = startTaskWorktree(root, "T01");
+	const parent = layeredLoginPlan.replace("first login", "parent input");
+	writeFileSync(join(root, plan), parent);
+	git(root, "commit", "-qam", "revise TC-1");
+	writeFileSync(
+		join(path, plan),
+		layeredLoginPlan
+			.replace("first login", "task input")
+			.replaceAll("[ ]", "[x]"),
+	);
+	const child = readState(stateFilePath(path));
+	expect(mergeTaskWorktree(path, child, task("T01", ["src/a.js"]))).toContain(
+		"merge conflict",
+	);
+	expect(readFileSync(join(root, plan), "utf8")).toBe(parent);
+	expect(readLocks(root).T01?.merged).toBeUndefined();
+}, 30_000);
+
+test("REQ-4 refuses a stale checklist tick over a revised parent task", () => {
+	const feature = readState(stateFilePath(root)).feature;
+	if (!feature) throw new Error("missing feature");
+	const plan = stagePath(feature, "plan");
+	const base = "## Tasks\n### T01 A\n- [ ] check A\n- [ ] check B\n";
+	mkdirSync(dirname(join(root, plan)), { recursive: true });
+	writeFileSync(join(root, plan), base);
+	git(root, "add", plan);
+	git(root, "commit", "-qm", "plan");
+	const { path } = startTaskWorktree(root, "T01");
+	const child = readState(stateFilePath(path));
+	const parent = base.replace("check A", "check revised A");
+	writeFileSync(join(root, plan), parent);
+	git(root, "commit", "-qam", "revise T01");
+	writeFileSync(join(path, plan), base.replace("[ ] check A", "[x] check A"));
+	const planned = task("T01", ["src/a.js"]);
+	const merge = () => mergeTaskWorktree(path, child, planned);
+	expect(merge()).toContain("merge conflict");
+	expect(readFileSync(join(root, plan), "utf8")).toBe(parent);
+	expect(readLocks(root).T01?.merged).toBeUndefined();
+
+	writeFileSync(join(root, plan), base.replace("[ ] check B", "[x] check B"));
+	git(root, "commit", "-qam", "tick the independent item");
+	expect(merge()).toBeUndefined();
+	expect(readFileSync(join(root, plan), "utf8")).toBe(
+		base.replaceAll("[ ]", "[x]"),
+	);
+}, 30_000);
+
+test("REQ-4 reopening a legacy merged lock preserves unmerged task commits", () => {
+	const { path, branch } = startTaskWorktree(root, "T01");
+	const child = readState(stateFilePath(path));
+	writeFileSync(join(path, "src/a.js"), "delivered\n");
+	const planned = task("T01", ["src/a.js"]);
+	expect(mergeTaskWorktree(path, child, planned)).toBeUndefined();
+	updateLocks(root, (locks) => {
+		if (locks.T01) delete locks.T01.mergedHeads;
+	});
+	updateState(stateFilePath(root), (state) => {
+		const first = state.feature?.tasks?.[0];
+		if (first) first.done = false;
+	});
+	writeFileSync(join(path, "src/a.js"), "late change\n");
+	git(path, "commit", "-qam", "after delivery");
+	const tip = git(root, "rev-parse", branch);
+	expect(() => startTaskWorktree(root, "T01")).toThrow(
+		"has commits that are not in feat",
+	);
+	expect(git(root, "rev-parse", branch)).toBe(tip);
+}, 30_000);
+
+test("REQ-1 merges feedback from parallel tasks and the user's own agent file", () => {
+	const feedback = "trume/FEEDBACK.md";
+	const agent = ".claude/agents/reviewer.md";
+	fs.mkdirSync(dirname(join(root, agent)), { recursive: true });
+	writeFileSync(join(root, feedback), "- first\n");
+	writeFileSync(join(root, agent), "my reviewer\n");
+	git(root, "add", "-A", "-f", "--", feedback, agent);
+	git(root, "commit", "-qm", "notes");
+	const t01 = startTaskWorktree(root, "T01");
+	writeFileSync(join(t01.path, feedback), "- first\n- from the task\n");
+	writeFileSync(join(t01.path, agent), "my better reviewer\n");
+	writeFileSync(join(root, feedback), "- first\n- from the parent\n");
+	git(root, "commit", "-qam", "parent note");
+	const inside = readState(stateFilePath(t01.path));
+	const planned = inside.feature?.tasks?.[0];
+	if (!planned) throw new Error("missing T01");
+	expect(mergeTaskWorktree(t01.path, inside, planned)).toBeUndefined();
+	expect(readFileSync(join(root, feedback), "utf8")).toBe(
+		"- first\n- from the parent\n- from the task\n",
+	);
+	expect(readFileSync(join(root, agent), "utf8")).toBe("my better reviewer\n");
+}, 30_000);
+
+test("REQ-1 a tag named like the main branch does not open it for task merges", () => {
+	git(root, "switch", "-qC", "main");
+	git(root, "tag", "main");
+	expect(() => startTaskWorktree(root, "T01")).toThrow("never into");
+});

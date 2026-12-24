@@ -1160,3 +1160,22 @@ test("Guard allows DESIGN.md writes only from Implement", () => {
 		}),
 	).toEqual({ type: "allow" });
 });
+
+test("REQ-1 R6-02: only PRs in affirmative merge sentences are authorized", () => {
+	for (const [text, pr, type] of [
+		["Merge #42 only. Leave #43 open.", 43, "block"],
+		["Merge #42 only. Leave #43 open.", 42, "allow"],
+		["Merge #42! Check PR 43", 43, "block"],
+		["Review #43? Merge #42", 43, "block"],
+		["Merge #42; don't merge #43", 42, "block"],
+		["Merge #42; don't merge #43", 43, "block"],
+		["Merge it\nDiscuss #43", 43, "block"],
+		["Merge #42 and #43", 42, "allow"],
+		["Merge #42 and #43", 43, "allow"],
+		["Merge all except #43", 43, "block"],
+		["Merge https://github.com/acme/app/pull/42", 42, "allow"],
+	] as const) {
+		recordUserPrompt(root, sessionId, text);
+		expect(check(`gh pr merge ${pr}`).type).toBe(type);
+	}
+});

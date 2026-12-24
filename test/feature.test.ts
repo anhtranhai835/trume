@@ -2702,6 +2702,13 @@ describe("tasks from the plan", () => {
 		);
 	});
 
+	test("REQ-1 R5-01: a paused feature keeps its ID without documents", () => {
+		startFeature(root, "Login");
+		expect(closeWork(root)).toContain("paused feature F001");
+		rmSync(doc("research"));
+		expect(startFeature(root, "Search").id).toBe("F002");
+	});
+
 	test("Bug 15: TEST checks TC-1 for REQ-1 before locking separate TC files", async () => {
 		toImplement();
 		const plan = layeredLoginPlan.replace(

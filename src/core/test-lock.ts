@@ -296,8 +296,7 @@ export function classifyRedRun(
 			at = line.indexOf(name, at + 1)
 		) {
 			const end = at + name.length;
-			if (end < line.length && !/[\s'"`()[\]:,]/.test(line.charAt(end)))
-				continue;
+			if (!/^(?:$|[\s'"`()[\]:,]|\.(?:\s|$))/.test(line.slice(end))) continue;
 			const written = line
 				.slice(0, end)
 				// TAP output escapes the backslashes of a Windows path.
@@ -342,7 +341,11 @@ export function classifyRedRun(
 		return lines.some((line) => {
 			const heading = fileHeading.exec(line)?.[1];
 			// A test can print a line such as "config.json:" of its own.
-			if (heading && (testFile.test(heading) || namesTest(heading))) {
+			if (
+				heading &&
+				!/^\s*(?:fail|pass)/.test(heading) &&
+				(testFile.test(heading) || namesTest(heading))
+			) {
 				section = heading;
 				return false;
 			}
@@ -354,6 +357,8 @@ export function classifyRedRun(
 				/^\s*(?:\(fail\)\s|syntaxerror: export named\b)/.test(line)
 			)
 				return namesTest(section);
+			// A test can also print its own file name.
+			if (section !== undefined && !/error:|^\s*fail/.test(line)) return false;
 			// A module-load failure names the test without a (fail) result.
 			return namesTest(line) && !noFailure(line);
 		});

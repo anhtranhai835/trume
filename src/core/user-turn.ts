@@ -67,6 +67,10 @@ const namedPullRequest = new RegExp(
 	"giu",
 );
 
+// "Merge #42 only, leave #43 open" keeps the second one open.
+const keptOpen =
+	/\b(?:leave|keep|skip|except|hold)\b(?![^.!?;\n]*\bmerge\b)[^.!?;\n]*/giu;
+
 // The pull requests a message asks to merge, as `owner/repo#42` or `#42`.
 // Empty when it names none, null when it does not ask for a merge.
 export function mergeTargets(message: string): string[] | null {
@@ -76,14 +80,26 @@ export function mergeTargets(message: string): string[] | null {
 		mergeRefusals.some((refusal) => refusal.test(text))
 	)
 		return null;
-	const named = Array.from(
-		text.matchAll(namedPullRequest),
-		([, repo = "", linked, written, bare, others = ""]) => [
-			`${repo}#${linked ?? written ?? bare}`,
-			...(others.match(/\d+/g) ?? []).map((number) => `#${number}`),
-		],
-	);
-	return [...new Set(named.flat())];
+	const names = (part: string) =>
+		Array.from(
+			part.matchAll(namedPullRequest),
+			([, repo = "", linked, written, bare, others = ""]) => [
+				`${repo}#${linked ?? written ?? bare}`,
+				...(others.match(/\d+/g) ?? []).map((number) => `#${number}`),
+			],
+		).flat();
+	if (!names(text).length) return [];
+	// A list item belongs to the sentence above it.
+	const sentences = text
+		.replace(keptOpen, "")
+		.split(/[.!?;](?=\s|$)|\n(?!\s*(?:[-*•]|#?\d))/u);
+	const asks = (sentence: string) => mergeMention.test(sentence);
+	// "PR 42 is green. Merge it" names it first; a later mention does not.
+	const merged = names(sentences.filter(asks).join("\n"));
+	const named = merged.length
+		? merged
+		: names(sentences.slice(0, sentences.findLastIndex(asks)).join("\n"));
+	return named.length ? [...new Set(named)] : null;
 }
 
 export function recordUserPrompt(

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import * as childProcess from "node:child_process";
 import * as fs from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
 	closeWork,
 	startBacklogFeature,
@@ -25,6 +25,7 @@ import {
 import { recordSessionBaseline, verifyStop } from "../src/core/verify.ts";
 import type { HookEvent } from "../src/hooks/event.ts";
 import { git } from "./fixtures/git.ts";
+import { layeredLoginPlan } from "./fixtures/plan.ts";
 
 const { ChildProcess } = childProcess;
 const {
@@ -347,6 +348,54 @@ describe("verifyStop", () => {
 		);
 		await verifyStop(event, root);
 		expect(readState(state).task?.phase).toBe("code");
+	});
+
+	test("REQ-1 TEST does not accept a test case id an earlier feature wrote", async () => {
+		writeFileSync(config, "commands:\n  test: node login.test.cjs\n");
+		const file = join(root, "login.test.cjs");
+		writeFileSync(file, "// TC-1\n");
+		const feature = {
+			id: "F002",
+			name: "Login",
+			route: "feature",
+			phase: "implement",
+		} as const;
+		for (const [stage, text] of [
+			["spec", "## Requirements\n- REQ-1: Login.\n"],
+			["plan", layeredLoginPlan],
+		] as const) {
+			const path = join(root, stagePath(feature, stage));
+			mkdirSync(dirname(path), { recursive: true });
+			writeFileSync(path, text);
+		}
+		startTask(root, { id: "F002-T01", reqs: ["REQ-1"] });
+		updateState(state, (latest) => {
+			latest.feature = {
+				...feature,
+				layeredPlan: true,
+				testReqs: {},
+				tasks: [
+					{
+						id: "T01",
+						title: "Login",
+						reqs: ["REQ-1"],
+						tests: ["TC-1"],
+						files: [],
+						depends: [],
+						done: false,
+					},
+				],
+			};
+		});
+		const red = "// REQ-1\nprocess.exit(1);\n";
+		writeFileSync(file, `// TC-1\n${red}`);
+		expect(await verifyStop(event, root)).toMatchObject({
+			reason: expect.stringContaining("TC-1 is not mentioned"),
+		});
+		writeFileSync(file, `// TC-1\n// TC-1\n${red}`);
+		expect(await verifyStop(event, root)).toMatchObject({
+			reason: expect.stringContaining("CODE step"),
+		});
 	});
 
 	test("TEST drops a baseline file from the lock when it is excluded but still exists", async () => {

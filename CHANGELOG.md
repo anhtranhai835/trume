@@ -2,10 +2,35 @@
 
 Each section lists what changed in one release, newest first. `trume upgrade` prints the sections between the project's old version and the new one.
 
-## Unreleased
+## 1.0.2
+
+### Changed
+
+- New projects count `*.spec.*`, `__tests__/`, `*_test.*`, `test_*.py` and `*.Tests/` as test files. Existing projects keep the `paths.tests` in their `project.yaml`.
+- `gh pr merge` needs a request to merge. A message that only mentions a merge does not allow it, and a message that names a pull request allows only that one.
+- A workspace task that edits a shared root file outside its Files is refused at merge, because the edit would be lost.
 
 ### Fixed
 
+- Independent workspace tasks merge in any order when one of them adds or changes a file at the workspace root.
+- Task merges keep planned parity evidence, feedback lines from both checkouts and agent files the user wrote.
+- A task merge stops when the task's part of the plan also changed in the main checkout. A workspace merge that fails restores the parent's reports, plan, catalog and feedback.
+- Restarting a task whose worktree was merged by an older trume no longer discards commits that never reached the feature branch.
+- A paused feature keeps its ID after its documents are deleted.
+- In a workspace, a commit made on the main branch after the feature started moves to the feature branch, and a reset is reported.
+- A repo's saved test pass ends when a shared script at the workspace root changes.
+- A test case ID that an earlier feature wrote in the same file no longer counts for the current task.
+- TEST accepts a syntax error that product code throws at run time, and no longer takes a skipped test, a subtest heading or a pytest warning as a failure.
+- Plans report tasks and requirement lists that trume cannot read. Notes such as `(new)` after a path in Files are ignored.
+- A Stop that trume sends back keeps the user's request for the rest of the turn on every host.
+- The guard follows `>|`, `Push-Location`, `ni`, `cpi`, `mi`, `dd`, `ln`, `find -exec` and `git grep -l | xargs`, and Cursor's Delete tool. It no longer reads a branch name as a file.
+- `trume init` records the repository's main branch when it runs on a feature branch, and accepts repo folders with spaces.
+- Relative remotes are cloned from the project root, also when init runs in a subfolder.
+- Removing a host restores your `CLAUDE.md` or `AGENTS.md` as it was, and removes every copy of the trume block.
+- A hook entry in the settings file that trume cannot read stops the install with the file's name.
+- Switching to the plugin removes unchanged linked skills when `.trume/` is missing.
+- An agy reviewer's report sent with `send_message` counts.
+- Pull request links in the Delivery table may end with `/files` or an anchor.
 - `gh pr merge` follows the whole message and the latest answer. It stays blocked when the user declines, keeps the merge or wants to be asked first.
 - Design choices and migration cutover need an answer given after trume asked, as plan approval does. An answer to a question asked after the plan was presented can approve it.
 - An agy Stop that continues the work and a Claude Code background task notification no longer count as a user turn.

@@ -1,12 +1,16 @@
 import { spawnSync } from "node:child_process";
 import {
 	existsSync,
+	lstatSync,
 	mkdirSync,
 	readdirSync,
 	readFileSync,
+	rmSync,
 	writeFileSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { installDigest } from "../install/install-assets.ts";
+import { taskInstallFiles } from "../install/project-install.ts";
 import { carryCharacterizationProofs } from "./characterize.ts";
 import { readDoc } from "./feature-documents.ts";
 import { feedbackFile, withFeedback } from "./feedback.ts";
@@ -43,9 +47,15 @@ import {
 import { featureTestReqs, hashFile } from "./test-lock.ts";
 import { testConfiguration } from "./test-runner.ts";
 import { sameSpecDocuments } from "./user-turn.ts";
-import { agentPaths, catalog, catalogBase } from "./worktree-paths.ts";
+import {
+	agentPaths,
+	catalog,
+	catalogBase,
+	planBase,
+} from "./worktree-paths.ts";
 import {
 	mergeWorkspaceRootFiles,
+	rootFileHash,
 	workspaceRootFiles,
 	workspaceRootInput,
 } from "./worktree-root.ts";
@@ -163,7 +173,8 @@ export function mergeTaskWorktree(
 					config,
 					{ inputs, upgraded },
 				);
-				if (stale) return stale;
+				const unsupported = stale ?? sharedEdit(projectRoot, state, config);
+				if (unsupported) return unsupported;
 				// The ticks and reasons were written in the task's copy of the plan;
 				// without a place for them in the parent, cleanup would lose them.
 				const planFile = stagePath(feature, "plan");
@@ -172,13 +183,19 @@ export function mergeTaskWorktree(
 				const read = (file: string) =>
 					existsSync(file) ? readFileSync(file, "utf8") : "";
 				const taskText = read(taskPlan);
-				const plan = copyTaskBlock(read(parentPlan), taskText, task.id);
+				const basePlan = join(projectRoot, planBase);
+				const plan = copyTaskBlock(
+					read(parentPlan),
+					taskText,
+					task.id,
+					existsSync(basePlan) ? read(basePlan) : undefined,
+				);
 				// copyTaskBlock(x, x) only asks whether the task copy has the block.
 				if (
 					plan === undefined &&
 					copyTaskBlock(taskText, taskText, task.id) !== undefined
 				)
-					return `${task.id} is missing from ${planFile} in the main checkout; restore it so the task's checklist is not lost`;
+					return `${task.id} is missing from ${planFile} in the main checkout, or both copies changed; reconcile them so the task's checklist is not lost`;
 				// Every report of the task: a resumed task numbers them past the
 				// first attempts, and a failed one keeps its earlier reports.
 				const first = taskReview(feature, `${feature.id}-${task.id}`, 1);
@@ -202,41 +219,52 @@ export function mergeTaskWorktree(
 					mergedHeads,
 					{ ...state.workspaceRootCopies, ...upgraded },
 					inputs,
-					(mergedCopies) => {
-						for (const name of reports.filter(isReport)) {
-							const destination = join(parent.root, reportDir, name);
-							mkdirSync(dirname(destination), { recursive: true });
-							writeAtomic(destination, readFileSync(join(source, name)));
-						}
-						if (plan !== undefined) writeAtomic(parentPlan, plan);
-						const catalogFailure = mergeCatalog(
-							projectRoot,
-							parent.root,
-							taskCatalog,
-						);
-						if (catalogFailure) return catalogFailure;
-						const feedback = read(join(projectRoot, feedbackFile));
-						const parentFeedback = join(parent.root, feedbackFile);
-						if (feedback)
-							writeAtomic(
-								parentFeedback,
-								withFeedback(read(parentFeedback), feedback),
-							);
-						return markTaskMerged(
-							projectRoot,
-							parent,
-							feature,
-							task,
-							sessionId,
-							{
-								...upgraded,
-								...mergedCopies,
-								[planFile]: sha256(taskText),
-								[catalog]: sha256(taskCatalog),
-								...(feedback && { [feedbackFile]: sha256(feedback) }),
+					(mergedCopies) =>
+						keepOnFailure(
+							[
+								...reports
+									.filter(isReport)
+									.map((name) => join(parent.root, reportDir, name)),
+								parentPlan,
+								join(parent.root, catalog),
+								join(parent.root, feedbackFile),
+							],
+							() => {
+								for (const name of reports.filter(isReport)) {
+									const destination = join(parent.root, reportDir, name);
+									mkdirSync(dirname(destination), { recursive: true });
+									writeAtomic(destination, readFileSync(join(source, name)));
+								}
+								if (plan !== undefined) writeAtomic(parentPlan, plan);
+								const catalogFailure = mergeCatalog(
+									projectRoot,
+									parent.root,
+									taskCatalog,
+								);
+								if (catalogFailure) return catalogFailure;
+								const feedback = read(join(projectRoot, feedbackFile));
+								const parentFeedback = join(parent.root, feedbackFile);
+								if (feedback)
+									writeAtomic(
+										parentFeedback,
+										withFeedback(read(parentFeedback), feedback),
+									);
+								return markTaskMerged(
+									projectRoot,
+									parent,
+									feature,
+									task,
+									sessionId,
+									{
+										...upgraded,
+										...mergedCopies,
+										[planFile]: sha256(taskText),
+										[catalog]: sha256(taskCatalog),
+										...(feedback && { [feedbackFile]: sha256(feedback) }),
+									},
+								);
 							},
-						);
-					},
+						),
 				);
 				if (failure) return failure;
 				publishMerged(
@@ -269,6 +297,58 @@ export function mergeTaskWorktree(
 	} catch (error) {
 		return error instanceof Error ? error.message : String(error);
 	}
+}
+
+// Restore the files when the merge is not recorded.
+function keepOnFailure(
+	files: string[],
+	run: () => string | undefined,
+): string | undefined {
+	const originals = files.map((file) => ({
+		file,
+		contents: existsSync(file) ? readFileSync(file) : undefined,
+	}));
+	let complete = false;
+	try {
+		const failure = run();
+		complete = !failure;
+		return failure;
+	} finally {
+		if (!complete)
+			for (const { file, contents } of originals) {
+				if (contents) writeAtomic(file, contents);
+				else rmSync(file, { force: true });
+			}
+	}
+}
+
+// Shared root files outside the task's Files are not delivered, so an edit to
+// one would be lost. Workspace setup changes some of them itself.
+function sharedEdit(
+	workspace: string,
+	state: RuntimeState,
+	config: ProjectConfig,
+): string | undefined {
+	const installed = taskInstallFiles(workspace);
+	const edited = Object.entries(state.workspaceRootCopies ?? {}).find(
+		([file, hash]) => {
+			if (
+				file.startsWith("trume/") ||
+				workspaceRootInput(file, config, state.task?.files)
+			)
+				return false;
+			const path = join(workspace, file);
+			if (!lstatSync(path, { throwIfNoEntry: false })?.isFile()) return true;
+			return (
+				![rootFileHash(path), hashFile(path)].includes(hash) &&
+				installDigest(readFileSync(path)) !== installed?.[file]
+			);
+		},
+	);
+	return (
+		edited &&
+		`the task changed the shared root file ${edited[0]}, which it does not deliver. Restore it, or have the user add it to Files in the plan; if a command generates it, add it to .gitignore`
+	);
 }
 
 function currentAssignment(parent: Feature, child: Feature | undefined) {
@@ -542,7 +622,7 @@ function mergeTaskDocs(
 		} else if (file === prefix + feedbackFile) {
 			writeAtomic(join(root, feedbackFile), withFeedback(parent, child));
 		} else {
-			const merged = copyTaskBlock(parent, child, id);
+			const merged = copyTaskBlock(parent, child, id, stage(1) ?? "");
 			if (merged === undefined) return mergeFailure(root, output);
 			writeAtomic(join(root, plan), merged);
 		}

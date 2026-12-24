@@ -1970,6 +1970,14 @@ test("REQ-1 gh pr merge follows the whole message and the latest answer", () => 
 		["allow", "looks good, merge it. Is the release next?"],
 		["allow", `${long}Then merge #42`],
 		["block", `Prepare to merge #42. ${long}Do not merge before I reply.`],
+		["block", "The merge failed, look into it"],
+		["block", "merge PR number 12"],
+		["allow", "merge 12, #13 and #42"],
+		["allow", "squash-merge #42"],
+		["allow", "PR 42 is green. Merge it"],
+		["block", "merge #12 only, leave #42 open"],
+		["block", "Merge this PR, ok? Actually, no"],
+		["allow", "Merge this PR, ok?"],
 	];
 	try {
 		for (const [expected, prompt, answer] of cases) {
@@ -2416,5 +2424,38 @@ test("whole-worktree Git writes honor hard locks when task guards are shadowed",
 				category: "locked-test",
 			});
 		}
+	}
+});
+
+test("REQ-1 R5-08: Cursor Delete cannot remove the active plan or spec during review", () => {
+	const root = "C:/proj";
+	const options: GuardOptions = {
+		execution: "single",
+		state: {
+			attempts: {},
+			feature: {
+				id: "F001",
+				name: "Login",
+				dir: "trume/06-implementation/F001-login",
+				route: "feature",
+				phase: "implement",
+			},
+			task: { ...codePhaseTask, id: "F001-T01", phase: "review" },
+		},
+	};
+	for (const folder of ["05-plans", "03-specs"]) {
+		const path = `trume/${folder}/F001-login.md`;
+		const event = cursorToEvent({
+			hook_event_name: "preToolUse",
+			conversation_id: "s1",
+			cwd: root,
+			tool_name: "Delete",
+			tool_input: { path },
+		});
+		expect(guard(event, root, options)).toMatchObject({
+			type: "block",
+			category: "task-guard",
+			targets: [path],
+		});
 	}
 });

@@ -86,6 +86,12 @@ describe("spec validator", () => {
 		);
 	});
 
+	test("REQ-1 R6-09: task IDs must end at a word boundary", () => {
+		const content = plan.replace("T01 Login", "T01_Login");
+		const { tasks } = parsePlan(content, ["REQ-1", "REQ-2"]);
+		expect(tasks.map(({ id }) => id)).toEqual(["T02"]);
+	});
+
 	test("REQ-1 reports requirements that are not bullets and accepts detail lines", () => {
 		const unread = "write REQ-2 as a bullet: - REQ-2: …";
 		for (const [line, problems] of [
@@ -287,6 +293,26 @@ describe("plan parser", () => {
 			"src/components/*.{ts,tsx}",
 			"src/{auth/{login,logout},session}.ts",
 		]);
+	});
+
+	test("REQ-1 reports tasks and requirement lists it cannot read", () => {
+		for (const [content, problem] of [
+			[
+				plan.replace("### T02 Errors", "## Phase 2\n### T02 Errors"),
+				"write the heading of T02 as ### T02 … under ## Tasks",
+			],
+			[plan.replace("### T02", "### Task T02"), "write the heading of T02"],
+		] as const)
+			expect(parsePlan(content, ["REQ-1", "REQ-2"]).problems).toContainEqual(
+				expect.stringContaining(problem),
+			);
+		const noted = plan
+			.replace("src/login.ts,", "src/login.ts (new),")
+			.replace("- [ ] add", "* [ ] add");
+		expect(parsePlan(noted, ["REQ-1", "REQ-2"]).tasks[0]).toMatchObject({
+			files: ["src/login.ts", "src/login.test.ts"],
+			checkItems: ["write the login function", "add logging"],
+		});
 	});
 
 	test("reads bold and star-bullet task fields", () => {
