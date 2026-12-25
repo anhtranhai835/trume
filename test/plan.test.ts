@@ -524,7 +524,7 @@ describe("task checklist", () => {
 		expect(merged).toContain("- [ ] other");
 		const first = ticked.split("### T02")[0]?.trimEnd() ?? "";
 		expect(copyTaskBlock(parent, first, "T01")).toContain(
-			"not needed yet\n### T02 Errors",
+			"not needed yet\n\n### T02 Errors",
 		);
 		expect(copyTaskBlock(parent, ticked, "T09")).toBeUndefined();
 	});
