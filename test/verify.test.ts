@@ -475,7 +475,9 @@ describe("verifyStop", () => {
 		await verifyStop(event, root);
 		expect(readState(state).task?.phase).toBe("code");
 		reopenTest(root, "require three attempts");
-		await verifyStop(event, root);
+		expect(await verifyStop(event, root)).toMatchObject({
+			reason: expect.stringContaining("tests are unchanged (task.test.cjs)"),
+		});
 		expect(readState(state).task?.phase).toBe("test");
 		writeFileSync(file, "// REQ-1: three attempts\nprocess.exit(1);\n");
 		await verifyStop(event, root);

@@ -43,6 +43,7 @@ import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
 import { productSnapshot } from "../src/core/review-diff.ts";
 import * as runtimeState from "../src/core/state.ts";
 import { startTask, taskContextLine } from "../src/core/task.ts";
+import { featureDocFrontmatter } from "../src/core/templates.ts";
 import { filesOutsideScope } from "../src/core/task-changes.ts";
 import { updateLocks } from "../src/core/task-locks.ts";
 import {
@@ -1340,6 +1341,15 @@ describe("spec and plan validation", () => {
 				),
 			},
 		});
+		const revise = (planToRevise?: string) =>
+			updateState(stateFilePath(root), (state) => {
+				if (state.feature) state.feature.planToRevise = planToRevise;
+			});
+		revise(sha256(featureDocFrontmatter("plan", "F001") + layeredLoginPlan));
+		expect((await hook("PreToolUse", {})).stdout).toContain(
+			"Update the plan to match the current spec and design.",
+		);
+		revise();
 		const lostValidation = spyOn(
 			featureState,
 			"setFeature",

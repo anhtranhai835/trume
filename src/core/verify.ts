@@ -396,7 +396,16 @@ export async function verifyStop(
 				(path) => !path.startsWith("trume/"),
 			);
 		if (redPaths.length === 0 && !written) {
-			const details = `no new or edited test file matches paths.tests (${config.paths.tests.join(", ")})`;
+			// Every changed test is as reopen-test left it.
+			const [details, next] = changed.length
+				? [
+						`the reopened tests are unchanged (${changed.map(({ path }) => path).join(", ")})`,
+						"Edit them for the reason that reopened them and run them red.",
+					]
+				: [
+						`no new or edited test file matches paths.tests (${config.paths.tests.join(", ")})`,
+						"Add the requirement tests under paths.tests and run them red.",
+					];
 			return updateState(statePath, (state) => {
 				if (existsSync(escalationPath)) return allow;
 				return recordFailure(
@@ -407,7 +416,7 @@ export async function verifyStop(
 					test,
 					details,
 					(count) =>
-						`trume: task ${activeTask.id} is at step TEST but ${details} (attempt ${count}/${maxAttempts}).\nNext: Add the requirement tests under paths.tests and run them red.`,
+						`trume: task ${activeTask.id} is at step TEST but ${details} (attempt ${count}/${maxAttempts}).\nNext: ${next}`,
 				);
 			});
 		}
