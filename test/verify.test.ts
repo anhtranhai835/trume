@@ -194,6 +194,12 @@ describe("verifyStop", () => {
 		};
 	});
 
+	// The third failed Stop reports the escalation; the next one goes through.
+	const stuck = {
+		type: "continue",
+		reason: expect.stringContaining("trume resume"),
+	};
+
 	function startSubagent(
 		agentId: string,
 		agentType: "implementer" | "reviewer",
@@ -561,7 +567,7 @@ describe("verifyStop", () => {
 				/attempt 2\/3[\s\S]*debugger[\s\S]*\.trume\/advice\.md/,
 			),
 		});
-		expect(await verifyStop(active, root)).toEqual({ type: "allow" });
+		expect(await verifyStop(active, root)).toMatchObject(stuck);
 		const report = readFileSync(escalation, "utf8");
 		expect(report).toContain(command);
 		expect(report).toContain("ERROR test failed");
@@ -630,7 +636,7 @@ describe("verifyStop", () => {
 			expect(reason).toContain("attempt 2/3");
 			expect(reason.includes("debugger")).toBe(red);
 			if (red) {
-				expect(await verifyStop(event, root)).toEqual({ type: "allow" });
+				expect(await verifyStop(event, root)).toMatchObject(stuck);
 				expect(readFileSync(escalation, "utf8")).toContain("stuck in TEST");
 			}
 		},
@@ -766,7 +772,7 @@ describe("verifyStop", () => {
 				type: "continue",
 				reason: expect.stringContaining(`attempt ${attempt}/3`),
 			});
-		expect(await verifyStop(event, root)).toEqual({ type: "allow" });
+		expect(await verifyStop(event, root)).toMatchObject(stuck);
 		expect(readFileSync(escalation, "utf8")).toContain("kept changing");
 	}, 30_000);
 
@@ -2010,7 +2016,7 @@ fs.writeFileSync("${snapshot}", "old\\nnew\\n");`,
 
 		expect((await verifyStop(event, root)).type).toBe("continue");
 		expect((await verifyStop(event, root)).type).toBe("continue");
-		expect(await verifyStop(event, root)).toEqual({ type: "allow" });
+		expect(await verifyStop(event, root)).toMatchObject(stuck);
 		expect(existsSync(escalation)).toBe(true);
 		expect(readState(state).task?.phase).toBe("blocked");
 		expect(readState(state).attempts).toEqual({});
@@ -2115,8 +2121,9 @@ fs.writeFileSync("${snapshot}", "old\\nnew\\n");`,
 				})}\n`,
 			);
 			const decision = await verifyStop(event, root);
-			expect(decision.type).toBe(attempt === 3 ? "allow" : "continue");
-			if (decision.type === "continue") {
+			expect(decision.type).toBe("continue");
+			if (attempt === 3) expect(decision).toMatchObject(stuck);
+			else if (decision.type === "continue") {
 				expect(decision.reason).toContain(
 					"subagent debugger (read-only, fresh context",
 				);
@@ -2178,7 +2185,7 @@ fs.writeFileSync("${snapshot}", "old\\nnew\\n");`,
 			expect(d1.reason).toContain("haiku");
 		}
 		expect((await verifyStop(event, root)).type).toBe("continue");
-		expect(await verifyStop(event, root)).toEqual({ type: "allow" });
+		expect(await verifyStop(event, root)).toMatchObject(stuck);
 		const report = readFileSync(escalation, "utf8");
 		expect(report).toContain("T05");
 		expect(report).toContain("REVIEW");

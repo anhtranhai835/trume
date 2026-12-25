@@ -131,6 +131,13 @@ test("REQ-1 a CRLF digest reports every unmapped heading, and system files are n
 			"## Source Headings\r\n\r\n- Login\r\n- Payment\r\n",
 		);
 		expect(unmappedHeadings(root)).toEqual(["brd.md Login", "brd.md Payment"]);
+		writeFileSync(
+			join(root, "trume/00-inputs/INDEX.md"),
+			"| brd.md | 0123456789ab | trume/00-baseline/inputs/brd.md | digested: 2026-11-28 |\n",
+		);
+		expect(unmappedHeadings(root)).toEqual([
+			expect.stringContaining("must be trume/00-baseline/inputs/brd.md.md"),
+		]);
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}

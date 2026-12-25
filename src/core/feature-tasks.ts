@@ -393,11 +393,14 @@ export async function featureTaskStop(
 				sessionId,
 			);
 			if (failure) {
+				const sync = config.repos
+					? "run git merge with its feature branch in each task repository and copy its changed documents under trume/ here"
+					: `commit them there and run git merge ${state.parent.branch} in this worktree`;
 				return remindOnce(
 					projectRoot,
 					feature,
 					`merge:${planTask.id}:${failure}`,
-					`trume: IMPLEMENT — task ${planTask.id} passed review but could not be merged into ${target}: ${failure}.\nNext: Fix the reported issue and stop to retry. Resolve any code conflicts in the task worktree and repeat verification and review before merging.`,
+					`trume: IMPLEMENT — task ${planTask.id} passed review but could not be merged into ${target}: ${failure}.\nNext: Fix the reported issue and stop to retry. To take changes from the main checkout, ${sync}. Resolve any code conflicts in the task worktree and repeat verification and review before merging.`,
 					explicit,
 				);
 			}

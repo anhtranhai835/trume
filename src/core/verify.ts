@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, rmSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import type { HookDecision, HookEvent } from "../hooks/event.ts";
 import { refreshCharacterizationProofs } from "./characterize.ts";
 import { designReference } from "./design.ts";
@@ -222,7 +222,13 @@ function recordVerifyFailure(
 				blockedFrom: state.task.phase,
 			});
 		}
-		return allow;
+		// The agent wrote its answer before this Stop, so it does not know yet
+		// that the last attempt failed. The next Stop goes through.
+		const report = relative(projectRoot, escalationPath).replaceAll("\\", "/");
+		return {
+			type: "continue",
+			reason: `trume: the checks still fail after ${maxAttempts} attempts, so trume stops retrying. Details: ${report}.\nNext: Tell the user in plain words what fails and what you tried, then ask for direction. When they answer, run trume resume in that turn.`,
+		};
 	}
 
 	state.attempts = { ...state.attempts, [sessionId]: attempts };

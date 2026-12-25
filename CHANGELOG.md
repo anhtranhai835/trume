@@ -15,6 +15,8 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 - A feature that goes on after `.trume` was lost can pass Evaluate again. Before, Evaluate reported every planned TC of the reviewed tasks as an unknown ID.
 - A locked test file that changed can be put back. Before, the stop asked the agent to restore it and the guard refused the write.
 - After a failed review, a stop with unchanged product code says so once. Before, the next review ran on the same code, failed again and blocked the task.
+- When the checks fail three times, the agent is told to report it and ask for direction. Before, the third stop went through without a word, so the agent could report failing work as done.
+- A task that cannot merge because the spec, the test command or a file changed in the main checkout is told how to take that change.
 - After you pause a feature, its red tests no longer block the next stop. The pause message names them and says how to keep them away from other work.
 - When the tests of a task fail and its spec changed after the approval, the stop says how to open the tests again.
 - A new session shows a blocked task and the feature to go on with. `trume next` shows the task a paused feature resumes in and, in a fresh clone, the features that are not finished.

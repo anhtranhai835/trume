@@ -510,12 +510,16 @@ function openNewFeature(
 // A fresh clone has the documents of unfinished features but no state for them.
 export function unfinishedDocuments(root: string, closedId?: string): string[] {
 	const closed = closedFeatures(root, closedId);
-	return [...usedFeatureNumbers(root)].flatMap(([number, [slug]]) => {
-		const id = `F${String(number).padStart(3, "0")}`;
-		return slug && !closed.has(id) && !existsSync(closedFeaturePath(root, id))
-			? [`${id} ${slug}`]
-			: [];
-	});
+	return [...usedFeatureNumbers(root)]
+		.map(([number, [slug]]) => ({
+			id: `F${String(number).padStart(3, "0")}`,
+			slug,
+		}))
+		.filter(
+			({ id, slug }) =>
+				slug && !closed.has(id) && !existsSync(closedFeaturePath(root, id)),
+		)
+		.map(({ id, slug }) => `${id} ${slug}`);
 }
 
 // What trume next opens while no work is open.
