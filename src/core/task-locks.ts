@@ -185,10 +185,11 @@ export function dropFeatureLocks(root: string, featureId: string): void {
 }
 
 // SessionStart in the main checkout with execution: multi: which tasks can be
-// opened in their own worktree now, and which are running.
+// opened in their own worktree now, and which are running. `hold` offers none.
 export function multiTaskLine(
 	root: string,
 	feature: Feature,
+	hold = false,
 ): string | undefined {
 	const locks = readLocks(root);
 	const config = readProjectConfig(root);
@@ -223,7 +224,7 @@ export function multiTaskLine(
 			taken.push(...task.files);
 			return true;
 		})
-		.slice(0, Math.max(0, config.maxParallel - running.length));
+		.slice(0, hold ? 0 : Math.max(0, config.maxParallel - running.length));
 	const runningPart = running.length
 		? ` Running: ${running.map(([id, lock]) => `${id} (${lock.worktree})`).join(", ")}.`
 		: "";

@@ -462,6 +462,24 @@ test("a manual conflict resolution cannot inherit the task worktree verdict", as
 	expect(readState(stateFilePath(root)).feature?.tasks?.[0]?.done).toBe(false);
 });
 
+test("REQ-1 a plan that changed while a task runs starts no task of the old plan", () => {
+	startTaskWorktree(root, "T01");
+	const feature = readState(stateFilePath(root)).feature;
+	if (!feature) throw new Error("missing feature");
+	const plan = join(root, stagePath(feature, "plan"));
+	mkdirSync(dirname(plan), { recursive: true });
+	writeFileSync(
+		plan,
+		"## Tasks\n\n### T04 D\n- REQ: REQ-1\n- Files: src/d.js, src/d.test.js\n- Depends:\n- [ ] D\n",
+	);
+	updateState(stateFilePath(root), (state) => {
+		if (state.feature) state.feature.approvals = { plan: "0".repeat(64) };
+	});
+	expect(startNextTask(root, "s1")).toMatch(
+		/Finish those tasks first\.\n.*no more tasks can start yet\. Running: T01/,
+	);
+});
+
 test("a stale worktree lock does not reserve a slot after the parent records completion", () => {
 	const config = join(root, "trume/project.yaml");
 	writeFileSync(config, `${readFileSync(config, "utf8")}maxParallel: 1\n`);

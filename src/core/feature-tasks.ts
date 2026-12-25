@@ -223,12 +223,16 @@ export function startNextTask(
 	if (config.execution === "multi") {
 		const left: string[] = [];
 		pruneMergedWorktrees(projectRoot, left);
+		// revisedPlan() waits while a worktree is open. Until then the saved tasks
+		// are the old plan's, so none of them starts.
+		const changed = Boolean(
+			feature.approvals?.plan && planTasksChanged(projectRoot, feature),
+		);
 		const line =
-			specChange(projectRoot, feature) ?? multiTaskLine(projectRoot, feature);
-		// revisedPlan() waits while a worktree is open.
+			specChange(projectRoot, feature) ??
+			multiTaskLine(projectRoot, feature, changed);
 		const waits =
-			feature.approvals?.plan &&
-			planTasksChanged(projectRoot, feature) &&
+			changed &&
 			`trume: the tasks in ${stagePath(feature, "plan")} changed. The new plan needs the user's approval, which trume asks for once every open worktree is merged. Finish those tasks first.`;
 		return [...left, waits, line].filter(Boolean).join("\n") || undefined;
 	}

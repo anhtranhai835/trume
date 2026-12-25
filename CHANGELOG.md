@@ -14,6 +14,7 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 - In a task worktree, the merge of the feature branch that trume asks for may use `git -C <path>`, `--no-edit` or `--quiet`, and `git merge --continue` works after a conflict. When trume refuses a longer command with this merge, it says to run the merge on its own. Before, trume refused all of these as edits of locked tests and said to fix the product code.
 - When a parallel task takes in a changed spec or merged code after its review, trume says to call the implementer. Before, it said to stop again, and three such stops blocked the task.
 - When somebody deletes the folder of a parallel task, the task can start again after ten minutes. Before, trume reported it as running for ever, and it held its files, a parallel slot and any plan change.
+- When the plan changes while parallel tasks run, trume starts no further task until the new plan is approved. Before, it said to finish the running tasks and offered the next task of the old plan in the same message.
 
 ## 1.0.7
 
