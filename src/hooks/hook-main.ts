@@ -51,7 +51,7 @@ import {
 	updateState,
 	withNewest,
 } from "../core/state.ts";
-import { taskContextLine } from "../core/task.ts";
+import { taskStepLine } from "../core/task.ts";
 import { filesOfOtherTasks } from "../core/task-locks.ts";
 import { verifyLockedTestHashes } from "../core/test-lock.ts";
 import { runTest } from "../core/test-runner.ts";
@@ -439,13 +439,7 @@ export async function runHook(
 					);
 			const hint =
 				(startup || changed) && !event.agentId
-					? taskContextLine(task, {
-							feature,
-							mainImplements: config.execution === "single",
-							install: config.install,
-							execution: config.execution,
-							debugger: config.debugger,
-						})
+					? taskStepLine(state, config)
 					: undefined;
 			const lines = [
 				event.kind === "session-start" && config.install === "link"

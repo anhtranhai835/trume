@@ -220,6 +220,19 @@ export function taskContextLine(
 	return undefined;
 }
 
+// What the open task needs next, in the words of this project's settings.
+export const taskStepLine = (
+	{ task, feature }: Pick<RuntimeState, "task" | "feature">,
+	config: Pick<ProjectConfig, "install" | "execution" | "debugger">,
+): string | undefined =>
+	taskContextLine(task, {
+		feature,
+		mainImplements: config.execution === "single",
+		install: config.install,
+		execution: config.execution,
+		debugger: config.debugger,
+	});
+
 export function formatTaskStatus(task: TaskState | undefined): string {
 	if (!task) return "No trume task is open.";
 	const lines = [`Task: ${task.id}`, `Current step: ${task.phase}`];

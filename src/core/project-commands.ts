@@ -30,7 +30,7 @@ import {
 	stateFilePath,
 	updateState,
 } from "./state.ts";
-import { formatTaskStatus, taskBaseline } from "./task.ts";
+import { formatTaskStatus, taskBaseline, taskStepLine } from "./task.ts";
 import { parkTask } from "./task-changes.ts";
 import {
 	blockedWorktrees,
@@ -266,6 +266,8 @@ export function statusReport(projectRoot: string): string {
 	const levels = currentLevels(projectRoot, config);
 	const state = readState(stateFilePath(projectRoot));
 	const lines = [formatTaskStatus(state.task)];
+	const step = taskStepLine(state, config);
+	if (step) lines.push(step);
 	const feature = featureContextLine(
 		state.feature,
 		config.install,

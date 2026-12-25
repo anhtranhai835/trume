@@ -69,37 +69,47 @@ import { pruneMergedWorktrees } from "./worktree-prune.ts";
 export const advanceTask =
 	"Run trume next yourself and continue with the next ready task.";
 
+// The plan has tasks that differ from the approved ones. Ticks do not count.
+function planTasksChanged(projectRoot: string, feature: Feature): boolean {
+	const content = readDoc(projectRoot, feature, "plan");
+	if (matchesHash(content, feature.approvals?.plan ?? "")) return false;
+	const before = feature.tasks ?? [];
+	const { tasks } = parsePlan(
+		content,
+		specReqs(readDoc(projectRoot, feature, "spec")),
+		feature.layeredPlan,
+	);
+	return (
+		tasks.length > 0 &&
+		!(
+			tasks.every(({ id }) => before.some((old) => old.id === id)) &&
+			before
+				.filter(({ done }) => !done)
+				.every((old) =>
+					tasks.some((now) => now.id === old.id && sameTaskScope(old, now)),
+				)
+		)
+	);
+}
+
 // A plan that the user revised between tasks needs approval like the first one.
 // Finished tasks keep their result; reopen-test revises those.
 function revisedPlan(projectRoot: string): StopDecision | undefined {
 	const { feature, task, parent } = readState(stateFilePath(projectRoot));
-	const approved = feature?.approvals?.plan;
 	if (
 		parent ||
-		!approved ||
+		!feature?.approvals?.plan ||
 		(feature.phase !== "implement" && feature.phase !== "evaluate") ||
 		(task &&
 			(task.phase !== "done" ||
 				feature.tasks?.some(
 					({ id, done }) => !done && task.id === `${feature.id}-${id}`,
 				))) ||
-		hasWorktreeReservations(projectRoot)
+		hasWorktreeReservations(projectRoot) ||
+		!planTasksChanged(projectRoot, feature)
 	)
 		return undefined;
-	const content = readDoc(projectRoot, feature, "plan");
-	if (matchesHash(content, approved)) return undefined;
 	const spec = readDoc(projectRoot, feature, "spec");
-	const before = feature.tasks ?? [];
-	const { tasks } = parsePlan(content, specReqs(spec), feature.layeredPlan);
-	const left = before.filter(({ done }) => !done);
-	if (
-		!tasks.length ||
-		(tasks.every(({ id }) => before.some((old) => old.id === id)) &&
-			left.every((old) =>
-				tasks.some((now) => now.id === old.id && sameTaskScope(old, now)),
-			))
-	)
-		return undefined;
 	// Evaluate refuses to approve a spec whose new REQs have no tests yet, so an
 	// edited spec goes back to its own step first.
 	const phase = specStillApproved(projectRoot, feature, spec) ? "plan" : "spec";
@@ -161,7 +171,12 @@ export function startNextTask(
 		const left: string[] = [];
 		pruneMergedWorktrees(projectRoot, left);
 		const line = multiTaskLine(projectRoot, feature);
-		return [...left, line].filter(Boolean).join("\n") || undefined;
+		// revisedPlan() waits while a worktree is open.
+		const waits =
+			feature.approvals?.plan &&
+			planTasksChanged(projectRoot, feature) &&
+			`trume: the tasks in ${stagePath(feature, "plan")} changed. The new plan needs the user's approval, which trume asks for once every open worktree is merged. Finish those tasks first.`;
+		return [...left, waits, line].filter(Boolean).join("\n") || undefined;
 	}
 	if (hasWorktreeReservations(projectRoot))
 		return "trume: restore execution: multi and finish the reserved worktrees before starting a task here.";

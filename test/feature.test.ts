@@ -2758,8 +2758,26 @@ describe("tasks from the plan", () => {
 			expect(feature()).toMatchObject({ phase: "plan" });
 			expect(feature()?.approvals?.plan).toBeUndefined();
 		}
-		// Evaluate cannot approve a spec with a REQ that has no tests yet.
 		if (!saved) throw new Error("Expected a feature");
+		// An open worktree still runs on the approved plan.
+		featureState.setFeature(root, saved);
+		const project = join(root, "trume", "project.yaml");
+		const single = readFileSync(project, "utf8");
+		writeFileSync(project, `${single}execution: multi\n`);
+		updateLocks(root, (locks) => {
+			locks.T02 = {
+				files: ["src/errors.ts"],
+				worktree: join(root, "../t02"),
+				branch: "trume/F001-T02",
+			};
+		});
+		expect(startNextTask(root, "s2")).toContain("needs the user's approval");
+		expect(feature()?.phase).toBe("implement");
+		updateLocks(root, (locks) => {
+			delete locks.T02;
+		});
+		writeFileSync(project, single);
+		// Evaluate cannot approve a spec with a REQ that has no tests yet.
 		featureState.setFeature(root, { ...saved, phase: "evaluate" });
 		writeFileSync(
 			doc("spec"),
@@ -3116,6 +3134,18 @@ describe("tasks from the plan", () => {
 			expect.stringMatching(/REQ-8.*test\/login\.test\.ts/),
 			expect.stringMatching(/REQ-9.*test\/login\.test\.ts/),
 		]);
+	});
+
+	test("REQ-1 trume next says what the open work needs when no task can start", () => {
+		const next = () => userCommand(root, "next", [], "s2")?.();
+		expect(next()).toContain("no work is open");
+		startFix(root, "typo");
+		expect(next()).toContain("Run trume status");
+		closeWork(root);
+		toImplement();
+		startNextTask(root, "s2");
+		expect(next()).toContain("is at step TEST");
+		expect(statusReport(root)).toContain("is at step TEST");
 	});
 
 	test("REQ-1 a leftover worktree does not send the agent back at every Evaluate stop", async () => {

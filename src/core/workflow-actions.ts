@@ -24,7 +24,7 @@ import {
 	stateFilePath,
 	type UserPrompt,
 } from "./state.ts";
-import { taskContextLine } from "./task.ts";
+import { taskStepLine } from "./task.ts";
 import {
 	approvalArgs,
 	type CheckDocumentReview,
@@ -77,21 +77,12 @@ function openedFeature(
 	feature: Feature,
 	warning = "",
 ): string {
-	const {
-		install,
-		execution,
-		debugger: debug,
-	} = readProjectConfig(projectRoot);
+	const config = readProjectConfig(projectRoot);
+	const { task } = readState(stateFilePath(projectRoot));
 	return [
 		pendingInitialDigestGuide(projectRoot, feature),
-		featureContextLine(feature, install, projectRoot) + warning,
-		taskContextLine(readState(stateFilePath(projectRoot)).task, {
-			feature,
-			install,
-			mainImplements: execution === "single",
-			execution,
-			debugger: debug,
-		}),
+		featureContextLine(feature, config.install, projectRoot) + warning,
+		taskStepLine({ task, feature }, config),
 	]
 		.filter(Boolean)
 		.join("\n");
@@ -134,14 +125,15 @@ export function userCommand(
 			if (task) return task;
 			const feature = startBacklogFeature(projectRoot);
 			if (feature) return openedFeature(projectRoot, feature);
-			const open = readState(stateFilePath(projectRoot)).feature;
-			const documents =
-				!open || open.phase === "closed"
-					? unfinishedDocuments(projectRoot, open?.id)
-					: [];
+			const state = readState(stateFilePath(projectRoot));
+			const line = taskStepLine(state, readProjectConfig(projectRoot));
+			if (line) return line;
+			if (state.feature && state.feature.phase !== "closed")
+				return "trume: no task is ready to start. Run trume status for the next action.";
+			const documents = unfinishedDocuments(projectRoot, state.feature?.id);
 			return documents.length
 				? `trume: no work is open, but trume/ has documents of unfinished features: ${documents.join(", ")}. Ask the user which one to go on with, then run trume feature <name>.`
-				: "trume: no task is ready to start. Run trume status for the next action.";
+				: "trume: no work is open. Ask the user what to build, then run trume feature <name>.";
 		};
 	if (verb === "done" && !text) return () => closeWork(projectRoot);
 	if (verb === "revise" && rest.length < 2)
