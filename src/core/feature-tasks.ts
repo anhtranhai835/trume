@@ -39,8 +39,10 @@ import { skillName } from "./skill-names.ts";
 import {
 	type Feature,
 	isReviewBlocked,
+	type RuntimeState,
 	readState,
 	stateFilePath,
+	type TaskState,
 	updateState,
 	withTask,
 	writeAtomic,
@@ -54,7 +56,7 @@ import {
 } from "./task-locks.ts";
 import {
 	acceptSyncedTests,
-	carryTestBaseline,
+	carryFinishedTests,
 	changedLockedTests,
 	featureTestReqs,
 	verifyLockedTestHashes,
@@ -69,8 +71,13 @@ import { pruneMergedWorktrees } from "./worktree-prune.ts";
 export const advanceTask =
 	"Run trume next yourself and continue with the next ready task.";
 
-// The plan has tasks that differ from the approved ones. Ticks do not count.
-function planTasksChanged(projectRoot: string, feature: Feature): boolean {
+// The plan has tasks that differ from the approved ones. Ticks do not count,
+// nor does a new scope of the blocked task: it goes on when the user resumes it.
+function planTasksChanged(
+	projectRoot: string,
+	feature: Feature,
+	blocked?: TaskState,
+): boolean {
 	const content = readDoc(projectRoot, feature, "plan");
 	if (matchesHash(content, feature.approvals?.plan ?? "")) return false;
 	const before = feature.tasks ?? [];
@@ -86,27 +93,60 @@ function planTasksChanged(projectRoot: string, feature: Feature): boolean {
 			before
 				.filter(({ done }) => !done)
 				.every((old) =>
-					tasks.some((now) => now.id === old.id && sameTaskScope(old, now)),
+					tasks.some(
+						(now) =>
+							now.id === old.id &&
+							(blocked?.id === `${feature.id}-${old.id}` ||
+								sameTaskScope(old, now)),
+					),
 				)
 		)
 	);
 }
 
+// Other work can go on while a blocked task waits in the plan for direction.
+function parkBlocked(
+	projectRoot: string,
+	feature: Feature,
+	blocked: TaskState,
+) {
+	return {
+		tasks: feature.tasks?.map((task) =>
+			blocked.id === `${feature.id}-${task.id}`
+				? { ...task, blockedTask: parkTask(projectRoot, blocked) }
+				: task,
+		),
+		release: (latest: RuntimeState) => {
+			if (latest.task?.id !== blocked.id || latest.task.phase !== "blocked")
+				throw new Error(
+					"The blocked task changed. Read trume status and retry.",
+				);
+			delete latest.task;
+		},
+	};
+}
+
 // A plan that the user revised between tasks needs approval like the first one.
-// Finished tasks keep their result; reopen-test revises those.
-function revisedPlan(projectRoot: string): StopDecision | undefined {
+// Finished tasks keep their result; reopen-test revises those. Stop reports a
+// blocked task first; only trume next leaves it for the new tasks.
+function revisedPlan(
+	projectRoot: string,
+	leaveBlocked = false,
+): StopDecision | undefined {
 	const { feature, task, parent } = readState(stateFilePath(projectRoot));
+	const blocked = leaveBlocked && isReviewBlocked(task) ? task : undefined;
 	if (
 		parent ||
 		!feature?.approvals?.plan ||
 		(feature.phase !== "implement" && feature.phase !== "evaluate") ||
 		(task &&
+			!blocked &&
 			(task.phase !== "done" ||
 				feature.tasks?.some(
 					({ id, done }) => !done && task.id === `${feature.id}-${id}`,
 				))) ||
 		hasWorktreeReservations(projectRoot) ||
-		!planTasksChanged(projectRoot, feature)
+		!planTasksChanged(projectRoot, feature, blocked)
 	)
 		return undefined;
 	const spec = readDoc(projectRoot, feature, "spec");
@@ -114,16 +154,19 @@ function revisedPlan(projectRoot: string): StopDecision | undefined {
 	// edited spec goes back to its own step first.
 	const phase = specStillApproved(projectRoot, feature, spec) ? "plan" : "spec";
 	const { plan: _, ...approvals } = feature.approvals ?? {};
+	const parked = blocked && parkBlocked(projectRoot, feature, blocked);
 	const saved = setFeature(
 		projectRoot,
 		{
 			...feature,
+			...(parked && { tasks: parked.tasks }),
 			phase,
 			approvals,
 			approvalAsked: undefined,
 			planSpecVersion: specReviewVersion(projectRoot, feature),
 		},
 		feature,
+		parked?.release,
 	);
 	if (!saved) return undefined;
 	const next =
@@ -143,7 +186,7 @@ export function startNextTask(
 	sessionId: string,
 	force = false,
 ): string | undefined {
-	const revised = revisedPlan(projectRoot);
+	const revised = revisedPlan(projectRoot, true);
 	if (revised?.type === "continue") return revised.reason;
 	const state = readState(stateFilePath(projectRoot));
 	const feature = state.feature;
@@ -217,27 +260,17 @@ export function startNextTask(
 		return `trume: cannot start task ${next.id}: ${clashMessage(clashes)} Tell the user, then stop.`;
 	}
 	if (blocked) {
-		const parked = tasks.map((task) =>
-			blocked.id === `${feature.id}-${task.id}`
-				? { ...task, blockedTask: parkTask(projectRoot, blocked) }
-				: task,
-		);
+		const parked = parkBlocked(projectRoot, feature, blocked);
 		if (
 			!setFeature(
 				projectRoot,
-				{ ...feature, tasks: parked },
+				{ ...feature, tasks: parked.tasks },
 				feature,
-				(latest) => {
-					if (latest.task?.id !== blocked.id || latest.task.phase !== "blocked")
-						throw new Error(
-							"The blocked task changed. Read trume status and retry.",
-						);
-					delete latest.task;
-				},
+				parked.release,
 			)
 		)
 			return undefined;
-		feature.tasks = parked;
+		feature.tasks = parked.tasks;
 	}
 	const task = newTask(projectRoot, {
 		id: `${feature.id}-${next.id}`,
@@ -428,20 +461,12 @@ export async function featureTaskStop(
 		const testReqs = featureTestReqs(feature, state.task);
 		const completedTests = changedLockedTests(state.task);
 		for (const task of tasks) {
-			const parked = task.blockedTask;
-			if (!parked) continue;
-			if (parked.blockedFrom === "test") {
-				task.blockedTask = carryTestBaseline(
+			if (task.blockedTask)
+				task.blockedTask = carryFinishedTests(
 					projectRoot,
-					parked,
+					task.blockedTask,
 					completedTests,
 				);
-			} else {
-				task.blockedTask = {
-					...parked,
-					lockedTests: { ...parked.lockedTests, ...completedTests },
-				};
-			}
 		}
 		const next: Feature = {
 			...feature,

@@ -2193,6 +2193,7 @@ describe("tasks from the plan", () => {
 		);
 		expect({
 			locks: code?.lockedTests,
+			inherited: code?.baseTestSnapshots,
 			baseline: test?.baseTestSnapshots,
 			requirements: test?.baseTestReqs,
 		}).toEqual({
@@ -2200,9 +2201,89 @@ describe("tasks from the plan", () => {
 				[first]: firstHash,
 				[completed]: completedHash,
 			},
+			inherited: { [completed]: completedHash },
 			baseline: { [first]: firstHash, [completed]: completedHash },
 			requirements: { [first]: { "REQ-1": 1 }, [completed]: { "REQ-3": 1 } },
 		});
+	});
+
+	const blockReview = (locked: Record<string, string> = {}) =>
+		updateState(stateFilePath(root), ({ task }) => {
+			if (!task) throw new Error("Expected an active task");
+			Object.assign(task, {
+				phase: "blocked",
+				blockedFrom: "code",
+				reviewStatus: "failed",
+				reviewAttempts: 2,
+				lockedTests: { ...task.baseTestSnapshots, ...locked },
+			});
+		});
+
+	test("REQ-2 a task edits older tests while another one is parked, but not the parked task's own", async () => {
+		toImplement(planText.replace("- Depends: T01\n", ""));
+		const [older, own] = ["test/old.test.ts", "test/login.test.ts"];
+		mkdirSync(join(root, "test"));
+		writeFileSync(join(root, older), "// older\n");
+		startNextTask(root, "s2");
+		writeFileSync(join(root, own), "// REQ-1\n");
+		blockReview({ [own]: hashFile(join(root, own)) });
+		expect(startNextTask(root, "s3")).toContain("starting task T02");
+		const write = async (file: string) =>
+			(
+				await runCli(
+					root,
+					["hook", "claude"],
+					JSON.stringify({
+						session_id: "s3",
+						cwd: root,
+						hook_event_name: "PreToolUse",
+						tool_name: "Write",
+						tool_input: { file_path: join(root, file), content: "// REQ-1\n" },
+					}),
+				)
+			).stdout;
+		expect(await write(older)).not.toContain("deny");
+		expect(await write(own)).toContain("Locked test files");
+		// A command the guard cannot read changed it: Stop asks for the locked
+		// version and the guard lets it be put back.
+		writeFileSync(join(root, own), "// weakened\n");
+		expect(
+			await verifyStop(
+				{
+					kind: "stop",
+					cli: "claude",
+					cwd: root,
+					sessionId: "s3",
+					stopHookActive: false,
+				},
+				root,
+			),
+		).toMatchObject({
+			reason: expect.stringContaining("Restore the locked version"),
+		});
+		expect(await write(own)).not.toContain("deny");
+	});
+
+	test("REQ-2 trume next leaves a blocked task for one that the user adds to the plan", () => {
+		toImplement();
+		const plan = readFileSync(doc("plan"), "utf8");
+		startTask(root, { id: "F001-T02", reqs: ["REQ-2"] });
+		blockReview();
+		updateState(stateFilePath(root), ({ feature }) => {
+			if (!feature?.tasks?.[0]) throw new Error("Expected tasks");
+			feature.tasks[0].done = true;
+			feature.approvals = { ...feature.approvals, plan: sha256(plan) };
+		});
+		writeFileSync(
+			doc("plan"),
+			`${plan}\n### T03: Audit\n- REQ: REQ-2\n- Files: src/audit.ts\n- [ ] Log it\n`,
+		);
+		expect(startNextTask(root, "s2")).toContain("back at PLAN");
+		// The new plan needs approval before the blocked task goes on.
+		expect(resume(root)).toContain("T02 can go on once F001 is back");
+		const state = readState(stateFilePath(root));
+		expect(state.task).toBeUndefined();
+		expect(state.feature?.tasks?.[1]?.blockedTask?.id).toBe("F001-T02");
 	});
 
 	test.each(["active", "parked"] as const)(

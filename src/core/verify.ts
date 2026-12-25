@@ -43,6 +43,7 @@ import {
 	fileMatches,
 	findChangedTestFiles,
 	inTestScope,
+	parkedTests,
 	refreshTestScope,
 	snapshotTestFiles,
 	testReqCounts,
@@ -345,6 +346,27 @@ export async function verifyStop(
 				const hash = reopened?.[path];
 				return !hash || !fileMatches(join(projectRoot, path), hash);
 			});
+		// CODE locks what it finds here, so a parked task's test must be intact.
+		const tampered = verifyLockedTestHashes(
+			projectRoot,
+			parkedTests(current.feature?.tasks),
+		);
+		if (tampered.length) {
+			const details = `locked test files were changed without permission: ${tampered.join(", ")}`;
+			return updateState(statePath, (state) => {
+				if (existsSync(escalationPath)) return allow;
+				return recordFailure(
+					state,
+					escalationPath,
+					event.sessionId,
+					`# trume — Task ${activeTask.id} stuck in TEST after 3 attempts`,
+					test,
+					details,
+					(count) =>
+						`trume: TEST — found ${details} (attempt ${count}/${maxAttempts}).\nNext: Restore the locked version before going on.`,
+				);
+			});
+		}
 		// An existing test is edited or added to here, never removed: a deleted
 		// file would drop out of every lock below.
 		const baselinePaths = Object.keys(activeTask.baseTestSnapshots);

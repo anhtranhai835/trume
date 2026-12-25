@@ -22,6 +22,7 @@ import {
 	type RuntimeState,
 	type TaskState,
 } from "../core/state.ts";
+import { parkedTests } from "../core/test-lock.ts";
 import { featureOrder, workflowFile } from "../core/workflow.ts";
 import type { HookEvent } from "./event.ts";
 import type { GuardOptions } from "./guard.ts";
@@ -224,9 +225,12 @@ export function collectGuardTargets(
 				(activeTask ?? (isClosingTask(task, feature) ? task : undefined))
 					?.lockedTests ?? {},
 			),
-			...(feature?.tasks ?? []).flatMap((planTask) =>
-				Object.keys(planTask.blockedTask?.lockedTests ?? {}),
-			),
+			// An open task may edit the older tests that a parked one also locked.
+			...(activeTask
+				? Object.keys(parkedTests(feature?.tasks))
+				: (feature?.tasks ?? []).flatMap((planTask) =>
+						Object.keys(planTask.blockedTask?.lockedTests ?? {}),
+					)),
 		]),
 	];
 	const lockedEntries = lockedNames.map((rel) => ({

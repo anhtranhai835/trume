@@ -59,7 +59,7 @@ export type GuardOptions = {
 	// execution: multi: files of other running tasks (path -> task id).
 	otherTaskFiles?: Record<string, string>;
 	needsCharacterization?: (path: string) => boolean;
-	// The open task's tests that are no longer at their locked version.
+	// Tests of the open and parked tasks that are not at their locked version.
 	brokenLocks?: () => string[];
 };
 

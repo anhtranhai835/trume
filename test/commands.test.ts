@@ -416,6 +416,8 @@ describe("resume", () => {
 			"test/t01.test.ts": hash("a"),
 			"test/t02.test.ts": hash("b"),
 		};
+		const older = { "test/old.test.ts": hash("e") };
+		const edited = { "test/old.test.ts": hash("f") };
 		writeAtomic(
 			stateFilePath(root),
 			`${JSON.stringify({
@@ -428,22 +430,27 @@ describe("resume", () => {
 					tasks: [
 						{
 							...planTask("T01", false),
-							blockedTask: blocked("F001-T01", {
-								"test/t01.test.ts": hash("a"),
-							}),
+							blockedTask: {
+								...blocked("F001-T01", {
+									...older,
+									"test/t01.test.ts": hash("a"),
+								}),
+								baseTestSnapshots: older,
+							},
 						},
 						planTask("T02", true),
 						planTask("T03", false),
 					],
 				},
 				task: {
-					...blocked("F001-T03", inherited),
-					baseTestSnapshots: inherited,
+					...blocked("F001-T03", { ...inherited, ...edited }),
+					baseTestSnapshots: { ...inherited, ...older },
 				},
 			})}\n`,
 		);
 		expect(resume(root, "T01")).toContain("task F001-T01 is back");
 		const state = readState(stateFilePath(root));
+		// T03 edited the older test and holds its lock.
 		expect(state.task?.lockedTests).toEqual({
 			"test/t01.test.ts": hash("a"),
 			"test/t02.test.ts": hash("b"),
@@ -464,6 +471,7 @@ describe("resume", () => {
 
 		expect(resume(root, "T03")).toContain("task F001-T03 is back at step code");
 		expect(readState(stateFilePath(root)).task?.lockedTests).toEqual({
+			...edited,
 			"test/t01.test.ts": hash("c"),
 			"test/t02.test.ts": hash("b"),
 		});

@@ -53,7 +53,7 @@ import {
 } from "../core/state.ts";
 import { taskStepLine } from "../core/task.ts";
 import { filesOfOtherTasks } from "../core/task-locks.ts";
-import { verifyLockedTestHashes } from "../core/test-lock.ts";
+import { parkedTests, verifyLockedTestHashes } from "../core/test-lock.ts";
 import { runTest } from "../core/test-runner.ts";
 import {
 	allowPromptCommands,
@@ -521,7 +521,10 @@ export async function runHook(
 					foundationProblems(projectRoot, config).length > 0,
 				...(event.kind === "tool-pre" && {
 					brokenLocks: () =>
-						verifyLockedTestHashes(projectRoot, state.task?.lockedTests ?? {}),
+						verifyLockedTestHashes(projectRoot, {
+							...parkedTests(state.feature?.tasks),
+							...state.task?.lockedTests,
+						}),
 					otherTaskFiles: filesOfOtherTasks(projectRoot, state),
 					...(config.mode === "inherit" && {
 						needsCharacterization: characterizationGuard(

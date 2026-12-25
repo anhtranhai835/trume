@@ -2,6 +2,16 @@
 
 Each section lists what changed in one release, newest first. `trume upgrade` prints the sections between the project's old version and the new one.
 
+## 1.0.7
+
+### Fixed
+
+- While a task waits after two failed reviews, the next task can edit test files that existed before. Before, trume kept every test file locked for the waiting task, so a next task that extends an existing test file could not get through TEST. The tests that the waiting task wrote stay locked.
+- When one of those tests changes while the next task is in TEST, the stop asks for the locked version and the guard lets it be put back. Before, the changed version was locked without a word.
+- When the last open task is blocked and you add a task to the plan or change another one, `trume next` takes the plan back to PLAN for approval. Before, it went on asking about the blocked task and never mentioned the new plan.
+- `trume resume` for a blocked task says that a changed plan needs approval first. Before, it reported the task as back in CODE while every edit was still refused.
+- A requirement written as `- **REQ-1**: …` gets the message to write it as `- REQ-1: …`. Before, trume asked to give it an ID that it already had.
+
 ## 1.0.6
 
 ### Fixed

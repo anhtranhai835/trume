@@ -81,6 +81,9 @@ describe("spec validator", () => {
 		expect(
 			specProblems(spec("- REQ-1: a\n  - detail of REQ-1\n- Export to CSV.")),
 		).toEqual(["give this requirement a REQ-n id: Export to CSV."]);
+		expect(specProblems(spec("- REQ-1: a\n- **REQ-2**: b"))).toEqual([
+			"write REQ-2 as a bullet: - REQ-2: …",
+		]);
 		expect(specProblems(spec("- REQ-1: a\n- REQ-1: b"))).toEqual([
 			"REQ-1 is duplicated",
 		]);

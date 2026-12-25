@@ -37,7 +37,11 @@ import {
 	parallelResumeProblem,
 	withTaskParentLock,
 } from "./task-locks.ts";
-import { carryTestBaseline, changedLockedTests } from "./test-lock.ts";
+import {
+	carryFinishedTests,
+	changedLockedTests,
+	parkedTests,
+} from "./test-lock.ts";
 
 // No state update takes this long, so an older lock was left by a dead hook.
 export const staleLockMs = 60_000;
@@ -113,7 +117,16 @@ function resumeHere(projectRoot: string, taskId?: string): string {
 			);
 			delete state.task;
 		}
-		if ((!state.task || state.task.phase === "done") && feature?.tasks) {
+		// A plan or spec that changed is approved before its tasks go on.
+		const waiting =
+			feature?.phase === "implement"
+				? undefined
+				: blocked?.map((task) => task.id).join(", ");
+		if (
+			!waiting &&
+			(!state.task || state.task.phase === "done") &&
+			feature?.tasks
+		) {
 			const parked = feature.tasks.find(
 				(task) => task.blockedTask && (!taskId || task.id === taskId),
 			);
@@ -132,17 +145,15 @@ function resumeHere(projectRoot: string, taskId?: string): string {
 					baseChanges: baseline.baseChanges,
 					resumeCommits: baseline.baseCommits,
 				};
+				delete parked.blockedTask;
 				const completedTests =
 					current?.phase === "done" ? changedLockedTests(current) : undefined;
 				if (restored.blockedFrom === "test") {
-					state.task = { ...restored, lockedTests: {} };
-					if (completedTests) {
-						state.task = carryTestBaseline(
-							projectRoot,
-							state.task,
-							completedTests,
-						);
-					}
+					state.task = carryFinishedTests(
+						projectRoot,
+						{ ...restored, lockedTests: {} },
+						completedTests ?? {},
+					);
 				} else {
 					// Tests that tasks edited or added while this one waited stay locked
 					// at their newer hashes; a test only this parked task locked stays
@@ -156,15 +167,16 @@ function resumeHere(projectRoot: string, taskId?: string): string {
 									),
 								)
 							: undefined;
-					state.task = {
-						...restored,
-						lockedTests: {
-							...restored.lockedTests,
-							...(completedTests ?? inherited),
-						},
-					};
+					// An older test that a waiting task edited is locked by that task.
+					const own = changedLockedTests(restored);
+					for (const file of Object.keys(parkedTests(feature.tasks)))
+						if (!Object.hasOwn(own, file)) delete restored.lockedTests[file];
+					state.task = carryFinishedTests(
+						projectRoot,
+						restored,
+						completedTests ?? inherited ?? {},
+					);
 				}
-				delete parked.blockedTask;
 			}
 		}
 		const escalationFile = taskEscalation(state.feature, state.task?.id);
@@ -193,6 +205,8 @@ function resumeHere(projectRoot: string, taskId?: string): string {
 			escalationFile,
 			hadAttempts,
 			task: state.task,
+			waiting,
+			featureId: feature?.id,
 		};
 	});
 	if (
@@ -202,7 +216,9 @@ function resumeHere(projectRoot: string, taskId?: string): string {
 		!result.characterizationReset &&
 		!result.hadAttempts
 	) {
-		return "trume: nothing is stuck.";
+		return result.waiting
+			? `trume: ${result.waiting} can go on once ${result.featureId} is back at IMPLEMENT. Run trume next for the current step.`
+			: "trume: nothing is stuck.";
 	}
 	const taskPart = result.resumed
 		? `task ${result.task?.id} is back at step ${result.task?.phase}`

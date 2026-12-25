@@ -117,6 +117,19 @@ export function changedLockedTests({
 	);
 }
 
+// The tests that blocked tasks wrote. They stay locked while other work goes
+// on; the older tests those tasks also locked are free for the next task.
+export function parkedTests(
+	tasks: Feature["tasks"] = [],
+): Record<string, string> {
+	return Object.assign(
+		{},
+		...tasks.map(({ blockedTask }) =>
+			blockedTask ? changedLockedTests(blockedTask) : {},
+		),
+	);
+}
+
 function countIds(text: string, pattern: RegExp) {
 	const ids = text.match(pattern);
 	if (!ids) return undefined;
@@ -204,6 +217,26 @@ export function carryTestBaseline(
 		baseTestSnapshots: { ...task.baseTestSnapshots, ...completedTests },
 		baseTestReqs,
 	};
+}
+
+// Tests that other tasks finished while this one waited join its baseline, or
+// it would take them for its own. Past TEST it keeps them locked as well.
+export function carryFinishedTests(
+	root: string,
+	task: TaskState,
+	finished: Record<string, string>,
+): TaskState {
+	const own = changedLockedTests(task);
+	const carried = carryTestBaseline(
+		root,
+		task,
+		Object.fromEntries(
+			Object.entries(finished).filter(([file]) => !Object.hasOwn(own, file)),
+		),
+	);
+	return task.blockedFrom === "test"
+		? carried
+		: { ...carried, lockedTests: { ...task.lockedTests, ...finished } };
 }
 
 // Files newly included by the configured globs need a baseline before they

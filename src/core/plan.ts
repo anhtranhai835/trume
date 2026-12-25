@@ -227,7 +227,13 @@ export function specProblems(
 	const ids = specReqs(content);
 	if (!ids.length) problems.push("Requirements has no line with a REQ-n id");
 	for (const line of untaggedRequirements(content)) {
-		problems.push(`give this requirement a REQ-n id: ${line}`);
+		// "**REQ-1**: …" has an id that specReqs does not read.
+		const id = /^(?:\[[ xX]\]\s*)?[(*_`]*(REQ-\d+)(?![A-Za-z\d])/.exec(line);
+		problems.push(
+			id
+				? `write ${id[1]} as a bullet: - ${id[1]}: …`
+				: `give this requirement a REQ-n id: ${line}`,
+		);
 	}
 	for (const id of unreadRequirements(content, ids))
 		problems.push(`write ${id} as a bullet: - ${id}: …`);
