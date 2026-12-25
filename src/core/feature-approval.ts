@@ -33,17 +33,27 @@ import {
 	readEvaluation,
 } from "./feature-evaluation.ts";
 import { matchesHash, sha256 } from "./hash.ts";
-import { markBaselineBacklogOpen } from "./inputs.ts";
+import {
+	backlogItems,
+	markBaselineBacklogOpen,
+	passedEvaluations,
+} from "./inputs.ts";
 import {
 	designDoc,
 	designGrill,
 	designOptionFile,
 	designPath,
 	runtimeEscalation,
+	stagedFeature,
 	stagePath,
 } from "./layout.ts";
 import { refreshMigrationUnits } from "./migration-parity.ts";
-import { approvedSpecRevision, specReqs } from "./plan.ts";
+import {
+	approvedSpecRevision,
+	parsePlan,
+	sectionBodies,
+	specReqs,
+} from "./plan.ts";
 import { readProjectConfig } from "./project.ts";
 import { appendTaskAudit } from "./raw-log.ts";
 import { skillSignalContext } from "./skill-signals.ts";
@@ -65,6 +75,24 @@ import {
 	supportingDocsVersion,
 } from "./user-turn.ts";
 
+// A feature closed by trume 1.0.2, or in another clone, left only documents.
+function closedFromDocuments(root: string, id: string, name = id): Feature {
+	const feature: Feature = {
+		...stagedFeature(id, name),
+		name:
+			backlogItems(root).find((item) => item.id === id)?.name ??
+			name.replace(/^F\d+-?/i, "").replaceAll("-", " "),
+		route: "feature",
+		phase: "closed",
+	};
+	const plan = readDoc(root, feature, "plan");
+	if (sectionBodies(plan).has("Test Plan")) feature.layeredPlan = true;
+	const reqs = specReqs(readDoc(root, feature, "spec"));
+	const { tasks } = parsePlan(plan, reqs, feature.layeredPlan);
+	feature.tasks = tasks.map((task) => ({ ...task, done: true }));
+	return feature;
+}
+
 // The closed feature to revise: the last one, or an earlier one by its ID.
 function closedFeature(projectRoot: string, current?: Feature, id?: string) {
 	if (current && current.phase !== "closed")
@@ -74,13 +102,20 @@ function closedFeature(projectRoot: string, current?: Feature, id?: string) {
 	if (current?.route === "feature" && (!id || id === current.id))
 		return current;
 	const runtime = join(projectRoot, ".trume");
-	const kept = (existsSync(runtime) ? readdirSync(runtime) : []).flatMap(
-		(file) => /^closed-(F\d+)\.json$/.exec(file)?.[1] ?? [],
-	);
+	const passed = passedEvaluations(projectRoot);
+	const kept = [
+		...new Set([
+			...(existsSync(runtime) ? readdirSync(runtime) : []).flatMap(
+				(file) => /^closed-(F\d+)\.json$/.exec(file)?.[1] ?? [],
+			),
+			...passed.keys(),
+		]),
+	];
 	const wanted = id ?? (kept.length === 1 ? kept[0] : undefined);
 	if (wanted && kept.includes(wanted)) {
 		const { feature } = readState(closedFeaturePath(projectRoot, wanted));
 		if (feature) return feature;
+		return closedFromDocuments(projectRoot, wanted, passed.get(wanted));
 	}
 	throw new Error(
 		`Revision requires a closed feature.${kept.length ? ` Run trume revise with one of: ${kept.join(", ")}.` : ""}`,

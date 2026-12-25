@@ -7,6 +7,7 @@ import { gitOutput } from "./git.ts";
 import { sha256 } from "./hash.ts";
 import {
 	backlogItems,
+	closedFeatures,
 	nextBacklogFeature,
 	pendingInputs,
 	unlistedPause,
@@ -65,16 +66,19 @@ export function slugify(name: string): string {
 	return slug || "feature";
 }
 
-// F-numbers that already have a feature document.
-function usedFeatureNumbers(projectRoot: string): Set<number> {
-	const used = new Set<number>();
+// F-numbers that already have a feature document, with the names in use.
+function usedFeatureNumbers(projectRoot: string): Map<number, string[]> {
+	const used = new Map<number, string[]>();
 	for (const folder of (
 		[...docOrder, "design", "implement", "evaluation"] as const
 	).map(stageDirectory)) {
 		try {
 			for (const entry of readdirSync(join(projectRoot, folder))) {
 				const match = /^F(\d+)(?:[.-]|$)/i.exec(entry);
-				if (match) used.add(Number(match[1]));
+				if (!match) continue;
+				const number = Number(match[1]);
+				const slug = entry.slice(match[0].length).replace(/\.md$/i, "");
+				used.set(number, [...(used.get(number) ?? []), slug]);
 			}
 		} catch (error) {
 			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
@@ -88,9 +92,10 @@ function usedFeatureNumbers(projectRoot: string): Set<number> {
 // the row's ID, so another number would carry another feature's units.
 function nextNamedFeature(
 	projectRoot: string,
-	used: Set<number>,
+	used: Map<number, string[]>,
 	name: string,
 	mode: ProjectConfig["mode"],
+	closedId?: string,
 ) {
 	const items = backlogItems(projectRoot);
 	const normalize = (text: string) =>
@@ -98,13 +103,23 @@ function nextNamedFeature(
 	const normalizedName = normalize(name);
 	const matches = (candidate: string) =>
 		normalize(candidate) === normalizedName;
+	const closed = closedFeatures(projectRoot, closedId);
+	const unfinished = (id: string) =>
+		!closed.has(id) &&
+		!existsSync(closedFeaturePath(projectRoot, id)) &&
+		!items.some((item) => item.id === id && item.done);
 	const listed =
 		items.find((item) => matches(item.name)) ??
 		items.find((item) => item.aliases?.some(matches));
 	if (listed) {
 		const resume =
 			!listed.done && existsSync(pausedFeaturePath(projectRoot, listed.id));
-		if (resume || !used.has(Number(listed.id.slice(1))))
+		// Without its pause file (a fresh clone) it goes on from its documents.
+		if (
+			resume ||
+			!used.has(Number(listed.id.slice(1))) ||
+			unfinished(listed.id)
+		)
 			return { id: listed.id, name: listed.name, resume };
 	}
 	if (mode === "migration")
@@ -119,9 +134,21 @@ function nextNamedFeature(
 		matches,
 	);
 	if (paused) return paused;
+	const slug = slugify(name);
+	for (const [number, slugs] of used) {
+		const id = `F${String(number).padStart(3, "0")}`;
+		if (
+			// A name without Latin letters has no slug of its own.
+			slug !== slugify("") &&
+			slugs.includes(slug) &&
+			unfinished(id) &&
+			!existsSync(pausedFeaturePath(projectRoot, id))
+		)
+			return { id, name, resume: false };
+	}
 	const max = Math.max(
 		0,
-		...used,
+		...used.keys(),
 		...items.map((item) => Number(item.id.slice(1))),
 		// A paused feature keeps its id even when its documents are gone.
 		...readdirSync(join(projectRoot, ".trume")).map((file) =>
@@ -375,7 +402,13 @@ function openNewFeature(
 			const config = readProjectConfig(projectRoot);
 			const item = backlog
 				? nextBacklogFeature(projectRoot, state.feature?.id)
-				: nextNamedFeature(projectRoot, used, name, config.mode);
+				: nextNamedFeature(
+						projectRoot,
+						used,
+						name,
+						config.mode,
+						state.feature?.id,
+					);
 			if (!item?.name.trim()) return undefined;
 			const { id } = item;
 			requireBaseline(projectRoot, id);

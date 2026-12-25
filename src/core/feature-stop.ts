@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { HookCli } from "../hooks/types.ts";
 import {
@@ -39,7 +39,12 @@ import {
 	sourceMap,
 	unmappedHeadings,
 } from "./inputs.ts";
-import { designOptionFile, designPath, stagePath } from "./layout.ts";
+import {
+	designOptionFile,
+	designPath,
+	stagePath,
+	taskReview,
+} from "./layout.ts";
 import { legacyEvidence } from "./migration-parity.ts";
 import {
 	approvedSpecRevision,
@@ -61,6 +66,17 @@ import { renderFeatureDoc } from "./templates.ts";
 import { completedTestReqs } from "./test-lock.ts";
 import { specReviewVersion, supportingDocsVersion } from "./user-turn.ts";
 import { documentOrder as docOrder, type StopDecision } from "./workflow.ts";
+
+// The last review report of a task. It is committed, so it outlives .trume.
+function reviewPassed(root: string, feature: Feature, taskId: string) {
+	let report = "";
+	for (let number = 1; ; number++) {
+		const file = taskReview(feature, `${feature.id}-${taskId}`, number);
+		if (!existsSync(join(root, file))) break;
+		report = readFileSync(join(root, file), "utf8");
+	}
+	return /^verdict: pass\r?$/m.test(report);
+}
 
 function stopDesign(
 	projectRoot: string,
@@ -456,7 +472,11 @@ export function featureStop(
 		const sameScope = previous && sameTaskScope(previous, task);
 		return {
 			...task,
-			done: Boolean(sameScope && previous.done && checkedTaskIds.has(task.id)),
+			done:
+				checkedTaskIds.has(task.id) &&
+				(feature.tasks
+					? Boolean(sameScope && previous.done)
+					: reviewPassed(projectRoot, feature, task.id)),
 			...(sameScope && {
 				blockedTask: previous.blockedTask,
 				testReqs: previous.testReqs,
@@ -480,6 +500,9 @@ export function featureStop(
 						tasks: planned,
 					}),
 				}),
+				// Nothing recorded which tests the recovered tasks added.
+				...(!feature.tasks &&
+					planned.some((task) => task.done) && { testReqs: undefined }),
 				planToRevise: undefined,
 				planSpecVersion: undefined,
 				tasks: planned,

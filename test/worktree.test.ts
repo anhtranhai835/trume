@@ -24,6 +24,7 @@ import { resume, statusReport } from "../src/core/project-commands.ts";
 import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
 import * as reviewDiff from "../src/core/review-diff.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
+import { filesOutsideScope } from "../src/core/task-changes.ts";
 import * as taskLocks from "../src/core/task-locks.ts";
 import {
 	blockedWorktrees,
@@ -1787,4 +1788,38 @@ test("REQ-1 merging the feature branch keeps a sibling task's test and relocks i
 	expect(readState(stateFilePath(t01.path)).task?.lockedTests[added]).toBe(
 		hashFile(join(root, added)),
 	);
+}, 30_000);
+
+test("REQ-1 a reattached worktree keeps its uncommitted red tests as new tests", () => {
+	const old = "test/old.test.js";
+	const added = "test/new.test.js";
+	mkdirSync(join(root, "test"));
+	writeFileSync(join(root, old), "// REQ-9\n");
+	git(root, "add", ".");
+	git(root, "commit", "-qm", "test");
+	const { path } = startTaskWorktree(root, "T01");
+	writeFileSync(join(path, old), "// REQ-9\n// REQ-1\n");
+	writeFileSync(join(path, added), "// REQ-1\n");
+	dropFeatureLocks(root, "F001");
+	expect(startTaskWorktree(root, "T01").path).toBe(path);
+	const { task } = readState(stateFilePath(path));
+	expect(Object.keys(task?.baseTestSnapshots ?? {})).toEqual([old]);
+	expect(task?.baseTestSnapshots[old]).not.toBe(hashFile(join(path, old)));
+	expect(task?.baseTestReqs).toEqual({ [old]: { "REQ-9": 1 } });
+}, 30_000);
+
+test("REQ-1 files that came with the feature branch are not outside a task's scope", () => {
+	const { path } = startTaskWorktree(root, "T01");
+	writeFileSync(join(root, "src/b.js"), "export const b = 1;\n");
+	git(root, "commit", "-qam", "sibling");
+	git(path, "merge", "-q", "feat");
+	const outside = () => {
+		const { task } = readState(stateFilePath(path));
+		if (!task) throw new Error("Expected T01");
+		return filesOutsideScope(path, task, readProjectConfig(path).paths);
+	};
+	expect(outside()).not.toContain("src/b.js");
+	writeFileSync(join(path, "src/b.js"), "export const b = 2;\n");
+	git(path, "commit", "-qam", "own");
+	expect(outside()).toContain("src/b.js");
 }, 30_000);

@@ -66,7 +66,7 @@ export function changedInputs(
 }
 
 // Files the system or an open Office document leaves in a folder.
-const systemFile = /^(?:\.DS_Store|desktop\.ini|Thumbs\.db|~\$.*)$/i;
+export const systemFile = /^(?:\.DS_Store|desktop\.ini|Thumbs\.db|~\$.*)$/i;
 
 function fingerprints(folder: string, subfolder = ""): InputFingerprint[] {
 	return readdirSync(join(folder, subfolder), { withFileTypes: true }).flatMap(
@@ -150,7 +150,26 @@ export function unlistedPause(
 	if (found) return { id: found.id, name: found.name, resume: true };
 }
 
-export function nextBacklogFeature(root: string, closedId?: string) {
+// A committed passing evaluation closes the feature on a fresh clone too.
+// Maps the ID to the name of its documents.
+export function passedEvaluations(root: string): Map<string, string> {
+	const passed = new Map<string, string>();
+	const evaluations = join(root, stageDirectory("evaluation"));
+	for (const entry of readdirSafe(evaluations)) {
+		const { name } = entry;
+		const id = /^(F\d+)\b/i.exec(name)?.[1]?.toUpperCase();
+		if (!id || !/\.md$/i.test(name) || !entry.isFile()) continue;
+		// Only the front matter verdict counts, not an example in the body.
+		const meta = /^---\r?\n([\s\S]*?)\r?\n---/.exec(
+			readOptional(join(evaluations, name)),
+		)?.[1];
+		if (meta && /^verdict: pass\r?$/m.test(meta))
+			passed.set(id, name.slice(0, -3));
+	}
+	return passed;
+}
+
+export function closedFeatures(root: string, closedId?: string): Set<string> {
 	const closed = new Set<string>();
 	for (const line of readOptional(join(root, ".trume/audit.jsonl")).split(
 		/\r?\n/,
@@ -176,18 +195,12 @@ export function nextBacklogFeature(root: string, closedId?: string) {
 		}
 	}
 	if (closedId) closed.add(closedId.toUpperCase());
-	// A committed passing evaluation closes the feature on a fresh clone too.
-	const evaluations = join(root, stageDirectory("evaluation"));
-	for (const entry of readdirSafe(evaluations)) {
-		const { name } = entry;
-		const id = /^(F\d+)\b/i.exec(name)?.[1]?.toUpperCase();
-		if (!id || !/\.md$/i.test(name) || !entry.isFile()) continue;
-		// Only the front matter verdict counts, not an example in the body.
-		const meta = /^---\r?\n([\s\S]*?)\r?\n---/.exec(
-			readOptional(join(evaluations, name)),
-		)?.[1];
-		if (meta && /^verdict: pass\r?$/m.test(meta)) closed.add(id);
-	}
+	for (const id of passedEvaluations(root).keys()) closed.add(id);
+	return closed;
+}
+
+export function nextBacklogFeature(root: string, closedId?: string) {
+	const closed = closedFeatures(root, closedId);
 	const entries = backlogItems(root);
 	const done = new Set(
 		entries.filter((entry) => entry.done).map((entry) => entry.id),

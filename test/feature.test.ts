@@ -2663,6 +2663,43 @@ describe("tasks from the plan", () => {
 		expect(feature()?.name).toBe("Login");
 	});
 
+	test.each(["listed", "unlisted"])(
+		"REQ-1 a lost .trume: a %s feature goes on under its number",
+		(kind) => {
+			toImplement();
+			if (kind === "listed") {
+				mkdirSync(dirname(join(root, inputBacklog)), { recursive: true });
+				writeFileSync(join(root, inputBacklog), "- F001 Login\n");
+			}
+			const report = join(root, stagePath(login, "implement"));
+			mkdirSync(report, { recursive: true });
+			writeFileSync(join(report, "T01-review.md"), "---\nverdict: pass\n---\n");
+			rmSync(join(root, ".trume"), { recursive: true });
+			// T01 passed review; T02 is ticked but was never reviewed.
+			toImplement(planText.replaceAll("- [ ]", "- [x]"));
+			expect(feature()).toMatchObject({
+				id: "F001",
+				phase: "implement",
+				tasks: [
+					{ id: "T01", done: true },
+					{ id: "T02", done: false },
+				],
+			});
+
+			mkdirSync(dirname(doc("evaluation")), { recursive: true });
+			writeFileSync(doc("evaluation"), "---\nverdict: pass\n---\n");
+			rmSync(join(root, ".trume"), { recursive: true });
+			expect(startFeature(root, "Login").id).toBe("F002");
+			closeWork(root);
+			// The closed feature can be revised from its documents.
+			expect(userCommand(root, "revise", ["F001"])?.()).toContain(
+				"reopened F001",
+			);
+			expect(feature()?.name.toLowerCase()).toBe("login");
+			expect(feature()?.tasks?.map(({ id }) => id)).toEqual(["T01", "T02"]);
+		},
+	);
+
 	test("REQ-2 tasks that the user adds or changes between tasks go back to PLAN for approval", async () => {
 		toImplement();
 		const plan = readFileSync(doc("plan"), "utf8");

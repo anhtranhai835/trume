@@ -14,7 +14,13 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 - Antigravity: a background task that wakes the agent no longer counts as a new answer from the user, and an error in a prompt hook reaches the user.
 - A hook that was killed no longer blocks every later prompt with `could not lock .trume/state.json`, and a second session waits for the first one.
 - With `execution: multi`, a task that is last in the plan merges after you add another task behind it.
-- With `tdd: shadow`, a workspace repo without a test command no longer blocks every stop, and CODE moves on in `execution: multi`.
+- With `tdd: shadow`, a workspace repo without a test command no longer blocks every stop, CODE moves on in `execution: multi`, and a task with code but no test file leaves TEST.
+- After `.trume` is lost, or in a fresh clone, `trume feature Login` goes on with F001 instead of opening F002, and its reviewed tasks stay done. `trume revise F001` also works there, and for features that trume 1.0.2 closed.
+- With `repos:` and `execution: multi`, two tasks can add to the same root test file, and a task that edits a document its merge does not deliver, such as `trume/glossary.md`, is told so before the merge.
+- A task that restarts after a replan keeps its uncommitted red tests, and files that came with the feature branch no longer count as outside its scope.
+- In `mode: inherit`, a characterization test file that two parallel tasks extended can verify its source again.
+- A snapshot file that trume 1.0.2 locked no longer blocks a task when a passing run extends it.
+- A review that is running while you upgrade is asked for once more, because the way trume fingerprints the code changed.
 
 ## 1.0.3
 

@@ -15,7 +15,7 @@ import {
 } from "./plan.ts";
 import { readProjectConfig } from "./project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
-import { projectRepos } from "./repos.ts";
+import { projectRepos, repoOf } from "./repos.ts";
 import { skillSignalContext } from "./skill-signals.ts";
 import {
 	adviceFilePath,
@@ -28,7 +28,7 @@ import {
 	updateState,
 } from "./state.ts";
 import { discardTask, newTask, openTask } from "./task.ts";
-import { snapshotFiles } from "./task-changes.ts";
+import { changedFiles, snapshotFiles } from "./task-changes.ts";
 import { parallelResumeProblem, withTaskParentLock } from "./task-locks.ts";
 import { passLine, type SuiteResult } from "./test-runner.ts";
 import { sameSpecDocuments } from "./user-turn.ts";
@@ -117,6 +117,14 @@ export function changedLockedTests({
 	);
 }
 
+function countIds(text: string, pattern: RegExp) {
+	const ids = text.match(pattern);
+	if (!ids) return undefined;
+	const counts: Record<string, number> = {};
+	for (const id of ids) counts[id] = (counts[id] ?? 0) + 1;
+	return counts;
+}
+
 function testReferenceCounts(
 	projectRoot: string,
 	files: readonly string[],
@@ -126,12 +134,8 @@ function testReferenceCounts(
 	for (const file of files) {
 		const path = join(projectRoot, file);
 		if (!lstatSync(path, { throwIfNoEntry: false })?.isFile()) continue;
-		const text = readFileSync(path, "utf8");
-		const ids = text.match(pattern);
-		if (!ids) continue;
-		const counts: Record<string, number> = {};
-		for (const id of ids) counts[id] = (counts[id] ?? 0) + 1;
-		byFile.push([file, counts]);
+		const counts = countIds(readFileSync(path, "utf8"), pattern);
+		if (counts) byFile.push([file, counts]);
 	}
 	return Object.fromEntries(byFile);
 }
@@ -144,14 +148,36 @@ export function testReqCounts(projectRoot: string, files: readonly string[]) {
 	);
 }
 
+const taskIds = /(?<![A-Za-z0-9_-])(?:REQ|TC)-\d+(?![A-Za-z0-9_-])/g;
+
 // What a task's tests start from, so that an ID an earlier feature left in the
 // file does not count as this task's own.
 export function testIdCounts(projectRoot: string, files: readonly string[]) {
-	return testReferenceCounts(
-		projectRoot,
-		files,
-		/(?<![A-Za-z0-9_-])(?:REQ|TC)-\d+(?![A-Za-z0-9_-])/g,
-	);
+	return testReferenceCounts(projectRoot, files, taskIds);
+}
+
+// Uncommitted work in a reattached worktree is the task's own. The task starts
+// from the branch's last commit, or its red tests would count as old ones.
+export function startFromHead(root: string): void {
+	const config = readProjectConfig(root);
+	const { tests, ignore } = config.paths;
+	const own = Object.keys(changedFiles(root) ?? {});
+	if (!own.length) return;
+	updateState(stateFilePath(root), ({ task }) => {
+		if (!task) return;
+		if (task.baseChanges) task.baseChanges = {};
+		for (const file of own) {
+			if (!inTestScope(file, tests, ignore)) continue;
+			delete task.baseTestSnapshots[file];
+			delete task.baseTestReqs?.[file];
+			const { repo, path } = repoOf(root, config, file);
+			const head = repo && gitOutput(repo.dir, ["show", `HEAD:./${path}`]);
+			if (!head) continue;
+			task.baseTestSnapshots[file] = sha256(head);
+			const counts = countIds(head.toString("utf8"), taskIds);
+			if (counts && task.baseTestReqs) task.baseTestReqs[file] = counts;
+		}
+	});
 }
 
 export function testCaseCounts(projectRoot: string, files: readonly string[]) {
@@ -394,6 +420,8 @@ export function verifyLockedTestHashes(
 ): string[] {
 	const tampered: string[] = [];
 	for (const [relativePath, expectedHash] of Object.entries(lockedTests)) {
+		// trume 1.0.2 locked snapshot files, which a passing run extends.
+		if (relativePath.endsWith(".snap")) continue;
 		const absolutePath = join(projectRoot, relativePath);
 		if (!existsSync(absolutePath)) {
 			tampered.push(relativePath);

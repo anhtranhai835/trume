@@ -274,7 +274,7 @@ function repoChangedFiles(
 	return Object.fromEntries(files);
 }
 
-function taskPaths(projectRoot: string, task: TaskState): string[] {
+export function taskPaths(projectRoot: string, task: TaskState): string[] {
 	const { baseChanges = {} } = task;
 	const now = changedFiles(projectRoot);
 	if (!now) return [];
@@ -334,16 +334,26 @@ function committedSince(
 ): string[] {
 	if (!baseCommits) return [];
 	const config = readProjectConfig(projectRoot);
+	const { parent, feature } = readState(stateFilePath(projectRoot));
 	return projectRepos(projectRoot, config).flatMap((repo) => {
 		const base = baseCommits[repo.key];
 		if (!base) return [];
+		// What a task worktree merged from its feature branch is not its own work.
+		const branch =
+			parent &&
+			(config.repos ? feature?.repos?.[repo.key]?.branch : parent.branch);
+		const synced =
+			branch &&
+			gitOutput(repo.dir, ["merge-base", `refs/heads/${branch}`, "HEAD"])
+				?.toString("utf8")
+				.trim();
 		const diff = gitOutput(repo.dir, [
 			"diff",
 			"--name-only",
 			"--relative",
 			"--no-renames",
 			"-z",
-			base,
+			synced || base,
 			"HEAD",
 			"--",
 			".",

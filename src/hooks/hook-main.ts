@@ -476,7 +476,7 @@ export async function runHook(
 					: undefined,
 				hint,
 				hint && failedReview
-					? "Reusable rule? Log a skill lesson citing the review report. Project-specific? Fix trume/glossary.md, trume/component-catalog.md or an ADR in this fix."
+					? `Reusable rule? Log a skill lesson citing the review report. Project-specific? Fix ${state.parent && config.repos ? "trume/component-catalog.md" : "trume/glossary.md, trume/component-catalog.md or an ADR"} in this fix.`
 					: undefined,
 				startup || changed ? projectSkillHint(projectRoot, skill) : undefined,
 			].filter((line): line is string => line !== undefined);

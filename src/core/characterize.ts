@@ -326,8 +326,13 @@ export function carryCharacterizationProofs(
 			carried.set(test, targetHash);
 			return true;
 		});
-		if (!valid) continue;
 		state.characterized ??= {};
+		if (!valid) {
+			// Two tasks added to one test file. The old proof opens nothing, but it
+			// lets Stop rerun the test on the committed source.
+			state.characterized[file] ??= linked;
+			continue;
+		}
 		state.characterized[file] = Object.fromEntries(carried);
 	}
 }

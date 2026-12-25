@@ -1,4 +1,11 @@
-import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync } from "node:fs";
+import {
+	cpSync,
+	existsSync,
+	lstatSync,
+	mkdirSync,
+	readdirSync,
+	rmSync,
+} from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { installMissingAgents } from "../install/agents.ts";
 import { setupTaskWorkspaceInstall } from "../install/project-install.ts";
@@ -28,7 +35,7 @@ import {
 	updateLocks,
 	withWorkspaceWorktrees,
 } from "./task-locks.ts";
-import { hashFile } from "./test-lock.ts";
+import { hashFile, startFromHead } from "./test-lock.ts";
 import {
 	catalog,
 	catalogBase,
@@ -36,6 +43,7 @@ import {
 	copiedDirs,
 	generatedExcludes,
 	planBase,
+	rootBase,
 	workspaceDirectory,
 } from "./worktree-paths.ts";
 import { removeWorkspaceCopies } from "./worktree-prune.ts";
@@ -43,6 +51,7 @@ import {
 	copyWorkspaceRootFiles,
 	removeWorkspaceRootFiles,
 	workspaceRootFiles,
+	workspaceRootInput,
 } from "./worktree-root.ts";
 
 // `trume task worktree <Txx>` in the main checkout.
@@ -329,6 +338,7 @@ function seedTaskWorktree(
 		reqs: task.reqs,
 		files: task.files,
 	});
+	startFromHead(path);
 	installMissingAgents(path);
 }
 
@@ -429,6 +439,13 @@ function addWorkspaceWorktrees(
 			workspaceRootFiles(root, config, repos, task.files, true),
 			copied,
 		);
+		rmSync(join(path, rootBase), { recursive: true, force: true });
+		for (const file of Object.keys(copied)) {
+			if (!workspaceRootInput(file, config, task.files)) continue;
+			const base = join(path, rootBase, file);
+			mkdirSync(dirname(base), { recursive: true });
+			cpSync(join(path, file), base);
+		}
 		cpSync(join(root, "trume"), join(path, "trume"), {
 			recursive: true,
 			filter: (source) => {

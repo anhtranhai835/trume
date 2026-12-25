@@ -1496,7 +1496,11 @@ test("REQ-1 a restart refuses to overwrite documents edited in the task workspac
 	writeFileSync(join(workspace, "api/local.json"), "{}\n");
 	const edited = "# Glossary\n- Session: a signed-in visit\n";
 	writeFileSync(join(workspace, glossary), edited);
+	// The merge does not carry this document back, so it says so first.
+	expect(mergeWorkspaceTask()).toContain(glossary);
+	writeFileSync(join(workspace, glossary), "# Glossary\n");
 	expect(mergeWorkspaceTask()).toBeUndefined();
+	writeFileSync(join(workspace, glossary), edited);
 	expect(pruneMergedWorktrees(root)).toEqual([]);
 	reopenTask();
 	expect(() => startTaskWorktree(root, "T01")).toThrow(glossary);
@@ -1703,4 +1707,30 @@ test("REQ-1 refuses to drop a task's edit to a shared root script", () => {
 	expect(mergeWorkspaceTask()).toContain("shared root file scripts/check.js");
 	writeFileSync(script, "original\n");
 	expect(mergeWorkspaceTask()).toBeUndefined();
+}, 30_000);
+
+test("REQ-1 two workspace tasks that add to one root test file both merge", () => {
+	const file = "check.test.js";
+	const start = "// base\n";
+	writeFileSync(join(root, file), start);
+	const second = { ...task, id: "T02", files: ["code/web/other.js"] };
+	const third = { ...task, id: "T03", files: ["code/web/third.js"] };
+	updateState(stateFilePath(root), (state) => {
+		if (state.feature) state.feature.tasks = [task, second, third];
+	});
+	startTaskWorktree(root, "T01");
+	const other = startTaskWorktree(root, "T02").path;
+	const conflicting = startTaskWorktree(root, "T03").path;
+	writeFileSync(join(workspace, file), `${start}one();\n`);
+	writeFileSync(join(other, file), `${start}two();\n`);
+	writeFileSync(join(conflicting, file), "// changed\n");
+	expect(mergeWorkspaceTask()).toBeUndefined();
+	expect(mergeWorkspaceTask(other, second)).toBeUndefined();
+	const both = `${start}one();\ntwo();\n`;
+	expect(readFileSync(join(root, file), "utf8")).toBe(both);
+	expect(mergeWorkspaceTask(conflicting, third)).toContain(file);
+	expect(readFileSync(join(root, file), "utf8")).toBe(both);
+	const left: string[] = [];
+	expect(pruneMergedWorktrees(root, left)).toEqual(["T01", "T02"]);
+	expect(left).toEqual([]);
 }, 30_000);

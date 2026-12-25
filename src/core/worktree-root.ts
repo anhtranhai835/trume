@@ -1,6 +1,8 @@
+import { spawnSync } from "node:child_process";
 import {
 	constants,
 	copyFileSync,
+	existsSync,
 	lstatSync,
 	mkdirSync,
 	readFileSync,
@@ -13,10 +15,10 @@ import { matchesAnyGlob, plannedFile } from "./globs.ts";
 import { sha256 } from "./hash.ts";
 import type { ProjectConfig } from "./project.ts";
 import { type Repo, repoPathKey } from "./repos.ts";
-import { writeAtomic } from "./state.ts";
+import { readState, stateFilePath, writeAtomic } from "./state.ts";
 import { snapshotFiles } from "./task-changes.ts";
 import { hashFile } from "./test-lock.ts";
-import { workspaceDirectory } from "./worktree-paths.ts";
+import { rootBase, workspaceDirectory } from "./worktree-paths.ts";
 
 const reserved =
 	/^(?:trume|\.trume|\.claude|\.codex|\.cursor|\.agents)(?:\/|$)/i;
@@ -92,6 +94,34 @@ export function copyWorkspaceRootFiles(
 	}
 }
 
+// Another task delivered its own edit of the file. Text that both tasks only
+// added at the same place is kept from both; undefined for a real conflict.
+function combineRootFile(
+	parent: string,
+	base: string,
+	task: string,
+): Buffer | undefined {
+	if (!existsSync(base)) return undefined;
+	const labels = ["parent", "base", "task"].flatMap((name) => ["-L", name]);
+	const { status, stdout } = spawnSync(
+		"git",
+		["merge-file", "-p", "--diff3", ...labels, parent, base, task],
+		{ maxBuffer: 64 * 1024 * 1024 },
+	);
+	let added = 0;
+	const text = stdout
+		.toString("latin1")
+		.replace(
+			/^<{7} parent\r?\n([\s\S]*?)^\|{7} base\r?\n={7}\r?\n([\s\S]*?)^>{7} task(?:\r?\n|$)/gm,
+			(_, ours: string, theirs: string) => {
+				added++;
+				return ours + theirs;
+			},
+		);
+	// The exit status counts the conflicts.
+	return status === added ? Buffer.from(text, "latin1") : undefined;
+}
+
 // Keep the parent retryable if a later write or the merge record fails.
 export function mergeWorkspaceRootFiles(
 	root: string,
@@ -104,7 +134,9 @@ export function mergeWorkspaceRootFiles(
 		string,
 		{ bytes: Buffer; mode: number } | undefined
 	>();
-	const merged: [string, string][] = [];
+	const merged = new Map<string, string>();
+	const combined = new Map<string, { contents: Buffer; mode: number }>();
+	const delivered = readState(stateFilePath(root)).feature?.deliveredFiles;
 	let complete = false;
 	try {
 		const files = new Set([...Object.keys(copies), ...Object.keys(inputs)]);
@@ -122,14 +154,26 @@ export function mergeWorkspaceRootFiles(
 				stat && stat.isFile()
 					? { bytes: readFileSync(target), mode: stat.mode }
 					: undefined;
-			if (
-				(stat !== undefined && !original) ||
-				(original && rootHash(sha256(original.bytes), original.mode)) !== base
-			)
-				throw new Error(
-					`workspace root test inputs differ from the parent: ${file}`,
-				);
 			const source = join(workspace, file);
+			const current =
+				original && rootHash(sha256(original.bytes), original.mode);
+			let both: Buffer | undefined;
+			if ((stat !== undefined && !original) || (original && current !== base)) {
+				const shared =
+					hash !== undefined &&
+					current !== undefined &&
+					delivered?.[file] === current;
+				if (shared)
+					both = combineRootFile(
+						target,
+						join(workspace, rootBase, file),
+						source,
+					);
+				if (!both)
+					throw new Error(
+						`workspace root test inputs differ from the parent: ${file}${shared ? ". Another task changed the same lines. Combine both versions in the main checkout and copy that file here; the user can run trume override lock if it is a locked test" : ""}`,
+					);
+			}
 			if (!workspaceDirectory(workspace, dirname(source)))
 				throw new Error(`Invalid workspace path: ${file}`);
 			const entry = lstatSync(source, { throwIfNoEntry: false });
@@ -142,13 +186,18 @@ export function mergeWorkspaceRootFiles(
 				if (!entry?.isFile() || rootHash(sha256(contents), entry.mode) !== hash)
 					throw new Error(`Workspace file changed during merge: ${file}`);
 				mkdirSync(folder, { recursive: true });
-				writeAtomic(target, contents, !original, entry.mode);
-				merged.push([file, hash]);
+				writeAtomic(target, both ?? contents, !original, entry.mode);
+				merged.set(file, both ? rootHash(sha256(both), entry.mode) : hash);
+				if (both) combined.set(file, { contents: both, mode: entry.mode });
 			}
 			originals.set(file, original);
 		}
 		const failure = record(Object.fromEntries(merged));
 		complete = !failure;
+		// Cleanup recognizes the delivered version.
+		if (complete)
+			for (const [file, { contents, mode }] of combined)
+				writeAtomic(join(workspace, file), contents, false, mode);
 		return failure;
 	} finally {
 		if (!complete) {
@@ -157,7 +206,7 @@ export function mergeWorkspaceRootFiles(
 				if (!Object.hasOwn(inputs, file)) {
 					if (original && !lstatSync(target, { throwIfNoEntry: false }))
 						writeAtomic(target, original.bytes, true, original.mode);
-				} else if (rootFileHash(target) !== inputs[file]) continue;
+				} else if (rootFileHash(target) !== merged.get(file)) continue;
 				else if (original)
 					writeAtomic(target, original.bytes, false, original.mode);
 				else rmSync(target);

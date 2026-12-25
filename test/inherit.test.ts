@@ -729,6 +729,25 @@ test("evaluation can reverify a changed characterization test on committed sourc
 	expect(editTarget(source).type).toBe("allow");
 });
 
+test("REQ-7 a test file that two merged tasks extended can verify its source again", async () => {
+	write(testFile, originalTest);
+	await characterizationStop(root, config(), runTest);
+	const proofs = state().characterized;
+	write(source, "module.exports = (value) => value.trim().toLowerCase();\n");
+	write(testFile, `${originalTest}// both tasks\n`);
+	git("add", "--", source, testFile);
+	git("commit", "-qm", "Merge two tasks");
+	updateState(stateFilePath(root), (current) => {
+		delete current.characterized;
+		carryCharacterizationProofs(root, current, proofs);
+	});
+	expect(editTarget(source).type).toBe("block");
+	expect(await characterizationStop(root, config(), runTest)).toMatchObject({
+		reason: expect.stringContaining("characterization verified"),
+	});
+	expect(editTarget(source).type).toBe("allow");
+});
+
 test("reopening TEST preserves characterization first verified in CODE", async () => {
 	startTask(root, { id: "T01", reqs: ["REQ-1"], files: [source] });
 	updateState(stateFilePath(root), (current) => {

@@ -11,6 +11,8 @@ export const catalog = "trume/component-catalog.md";
 
 export const catalogBase = ".trume/catalog-base.md";
 export const planBase = ".trume/plan-base.md";
+// The root files a workspace task started from, to merge two tasks' edits.
+export const rootBase = ".trume/root-base";
 
 export const agentPaths = hookClis.flatMap((cli) =>
 	agentRoles.map((role) => agentFilePath(cli, role)),

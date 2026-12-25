@@ -425,6 +425,16 @@ describe("verifyStop", () => {
 		expect(readState(state).task?.phase).not.toBe("code");
 	});
 
+	test("REQ-1 without the tdd gate a task with code but no test moves on", async () => {
+		writeFileSync(config, "commands:\n  test: node --version\n");
+		initGit();
+		startTask(root, { id: "T01", reqs: ["REQ-1"], files: ["app.js"] });
+		expect(await verifyStop(event, root, false)).toEqual({ type: "allow" });
+		writeFileSync(join(root, "app.js"), "0");
+		await verifyStop(event, root, false);
+		expect(readState(state).task?.phase).toBe("code");
+	});
+
 	test("TEST drops a baseline file from the lock when it is excluded but still exists", async () => {
 		const command = "commands:\n  test: node red.test.cjs\n";
 		writeFileSync(config, command);
@@ -844,6 +854,11 @@ fs.writeFileSync("${snapshot}", "old\\nnew\\n");`,
 		expect(Object.keys(readState(state).task?.lockedTests ?? {})).toEqual([
 			"test/calc.test.cjs",
 		]);
+		// trume 1.0.2 locked the snapshot too.
+		updateState(state, (current) => {
+			if (current.task)
+				current.task.lockedTests[snapshot] = hashFile(join(root, snapshot));
+		});
 		writeFileSync(join(root, "app.js"), "0");
 		// The first green run writes the snapshot; the next one is stable.
 		await verifyStop(event, root);

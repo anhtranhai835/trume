@@ -35,7 +35,7 @@ import {
 	writeAtomic,
 } from "./state.ts";
 import { taskContextLine, taskTestIds } from "./task.ts";
-import { filesOutsideScope } from "./task-changes.ts";
+import { filesOutsideScope, taskPaths } from "./task-changes.ts";
 import { parallelResumeProblem, withTaskParentLock } from "./task-locks.ts";
 import {
 	acceptSyncedTests,
@@ -345,7 +345,7 @@ export async function verifyStop(
 		const removed = baselinePaths.filter(
 			(path) => !existsSync(join(projectRoot, path)),
 		);
-		if (removed.length) {
+		if (removed.length && enforce) {
 			const details = `existing test files were deleted: ${removed.join(", ")}`;
 			return updateState(statePath, (state) => {
 				if (existsSync(escalationPath)) return allow;
@@ -361,7 +361,13 @@ export async function verifyStop(
 				);
 			});
 		}
-		if (redPaths.length === 0) {
+		// Without the gate, written code is enough to move on.
+		const written =
+			!enforce &&
+			taskPaths(projectRoot, activeTask).some(
+				(path) => !path.startsWith("trume/"),
+			);
+		if (redPaths.length === 0 && !written) {
 			const details = `no new or edited test file matches paths.tests (${config.paths.tests.join(", ")})`;
 			return updateState(statePath, (state) => {
 				if (existsSync(escalationPath)) return allow;
@@ -448,7 +454,10 @@ export async function verifyStop(
 				added.set(file, [...new Set([...(added.get(file) ?? []), ...ids])]);
 			caseProblems = testCaseProblems(evidence, testRequirements(added));
 		}
-		if (missingReqs.length || unknownReqs.length || caseProblems.length) {
+		if (
+			enforce &&
+			(missingReqs.length || unknownReqs.length || caseProblems.length)
+		) {
 			const details = [
 				...(missingReqs.length
 					? [
@@ -512,8 +521,10 @@ export async function verifyStop(
 		// test it broke.
 		const lockedTests = {
 			...Object.fromEntries(
-				Object.entries(activeTask.baseTestSnapshots).filter(([path]) =>
-					inTestScope(path, config.paths.tests, config.paths.ignore),
+				Object.entries(activeTask.baseTestSnapshots).filter(
+					([path]) =>
+						!removed.includes(path) &&
+						inTestScope(path, config.paths.tests, config.paths.ignore),
 				),
 			),
 			...Object.fromEntries(changed.map(({ path, hash }) => [path, hash])),
@@ -545,6 +556,7 @@ export async function verifyStop(
 				lockedKeys.length !== Object.keys(latestTests).length ||
 				baselinePaths.some(
 					(path) =>
+						!removed.includes(path) &&
 						!Object.hasOwn(latestTests, path) &&
 						!existsSync(join(projectRoot, path)),
 				) ||

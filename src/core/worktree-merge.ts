@@ -16,8 +16,9 @@ import { readDoc } from "./feature-documents.ts";
 import { feedbackFile, withFeedback } from "./feedback.ts";
 import { git, gitOutput, isDefaultBranch, unsavedRepos } from "./git.ts";
 import { sha256 } from "./hash.ts";
-import { skillIgnores, vendorDir } from "./install-paths.ts";
-import { stagePath, taskReview } from "./layout.ts";
+import { systemFile } from "./inputs.ts";
+import { isInstallAsset, skillIgnores, vendorDir } from "./install-paths.ts";
+import { stagePath, taskEscalation, taskReview } from "./layout.ts";
 import { agentMarker } from "./models.ts";
 import {
 	copyTaskBlock,
@@ -53,6 +54,7 @@ import {
 	catalog,
 	catalogBase,
 	planBase,
+	rootBase,
 } from "./worktree-paths.ts";
 import {
 	mergeWorkspaceRootFiles,
@@ -178,7 +180,10 @@ export function mergeTaskWorktree(
 					config,
 					{ inputs, upgraded },
 				);
-				const unsupported = stale ?? sharedEdit(projectRoot, state, config);
+				const unsupported =
+					stale ??
+					sharedEdit(projectRoot, state, config) ??
+					undeliveredDocument(projectRoot, parent.root, state, config);
 				if (unsupported) return unsupported;
 				// The ticks and reasons were written in the task's copy of the plan;
 				// without a place for them in the parent, cleanup would lose them.
@@ -354,7 +359,51 @@ function sharedEdit(
 	);
 	return (
 		edited &&
-		`the task changed the shared root file ${edited[0]}, which it does not deliver. Restore it, or have the user add it to Files in the plan; if a command generates it, add it to .gitignore`
+		`the task changed the shared root file ${edited[0]}, which it does not deliver. Restore it and make the change in a later task that lists it in Files; if a command generates it, add it to .gitignore`
+	);
+}
+
+// The merge carries back the plan, the catalog, feedback, review reports and the
+// documents in Files. An edit to any other document would be left behind.
+function undeliveredDocument(
+	workspace: string,
+	root: string,
+	{ feature, parent, workspaceRootCopies: copies, task }: RuntimeState,
+	config: ProjectConfig,
+): string | undefined {
+	if (!feature || !parent || !copies) return undefined;
+	const id = `${feature.id}-${parent.task}`;
+	const report = taskReview(feature, id, 1).slice(0, -".md".length);
+	const own = [
+		stagePath(feature, "plan"),
+		catalog,
+		feedbackFile,
+		taskEscalation(feature, id),
+	];
+	const edited = readdirSync(join(workspace, "trume"), {
+		recursive: true,
+		encoding: "utf8",
+	})
+		.map((name) => `trume/${name.replaceAll("\\", "/")}`)
+		.find((file) => {
+			const path = join(workspace, file);
+			if (
+				own.includes(file) ||
+				file.startsWith(report) ||
+				systemFile.test(basename(file)) ||
+				isInstallAsset(file) ||
+				workspaceRootInput(file, config, task?.files) ||
+				!lstatSync(path).isFile()
+			)
+				return false;
+			const main = join(root, file);
+			return ![copies[file], existsSync(main) && hashFile(main)].includes(
+				hashFile(path),
+			);
+		});
+	return (
+		edited &&
+		`the task changed ${edited}, which a workspace task does not deliver. Make the change in ${join(root, edited)} and copy that file here, or restore this copy`
 	);
 }
 
@@ -416,20 +465,21 @@ function taskEvidenceProblem(
 				copies[file] === current
 			)
 				continue;
-			// Another task of this feature delivered it, and this task left it
-			// alone: independent tasks merge in any order.
-			if (
-				current !== undefined &&
-				feature.deliveredFiles?.[file] === current &&
-				workspace.inputs[file] === copies[file]
-			)
-				continue;
 			// Parent and task agree on content and executable bits: the task copied
 			// the parent's change, or its older record hashed only content.
 			if (current && workspace.inputs[file] === current) {
 				workspace.upgraded[file] = current;
 				continue;
 			}
+			// Another task of this feature delivered it, and this task left it
+			// alone or the merge combines both: independent tasks merge in any order.
+			if (
+				current !== undefined &&
+				feature.deliveredFiles?.[file] === current &&
+				(workspace.inputs[file] === copies[file] ||
+					existsSync(join(root, rootBase, file)))
+			)
+				continue;
 			return `the workspace root test inputs differ from the parent: ${file}; refresh the task and repeat verification and review`;
 		}
 	}
