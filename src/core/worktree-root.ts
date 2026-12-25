@@ -158,7 +158,7 @@ export function mergeWorkspaceRootFiles(
 			const current =
 				original && rootHash(sha256(original.bytes), original.mode);
 			let both: Buffer | undefined;
-			if ((stat !== undefined && !original) || (original && current !== base)) {
+			if ((stat !== undefined && !original) || current !== base) {
 				const shared =
 					hash !== undefined &&
 					current !== undefined &&

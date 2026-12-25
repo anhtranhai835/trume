@@ -65,7 +65,7 @@ describe("installMissingAgents", () => {
 		expect(claudeImpl).not.toContain("skills:");
 		expect(claudeImpl).toContain("trume:tdd");
 		expect(claudeImpl).toContain("Write");
-		expect(claudeImpl).toMatch(/^ {2}- Skill$/m);
+		expect(claudeImpl).toMatch(/^  - Skill$/m);
 
 		const claudeRev = readFileSync(
 			join(root, ".claude", "agents", "reviewer.md"),

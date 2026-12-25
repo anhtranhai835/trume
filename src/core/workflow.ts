@@ -6,7 +6,8 @@ import { skillName } from "./skill-names.ts";
 import type { FeatureDoc } from "./templates.ts";
 
 export type StopDecision =
-	{ type: "allow" } | { type: "continue"; reason: string };
+	| { type: "allow" }
+	| { type: "continue"; reason: string };
 
 export const workflowFile = "trume/WORKFLOW.md";
 export const documentOrder = [
