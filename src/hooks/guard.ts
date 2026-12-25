@@ -202,7 +202,7 @@ export function guard(
 	// trume tells a task with a merge conflict to merge its feature branch. Stop
 	// checks the locked tests and the code again after it.
 	const synced =
-		/^(?:cd [^;&|<>$`\r\n]+&& *)?git merge (?:--no-edit +)?([\w./-]+)$/.exec(
+		/^(?:cd [^;&|<>$`\r\n]+&& *)?git merge (?:(?:--no-edit|--quiet|-q) +)*([\w./-]+)(?: +(?:--no-edit|--quiet|-q))*$/.exec(
 			command?.trim() ?? "",
 		)?.[1];
 	const syncsFeature =

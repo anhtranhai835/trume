@@ -1772,7 +1772,9 @@ test("REQ-1 merging the feature branch keeps a sibling task's test and relocks i
 	for (const [command, type] of [
 		["git merge main", "block"],
 		[`cd .\nsed -i s/a/b/ ${file} && git merge feat`, "block"],
+		["git merge feat --strategy=ours", "block"],
 		["git merge feat", "allow"],
+		["git merge -q feat --no-edit", "allow"],
 	] as const)
 		expect(
 			guard(
