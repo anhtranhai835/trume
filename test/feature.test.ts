@@ -43,9 +43,9 @@ import { handleSubagentStart, handleSubagentStop } from "../src/core/review.ts";
 import { productSnapshot } from "../src/core/review-diff.ts";
 import * as runtimeState from "../src/core/state.ts";
 import { startTask, taskContextLine } from "../src/core/task.ts";
-import { featureDocFrontmatter } from "../src/core/templates.ts";
 import { filesOutsideScope } from "../src/core/task-changes.ts";
 import { updateLocks } from "../src/core/task-locks.ts";
+import { featureDocFrontmatter } from "../src/core/templates.ts";
 import {
 	hashFile,
 	reopenTest,
