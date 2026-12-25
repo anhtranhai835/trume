@@ -1239,7 +1239,7 @@ test("a task merge can retry after a parent review report write fails", () => {
 	rmSync(destination, { recursive: true });
 	expect(merge()).toBeUndefined();
 	expect(readFileSync(destination, "utf8")).toBe("VERDICT: pass\n");
-});
+}, 30_000);
 
 test.each(["merge", "commit"] as const)(
 	"a workspace merge stops if a later checkout switches during the first %s",

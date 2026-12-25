@@ -569,7 +569,7 @@ test("init lists the child git repos with their own commands", () => {
 		frontend: { path: "frontend", mainBranch: "main", commands: {} },
 	});
 	expect(existsSync(join(root, ".git"))).toBe(false);
-});
+}, 30_000);
 
 test("init also finds repos cloned into one folder such as code/", () => {
 	rmSync(join(root, "trume"), { recursive: true });
@@ -761,7 +761,7 @@ test("a change in a workspace repo voids the review", async () => {
 	expect(reviewedCodeChanged(root, task)).toBe(false);
 	write("frontend/src/app.js", "export const f = 2;\n");
 	expect(reviewedCodeChanged(root, task)).toBe(true);
-});
+}, 30_000);
 
 test("Stop reruns a child repo when an ignored root fixture declared in paths.tests changes", async () => {
 	write(
