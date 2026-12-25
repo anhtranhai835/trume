@@ -3,7 +3,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import type { HookDecision, HookEvent } from "../hooks/event.ts";
 import { baselineEvidence, baselineFile } from "./baseline.ts";
 import { taskEscalation, taskReview } from "./layout.ts";
-import { type AgentRole, resolveAgentRole } from "./models.ts";
+import { type AgentRole, resolveAgentRole, reviewAgain } from "./models.ts";
 import { markdownLines, stripComments } from "./plan.ts";
 import { readProjectConfig } from "./project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
@@ -686,8 +686,7 @@ function finishSubagent(
 		);
 		return {
 			type: "continue",
-			reason:
-				"trume: REVIEW — the code changed after the reviewer got its diff, so this verdict does not cover it.\nNext: Stop again to rerun the tests, then have the reviewer review the new diff.",
+			reason: `trume: REVIEW — the code changed after the reviewer got its diff, so this verdict does not cover it.\nNext: ${reviewAgain(config.execution)}`,
 		};
 	}
 

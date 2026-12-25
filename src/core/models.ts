@@ -63,6 +63,12 @@ export function isReadOnlyRole(role: AgentRole | undefined): boolean {
 	return role === "reviewer" || role === "debugger" || role === "docs-manager";
 }
 
+// The way back to REVIEW after a change. In parallel execution CODE waits for
+// the implementer, so stopping again would only use up the attempts.
+export function reviewAgain(execution: "single" | "multi"): string {
+	return `${execution === "multi" ? `Call ${subagentCall("implementer")} to check the change and run the tests` : "Stop again to rerun the tests"}, then have the reviewer review the new diff.`;
+}
+
 // How hook messages name the subagent the main thread must call.
 export function subagentCall(role: AgentRole): string {
 	return isReadOnlyRole(role)

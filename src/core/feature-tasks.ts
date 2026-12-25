@@ -20,7 +20,7 @@ import {
 import { plannedFilesOverlap } from "./globs.ts";
 import { matchesHash } from "./hash.ts";
 import { stagePath, taskEscalation } from "./layout.ts";
-import { agentFilePath } from "./models.ts";
+import { agentFilePath, reviewAgain } from "./models.ts";
 import {
 	checklistProblems,
 	finishedScope,
@@ -404,7 +404,7 @@ export async function featureTaskStop(
 			});
 			return {
 				type: "continue",
-				reason: `trume: IMPLEMENT — task ${planTask.id} passed review, but ${changed} changed afterwards, so the pass does not cover it.\nNext: Stop again to rerun the tests, then have the reviewer review the new diff.`,
+				reason: `trume: IMPLEMENT — task ${planTask.id} passed review, but ${changed} changed afterwards, so the pass does not cover it.\nNext: ${reviewAgain(config.execution)}`,
 			};
 		}
 		const planText = readDoc(projectRoot, feature, "plan");

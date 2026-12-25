@@ -2062,27 +2062,32 @@ describe("tasks from the plan", () => {
 		});
 
 		test.each([
-			["an edited file", "src/login.ts"],
-			["a new file", "src/session.ts"],
-		])("%s sends the task back to CODE", async (_, file) => {
-			passReview();
-			writeFileSync(join(root, file), "export const changed = 1;\n");
-			expect(await featureTaskStop(root, "session-2", config())).toMatchObject({
-				type: "continue",
-				reason: expect.stringContaining("code changed afterwards"),
-			});
-			const task = readState(stateFilePath(root)).task;
-			expect(task).toMatchObject({
-				id: "F001-T01",
-				phase: "code",
-				reviewStatus: "pending",
-				reviewAttempts: 0,
-				reviewRejectedReason: "the code changed after the review passed",
-			});
-			expect(task?.reviewedProduct).toBeUndefined();
-			expect(task?.reviewFingerprint).toBeUndefined();
-			expect(feature()?.tasks?.[0]?.done).toBe(false);
-		});
+			["an edited file", "src/login.ts", "single", "Stop again"],
+			["a new file", "src/session.ts", "multi", "Call subagent implementer"],
+		] as const)(
+			"%s sends the task back to CODE",
+			async (_, file, execution, next) => {
+				passReview();
+				writeFileSync(join(root, file), "export const changed = 1;\n");
+				expect(
+					await featureTaskStop(root, "session-2", { ...config(), execution }),
+				).toMatchObject({
+					type: "continue",
+					reason: expect.stringMatching(`code changed afterwards[^]*${next}`),
+				});
+				const task = readState(stateFilePath(root)).task;
+				expect(task).toMatchObject({
+					id: "F001-T01",
+					phase: "code",
+					reviewStatus: "pending",
+					reviewAttempts: 0,
+					reviewRejectedReason: "the code changed after the review passed",
+				});
+				expect(task?.reviewedProduct).toBeUndefined();
+				expect(task?.reviewFingerprint).toBeUndefined();
+				expect(feature()?.tasks?.[0]?.done).toBe(false);
+			},
+		);
 	});
 
 	test("a finished task needs its checklist, then tells the agent to advance", async () => {
