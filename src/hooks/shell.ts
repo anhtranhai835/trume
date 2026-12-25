@@ -1238,6 +1238,8 @@ function gitWorktreePaths(sub: string, args: string[]): string[] {
 		return reportOnly || flags.includes("--cached") ? [] : ["."];
 	}
 	if (sub === "reset" && args.includes("--hard")) return ["."];
+	// It only commits what is resolved already, like git commit.
+	if (sub === "merge" && args.includes("--continue")) return [];
 	if (/^(?:cherry-pick|revert|merge|rebase|am)$/.test(sub))
 		return args.some((arg) => /^--(?:abort|quit)$/.test(arg)) ? [] : ["."];
 	return [];

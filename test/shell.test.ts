@@ -691,6 +691,7 @@ test("gitWorktreePaths reports explicit git clean targets and worktree-mutating 
 	expect(shellWriteTargets("git -C .")).toEqual([]);
 	expect(shellWriteTargets("git reset --soft HEAD")).toEqual([]);
 	expect(shellWriteTargets("git stash list")).toEqual([]);
+	expect(shellWriteTargets("git merge --continue")).toEqual([]);
 	expect(shellWriteTargets("git apply --check fix.patch")).toEqual([]);
 });
 

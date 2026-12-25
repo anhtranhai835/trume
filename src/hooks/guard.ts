@@ -202,7 +202,7 @@ export function guard(
 	// trume tells a task with a merge conflict to merge its feature branch. Stop
 	// checks the locked tests and the code again after it.
 	const synced =
-		/^(?:cd [^;&|<>$`\r\n]+&& *)?git merge (?:(?:--no-edit|--quiet|-q) +)*([\w./-]+)(?: +(?:--no-edit|--quiet|-q))*$/.exec(
+		/^(?:cd [^;&|<>$`\r\n]+&& *)?git (?:-C (?:"[^"$`\r\n]+"|[^\s"';&|<>$`]+) +)?merge (?:(?:--no-edit|--quiet|-q) +)*([\w./-]+)(?: +(?:--no-edit|--quiet|-q))*$/.exec(
 			command?.trim() ?? "",
 		)?.[1];
 	const syncsFeature =
@@ -661,7 +661,9 @@ export function guard(
 				"locked-test",
 				targets,
 				`Locked test files (${targets.join(", ")}) may not be edited or deleted ${holder}.`,
-				'Fix the product code. If the test is wrong, explain why in plain words. After the revised spec is approved, ask the user to run trume task reopen-test --reason "<why>" in their terminal.',
+				state.parent && /\bgit\b[^;&|\r\n]*\bmerge\b/.test(command ?? "")
+					? `To take in the feature branch, run git merge ${state.parent.branch} as a command of its own.`
+					: 'Fix the product code. If the test is wrong, explain why in plain words. After the revised spec is approved, ask the user to run trume task reopen-test --reason "<why>" in their terminal.',
 			);
 		}
 

@@ -11,7 +11,7 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 - When the spec changed but the plan still fits, trume says to add a line to the plan that says so. Before, `trume next` only repeated that the plan predates the spec.
 - When an edited spec lost an approved Changelog row, trume names that row. Before, it asked for a new row even after one was added. This happened most with the row that trume adds for the chosen design.
 - When tests are reopened and nobody edits them, the stop says that they are unchanged. Before, it said that no test file matches `paths.tests`.
-- In a task worktree, the merge of the feature branch that trume asks for may carry `--no-edit` or `--quiet` after the branch name. Before, trume refused it as an edit of locked tests.
+- In a task worktree, the merge of the feature branch that trume asks for may use `git -C <path>`, `--no-edit` or `--quiet`, and `git merge --continue` works after a conflict. When trume refuses a longer command with this merge, it says to run the merge on its own. Before, trume refused all of these as edits of locked tests and said to fix the product code.
 
 ## 1.0.7
 

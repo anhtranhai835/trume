@@ -1769,12 +1769,12 @@ test("REQ-1 merging the feature branch keeps a sibling task's test and relocks i
 	writeFileSync(join(root, added), "// new\n");
 	git(root, "add", ".");
 	git(root, "commit", "-qm", "sibling");
-	for (const [command, type] of [
-		["git merge main", "block"],
-		[`cd .\nsed -i s/a/b/ ${file} && git merge feat`, "block"],
-		["git merge feat --strategy=ours", "block"],
-		["git merge feat", "allow"],
-		["git merge -q feat --no-edit", "allow"],
+	for (const [command, allowed] of [
+		["git merge main", false],
+		[`cd .\nsed -i s/a/b/ ${file} && git merge feat`, false],
+		["git add -A && git merge feat", false],
+		["git merge feat", true],
+		["git -C . merge -q feat --no-edit", true],
 	] as const)
 		expect(
 			guard(
@@ -1788,8 +1788,15 @@ test("REQ-1 merging the feature branch keeps a sibling task's test and relocks i
 				}),
 				t01.path,
 				{ state: readState(stateFilePath(t01.path)) },
-			).type,
-		).toBe(type);
+			),
+		).toMatchObject(
+			allowed
+				? { type: "allow" }
+				: {
+						type: "block",
+						reason: expect.stringContaining("run git merge feat as a"),
+					},
+		);
 	git(t01.path, "merge", "-q", "feat");
 	// An edit made before the next Stop does not become the locked version.
 	writeFileSync(join(t01.path, added), "// weak\n");
