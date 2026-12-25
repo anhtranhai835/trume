@@ -2675,6 +2675,8 @@ describe("tasks from the plan", () => {
 			mkdirSync(report, { recursive: true });
 			writeFileSync(join(report, "T01-review.md"), "---\nverdict: pass\n---\n");
 			rmSync(join(root, ".trume"), { recursive: true });
+			if (kind === "unlisted")
+				expect(userCommand(root, "next", [])?.()).toContain("F001 login");
 			// T01 passed review; T02 is ticked but was never reviewed.
 			toImplement(planText.replaceAll("- [ ]", "- [x]"));
 			expect(feature()).toMatchObject({

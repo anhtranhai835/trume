@@ -136,6 +136,11 @@ test("REQ-4: Evaluate finds planned TCs in feature-locked tests for their REQs",
 		expect((await evaluationProblems(root, feature, config)).problems).toEqual([
 			"trume/project.yaml has no commands.test",
 		]);
+		// A feature recovered without .trume has no record of its tests.
+		const recovered = { ...feature, testReqs: undefined };
+		expect((await evaluationProblems(root, recovered, config)).problems).toEqual(
+			["trume/project.yaml has no commands.test"],
+		);
 		write(stagePath(feature, "plan"), matrix.slice(0, -1).join("\n"));
 		expect((await evaluationProblems(root, feature, config)).problems).toEqual([
 			"trume/project.yaml has no commands.test",

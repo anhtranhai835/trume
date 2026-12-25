@@ -513,7 +513,9 @@ export function unmappedHeadings(root: string, docs = false): string[] {
 			file.split("/").includes("..") ||
 			file.includes("\\")
 		)
-			return [`${file} (invalid digest path)`];
+			return [
+				`${file} (its digest path must be ${digestDirectory}/${file}.md)`,
+			];
 		const digest = readOptional(join(root, path));
 		const headings = digestHeadings(digest);
 		if (!headings.length)
@@ -619,7 +621,7 @@ export function initialDigestGuide(root: string, featureId: string): string {
 		trume +
 		" docs read for PDF or DOCX. For each input write " +
 		digestDirectory +
-		"/<file>.md with requirements and rules, screens and data, open questions, page and heading citations, and a ## Source Headings bullet list (use a page or Whole document if unheaded). Write " +
+		"/<file name with its extension>.md with requirements and rules, screens and data, open questions, page and heading citations, and a ## Source Headings bullet list (use a page or Whole document if unheaded). Write " +
 		inputBacklog +
 		" as a table ID | Feature | Status | Inputs with F-numbered features, Status open, and their inputs. In " +
 		sourceMap +

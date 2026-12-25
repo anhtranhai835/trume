@@ -1879,6 +1879,84 @@ fs.writeFileSync("${snapshot}", "old\\nnew\\n");`,
 		},
 	);
 
+	test("REQ-1 CODE asks once for the findings of a failed review before the next one", async () => {
+		writeFileSync(config, 'commands:\n  test: node -e "process.exit(0)"\n');
+		initGit();
+		startTask(root, { id: "T01", reqs: ["REQ-1"] });
+		updateState(state, (current) => {
+			if (current.task)
+				current.task = withTask(current.task, { phase: "refactor" });
+		});
+		await finishRefactor();
+		startSubagent("rev", "reviewer");
+		handleSubagentStop(
+			{
+				...event,
+				kind: "subagent-stop",
+				agentId: "rev",
+				agentType: "reviewer",
+				lastMessage: "Reviewed: task T01\nHardcoded.\n\nVERDICT: fail",
+			},
+			root,
+		);
+		for (const [reason, phase] of [
+			["has not changed since the failed review", "code"],
+			["code-simplifier", "refactor"],
+		] as const) {
+			expect(await verifyStop(event, root)).toMatchObject({
+				type: "continue",
+				reason: expect.stringContaining(reason),
+			});
+			expect(readState(state).task?.phase).toBe(phase);
+		}
+	});
+
+	test("REQ-1 a failing CODE stop points at a spec that changed since its approval", async () => {
+		writeFileSync(config, 'commands:\n  test: node -e "process.exit(1)"\n');
+		startTask(root, { id: "F001-T01", reqs: ["REQ-1"] });
+		updateState(state, (current) => {
+			current.feature = {
+				id: "F001",
+				name: "Calc",
+				route: "feature",
+				phase: "implement",
+				approvals: { spec: "0".repeat(64) },
+			};
+			if (current.task)
+				current.task = withTask(current.task, { phase: "code" });
+		});
+		expect(await verifyStop(event, root)).toMatchObject({
+			type: "continue",
+			reason: expect.stringContaining("reopen-test"),
+		});
+	});
+
+	test("REQ-6 pausing a feature leaves its red tests alone until something else changes", async () => {
+		writeFileSync(config, "commands:\n  test: node calc.test.cjs\n");
+		initGit();
+		recordSessionBaseline(
+			{ ...event, kind: "session-start", source: "startup" },
+			root,
+		);
+		startTask(root, { id: "F001-T01", reqs: ["REQ-1"] });
+		updateState(state, (current) => {
+			current.feature = {
+				id: "F001",
+				name: "Calc",
+				route: "feature",
+				phase: "implement",
+			};
+		});
+		writeFileSync(
+			join(root, "calc.test.cjs"),
+			"// REQ-1\nprocess.exit(1);\n",
+		);
+		expect(closeWork(root)).toContain("calc.test.cjs");
+		expect(await verifyStop(event, root)).toEqual({ type: "allow" });
+		writeFileSync(join(root, "other.cjs"), "");
+		expect(await verifyStop(event, root)).toMatchObject({ type: "continue" });
+	});
+
 	test("a task that failed one review resumes CODE when its escalation is deleted", async () => {
 		writeFileSync(config, 'commands:\n  test: node -e "process.exit(1)"\n');
 		startTask(root, { id: "T01", reqs: ["REQ-1"] });

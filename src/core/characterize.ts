@@ -539,7 +539,7 @@ export async function characterizationStop(
 		return report(reason);
 	}
 	const missingCommand =
-		"trume: CHARACTERIZE — no command can run the linked tests.\nNext: In trume/project.yaml, set commands.characterize with a {test} argument and run the linked test files.";
+		"trume: CHARACTERIZE — no command can run the linked tests.\nNext: Ask the user to set commands.characterize in trume/project.yaml to a command with a {test} argument, for example node --test {test}, then stop again.";
 	if (!hasRunnable) return report(`${missingCommand}${warning}`);
 	const guidance = runs.some(({ command }) => command === undefined)
 		? `\n${missingCommand}`

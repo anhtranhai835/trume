@@ -281,10 +281,7 @@ export async function evaluationProblems(
 		if (!tests.length) problems.push(`${id} is not mentioned by ${scope}`);
 	}
 	if (scoped) problems.push(...unknownTestRequirements(mentioned, reqs));
-	if (evidence)
-		problems.push(
-			...testCaseProblems(evidence, scoped ? requirements : new Map()),
-		);
+	if (evidence) problems.push(...testCaseProblems(evidence, requirements));
 	for (const task of feature.tasks ?? []) {
 		const change = evidence && testCaseChange(task, evidence.cases);
 		if (change) problems.push(change);

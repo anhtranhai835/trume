@@ -662,8 +662,7 @@ function finishSubagent(
 		return { type: "allow" };
 	}
 
-	const reviewedProduct =
-		verdict === "pass" ? productSnapshot(projectRoot, current.task) : undefined;
+	const reviewedProduct = productSnapshot(projectRoot, current.task);
 	// A verdict covers only the code the reviewer was given.
 	if (
 		reviewedCodeChanged(projectRoot, current.task, reviewedProduct) ||
@@ -757,7 +756,7 @@ function finishSubagent(
 			const failed = {
 				...reviewed,
 				reviewStatus: "failed" as const,
-				reviewedProduct: undefined,
+				reviewedProduct,
 				codeVerifiedBy: undefined,
 			};
 			if (attempt >= maxReviewFailures) {

@@ -8,6 +8,7 @@ import {
 	characterizationGuard,
 	characterizationStop,
 } from "../core/characterize.ts";
+import { nextFeatureLine } from "../core/feature.ts";
 import { featureContextLine } from "../core/feature-documents.ts";
 import { featureStop } from "../core/feature-stop.ts";
 import { featureTaskStop, startNextTask } from "../core/feature-tasks.ts";
@@ -21,6 +22,7 @@ import { inputChangeLine } from "../core/inputs.ts";
 import { skillDir, trumeCommand } from "../core/install-paths.ts";
 import { isReadOnlyRole, resolveAgentRole } from "../core/models.ts";
 import { readProjectConfig } from "../core/project.ts";
+import { stuckNotes } from "../core/project-commands.ts";
 import {
 	appendGuardAudit,
 	appendHookError,
@@ -51,6 +53,7 @@ import {
 } from "../core/state.ts";
 import { taskContextLine } from "../core/task.ts";
 import { filesOfOtherTasks } from "../core/task-locks.ts";
+import { verifyLockedTestHashes } from "../core/test-lock.ts";
 import { runTest } from "../core/test-runner.ts";
 import {
 	allowPromptCommands,
@@ -452,7 +455,7 @@ export async function runHook(
 				startup
 					? step
 						? `trume: ${workId ?? "Project"} · ${step.toUpperCase()}.`
-						: "trume: No open work. Ask what to build or continue from the backlog."
+						: `trume: No open work. Ask what to build. ${nextFeatureLine(projectRoot, feature?.id) ?? ""}`.trimEnd()
 					: undefined,
 				startup && Object.values(levels).some((level) => level !== "hard")
 					? `trume: Gates: ${Object.entries(levels)
@@ -479,6 +482,9 @@ export async function runHook(
 					? featureContextLine(active, config.install, projectRoot, source)
 					: undefined,
 				hint,
+				...(startup && !event.agentId && step !== "design"
+					? stuckNotes(projectRoot, state).map((line) => `trume: ${line}`)
+					: []),
 				hint && failedReview
 					? `Reusable rule? Log a skill lesson citing the review report. Project-specific? Fix ${state.parent && config.repos ? "trume/component-catalog.md" : "trume/glossary.md, trume/component-catalog.md or an ADR"} in this fix.`
 					: undefined,
@@ -520,6 +526,11 @@ export async function runHook(
 					foundationPhases.has(state.feature.phase) &&
 					foundationProblems(projectRoot, config).length > 0,
 				...(event.kind === "tool-pre" && {
+					brokenLocks: () =>
+						verifyLockedTestHashes(
+							projectRoot,
+							state.task?.lockedTests ?? {},
+						),
 					otherTaskFiles: filesOfOtherTasks(projectRoot, state),
 					...(config.mode === "inherit" && {
 						needsCharacterization: characterizationGuard(

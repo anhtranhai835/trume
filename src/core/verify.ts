@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import type { HookDecision, HookEvent } from "../hooks/event.ts";
 import { refreshCharacterizationProofs } from "./characterize.ts";
 import { designReference } from "./design.ts";
-import { readDoc } from "./feature-documents.ts";
+import { readDoc, specStillApproved } from "./feature-documents.ts";
 import { testCaseEvidence, testCaseProblems } from "./feature-evaluation.ts";
 import { workspaceTestProblem } from "./foundation.ts";
 import { gitOutput } from "./git.ts";
@@ -786,6 +786,29 @@ export async function verifyStop(
 					suiteFingerprint(projectRoot, config, true) !== reviewFingerprint
 				)
 					return moved();
+				// REFACTOR leaves the findings to code-simplifier, and one more failed
+				// review blocks the task: say once that nothing was fixed yet.
+				if (
+					enforce &&
+					!refactoring &&
+					task.reviewStatus === "failed" &&
+					task.reviewAttempts &&
+					task.reviewedProduct !== undefined &&
+					task.reviewedProduct === productSnapshot(projectRoot, task) &&
+					!state.attempts[event.sessionId]
+				) {
+					const reason = `the product code has not changed since the failed review in ${task.lastReviewFile}`;
+					return recordFailure(
+						state,
+						escalationPath,
+						event.sessionId,
+						heading,
+						test,
+						reason,
+						(count) =>
+							`trume: CODE — ${reason} (attempt ${count}/${maxAttempts}).\nNext: Fix the findings in product code before the next review.`,
+					);
+				}
 				delete state.attempts[event.sessionId];
 				rmSync(adviceFilePath(projectRoot), { force: true });
 				if (!refactoring) {
@@ -821,9 +844,12 @@ export async function verifyStop(
 					? { refactorFinished: undefined }
 					: { codeVerifiedBy: undefined },
 			);
+			const { feature } = state;
 			const retry = refactoring
 				? "Call code-simplifier to undo or correct its change and rerun the suite. Keep tests locked."
-				: "Fix the cause in product code and rerun the suite.";
+				: feature?.approvals?.spec && !specStillApproved(projectRoot, feature)
+					? `${stagePath(feature, "spec")} changed since its approval. If a requirement of this task changed, get the spec reviewed and approved, then ask the user to run trume task reopen-test --reason "<why>" in their terminal. Otherwise fix the product code.`
+					: "Fix the cause in product code and rerun the suite.";
 			const log = failurePreview(projectRoot, result.output);
 			const details = result.problem ? `${result.problem}\n${log}` : log;
 			return recordFailure(

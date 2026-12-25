@@ -105,15 +105,19 @@ export function foundationProblems(
 	const text = architecture.replace(/<!--[\s\S]*?-->/g, "");
 	const header = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text)?.[1] ?? "";
 	const problems: string[] = [];
-	if (
-		!text.trim() ||
-		/^status:\s*draft\s*(?:#.*)?$/m.test(header) ||
-		/\{(?:…|reason|constraint that applies to every feature|planned folder tree|unit \+ integration per module|e\.g\. TypeScript \+ Bun)\}/.test(
-			text,
-		)
-	)
+	const placeholders = new Set(
+		text.match(
+			/\{(?:…|reason|constraint that applies to every feature|planned folder tree|unit \+ integration per module|e\.g\. TypeScript \+ Bun)\}/g,
+		),
+	);
+	if (!text.trim()) problems.push(`${architectureFile} is missing or empty`);
+	else if (placeholders.size)
 		problems.push(
-			`${architectureFile} is missing or still an unfilled template`,
+			`${architectureFile} still has template placeholders: ${[...placeholders].join(", ")}`,
+		);
+	else if (/^status:\s*draft\s*(?:#.*)?$/m.test(header))
+		problems.push(
+			`${architectureFile} still has status: draft; set status: done once it is filled in`,
 		);
 	else {
 		const sections = sectionBodies(text);

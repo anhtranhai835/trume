@@ -59,6 +59,8 @@ export type GuardOptions = {
 	// execution: multi: files of other running tasks (path -> task id).
 	otherTaskFiles?: Record<string, string>;
 	needsCharacterization?: (path: string) => boolean;
+	// The open task's tests that are no longer at their locked version.
+	brokenLocks?: () => string[];
 };
 
 const promptCommands = new Set([
@@ -645,8 +647,13 @@ export function guard(
 		}
 
 		// Priority 6: locked test files while a task holds them (hard block, no user prompt)
-		if (lockedTargets.size) {
-			const targets = [...lockedTargets.values()];
+		// Stop asks for a broken lock to be restored and checks the result by hash,
+		// so a write that reaches such a file is let through.
+		const targets = [...lockedTargets.values()];
+		if (
+			targets.length &&
+			!options.brokenLocks?.().some((file) => targets.includes(file))
+		) {
 			const holder = activeTask
 				? `at step ${activeTask.phase.toUpperCase()} of task ${activeTask.id}`
 				: "while their task is parked or finishing";

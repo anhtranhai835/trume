@@ -9,6 +9,7 @@ import {
 	startBacklogFeature,
 	startFeature,
 	startFix,
+	unfinishedDocuments,
 } from "./feature.ts";
 import { approveFeature, reviseFeature } from "./feature-approval.ts";
 import { featureContextLine } from "./feature-documents.ts";
@@ -17,7 +18,13 @@ import { startNextTask } from "./feature-tasks.ts";
 import { initialDigestGuide, pendingInitialInputs } from "./inputs.ts";
 import { readProjectConfig } from "./project.ts";
 import { dirtyRepos } from "./repos.ts";
-import type { Feature, UserPrompt } from "./state.ts";
+import {
+	type Feature,
+	readState,
+	stateFilePath,
+	type UserPrompt,
+} from "./state.ts";
+import { taskContextLine } from "./task.ts";
 import {
 	approvalArgs,
 	type CheckDocumentReview,
@@ -64,6 +71,28 @@ export const workflowVerbs = [
 	"reject",
 ];
 
+// A paused feature resumes in the middle of the task it was paused in.
+function openedFeature(
+	projectRoot: string,
+	feature: Feature,
+	warning = "",
+): string {
+	const { install, execution, debugger: debug } = readProjectConfig(projectRoot);
+	return [
+		pendingInitialDigestGuide(projectRoot, feature),
+		featureContextLine(feature, install, projectRoot) + warning,
+		taskContextLine(readState(stateFilePath(projectRoot)).task, {
+			feature,
+			install,
+			mainImplements: execution === "single",
+			execution,
+			debugger: debug,
+		}),
+	]
+		.filter(Boolean)
+		.join("\n");
+}
+
 // Resolve a workflow CLI command. Refusals propagate to the CLI exit status.
 export function userCommand(
 	projectRoot: string,
@@ -82,13 +111,7 @@ export function userCommand(
 			const warning = dirty.length
 				? ` Warning: ${dirty.join(", ")} already have uncommitted changes; they would move to the feature's branch with its first change there. Preserve them while working on the feature.`
 				: "";
-			const config = readProjectConfig(projectRoot);
-			return [
-				pendingInitialDigestGuide(projectRoot, feature),
-				featureContextLine(feature, config.install, projectRoot) + warning,
-			]
-				.filter(Boolean)
-				.join("\n");
+			return openedFeature(projectRoot, feature, warning);
 		};
 	if (verb === "fix" && text)
 		return () => {
@@ -106,17 +129,14 @@ export function userCommand(
 			const task = startNextTask(projectRoot, sessionId, true);
 			if (task) return task;
 			const feature = startBacklogFeature(projectRoot);
-			return feature
-				? [
-						pendingInitialDigestGuide(projectRoot, feature),
-						featureContextLine(
-							feature,
-							readProjectConfig(projectRoot).install,
-							projectRoot,
-						),
-					]
-						.filter(Boolean)
-						.join("\n")
+			if (feature) return openedFeature(projectRoot, feature);
+			const open = readState(stateFilePath(projectRoot)).feature;
+			const documents =
+				!open || open.phase === "closed"
+					? unfinishedDocuments(projectRoot, open?.id)
+					: [];
+			return documents.length
+				? `trume: no work is open, but trume/ has documents of unfinished features: ${documents.join(", ")}. Ask the user which one to go on with, then run trume feature <name>.`
 				: "trume: no task is ready to start. Run trume status for the next action.";
 		};
 	if (verb === "done" && !text) return () => closeWork(projectRoot);

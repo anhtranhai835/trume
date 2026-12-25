@@ -12,6 +12,13 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 - A command that Codex 0.180 runs in a folder outside the project, or that Antigravity runs in a subfolder, is checked against the right project files. Before, such a command could change locked tests.
 - The Delivery section accepts a sentence that contains `|`, and the Decisions section accepts text above its table.
 - The reviewer, debugger and docs-manager agents may run `trume docs read <file>` and `trume inputs changed`, which only read.
+- A feature that goes on after `.trume` was lost can pass Evaluate again. Before, Evaluate reported every planned TC of the reviewed tasks as an unknown ID.
+- A locked test file that changed can be put back. Before, the stop asked the agent to restore it and the guard refused the write.
+- After a failed review, a stop with unchanged product code says so once. Before, the next review ran on the same code, failed again and blocked the task.
+- After you pause a feature, its red tests no longer block the next stop. The pause message names them and says how to keep them away from other work.
+- When the tests of a task fail and its spec changed after the approval, the stop says how to open the tests again.
+- A new session shows a blocked task and the feature to go on with. `trume next` shows the task a paused feature resumes in and, in a fresh clone, the features that are not finished.
+- Messages about `trume/architecture.md`, a digest path, `commands.characterize` and a parity test say what exactly to change.
 
 ## 1.0.5
 

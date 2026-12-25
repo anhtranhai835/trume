@@ -172,7 +172,7 @@ function stopDesign(
 		if (!advanced) return { type: "allow" };
 		return {
 			type: "continue",
-			reason: `trume: design ${choice} approved. Next step of ${feature.id}: PLAN — use ${designPath(feature, designOptionFile(choice))} as the reference for UI tasks. ${next.layeredPlan ? guideFor(next, "plan", projectRoot, host) : `Fill in ${guideFor(next, "plan", projectRoot, host)} and run trume next after checking it.`}`,
+			reason: `trume: design ${choice} approved. Next step of ${feature.id}: PLAN — use ${designPath(feature, designOptionFile(choice))} as the reference for UI tasks. ${next.layeredPlan ? guideFor(next, "plan", projectRoot, host) : `Fill in ${guideFor(next, "plan", projectRoot, host)} Run trume next after checking it.`}`,
 		};
 	}
 	if (feature.approvalAsked === evidence.version && !explicit)
@@ -435,7 +435,7 @@ export function featureStop(
 		const guide = guideFor(next, nextDoc, projectRoot, host);
 		return {
 			type: "continue",
-			reason: `trume: ${stagePath(feature, doc)} is complete. Next step of ${feature.id}: ${nextDoc.toUpperCase()} — ${nextDoc === "plan" && next.layeredPlan ? guide : `fill in ${guide}. Run trume next when it is checked.`}`,
+			reason: `trume: ${stagePath(feature, doc)} is complete. Next step of ${feature.id}: ${nextDoc.toUpperCase()} — ${nextDoc === "plan" && next.layeredPlan ? guide : `fill in ${guide} Run trume next when it is checked.`}`,
 		};
 	}
 

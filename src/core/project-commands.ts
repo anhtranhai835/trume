@@ -12,14 +12,11 @@ import {
 	savedOverlay,
 } from "../overlays/overlay-store.ts";
 import { baselineContext } from "./baseline.ts";
+import { nextFeatureLine } from "./feature.ts";
 import { featureContextLine } from "./feature-documents.ts";
 import { readSkillLessons, skillLessonReport } from "./feedback.ts";
 import { currentLevels, gates } from "./gates.ts";
-import {
-	inputChangeLine,
-	nextBacklogFeature,
-	unmappedHeadings,
-} from "./inputs.ts";
+import { inputChangeLine, unmappedHeadings } from "./inputs.ts";
 import { taskEscalation } from "./layout.ts";
 import { type ProjectConfig, readProjectConfig } from "./project.ts";
 import { appendTaskAudit, ensureRuntimeDir } from "./raw-log.ts";
@@ -233,6 +230,16 @@ function stuckFiles(
 	return [...files].filter((file) => existsSync(join(projectRoot, file)));
 }
 
+export function stuckNotes(
+	projectRoot: string,
+	state: Pick<RuntimeState, "feature" | "task">,
+): string[] {
+	return stuckFiles(projectRoot, state).map(
+		(file) =>
+			`Stuck: read ${file}, ask for direction in plain words, then run trume resume in the turn the user answers.`,
+	);
+}
+
 function skillReviewLines(
 	projectRoot: string,
 	skillSignals: ProjectConfig["skillSignals"],
@@ -267,16 +274,8 @@ export function statusReport(projectRoot: string): string {
 	if (feature) lines.push(feature);
 	if (!state.feature || state.feature.phase === "closed") {
 		const baseline = baselineContext(projectRoot, state);
-		const item = nextBacklogFeature(projectRoot, state.feature?.id);
-		if (baseline) lines.push(baseline);
-		else if (item && "resume" in item)
-			lines.push(
-				`Use trume next to resume paused feature ${item.id} ${item.name}.`,
-			);
-		else if (item)
-			lines.push(
-				`Next backlog feature: ${item.id} ${item.name}. Use trume next to start Research.`,
-			);
+		const next = baseline ?? nextFeatureLine(projectRoot, state.feature?.id);
+		if (next) lines.push(next);
 	}
 	for (const task of state.feature?.tasks ?? []) {
 		if (task.blockedTask)
@@ -306,12 +305,7 @@ export function statusReport(projectRoot: string): string {
 			: "";
 		lines.push(`  ${gate}: ${levels[gate]}${until}`);
 	}
-	for (const file of stuckFiles(projectRoot, state)) {
-		lines.push(
-			"",
-			`Stuck: read ${file}, ask for direction in plain words, then run trume resume in the turn the user answers.`,
-		);
-	}
+	for (const line of stuckNotes(projectRoot, state)) lines.push("", line);
 	const retries = Object.entries(state.attempts);
 	if (retries.length) {
 		lines.push(

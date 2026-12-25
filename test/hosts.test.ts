@@ -14,6 +14,7 @@ import { cursorResponse, cursorToEvent } from "../src/adapters/cursor.ts";
 import { startFeature } from "../src/core/feature.ts";
 import { stagePath } from "../src/core/layout.ts";
 import { readState, stateFilePath, updateState } from "../src/core/state.ts";
+import { hashFile } from "../src/core/test-lock.ts";
 import type { HookDecision, HookEvent } from "../src/hooks/event.ts";
 import { initProject } from "../src/install/init.ts";
 import { runCli } from "./fixtures/cli.ts";
@@ -747,6 +748,35 @@ test("REQ-1 a Cursor tool call in a subagent's conversation has the role of its 
 	});
 	expect(await write("child")).toBeUndefined();
 	expect(await write("main")).toBe("deny");
+});
+
+test("REQ-1 a locked test that lost its locked version can be restored", async () => {
+	project("claude");
+	const file = join(root, "a.test.ts");
+	writeFileSync(file, "locked");
+	updateState(stateFilePath(root), (state) => {
+		state.task = {
+			id: "T01",
+			phase: "code",
+			reqs: ["REQ-1"],
+			baseTestSnapshots: {},
+			lockedTests: { "a.test.ts": hashFile(file) },
+			reviewStatus: "pending",
+		};
+	});
+	const edit = async () =>
+		(
+			await hook("claude", {
+				hook_event_name: "PreToolUse",
+				session_id: "s",
+				transcript_path: join(root, "transcript.jsonl"),
+				tool_name: "Write",
+				tool_input: { file_path: file, content: "locked" },
+			})
+		).stdout;
+	expect(await edit()).toContain("Locked test files");
+	writeFileSync(file, "changed");
+	expect(await edit()).toBe("");
 });
 
 test("REQ-1 a merge waits for the user's yes in chat", async () => {

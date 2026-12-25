@@ -89,8 +89,8 @@ const phaseGuide: Record<FeatureDoc, string> = {
 		"Use the research evidence to compare two viable approaches and recommend one. Record the decisions still open under Questions for GRILL, then advance to Grill in the same turn.",
 	grill:
 		"Start with Questions for GRILL in Brainstorm, or in Research for an older feature. Resolve decisions from docs, code and reversible defaults. Ask only genuinely hard product, UX, data or risk decisions in short plain-word rounds, with a recommendation and reason. Record agent decisions and sources in the Decisions table.",
-	spec: "write the goal, user stories, REQ-n requirements, interface contracts, scope, Definition of Done and Changelog. Include Screens for UI features and settle all open questions",
-	plan: "split the spec into tasks (### T01 …) with REQ, Files, Depends and an Edge test checklist for every REQ",
+	spec: "write the goal, user stories, REQ-n requirements, interface contracts, scope, Definition of Done and Changelog. Include Screens for UI features and settle all open questions.",
+	plan: "split the spec into tasks (### T01 …) with REQ, Files, Depends and an Edge test checklist for every REQ.",
 };
 
 // Required sections that have no text outside guidance comments.
@@ -407,5 +407,5 @@ export function featureContextLine(
 		approvalDocs.includes(doc) && feature.approvalAsked
 			? ` Run the independent reviewer, fix any findings and run trume approve ${feature.id} ${doc} after a pass.`
 			: "";
-	return `trume: feature ${feature.id} (${feature.name}) is at step ${doc.toUpperCase()} (skill ${skillName(doc, install)}) — fill in ${guideFor(feature, doc, root, host)}. Run trume next when it is checked.${waiting}${reference}${migration}`;
+	return `trume: feature ${feature.id} (${feature.name}) is at step ${doc.toUpperCase()} (skill ${skillName(doc, install)}) — fill in ${guideFor(feature, doc, root, host)} Run trume next when it is checked.${waiting}${reference}${migration}`;
 }

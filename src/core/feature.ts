@@ -53,6 +53,7 @@ import {
 	testIdCounts,
 	verifyLockedTestHashes,
 } from "./test-lock.ts";
+import { suiteFingerprint } from "./test-runner.ts";
 import { documentOrder as docOrder, type StopDecision } from "./workflow.ts";
 
 export function slugify(name: string): string {
@@ -506,6 +507,29 @@ function openNewFeature(
 	return feature;
 }
 
+// A fresh clone has the documents of unfinished features but no state for them.
+export function unfinishedDocuments(root: string, closedId?: string): string[] {
+	const closed = closedFeatures(root, closedId);
+	return [...usedFeatureNumbers(root)].flatMap(([number, [slug]]) => {
+		const id = `F${String(number).padStart(3, "0")}`;
+		return slug && !closed.has(id) && !existsSync(closedFeaturePath(root, id))
+			? [`${id} ${slug}`]
+			: [];
+	});
+}
+
+// What trume next opens while no work is open.
+export function nextFeatureLine(
+	root: string,
+	closedId?: string,
+): string | undefined {
+	const item = nextBacklogFeature(root, closedId);
+	if (!item) return undefined;
+	return existsSync(pausedFeaturePath(root, item.id))
+		? `Use trume next to resume paused feature ${item.id} ${item.name}. If its unfinished changes are in a Git stash, restore them first.`
+		: `Next backlog feature: ${item.id} ${item.name}. Use trume next to start Research.`;
+}
+
 export function backlogCloseLine(root: string, closedId?: string): string {
 	const item = nextBacklogFeature(root, closedId);
 	if (item && "resume" in item)
@@ -578,6 +602,7 @@ export function clearDesignEscalation(projectRoot: string, feature: Feature) {
 
 function closeOpenWork(projectRoot: string, current: Feature): string {
 	let paused = false;
+	let redTests: string[] = [];
 	if (
 		!setFeature(projectRoot, undefined, current, (state) => {
 			const ownsTask = state.task?.id.startsWith(`${current.id}-`);
@@ -632,6 +657,22 @@ function closeOpenWork(projectRoot: string, current: Feature): string {
 				);
 				paused = true;
 				pauseWorktrees(projectRoot, current.id);
+				if (task && task.phase !== "done") {
+					const step = task.blockedFrom ?? task.phase;
+					if (step === "test") redTests = pausedTestChanges ?? [];
+					else if (step === "code")
+						redTests = Object.keys(changedLockedTests(task));
+					// The task is unfinished by choice: Stop checks only what changes
+					// after the pause.
+					const unfinished = suiteFingerprint(
+						projectRoot,
+						readProjectConfig(projectRoot),
+					);
+					if (unfinished !== undefined)
+						state.baselines = Object.fromEntries(
+							Object.keys(state.baselines ?? {}).map((id) => [id, unfinished]),
+						);
+				}
 			}
 			// The feature's open plan task closes with it, or the next feature
 			// (or a quick fix) would inherit its phase, test lock and file scope.
@@ -652,9 +693,11 @@ function closeOpenWork(projectRoot: string, current: Feature): string {
 		targets:
 			current.route === "feature" ? [stagePath(current, "implement")] : [],
 	});
-	return current.route === "fix"
-		? `trume: closed fix "${current.name}".`
-		: `trume: ${paused ? "paused" : "closed"} feature ${current.id} (${current.name}).\n${backlogCloseLine(projectRoot)}`;
+	if (current.route === "fix") return `trume: closed fix "${current.name}".`;
+	const unfinished = redTests.length
+		? ` Its unfinished tests stay in the checkout (${redTests.join(", ")}) and can fail the test runs of other work. Before other work, put them and the unfinished code in a Git stash, and restore it before the feature resumes.`
+		: "";
+	return `trume: ${paused ? "paused" : "closed"} feature ${current.id} (${current.name}).${unfinished}\n${backlogCloseLine(projectRoot)}`;
 }
 
 // Remind once per state of what is wrong: the same problem on unchanged

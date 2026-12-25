@@ -723,6 +723,16 @@ test("architecture.md must fill the sections the template requires", () => {
 	]);
 	write("trume/architecture.md", completedArchitecture);
 	expect(foundationProblems(root, config)).toEqual([]);
+	for (const [unfinished, problem] of [
+		["", "missing or empty"],
+		[`---\nstatus: draft\n---\n${completedArchitecture}`, "status: draft"],
+		[`${completedArchitecture}\n{reason}\n`, "{reason}"],
+	] as const) {
+		write("trume/architecture.md", unfinished);
+		expect(foundationProblems(root, config)).toEqual([
+			expect.stringContaining(problem),
+		]);
+	}
 });
 
 test("B7 REQ-1: a full workspace run requires every repo command", async () => {

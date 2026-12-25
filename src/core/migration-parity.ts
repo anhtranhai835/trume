@@ -221,7 +221,7 @@ function inspectEvidence(
 			}
 			if (!tests || !Object.hasOwn(tests, proof.test))
 				proof.problems.push(
-					"cite an existing project parity test matching paths.tests in Evidence",
+					"cite an existing project parity test matching paths.tests in Evidence, with only its path after Automated test:",
 				);
 			else {
 				parityTests.add(proof.test);

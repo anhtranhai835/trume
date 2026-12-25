@@ -779,6 +779,18 @@ describe("handleSubagentStop", () => {
 		);
 		expect(escalation).toContain("T01");
 		expect(escalation).toContain("REVIEW");
+		const { stdout } = await runCli(
+			root,
+			["hook", "claude"],
+			JSON.stringify({
+				cwd: root,
+				session_id: "next",
+				transcript_path: join(root, "transcript.jsonl"),
+				hook_event_name: "SessionStart",
+				source: "startup",
+			}),
+		);
+		expect(stdout).toContain("read .trume/escalation.md");
 	});
 
 	test("keeps every review report after a resumed task passes", () => {
