@@ -2235,9 +2235,12 @@ describe("tasks from the plan", () => {
 					["hook", "claude"],
 					JSON.stringify({
 						session_id: "s3",
+						transcript_path: join(root, "session.jsonl"),
 						cwd: root,
+						permission_mode: "default",
 						hook_event_name: "PreToolUse",
 						tool_name: "Write",
+						tool_use_id: "toolu_write",
 						tool_input: { file_path: join(root, file), content: "// REQ-1\n" },
 					}),
 				)
