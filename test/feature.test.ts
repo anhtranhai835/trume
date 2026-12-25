@@ -1115,7 +1115,7 @@ describe("feature flow", () => {
 			"## Feature Backlog\n- F001: Authentication\n",
 		);
 		const first = startFeature(root, "Login");
-		expect(closeWork(root)).toContain("Next in the backlog: F001 Login");
+		expect(closeWork(root)).toContain("resume F001 Login");
 		expect(startFeature(root, " authentication ")).toEqual(first);
 	});
 
@@ -3149,6 +3149,10 @@ describe("tasks from the plan", () => {
 		closeWork(root);
 		toImplement();
 		startNextTask(root, "s2");
+		// A task worktree cannot open work, but it can go on with its own task.
+		updateState(stateFilePath(root), (state) => {
+			state.parent = { root, branch: "feat/x", task: "T01" };
+		});
 		expect(next()).toContain("is at step TEST");
 		expect(statusReport(root)).toContain("is at step TEST");
 	});

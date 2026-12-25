@@ -120,17 +120,17 @@ export function userCommand(
 		return () => {
 			const step = featureStop(projectRoot, sessionId, true);
 			if (step?.type === "continue") return step.reason;
-			if (!step) {
-				const task = startNextTask(projectRoot, sessionId, true);
-				if (task) return task;
-				const feature = startBacklogFeature(projectRoot);
-				if (feature) return openedFeature(projectRoot, feature);
-			}
-			// Nothing can start, so say what the open work needs.
+			const task = step
+				? undefined
+				: startNextTask(projectRoot, sessionId, true);
+			if (task) return task;
 			const state = readState(stateFilePath(projectRoot));
 			const config = readProjectConfig(projectRoot);
 			const line = taskStepLine(state, config);
 			if (line) return line;
+			const feature = step ? undefined : startBacklogFeature(projectRoot);
+			if (feature) return openedFeature(projectRoot, feature);
+			// Nothing can start, so say what the open work needs.
 			if (state.feature && state.feature.phase !== "closed")
 				return [
 					step && "trume: finish the current step before advancing.",
