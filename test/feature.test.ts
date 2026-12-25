@@ -2073,7 +2073,9 @@ describe("tasks from the plan", () => {
 					await featureTaskStop(root, "session-2", { ...config(), execution }),
 				).toMatchObject({
 					type: "continue",
-					reason: expect.stringMatching(`code changed afterwards[^]*${next}`),
+					reason: expect.stringMatching(
+						new RegExp(`code changed afterwards.*\\nNext: ${next}`),
+					),
 				});
 				const task = readState(stateFilePath(root)).task;
 				expect(task).toMatchObject({

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { plannedFilesOverlap } from "./globs.ts";
@@ -95,6 +95,8 @@ export function blockedWorktrees(
 
 const locksFile = ".trume/locks.json";
 const locksPath = (root: string) => join(root, locksFile);
+// A lock is saved before git adds its worktree, and git gets ten minutes (git.ts).
+const worktreeGraceMs = 600_000;
 
 export function readLocks(root: string): Locks {
 	if (!existsSync(locksPath(root))) return {};
@@ -112,6 +114,15 @@ export function readLocks(root: string): Locks {
 		)
 			lock.merged = true;
 	}
+	// A folder that somebody deleted holds no work: its task can start again.
+	const lost = Object.entries(locks).filter(
+		([, lock]) => !lock.merged && !existsSync(lock.worktree),
+	);
+	if (
+		lost.length &&
+		Date.now() - statSync(locksPath(root)).mtimeMs > worktreeGraceMs
+	)
+		for (const [taskId] of lost) delete locks[taskId];
 	return locks;
 }
 

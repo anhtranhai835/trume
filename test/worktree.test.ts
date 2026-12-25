@@ -58,6 +58,7 @@ const {
 	readFileSync,
 	rmSync,
 	symlinkSync,
+	utimesSync,
 	writeFileSync,
 } = fs;
 
@@ -1519,9 +1520,10 @@ test("REQ-1 work in a nested repository or submodule is never merged as a bare c
 test("REQ-1 an emptied or deleted worktree folder does not block cleanup or a restart", () => {
 	const t01 = startTaskWorktree(root, "T01");
 	rmSync(t01.path, { recursive: true, force: true });
-	updateLocks(root, (locks) => {
-		delete locks.T01;
-	});
+	// Another session may still be creating the folder of a new lock.
+	expect(() => startTaskWorktree(root, "T01")).toThrow("already running");
+	const old = new Date(Date.now() - 660_000);
+	utimesSync(join(root, ".trume", "locks.json"), old, old);
 	expect(startTaskWorktree(root, "T01")).toEqual(t01);
 	const inside = readState(stateFilePath(t01.path));
 	const planned = inside.feature?.tasks?.[0];
