@@ -84,6 +84,8 @@ test("migration seeds four editable documents and asks for review only after the
 	);
 	expect(() => approveBaseline(root)).toThrow("fill ## Legacy System");
 	expect(() => requireBaseline(root, "F001")).toThrow("approve baseline");
+	// The backlog is still empty, so there is no feature to offer.
+	expect(() => startFeature(root, "Billing")).toThrow("approve baseline");
 	expect(baselineStop(root)).toBeUndefined();
 	fill();
 	write(

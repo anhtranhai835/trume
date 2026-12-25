@@ -388,7 +388,7 @@ test("help flags and stray arguments give the right message", async () => {
 			lockedTests: {},
 		};
 	});
-	expect((await runCli(root, ["next"])).stdout).toContain("no task is ready");
+	expect((await runCli(root, ["next"])).stdout).toContain("no work is open");
 	rmSync(join(root, projectFile));
 	for (const args of [["task", "start", "T01"], ["status"], ["docs", "read"]]) {
 		expect(await runCli(root, args)).toMatchObject({
@@ -792,7 +792,7 @@ test("pausing keeps the feature in the backlog and continue reopens it", () => {
 		"finish the current step",
 	);
 	expect(closeWork(root)).toEndWith(
-		'Next in the backlog: F001 Intake. Say "continue" to start it.',
+		'Say "continue" to resume F001 Intake.',
 	);
 	expect(userCommand(root, "next", [], sessionId)?.()).toContain(
 		"F001 (Intake) is at step RESEARCH",

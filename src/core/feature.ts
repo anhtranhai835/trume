@@ -404,6 +404,7 @@ function openNewFeature(
 			assertCanOpenFeature(state);
 			const used = usedFeatureNumbers(projectRoot);
 			const config = readProjectConfig(projectRoot);
+			if (!backlog) requireBaseline(projectRoot);
 			const item = backlog
 				? nextBacklogFeature(projectRoot, state.feature?.id)
 				: nextNamedFeature(
@@ -536,7 +537,7 @@ export function nextFeatureLine(
 
 export function backlogCloseLine(root: string, closedId?: string): string {
 	const item = nextBacklogFeature(root, closedId);
-	if (item && "resume" in item)
+	if (item && existsSync(pausedFeaturePath(root, item.id)))
 		return `Say "continue" to resume ${item.id} ${item.name}.`;
 	return item
 		? `Next in the backlog: ${item.id} ${item.name}. Say "continue" to start it.`

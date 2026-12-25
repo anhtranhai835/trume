@@ -4,6 +4,7 @@ import {
 	improveOverlayInstructions,
 	rejectOverlayTarget,
 } from "../overlays/overlay-drafts.ts";
+import { baselineContext } from "./baseline.ts";
 import {
 	closeWork,
 	startBacklogFeature,
@@ -17,6 +18,7 @@ import { featureStop } from "./feature-stop.ts";
 import { startNextTask } from "./feature-tasks.ts";
 import { initialDigestGuide, pendingInitialInputs } from "./inputs.ts";
 import { readProjectConfig } from "./project.ts";
+import { stuckNotes } from "./project-commands.ts";
 import { dirtyRepos } from "./repos.ts";
 import {
 	type Feature,
@@ -117,19 +119,28 @@ export function userCommand(
 	if (verb === "next" && !text)
 		return () => {
 			const step = featureStop(projectRoot, sessionId, true);
-			if (step)
-				return step.type === "continue"
-					? step.reason
-					: "trume: finish the current step before advancing. Run trume status for context.";
-			const task = startNextTask(projectRoot, sessionId, true);
-			if (task) return task;
-			const feature = startBacklogFeature(projectRoot);
-			if (feature) return openedFeature(projectRoot, feature);
+			if (step?.type === "continue") return step.reason;
+			if (!step) {
+				const task = startNextTask(projectRoot, sessionId, true);
+				if (task) return task;
+				const feature = startBacklogFeature(projectRoot);
+				if (feature) return openedFeature(projectRoot, feature);
+			}
+			// Nothing can start, so say what the open work needs.
 			const state = readState(stateFilePath(projectRoot));
-			const line = taskStepLine(state, readProjectConfig(projectRoot));
+			const config = readProjectConfig(projectRoot);
+			const line = taskStepLine(state, config);
 			if (line) return line;
 			if (state.feature && state.feature.phase !== "closed")
-				return "trume: no task is ready to start. Run trume status for the next action.";
+				return [
+					step && "trume: finish the current step before advancing.",
+					featureContextLine(state.feature, config.install, projectRoot),
+					...stuckNotes(projectRoot, state),
+				]
+					.filter(Boolean)
+					.join("\n");
+			const baseline = baselineContext(projectRoot, state);
+			if (baseline) return baseline;
 			const documents = unfinishedDocuments(projectRoot, state.feature?.id);
 			return documents.length
 				? `trume: no work is open, but trume/ has documents of unfinished features: ${documents.join(", ")}. Ask the user which one to go on with, then run trume feature <name>.`

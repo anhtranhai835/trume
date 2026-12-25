@@ -18,7 +18,8 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 - When the checks fail three times, the agent is told to report it and ask for direction. Before, the third stop went through without a word, so the agent could report failing work as done.
 - A stop no longer sends the agent back without end when Evaluate has a problem and a merged worktree keeps files, or when a workspace repository cannot switch to the feature branch. Each is reported once.
 - On Cursor, a feature no longer stands still after five stops. Cursor drops a stop hook's follow-up message after five in one conversation unless the hook says otherwise. Run `trume upgrade` to update `.cursor/hooks.json`.
-- `trume next` and `trume status` say what the open task needs. Before, `trume next` in the middle of a task only pointed to `trume status`, which named the step and not what to do.
+- `trume next` says what the open work needs when nothing new can start: the step of the open task or feature, a missing baseline, or a stuck file. Before, it only pointed to `trume status`, which named the step of a task and not what to do. `trume status` says it too.
+- In Migration mode, opening a feature before the baseline is approved asks for the baseline. Before, it offered an empty list of features.
 - When you change the tasks of a plan while a task worktree is open, `trume next` says that the new plan waits for the open worktrees. Before, it went on with the old tasks without a word.
 - A task that cannot merge because the spec, the test command or a file changed in the main checkout is told how to take that change.
 - After you pause a feature, its red tests no longer block the next stop. The pause message names them and says how to keep them away from other work.

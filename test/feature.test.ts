@@ -3139,8 +3139,13 @@ describe("tasks from the plan", () => {
 	test("REQ-1 trume next says what the open work needs when no task can start", () => {
 		const next = () => userCommand(root, "next", [], "s2")?.();
 		expect(next()).toContain("no work is open");
+		const project = join(root, "trume/project.yaml");
+		const docs = readFileSync(project, "utf8");
+		writeFileSync(project, docs.replace("docs", "inherit"));
+		expect(next()).toContain("Inherit BASELINE");
+		writeFileSync(project, docs);
 		startFix(root, "typo");
-		expect(next()).toContain("Run trume status");
+		expect(next()).toContain("quick fix in progress");
 		closeWork(root);
 		toImplement();
 		startNextTask(root, "s2");
