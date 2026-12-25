@@ -325,6 +325,10 @@ export function parseProjectConfig(
 		}
 		if (field === "install")
 			throw new Error(`${configPath}: install must be link, vendor or plugin`);
+		if (field === "mode")
+			throw new Error(
+				`${configPath}: mode must be idea, docs, inherit or migration`,
+			);
 		if (issue?.path[0] === "clis") {
 			throw new Error(
 				`${configPath}: clis must be a non-empty list of distinct values from claude, codex, cursor or agy`,
@@ -334,7 +338,9 @@ export function parseProjectConfig(
 			field === "commands.test" ||
 			field === "commands.typecheck" ||
 			field === "commands.lint" ||
-			field === "commands.build"
+			field === "commands.build" ||
+			field === "mainBranch" ||
+			field === "language"
 				? "must be a non-empty string"
 				: field === "advisor" ||
 						field === "debugger" ||
@@ -346,15 +352,12 @@ export function parseProjectConfig(
 							? "must be shadow, soft or hard"
 							: field === "commands.timeout" || field === "maxParallel"
 								? "must be a positive integer"
-								: field?.startsWith("paths.tests") ||
-										field?.startsWith("paths.ignore")
+								: field?.startsWith("paths.")
 									? "must be a list of non-empty strings"
 									: "must be a YAML map";
-		const label = field?.startsWith("paths.tests")
-			? "paths.tests"
-			: field?.startsWith("paths.ignore")
-				? "paths.ignore"
-				: field;
+		const label = field?.startsWith("paths.")
+			? issue?.path.slice(0, 2).join(".")
+			: field;
 		throw new Error(`${configPath}: ${label} ${description}`);
 	}
 	const { repos, packages } = result.data;

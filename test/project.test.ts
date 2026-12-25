@@ -222,6 +222,9 @@ test("rejects commands and project settings with the wrong type", () => {
 		["packages:\n  web:\n    path: ../outside", "relative folder"],
 		["skillSignals:\n  minSessions: 0", "positive integer"],
 		["clis: [claude, claude]", "distinct values"],
+		["mode: nope", "mode must be idea, docs, inherit or migration"],
+		['language: ""', "language must be a non-empty string"],
+		['paths:\n  source: [""]', "paths.source must be a list"],
 	] as const) {
 		expect(() => parseProjectConfig(input)).toThrow(diagnostic);
 	}

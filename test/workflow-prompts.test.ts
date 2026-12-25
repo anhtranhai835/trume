@@ -791,9 +791,7 @@ test("pausing keeps the feature in the backlog and continue reopens it", () => {
 	expect(userCommand(root, "next", [], sessionId)?.()).toContain(
 		"finish the current step",
 	);
-	expect(closeWork(root)).toEndWith(
-		'Say "continue" to resume F001 Intake.',
-	);
+	expect(closeWork(root)).toEndWith('Say "continue" to resume F001 Intake.');
 	expect(userCommand(root, "next", [], sessionId)?.()).toContain(
 		"F001 (Intake) is at step RESEARCH",
 	);

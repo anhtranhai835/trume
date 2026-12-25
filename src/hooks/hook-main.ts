@@ -619,6 +619,10 @@ export async function runHook(
 					: `trume: internal error (${event}): ${message}`
 		).replace(/[\r\n\u2028\u2029]+/g, " ");
 		console.error(reason);
+		// A broken project file blocks the tool call that would fix it too.
+		const next = conflict
+			? "Inspect the saved and bundled versions, then resolve the overlay conflict."
+			: "Read .trume/errors.jsonl if available. If every tool call fails like this, you cannot fix it: ask the user to run trume doctor in a terminal and fix the file that it names.";
 		// Codex ignores exit 2 (and any JSON sent with it), so block with the
 		// JSON + exit 0 shape both CLIs honour. Events with nothing to block exit 2.
 		const kind = allowStop ? undefined : blockingKinds.get(event);
@@ -627,13 +631,13 @@ export async function runHook(
 				{ cli: source, kind: "session-start" },
 				{
 					type: "context",
-					text: "trume: Startup status unavailable. Run trume status.",
+					text: `${reason}\nStartup status unavailable. Next: ${next}`,
 				},
 			);
 			process.stdout.write(response.stdout);
 			process.exitCode = response.exitCode;
 		} else if (kind) {
-			const blockedReason = `${reason}\nNext: ${conflict ? "Inspect the saved and bundled versions, then resolve the overlay conflict." : "Read .trume/errors.jsonl if available, fix the cause, then retry the current step."}`;
+			const blockedReason = `${reason}\nNext: ${next}`;
 			const decision =
 				kind === "stop" || kind === "subagent-stop"
 					? ({ type: "continue", reason: blockedReason } as const)

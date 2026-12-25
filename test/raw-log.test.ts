@@ -474,10 +474,8 @@ test("reports startup status as unavailable when SessionStart fails", async () =
 			JSON.stringify({ hook_event_name: "SessionStart" }),
 		);
 		expect(startup.exitCode).toBe(0);
-		expect(startup.stdout.trim()).toBe(
-			"trume: Startup status unavailable. Run trume status.",
-		);
-		expect(startup.stderr).toContain("internal error (SessionStart)");
+		expect(startup.stdout).toStartWith("trume: internal error (SessionStart)");
+		expect(startup.stdout).toContain("ask the user to run trume doctor");
 	}
 });
 
