@@ -16,7 +16,6 @@ import { readDoc } from "./feature-documents.ts";
 import { feedbackFile, withFeedback } from "./feedback.ts";
 import { git, gitOutput, isDefaultBranch, unsavedRepos } from "./git.ts";
 import { sha256 } from "./hash.ts";
-import { systemFile } from "./inputs.ts";
 import { isInstallAsset, skillIgnores, vendorDir } from "./install-paths.ts";
 import { stagePath, taskEscalation, taskReview } from "./layout.ts";
 import { agentMarker } from "./models.ts";
@@ -363,8 +362,8 @@ function sharedEdit(
 	);
 }
 
-// The merge carries back the plan, the catalog, feedback, review reports and the
-// documents in Files. An edit to any other document would be left behind.
+// The merge carries back the plan, the catalog, feedback, review reports and
+// the documents in Files. An edit to any other document would be left behind.
 function undeliveredDocument(
 	workspace: string,
 	root: string,
@@ -372,13 +371,12 @@ function undeliveredDocument(
 	config: ProjectConfig,
 ): string | undefined {
 	if (!feature || !parent || !copies) return undefined;
-	const id = `${feature.id}-${parent.task}`;
-	const report = taskReview(feature, id, 1).slice(0, -".md".length);
+	const records = `${stagePath(feature, "implement")}/`;
 	const own = [
 		stagePath(feature, "plan"),
 		catalog,
 		feedbackFile,
-		taskEscalation(feature, id),
+		taskEscalation(feature, `${feature.id}-${parent.task}`),
 	];
 	const edited = readdirSync(join(workspace, "trume"), {
 		recursive: true,
@@ -388,9 +386,10 @@ function undeliveredDocument(
 		.find((file) => {
 			const path = join(workspace, file);
 			if (
+				!/\.(?:md|ya?ml)$/.test(file) ||
 				own.includes(file) ||
-				file.startsWith(report) ||
-				systemFile.test(basename(file)) ||
+				// A new file next to the review reports is a local note.
+				(file.startsWith(records) && !Object.hasOwn(copies, file)) ||
 				isInstallAsset(file) ||
 				workspaceRootInput(file, config, task?.files) ||
 				!lstatSync(path).isFile()

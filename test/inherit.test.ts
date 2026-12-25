@@ -512,7 +512,7 @@ test("a linked test reruns after a runner failure without repeating the message"
 	write(testFile, `${originalTest}\n// Edited after running.\n`);
 	const other: RuntimeState = { attempts: {} };
 	carryCharacterizationProofs(root, other, proofs);
-	expect(other.characterized).toBeUndefined();
+	expect(characterizationGuard(root, config(), other)(source)).toBe(true);
 });
 
 test("linked tests cannot combine passes from different characterization commands", async () => {

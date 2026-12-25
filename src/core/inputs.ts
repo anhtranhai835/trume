@@ -66,7 +66,7 @@ export function changedInputs(
 }
 
 // Files the system or an open Office document leaves in a folder.
-export const systemFile = /^(?:\.DS_Store|desktop\.ini|Thumbs\.db|~\$.*)$/i;
+const systemFile = /^(?:\.DS_Store|desktop\.ini|Thumbs\.db|~\$.*)$/i;
 
 function fingerprints(folder: string, subfolder = ""): InputFingerprint[] {
 	return readdirSync(join(folder, subfolder), { withFileTypes: true }).flatMap(

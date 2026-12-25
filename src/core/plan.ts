@@ -989,10 +989,7 @@ export function copyTaskBlock(
 			block = lines.join("\n");
 		}
 	}
-	const rest = target.slice(to[1]);
-	const eol = target.includes("\r\n") ? "\r\n" : "\n";
-	const separator = rest && !block.endsWith("\n") ? eol : "";
-	return target.slice(0, to[0]) + block + separator + rest;
+	return target.slice(0, to[0]) + block + target.slice(to[1]);
 }
 
 // A task is done only when every checklist item is ticked or carries a
