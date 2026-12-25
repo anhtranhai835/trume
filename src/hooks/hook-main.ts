@@ -202,11 +202,15 @@ export async function runHook(
 			fields.cwd = cwd;
 		}
 		// Claude's cwd follows the agent out of the project (a sibling
-		// checkout); the project dir stays where the hooks are configured.
-		const owner =
-			source === "claude" && process.env.CLAUDE_PROJECT_DIR
-				? findProjectRoot(process.env.CLAUDE_PROJECT_DIR)
-				: undefined;
+		// checkout), and Codex 0.180 sends the folder each command runs in. The
+		// project dir and the folder Codex starts hooks in stay where they are.
+		const home =
+			source === "claude"
+				? process.env.CLAUDE_PROJECT_DIR
+				: source === "codex"
+					? process.cwd()
+					: undefined;
+		const owner = home ? findProjectRoot(home) : undefined;
 		const projectRoot =
 			owner ?? findProjectRoot(typeof cwd === "string" ? cwd : process.cwd());
 		if (!projectRoot) process.exit(0);

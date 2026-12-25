@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { z } from "zod";
 import type {
 	HookDecision,
@@ -128,12 +129,21 @@ export function agyToEvent(raw: unknown): HookEvent {
 			return payload.lastUserInput === undefined
 				? { ...metadata, kind: "ignored", event }
 				: { ...metadata, kind: "prompt", prompt: payload.lastUserInput };
-		case "PreToolUse":
+		case "PreToolUse": {
+			// agy 1.5 starts a command in its Cwd argument.
+			const { Cwd: dir } = (payload.toolCall.args ?? {}) as Record<
+				string,
+				unknown
+			>;
 			return {
 				...metadata,
+				...(payload.toolCall.name === "run_command" &&
+					typeof dir === "string" &&
+					dir && { cwd: resolve(metadata.cwd, dir) }),
 				kind: "tool-pre",
 				tool: agyTool(payload.toolCall.name, payload.toolCall.args),
 			};
+		}
 		case "PostToolUse": {
 			const tool = agyTool(payload.toolCall.name, payload.toolCall.args);
 			return {

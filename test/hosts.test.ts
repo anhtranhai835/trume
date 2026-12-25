@@ -537,9 +537,15 @@ test.each([
 		{
 			...agy,
 			hookEventName: "PreToolUse",
-			toolCall: { name: "run_command", args: { CommandLine: "ls" } },
+			toolCall: {
+				name: "run_command",
+				args: { CommandLine: "ls", Cwd: "test" },
+			},
 		},
-		{ tool: { kind: "shell", input: { command: "ls" } } },
+		{
+			cwd: resolve("/p", "test"),
+			tool: { kind: "shell", input: { command: "ls" } },
+		},
 	],
 	[
 		agyToEvent,

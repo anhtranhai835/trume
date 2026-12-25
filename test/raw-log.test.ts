@@ -278,6 +278,24 @@ test("guards the project when Claude's cwd is outside it", async () => {
 	}
 });
 
+test("guards the project when a Codex command runs outside it", async () => {
+	const fixture = await Bun.file(
+		join(import.meta.dir, "fixtures", "codex", "PreToolUse-subagent.json"),
+	).json();
+	const { stdout } = await runCli(
+		["hook", "codex"],
+		JSON.stringify({
+			...fixture,
+			cwd: tmpdir(),
+			tool_name: "Bash",
+			tool_input: {
+				command: `echo x > "${cwd.replaceAll("\\", "/")}/.trume/x"`,
+			},
+		}),
+	);
+	expect(JSON.parse(stdout).hookSpecificOutput.permissionDecision).toBe("deny");
+});
+
 test("records and honors the prompt of a main thread started with --agent", async () => {
 	const result = await runCli(
 		["hook", "claude"],
