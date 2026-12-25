@@ -31,6 +31,7 @@ import {
 	featureMentionedReqs,
 	markBacklog,
 	readEvaluation,
+	taskHint,
 } from "./feature-evaluation.ts";
 import { matchesHash, sha256 } from "./hash.ts";
 import {
@@ -254,14 +255,19 @@ export function approveDoc(
 						state.task,
 					);
 					const reqs = specReqs(content);
-					const mismatches = reqs
-						.filter((id) => !mentioned.has(id))
-						.map((id) => `${id} is not covered by this feature's tests`);
+					const missing = reqs.filter((id) => !mentioned.has(id));
+					const mismatches = missing.map(
+						(id) =>
+							`${id} is not covered by this feature's tests${taskHint(feature, id)}`,
+					);
 					if (scoped)
 						mismatches.push(...unknownTestRequirements(mentioned, reqs));
+					const planned =
+						mismatches.length === missing.length &&
+						missing.every((id) => taskHint(feature, id));
 					if (mismatches.length)
 						throw new Error(
-							`Cannot approve ${file} in Evaluate. ${mismatches.join(". ")}. Revert the edit, close ${feature.id}, then run trume revise.`,
+							`Cannot approve ${file} in Evaluate. ${mismatches.join(". ")}.${planned ? "" : ` Revert the edit, close ${feature.id}, then run trume revise.`}`,
 						);
 				}
 				approvals.specSupport = supportingDocsVersion(projectRoot, feature);

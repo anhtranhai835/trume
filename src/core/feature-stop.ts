@@ -287,7 +287,7 @@ export function featureStop(
 			projectRoot,
 			feature,
 			`stale-plan:${content}`,
-			"trume: PLAN — the plan predates the current spec or design.\nNext: Review and update this plan before starting tasks.",
+			"trume: PLAN — the plan predates the current spec or design.\nNext: Review and update this plan before starting tasks. If it still fits, add a line to it that says so.",
 			explicit,
 		);
 	}

@@ -13,6 +13,7 @@ import {
 	markBacklog,
 	readEvaluation,
 	shippedRepos,
+	specChangeProblem,
 	staleDeliveryRows,
 	writeEvaluation,
 } from "./feature-evaluation.ts";
@@ -179,6 +180,15 @@ function revisedPlan(
 	};
 }
 
+// Tests written from an edited spec wait for its review, like the first ones.
+function specChange(projectRoot: string, feature: Feature): string | undefined {
+	const problem = specChangeProblem(projectRoot, feature);
+	return (
+		problem &&
+		`trume: IMPLEMENT — ${problem}.\nNext: Do that before the next task, then run trume next. Give a new requirement a task in ${stagePath(feature, "plan")}.`
+	);
+}
+
 // Start the next plan task whose dependencies are done, in a session other
 // than the one that finished the previous step unless the user forces it.
 export function startNextTask(
@@ -213,7 +223,8 @@ export function startNextTask(
 	if (config.execution === "multi") {
 		const left: string[] = [];
 		pruneMergedWorktrees(projectRoot, left);
-		const line = multiTaskLine(projectRoot, feature);
+		const line =
+			specChange(projectRoot, feature) ?? multiTaskLine(projectRoot, feature);
 		// revisedPlan() waits while a worktree is open.
 		const waits =
 			feature.approvals?.plan &&
@@ -247,6 +258,8 @@ export function startNextTask(
 			task.depends.every((dep) => done.has(dep)),
 	);
 	if (!next) return undefined;
+	const changed = specChange(projectRoot, feature);
+	if (changed) return changed;
 	// This session loaded its agents when it started; files written now only
 	// reach the next session.
 	const optional = hookClis.flatMap((cli) => [

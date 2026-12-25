@@ -88,7 +88,9 @@ export function claudePlanExit(
 	);
 	const content = featureDocFrontmatter("plan", feature.id) + body;
 	if (matchesHash(content, feature.planToRevise ?? ""))
-		return rejection("Update the plan to match the current spec and design.");
+		return rejection(
+			"Update the plan to match the current spec and design. If it still fits, add a line to it that says so.",
+		);
 	const problems = docProblems(root, feature, "plan", content);
 	if (problems.length)
 		return rejection(

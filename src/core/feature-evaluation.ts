@@ -262,10 +262,8 @@ export async function evaluationProblems(
 		}
 	}
 	const spec = readDoc(projectRoot, feature, "spec");
-	if (feature.approvals?.spec && !specStillApproved(projectRoot, feature, spec))
-		problems.push(
-			`${stagePath(feature, "spec")} or its supporting documents have changed since approval. Restore the approved versions or have the independent reviewer review the current versions, then run trume approve spec after a pass`,
-		);
+	const specChange = specChangeProblem(projectRoot, feature, spec);
+	if (specChange) problems.push(specChange);
 	const reqs = specReqs(spec);
 	const { scoped, mentioned, evidence } = featureMentionedReqs(
 		projectRoot,
@@ -278,7 +276,10 @@ export async function evaluationProblems(
 	for (const id of reqs) {
 		const tests = mentioned.get(id) ?? [];
 		requirements.set(id, tests);
-		if (!tests.length) problems.push(`${id} is not mentioned by ${scope}`);
+		if (!tests.length)
+			problems.push(
+				`${id} is not mentioned by ${scope}${taskHint(feature, id)}`,
+			);
 	}
 	if (scoped) problems.push(...unknownTestRequirements(mentioned, reqs));
 	if (evidence) problems.push(...testCaseProblems(evidence, requirements));
@@ -297,6 +298,25 @@ export async function evaluationProblems(
 }
 
 export const awaitingCutover = "Awaiting user approval";
+
+export function specChangeProblem(
+	projectRoot: string,
+	feature: Feature,
+	spec = readDoc(projectRoot, feature, "spec"),
+): string | undefined {
+	return feature.approvals?.spec &&
+		!specStillApproved(projectRoot, feature, spec)
+		? `${stagePath(feature, "spec")} or its supporting documents have changed since approval. Restore the approved versions or have the independent reviewer review the current versions, then run trume approve spec after a pass`
+		: undefined;
+}
+
+// A requirement that the user added after the plan has no task yet.
+export function taskHint(feature: Feature, req: string): string {
+	return feature.tasks?.length &&
+		!feature.tasks.some((task) => task.reqs.includes(req))
+		? `. Give it a task in ${stagePath(feature, "plan")} and run trume next`
+		: "";
+}
 
 export function readEvaluation(root: string, feature: Feature): string {
 	const file = join(root, stagePath(feature, "evaluation"));

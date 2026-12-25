@@ -2,6 +2,15 @@
 
 Each section lists what changed in one release, newest first. `trume upgrade` prints the sections between the project's old version and the new one.
 
+## 1.0.8
+
+### Fixed
+
+- When the spec changes between two tasks, `trume next` asks for its review before the next task starts. Before, tasks went on from the unreviewed spec and only EVALUATE reported it, after all of them were done.
+- When you add a requirement and the plan has no task for it, EVALUATE says to give it a task in the plan. Before, trume said to revert the edit, close the feature and run `trume revise`.
+- When the spec changed but the plan still fits, trume says to add a line to the plan that says so. Before, `trume next` only repeated that the plan predates the spec.
+- When an edited spec lost an approved Changelog row, trume names that row. Before, it asked for a new row even after one was added. This happened most with the row that trume adds for the chosen design.
+
 ## 1.0.7
 
 ### Fixed

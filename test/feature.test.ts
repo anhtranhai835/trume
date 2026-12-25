@@ -2267,6 +2267,15 @@ describe("tasks from the plan", () => {
 		expect(await write(own)).not.toContain("deny");
 	});
 
+	test("REQ-2 a spec edited between tasks is reviewed before the next one", () => {
+		toImplement();
+		writeFileSync(doc("spec"), readFileSync(doc("spec"), "utf8") + revisionRow);
+		expect(startNextTask(root, "s2")).toContain("have changed since approval");
+		expect(readState(stateFilePath(root)).task).toBeUndefined();
+		approveDoc(root, "F001", "spec");
+		expect(startNextTask(root, "s2")).toContain("starting task T01");
+	});
+
 	test("REQ-2 trume next leaves a blocked task for one that the user adds to the plan", () => {
 		toImplement();
 		const plan = readFileSync(doc("plan"), "utf8");
@@ -3281,7 +3290,9 @@ describe("tasks from the plan", () => {
 			"- REQ-2: Show an error.\n- REQ-3: Logout.",
 		)}| 2026-12-07 | Add REQ-3 | Scope change |\n`;
 		writeFileSync(doc("spec"), withNewReq);
-		expect(() => approveDoc(root, "F001", "spec")).toThrow(/trume revise/);
+		expect(() => approveDoc(root, "F001", "spec")).toThrow(
+			/REQ-3.*Give it a task in trume\/05-plans/,
+		);
 
 		writeFileSync(join(root, "test/login.test.ts"), "// REQ-1 REQ-2 REQ-99\n");
 		updateState(stateFilePath(root), (state) => {

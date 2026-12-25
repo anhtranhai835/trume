@@ -317,14 +317,20 @@ export function specProblems(
 	if (previous) {
 		const revision = approvedSpecRevision(content);
 		const priorRows = new Set(previous.rows);
-		if (
-			!matchesHash(content, previous.hash) &&
-			(!revision.rows.some((row) => !priorRows.has(row)) ||
-				previous.rows.some((row, index) => revision.rows[index] !== row))
-		)
-			problems.push(
-				"Append a new Changelog row before approving an edited spec",
+		if (!matchesHash(content, previous.hash)) {
+			// trume writes rows too, so the agent may not know the one it dropped.
+			const moved = previous.rows.find(
+				(row, index) => revision.rows[index] !== row,
 			);
+			if (moved)
+				problems.push(
+					`Keep the approved Changelog rows first, in their order. Put this one back: | ${JSON.parse(moved).join(" | ")} |`,
+				);
+			if (!revision.rows.some((row) => !priorRows.has(row)))
+				problems.push(
+					"Append a new Changelog row before approving an edited spec",
+				);
+		}
 	}
 	return problems;
 }

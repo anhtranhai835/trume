@@ -139,7 +139,9 @@ describe("spec validator", () => {
 		expect(specProblems(edited, options)).toContain(missing);
 		expect(
 			specProblems(edited.replace("Initial scope", "Secure sessions"), options),
-		).toContain(missing);
+		).toEqual([
+			"Keep the approved Changelog rows first, in their order. Put this one back: | 2026-11-26 | Initial scope | Agreed in Grill |",
+		]);
 		expect(
 			specProblems(
 				`${edited}| 2026-11-27 | Secure sessions | User requested |\n`,
