@@ -752,6 +752,7 @@ test("REQ-1 a Cursor tool call in a subagent's conversation has the role of its 
 
 test("REQ-1 a locked test that lost its locked version can be restored", async () => {
 	project("claude");
+	mkdirSync(join(root, ".trume"));
 	const file = join(root, "a.test.ts");
 	writeFileSync(file, "locked");
 	updateState(stateFilePath(root), (state) => {
