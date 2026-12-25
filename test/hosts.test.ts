@@ -771,6 +771,7 @@ test("REQ-1 a locked test that lost its locked version can be restored", async (
 				hook_event_name: "PreToolUse",
 				session_id: "s",
 				transcript_path: join(root, "transcript.jsonl"),
+				tool_use_id: "u",
 				tool_name: "Write",
 				tool_input: { file_path: file, content: "locked" },
 			})
