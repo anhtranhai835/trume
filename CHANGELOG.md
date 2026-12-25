@@ -2,6 +2,16 @@
 
 Each section lists what changed in one release, newest first. `trume upgrade` prints the sections between the project's old version and the new one.
 
+## 1.0.6
+
+### Fixed
+
+- In a repository with more than about 100,000 files, or one where `git status` takes longer than five seconds, a stop no longer fails with "Git could not list the checkout's files".
+- A Git warning no longer counts as output. Before, a line-ending warning showed up in the list of conflicting files, and a tag with the name of a task branch made its commit look changed. File names with accents are readable in that list.
+- A hook killed right after it took the lock, or whose process ID went to another program, no longer blocks every later prompt with `could not lock .trume/state.json`.
+- The Delivery section accepts a sentence that contains `|`, and the Decisions section accepts text above its table.
+- The reviewer, debugger and docs-manager agents may run `trume docs read <file>` and `trume inputs changed`, which only read.
+
 ## 1.0.5
 
 ### Fixed

@@ -120,24 +120,28 @@ export const decisionsTable = [
 ].join("\n");
 
 export function decisionRows(content: string): string[][] {
-	const lines = (sectionBodies(content).get("Decisions") ?? "").split(/\r?\n/);
-	const [header, separator] = lines.map(tableCells);
+	const rows = (sectionBodies(content).get("Decisions") ?? "")
+		.split(/\r?\n/)
+		.map(tableCells);
+	// Text can introduce the table.
+	const start = rows.findIndex(
+		(row) =>
+			row.join("|").toLowerCase() ===
+			"id|decision|choice|alternatives|why|source",
+	);
+	const separator = rows[start + 1];
 	if (
-		header?.join("|").toLowerCase() !==
-			"id|decision|choice|alternatives|why|source" ||
+		start < 0 ||
 		separator?.length !== 6 ||
 		!separator.every((cell) => /^:?-+:?$/.test(cell))
 	)
 		return [];
-	return lines
-		.slice(2)
-		.map(tableCells)
-		.flatMap((row) => {
-			// "Assumed" and "doc (PRD §3)" name their source too.
-			const named = /^(?:user|doc|code|assumed)\b/i.exec(row[5] ?? "")?.[0];
-			const source = row.length === 6 && row.every(Boolean) && named;
-			return source ? [[...row.slice(0, 5), source.toLowerCase()]] : [];
-		});
+	return rows.slice(start + 2).flatMap((row) => {
+		// "Assumed" and "doc (PRD §3)" name their source too.
+		const named = /^(?:user|doc|code|assumed)\b/i.exec(row[5] ?? "")?.[0];
+		const source = row.length === 6 && row.every(Boolean) && named;
+		return source ? [[...row.slice(0, 5), source.toLowerCase()]] : [];
+	});
 }
 
 const reqPattern = /\bREQ-\d+\b/g;

@@ -422,8 +422,15 @@ test("runs tasks in locked worktrees and keeps review approval on a merge retry"
 		reviewStatus: "approved",
 		reviewedProduct: expect.any(String),
 	});
-	expect(await featureTaskStop(t02.path, "review", config)).toMatchObject({
+	// Git warns about the line endings of a file edited in the main checkout.
+	git(root, "config", "core.autocrlf", "input");
+	writeFileSync(join(root, "src", "a.js"), "export const a = 2;\r\n");
+	const conflict = await featureTaskStop(t02.path, "review", config);
+	expect(conflict).toMatchObject({
 		reason: expect.stringContaining("merge conflict: src/b.js"),
+	});
+	expect(conflict).not.toMatchObject({
+		reason: expect.stringContaining("src/a.js"),
 	});
 	expect(git(t02.path, "show", `HEAD:${newFile}`)).toBe(
 		"export const added = true;",

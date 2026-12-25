@@ -44,7 +44,7 @@ test("workspace Delivery needs a real row for each changed repo only", () => {
 	for (const written of [
 		row("api").replace("green", "✅ passing, run 12"),
 		row("api").replace(/https:\S+/, "[#1]($&)"),
-		`${row("api")}\n\nThe pipeline ran twice.`,
+		`${row("api")}\n\nThe pipeline ran lint | test | build.`,
 	])
 		expect(evaluationReportProblems(report([written]), workspace)).toEqual([]);
 	expect(

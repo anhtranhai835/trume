@@ -498,11 +498,14 @@ export function writeAtomic(
 	}
 }
 
-// A killed hook leaves its lock behind. Only a process of this machine can be
-// checked; any other lock waits for trume doctor.
+// A killed hook leaves its lock behind, empty if it died before it wrote its
+// name. Nothing holds a lock for an hour: by then a live process with that pid
+// is another one. Until then, a lock of another machine waits for trume doctor.
 function ownerIsGone(lock: string): boolean {
 	try {
 		const [host, pid] = readFileSync(lock, "utf8").split("\n");
+		const age = Date.now() - statSync(lock).mtimeMs;
+		if (age > (host ? 3_600_000 : 5_000)) return true;
 		if (host !== hostname() || !Number(pid)) return false;
 		process.kill(Number(pid), 0);
 	} catch (error) {

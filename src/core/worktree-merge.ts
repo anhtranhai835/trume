@@ -773,7 +773,13 @@ function ignoredFilesProblem(root: string, head: string): string | undefined {
 }
 
 function mergeFailure(root: string, output: string): string {
-	const conflicts = git(root, ["diff", "--name-only", "--diff-filter=U"]).out;
+	const conflicts = git(root, [
+		"-c",
+		"core.quotePath=false",
+		"diff",
+		"--name-only",
+		"--diff-filter=U",
+	]).out;
 	return conflicts
 		? `merge conflict: ${conflicts.split(/\r?\n/).join(", ")}`
 		: `git merge failed: ${output}`;

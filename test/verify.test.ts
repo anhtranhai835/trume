@@ -814,6 +814,24 @@ describe("verifyStop", () => {
 		expect(suiteFingerprint(root, project, true)).toBe(review);
 	});
 
+	test("fingerprints a checkout whose file list is longer than 16 MB", () => {
+		writeFileSync(config, "commands:\n  test: node record.cjs\n");
+		initGit();
+		const index = (input: string, ...args: string[]) =>
+			childProcess.execFileSync("git", args, { cwd: root, input });
+		const blob = index("x", "hash-object", "-w", "--stdin").toString().trim();
+		const folder = Array(9).fill("d".repeat(100)).join("/");
+		index(
+			Array.from(
+				{ length: 20_000 },
+				(_, file) => `100644 ${blob}\t${folder}/${file}\n`,
+			).join(""),
+			"update-index",
+			"--index-info",
+		);
+		expect(suiteFingerprint(root, readProjectConfig(root))).toBeString();
+	}, 30_000);
+
 	test.skipIf(process.platform === "win32")(
 		"fingerprints each target of a tracked broken symlink",
 		() => {

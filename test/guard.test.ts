@@ -1542,6 +1542,9 @@ test("read-only agents may run only read-only trume commands", () => {
 		for (const [command, allowed] of [
 			["trume status", true],
 			["trume overlay show skill review", true],
+			["trume docs read trume/00-inputs/prd.docx --heading Login", true],
+			["trume inputs changed", true],
+			["trume inputs digest", false],
 			["trume feedback this is wrong", false],
 			["trume task start F001-T02", false],
 			["trume docs read --markdown --force", false],

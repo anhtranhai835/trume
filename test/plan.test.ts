@@ -31,6 +31,14 @@ describe("spec validator", () => {
 		expect(specProblems(spec("- REQ-1: x", "- None"))).toEqual([]);
 	});
 
+	test("reads a Decisions table that text introduces", () => {
+		const text = spec("- REQ-1: x").replace(
+			"## Decisions\n",
+			"## Decisions\nSettled in the grill.\n\n",
+		);
+		expect(specProblems(text)).toEqual([]);
+	});
+
 	test("keeps an acceptance line that starts with As a inside its story", () => {
 		const text = spec("- REQ-1: x").replace(
 			"  - Acceptance criteria: the workflow completes (REQ-1).",

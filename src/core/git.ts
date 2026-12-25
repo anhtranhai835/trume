@@ -5,6 +5,9 @@ import { join } from "node:path";
 // Thin wrappers over the git CLI. This module imports no other trume module, so
 // any module can use it without forming an import cycle.
 
+// The index of a monorepo and a merge of thousands of files print megabytes.
+const maxBuffer = 64 * 1024 * 1024;
+
 export function gitOutput(
 	cwd: string,
 	args: string[],
@@ -13,8 +16,9 @@ export function gitOutput(
 	const result = spawnSync("git", args, {
 		cwd,
 		input,
-		timeout: 5_000,
-		maxBuffer: 16 * 1024 * 1024,
+		// The first git status of a large checkout reads every file from disk.
+		timeout: 60_000,
+		maxBuffer,
 		env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
 	});
 	if (result.error || result.status !== 0) return undefined;
@@ -25,17 +29,19 @@ export function git(cwd: string, args: string[]): { ok: boolean; out: string } {
 	const result = spawnSync("git", args, {
 		cwd,
 		encoding: "utf8",
-		// A large checkout or a pre-commit hook that runs the tests takes
-		// minutes, and a merge of thousands of files prints megabytes.
+		// A large checkout or a pre-commit hook that runs the tests takes minutes.
 		timeout: 600_000,
-		maxBuffer: 64 * 1024 * 1024,
+		maxBuffer,
 		env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
 	});
+	const ok = !result.error && result.status === 0;
 	return {
-		ok: !result.error && result.status === 0,
+		ok,
+		// A command that succeeds can still warn on stderr, such as about line
+		// endings; callers read the output as a commit, a branch or file names.
 		out:
 			result.error?.message ??
-			`${result.stdout ?? ""}${result.stderr ?? ""}`.trim(),
+			`${result.stdout ?? ""}${ok ? "" : (result.stderr ?? "")}`.trim(),
 	};
 }
 

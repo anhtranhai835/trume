@@ -906,11 +906,22 @@ describe("doctor", () => {
 		const lock = `${stateFilePath(root)}.lock`;
 		mkdirSync(join(root, ".trume"), { recursive: true });
 		const { pid } = spawnSync(process.execPath, ["--version"]);
-		writeFileSync(lock, `${hostname()}\n${pid}`);
-		const started = Date.now();
-		expect((await runCli(root, ["fix", "Typo"])).code).toBe(0);
-		expect(Date.now() - started).toBeLessThan(5_000);
-		expect(existsSync(lock)).toBe(false);
+		for (const [owner, seconds] of [
+			[`${hostname()}\n${pid}`, 0],
+			// Killed before it wrote its name.
+			["", 10],
+			// Another process got the pid of the killed hook.
+			[`${hostname()}\n${process.pid}`, 7_200],
+		] as const) {
+			rmSync(stateFilePath(root), { force: true });
+			writeFileSync(lock, owner);
+			const written = new Date(Date.now() - seconds * 1_000);
+			utimesSync(lock, written, written);
+			const started = Date.now();
+			expect((await runCli(root, ["fix", "Typo"])).code).toBe(0);
+			expect(Date.now() - started).toBeLessThan(5_000);
+			expect(existsSync(lock)).toBe(false);
+		}
 	});
 
 	test("reports a state lock held right now as busy, not stale", () => {

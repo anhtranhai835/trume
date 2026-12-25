@@ -309,7 +309,10 @@ export function guard(
 				verb === "--version" ||
 				verb === "--help" ||
 				verb === "-h" ||
-				(verb === "overlay" && args[1] === "show");
+				(verb === "overlay" && args[1] === "show") ||
+				(verb === "inputs" && args[1] === "changed") ||
+				// With --markdown it writes a copy next to the source.
+				(verb === "docs" && args[1] === "read" && args[2] !== "--markdown");
 			if (
 				needsPrompt(args, state, projectRoot, options.testConfig) &&
 				(!userPrompt || subagent)

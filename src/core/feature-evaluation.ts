@@ -497,8 +497,8 @@ function deliveryRows(section = "") {
 	return section
 		.replaceAll("`", "")
 		.split(/\r?\n/)
-		.filter((line) => line.includes("|"))
-		.map(tableCells);
+		.map(tableCells)
+		.filter((cells) => cells.length);
 }
 
 function deliveryPullRequest(value = "") {
