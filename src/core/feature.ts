@@ -77,8 +77,11 @@ function usedFeatureNumbers(projectRoot: string): Map<number, string[]> {
 				const match = /^F(\d+)(?:[.-]|$)/i.exec(entry);
 				if (!match) continue;
 				const number = Number(match[1]);
-				const slug = entry.slice(match[0].length).replace(/\.md$/i, "");
-				used.set(number, [...(used.get(number) ?? []), slug]);
+				const slug = /^F\d+-(.+?)(?:\.md)?$/i.exec(entry)?.[1];
+				used.set(number, [
+					...(used.get(number) ?? []),
+					...(slug ? [slug] : []),
+				]);
 			}
 		} catch (error) {
 			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
@@ -423,8 +426,13 @@ function openNewFeature(
 				const initialInputFiles = !used.size
 					? pendingInputs(projectRoot).map(({ file }) => file)
 					: [];
+				// After a rename in the backlog, go on from the documents under the
+				// old name.
+				const names = used.get(Number(id.slice(1))) ?? [];
+				const own = slugify(item.name);
+				const slug = names.includes(own) ? own : (names[0] ?? own);
 				feature = {
-					...stagedFeature(id, `${id}-${slugify(item.name)}`),
+					...stagedFeature(id, `${id}-${slug}`),
 					name: item.name.trim(),
 					route: "feature",
 					phase,

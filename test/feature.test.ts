@@ -2700,6 +2700,21 @@ describe("tasks from the plan", () => {
 		},
 	);
 
+	test.each(["Sign in", undefined])(
+		"REQ-1 a lost .trume: a renamed feature goes on from its old documents (%s)",
+		(name) => {
+			toImplement();
+			mkdirSync(dirname(join(root, inputBacklog)), { recursive: true });
+			writeFileSync(join(root, inputBacklog), "- F001 Sign in\n");
+			rmSync(join(root, ".trume"), { recursive: true });
+			if (name) startFeature(root, name);
+			else startBacklogFeature(root);
+			expect(feature()).toMatchObject({ id: "F001", name: "Sign in" });
+			expect(existsSync(doc("spec"))).toBe(true);
+			expect(existsSync(doc("spec").replace("login", "sign-in"))).toBe(false);
+		},
+	);
+
 	test("REQ-2 tasks that the user adds or changes between tasks go back to PLAN for approval", async () => {
 		toImplement();
 		const plan = readFileSync(doc("plan"), "utf8");

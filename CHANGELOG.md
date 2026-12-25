@@ -2,6 +2,12 @@
 
 Each section lists what changed in one release, newest first. `trume upgrade` prints the sections between the project's old version and the new one.
 
+## 1.0.5
+
+### Fixed
+
+- After `.trume` is lost, or in a fresh clone, a feature that was renamed in the backlog goes on from its documents. Before, trume opened an empty spec under the new name.
+
 ## 1.0.4
 
 ### Fixed
