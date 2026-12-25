@@ -527,10 +527,7 @@ export async function runHook(
 					foundationProblems(projectRoot, config).length > 0,
 				...(event.kind === "tool-pre" && {
 					brokenLocks: () =>
-						verifyLockedTestHashes(
-							projectRoot,
-							state.task?.lockedTests ?? {},
-						),
+						verifyLockedTestHashes(projectRoot, state.task?.lockedTests ?? {}),
 					otherTaskFiles: filesOfOtherTasks(projectRoot, state),
 					...(config.mode === "inherit" && {
 						needsCharacterization: characterizationGuard(

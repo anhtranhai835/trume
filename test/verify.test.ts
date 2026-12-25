@@ -1947,10 +1947,7 @@ fs.writeFileSync("${snapshot}", "old\\nnew\\n");`,
 				phase: "implement",
 			};
 		});
-		writeFileSync(
-			join(root, "calc.test.cjs"),
-			"// REQ-1\nprocess.exit(1);\n",
-		);
+		writeFileSync(join(root, "calc.test.cjs"), "// REQ-1\nprocess.exit(1);\n");
 		expect(closeWork(root)).toContain("calc.test.cjs");
 		expect(await verifyStop(event, root)).toEqual({ type: "allow" });
 		writeFileSync(join(root, "other.cjs"), "");

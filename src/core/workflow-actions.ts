@@ -77,7 +77,11 @@ function openedFeature(
 	feature: Feature,
 	warning = "",
 ): string {
-	const { install, execution, debugger: debug } = readProjectConfig(projectRoot);
+	const {
+		install,
+		execution,
+		debugger: debug,
+	} = readProjectConfig(projectRoot);
 	return [
 		pendingInitialDigestGuide(projectRoot, feature),
 		featureContextLine(feature, install, projectRoot) + warning,
