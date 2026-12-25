@@ -42,13 +42,15 @@ export const installSettingsPaths = (clis: readonly HookCli[]) => [
 ];
 
 // Cursor project hooks: https://cursor.com/docs/hooks
-const cursorEvents: Record<string, { timeout?: number }> = {
+// Cursor drops a stop hook's follow-up after five in one conversation, which is
+// less than two tasks need. trume limits its own repeats.
+const cursorEvents: Record<string, { timeout?: number; loop_limit?: null }> = {
 	sessionStart: {},
 	beforeSubmitPrompt: {},
 	preToolUse: {},
 	subagentStart: {},
 	subagentStop: {},
-	stop: { timeout: 600 },
+	stop: { timeout: 600, loop_limit: null },
 	sessionEnd: {},
 };
 // agy workspace hooks: https://antigravity.google/docs/hooks

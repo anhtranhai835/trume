@@ -3,6 +3,7 @@
 // shows and stores are workspace-relative, so a repo's files carry its folder.
 import { join, posix } from "node:path";
 import { git, gitOutput, isDefaultBranch } from "./git.ts";
+import { sha256 } from "./hash.ts";
 import { installPathspecs } from "./install-paths.ts";
 import { featureKey } from "./layout.ts";
 import {
@@ -373,6 +374,7 @@ export function syncRepoBranches(root: string): string | undefined {
 	}
 	updateState(stateFilePath(root), (state) => {
 		if (state.feature?.id !== feature.id) return;
+		if (!warnings.length) delete state.repoWarned;
 		const latest = { ...state.feature.repos };
 		for (const [key, repo] of Object.entries(recorded)) {
 			// A parallel task may have recorded or merged into this repo since
@@ -383,4 +385,15 @@ export function syncRepoBranches(root: string): string | undefined {
 		state.feature.repos = latest;
 	});
 	return warnings.length ? `trume: ${warnings.join("; ")}.` : undefined;
+}
+
+// A repo that cannot switch gives the same warning at every Stop. It sends the
+// agent back once; more would never end.
+export function newRepoWarning(root: string, warning: string): boolean {
+	const version = sha256(warning);
+	return updateState(stateFilePath(root), (state) => {
+		if (state.repoWarned === version) return false;
+		state.repoWarned = version;
+		return true;
+	});
 }

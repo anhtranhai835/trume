@@ -29,7 +29,7 @@ import {
 	ensureRuntimeDir,
 	findProjectRoot,
 } from "../core/raw-log.ts";
-import { syncRepoBranches } from "../core/repos.ts";
+import { newRepoWarning, syncRepoBranches } from "../core/repos.ts";
 import {
 	handleSubagentStart,
 	handleSubagentStop,
@@ -341,10 +341,10 @@ export async function runHook(
 							levels[stopGate] !== "shadow",
 						));
 			// Workspace repos get the feature branch on their first change; a
-			// rewritten history is reported once, so it rides along with any
-			// other Stop reason instead of waiting for an allowed Stop.
+			// warning is reported once, so it rides along with any other Stop
+			// reason instead of waiting for an allowed Stop.
 			const repoNote = syncStopRepos();
-			if (repoNote) {
+			if (repoNote && newRepoWarning(projectRoot, repoNote)) {
 				if (decision.type === "allow")
 					decision = { type: "continue", reason: repoNote };
 				else

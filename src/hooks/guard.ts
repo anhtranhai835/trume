@@ -674,7 +674,7 @@ export function guard(
 		if (nonTrumeScoped.length && !readOnlyRole) {
 			const scope =
 				scopedRole === "tester"
-					? `Only ${subagentCall("tester")} may write test files during this TEST step.`
+					? `Only ${subagentCall("tester")} may write during this TEST step, and only test files.`
 					: `The planner may write only within ${workspaceDirectory}/.`;
 			yield blockDecision(
 				"task-guard",

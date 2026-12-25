@@ -195,6 +195,8 @@ const stateSchema = z.strictObject({
 		.record(z.string(), z.record(z.string(), fingerprintSchema))
 		.optional(),
 	characterizationAsked: fingerprintSchema.optional(),
+	// The workspace branch warning the agent already got.
+	repoWarned: fingerprintSchema.optional(),
 	// Linked test -> the test and covered-source version it passed on, so a
 	// run cut short by the timeout keeps the tests that already passed.
 	characterizationPasses: z.record(z.string(), fingerprintSchema).optional(),

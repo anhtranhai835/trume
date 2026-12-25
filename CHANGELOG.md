@@ -16,6 +16,8 @@ Each section lists what changed in one release, newest first. `trume upgrade` pr
 - A locked test file that changed can be put back. Before, the stop asked the agent to restore it and the guard refused the write.
 - After a failed review, a stop with unchanged product code says so once. Before, the next review ran on the same code, failed again and blocked the task.
 - When the checks fail three times, the agent is told to report it and ask for direction. Before, the third stop went through without a word, so the agent could report failing work as done.
+- A stop no longer sends the agent back without end when Evaluate has a problem and a merged worktree keeps files, or when a workspace repository cannot switch to the feature branch. Each is reported once.
+- On Cursor, a feature no longer stands still after five stops. Cursor drops a stop hook's follow-up message after five in one conversation unless the hook says otherwise. Run `trume upgrade` to update `.cursor/hooks.json`.
 - A task that cannot merge because the spec, the test command or a file changed in the main checkout is told how to take that change.
 - After you pause a feature, its red tests no longer block the next stop. The pause message names them and says how to keep them away from other work.
 - When the tests of a task fail and its spec changed after the approval, the stop says how to open the tests again.

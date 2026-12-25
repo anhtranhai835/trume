@@ -44,6 +44,7 @@ import { productSnapshot } from "../src/core/review-diff.ts";
 import * as runtimeState from "../src/core/state.ts";
 import { startTask, taskContextLine } from "../src/core/task.ts";
 import { filesOutsideScope } from "../src/core/task-changes.ts";
+import { updateLocks } from "../src/core/task-locks.ts";
 import {
 	hashFile,
 	reopenTest,
@@ -3115,6 +3116,31 @@ describe("tasks from the plan", () => {
 			expect.stringMatching(/REQ-8.*test\/login\.test\.ts/),
 			expect.stringMatching(/REQ-9.*test\/login\.test\.ts/),
 		]);
+	});
+
+	test("REQ-1 a leftover worktree does not send the agent back at every Evaluate stop", async () => {
+		toImplement();
+		commitAll(root);
+		updateState(stateFilePath(root), (state) => {
+			if (!state.feature) throw new Error("Expected an active feature");
+			state.feature.phase = "evaluate";
+		});
+		const worktree = join(root, "leftover");
+		mkdirSync(worktree);
+		writeFileSync(join(worktree, "notes.txt"), "keep me\n");
+		updateLocks(root, (locks) => {
+			locks.T01 = {
+				files: [],
+				worktree,
+				branch: "trume/F001-T01",
+				merged: true,
+			};
+		});
+		const stop = () => featureTaskStop(root, "s2", readProjectConfig(root));
+		expect(await stop()).toMatchObject({
+			reason: expect.stringContaining(`left ${worktree}`),
+		});
+		expect(await stop()).toEqual({ type: "allow" });
 	});
 
 	test("approves spec revisions in Evaluate only when scoped requirements still match", () => {

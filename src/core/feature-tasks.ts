@@ -33,7 +33,7 @@ import {
 } from "./plan.ts";
 import { type ProjectConfig, readProjectConfig } from "./project.ts";
 import { appendTaskAudit } from "./raw-log.ts";
-import { syncRepoBranches } from "./repos.ts";
+import { newRepoWarning, syncRepoBranches } from "./repos.ts";
 import { productSnapshot, reviewContractChanged } from "./review-diff.ts";
 import { skillName } from "./skill-names.ts";
 import {
@@ -481,14 +481,19 @@ export async function featureTaskStop(
 			evaluated,
 			repoNote,
 		);
-		return repoNote
-			? {
-					type: "continue",
-					reason: [decision.type === "continue" && decision.reason, repoNote]
-						.filter(Boolean)
-						.join("\n\n"),
-				}
-			: decision;
+		if (
+			!repoNote ||
+			(!newRepoWarning(projectRoot, repoNote) &&
+				!explicit &&
+				decision.type === "allow")
+		)
+			return decision;
+		return {
+			type: "continue",
+			reason: [decision.type === "continue" && decision.reason, repoNote]
+				.filter(Boolean)
+				.join("\n\n"),
+		};
 	} catch (error) {
 		if (!repoNote) throw error;
 		const message = error instanceof Error ? error.message : String(error);
@@ -579,16 +584,13 @@ function evaluateFeature(
 		)
 			? " Restore the recorded evidence. Replacement tests must go through TEST and review on a reopened task."
 			: "";
-		const decision = remindOnce(
+		return remindOnce(
 			projectRoot,
 			feature,
-			`evaluate:${problems.join("\n")}`,
+			`evaluate:${problems.join("\n")}${cleanup}`,
 			`trume: EVALUATE — the evaluation of ${feature.id} does not pass: ${problems.join("; ")}.\nNext:${repair} Fix the listed problems and run the checks again, then stop.${cleanup}`,
 			explicit,
 		);
-		return decision.type === "allow" && cleanup
-			? { type: "continue", reason: left.join("\n") }
-			: decision;
 	}
 	const closeProblems = [
 		...evaluationReportProblems(
@@ -644,10 +646,13 @@ function evaluateFeature(
 		};
 	}
 	if (repoNote) {
-		return {
-			type: "continue",
-			reason: `trume: EVALUATE — workspace branch reconciliation reported a warning, so ${feature.id} cannot close on this Stop.\nNext: Resolve or verify the warning below, then stop again to close ${feature.id}.${cleanup}`,
-		};
+		return remindOnce(
+			projectRoot,
+			feature,
+			`repos:${repoNote}`,
+			`trume: EVALUATE — workspace branch reconciliation reported a warning, so ${feature.id} cannot close on this Stop.\nNext: Resolve or verify the warning below, then stop again to close ${feature.id}.${cleanup}`,
+			explicit,
+		);
 	}
 	const passed = report.replace(
 		/^verdict: delivery pending$/m,

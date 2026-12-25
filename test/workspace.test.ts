@@ -279,6 +279,28 @@ test("a repo gets the feature branch when it first changes, and drift is reporte
 	expect(syncRepoBranches(root)).toBeUndefined();
 });
 
+test("REQ-1 an unchanged branch warning sends the agent back once", async () => {
+	startFeature(root, "Login");
+	write("frontend/src/app.js", "export const login = 1;\n");
+	git(
+		"frontend",
+		"worktree",
+		"add",
+		"-qb",
+		"feat/F001-login",
+		join(root, "linked-checkout"),
+	);
+	const stopHook = async () =>
+		(
+			await cli(["hook", "claude"], {
+				hook_event_name: "Stop",
+				stop_hook_active: false,
+			})
+		).stdout;
+	expect(await stopHook()).toContain("the changes stay on main");
+	expect(await stopHook()).not.toContain("the changes stay on main");
+});
+
 test("Bug 10a: work committed on main between Stops follows the feature branch", () => {
 	startFeature(root, "Login");
 	expect(syncRepoBranches(root)).toBeUndefined();

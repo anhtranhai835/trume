@@ -370,6 +370,8 @@ test("init writes the Cursor and agy hooks, agents and guide", () => {
 	expect(cursor.hooks.preToolUse).toEqual([
 		{ command: "trume hook cursor --from project" },
 	]);
+	// Cursor's default limit of five follow-ups would end a feature halfway.
+	expect(cursor.hooks.stop[0].loop_limit).toBeNull();
 	const agy = JSON.parse(read(".agents/hooks.json"));
 	expect(agy.trume.PreToolUse[0].hooks[0].command).toBe(
 		"trume hook agy --from project",
