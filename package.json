@@ -1,6 +1,6 @@
 {
   "name": "@anhtranhai835/trume",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "description": "A gated spec-to-ship workflow for Claude Code, Codex, Cursor and the Antigravity CLI.",
   "license": "Apache-2.0",
   "type": "module",
